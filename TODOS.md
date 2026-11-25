@@ -42,7 +42,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** the contract release that adds `return_listing` and `recover_token`
+**Depends on:** contracts 0.6.0, which add `return_listing` and `recover_token` (dev.tribes.build first)
 
 ### Opening a pool on a market older than private sales
 

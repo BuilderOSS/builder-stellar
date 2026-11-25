@@ -1,9 +1,16 @@
 Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 21 November 2026.
 
-## Next contract release
+## Next release: contracts 0.6.0
 
-These changes reach tribes.build with the next contract release.
+Contracts 0.6.0 reach dev.tribes.build first. They reach tribes.build with the next release, together with the other changes in this section.
 
+- **Contracts 0.6.0.** All eight contracts have a new release, 0.6.0, and new tribes start on it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings and funds stay as they are. The main changes:
+  - a proposal needs at most the votes members hold, so a proposal threshold set higher than that no longer stops new proposals;
+  - the payment asset of an auction, a market or a market pool, and of a claims module when it is created, must be a Stellar asset (a Stellar Asset Contract);
+  - a module that holds membership tokens, such as the auction or the market, can't be removed until those tokens are returned;
+  - an auction that can no longer mint tokens settles and pauses instead of starting a new auction.
+
+  See [Upgrades](/concepts/upgrades).
 - **The claims code, before you pay.** During a launch drive, the drive card and the payment review show which release of the claims contract holds the payments, with its code hash. A drive can open only on the claims code the platform deploys now, or on a release it announced at least one upgrade notice earlier. See [Assurance drives](/guides/setup/assurance-drives).
 - **Memberships go to the auction and the market only through them.** A membership can't be sent directly to the auction or the market: the auction mints the membership it sells, and the market takes one when someone lists it. To give a membership back, send it to the treasury. A vote to remove the market also goes through when a seller cancels a listing it returns. See [Modules](/concepts/modules#removing-a-module).
 - **Updates that need a migration.** After a contract update whose storage migration hasn't run yet, each module refuses changes until it does, so it never writes data in a format it doesn't know. Voting keeps working, so the tribe can still finish the update by vote. See [Upgrades](/concepts/upgrades).
