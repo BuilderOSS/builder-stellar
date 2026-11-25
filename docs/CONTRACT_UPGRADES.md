@@ -97,8 +97,10 @@ DAOs keep their addresses and history only through upgrades.
    ```
 3. Add e2e upgrade tests in `contracts/e2e/src/test.rs` that start from the fixture (see the token examples:
    `dao_on_deployed_token`, `token_upgrade_*`). For a release that also upgrades the Manager, follow
-   `contracts/e2e/src/release_0_5_0.rs`: it instantiates the deployed Manager from its fixture
-   (`contractimport!`, so the old argument types are used before the upgrade) and replays the whole rollout.
+   `contracts/e2e/src/release_0_5_0.rs` or `release_0_6_0.rs`: each instantiates the deployed Manager from its
+   fixture (`contractimport!`, so the old argument types are used before the upgrade) and replays the whole
+   rollout. `release_0_6_0.rs` also starts every module from its deployed code, and upgrades a tribe in setup
+   directly and a live tribe by two proposals (every module but the Treasury, then the Treasury).
    Cover at least:
    - setup-window upgrade by the launch admin: state kept (balances, owners, votes, settings), `version()` and
      `wasm_hash()` moved, the new behaviour works, launch still succeeds;
