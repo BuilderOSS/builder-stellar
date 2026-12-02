@@ -1,6 +1,7 @@
 {
   "name": "@builder-stellar/manager-bindings",
   "version": "0.0.1",
+  "license": "MIT",
   "description": "Generated TypeScript bindings for manager Stellar contract",
   "type": "module",
   "main": "dist/index.js",

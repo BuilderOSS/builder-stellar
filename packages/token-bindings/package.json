@@ -1,6 +1,7 @@
 {
   "name": "@builder-stellar/token-bindings",
   "version": "0.0.1",
+  "license": "MIT",
   "description": "Generated TypeScript bindings for token Stellar contract",
   "type": "module",
   "main": "dist/index.js",

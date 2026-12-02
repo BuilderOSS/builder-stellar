@@ -1,6 +1,7 @@
 {
   "name": "@builder-stellar/web",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./ui/*": "./src/components/ui/*.tsx",

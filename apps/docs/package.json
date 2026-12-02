@@ -1,6 +1,7 @@
 {
   "name": "@builder-stellar/docs",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "codegen": "panda codegen && panda cssgen",

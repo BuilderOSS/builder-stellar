@@ -58,7 +58,15 @@ const contracts = [
 
 function rewritePackageJsonName(outputDir, packageJsonName) {
   const packageJsonPath = `${outputDir}/package.json`;
-  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+  const generated = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+  // The generator writes no license; add the repository's, after `version`.
+  const packageJson = {};
+  for (const [key, value] of Object.entries(generated)) {
+    if (key === 'license') continue;
+    packageJson[key] = value;
+    if (key === 'version') packageJson.license = 'MIT';
+  }
+  packageJson.license ??= 'MIT';
   packageJson.name = packageJsonName;
   packageJson.dependencies['@stellar/stellar-sdk'] = '^17.4.0';
   writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
