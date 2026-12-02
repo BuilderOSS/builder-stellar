@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, parseArgs, sync, variant } from './nqg-keeper.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ADAPTER = `C${'A'.repeat(55)}`;
+const TOKEN = `C${'B'.repeat(55)}`;
+
+test('error codes and batch caps match the contract', () => {
+  const rs = readFileSync(join(root, 'contracts/nqg-votes/src/error.rs'), 'utf8');
+  for (const [name, code] of Object.entries(NQG_ERR)) {
+    assert.match(rs, new RegExp(`\\b${name} = ${code},`), `${name} = ${code}`);
+  }
+  const contract = readFileSync(join(root, 'contracts/nqg-votes/src/contract.rs'), 'utf8');
+  assert.match(contract, new RegExp(`MAX_STAGE_BATCH: u32 = ${MAX_STAGE_BATCH};`));
+  assert.match(contract, new RegExp(`MAX_EXTEND_BATCH: u32 = ${MAX_EXTEND_BATCH};`));
+});
+
+test('arguments: commands, adapter, network and batch are checked', () => {
+  const ok = parseArgs(['sync', '--adapter', ADAPTER, '--source', 'k', '--batch', '10', '--no-wait']);
+  assert.equal(ok.batch, 10);
+  assert.equal(ok.wait, false);
+  assert.equal(ok.network, 'testnet');
+  assert.throws(() => parseArgs(['sync', '--adapter', ADAPTER, '--source', 'k', '--network', 'mainnet']), /mainnet is refused/);
+  assert.throws(() => parseArgs(['sync', '--adapter', ADAPTER, '--source', 'k', '--batch', '41']), /--batch/);
+  assert.throws(() => parseArgs(['sync', '--adapter', 'nope', '--source', 'k']), /--adapter/);
+  assert.throws(() => parseArgs(['wat']), /Usage/);
+});
+
+test('helpers', () => {
+  assert.equal(errorCode('HostError: Error(Contract, #7909)'), 7909);
+  assert.equal(errorCode('no code'), null);
+  assert.equal(variant('Open'), 'Open');
+  assert.equal(variant(['Staged']), 'Staged');
+  assert.equal(variant({ Active: null }), 'Active');
+  assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+});
+
+/**
+ * A fake adapter: one NQG round of `entries` entries, an activation delay passed after `waits` polls, and an
+ * optional recalculation that makes the first epoch's stage fail with SourceChanged.
+ */
+function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcOnce = false, maxBatch = MAX_STAGE_BATCH } = {}) {
+  const st = { pending: null, epochs: {}, next: 1, waits, recalc: recalcOnce, log: [] };
+  const fail = (code) => ({ ok: false, code, text: `Error(Contract, #${code})` });
+  const ok = (value) => ({ ok: true, code: null, value });
+  const run = (method, p, send) => {
+    if (send) st.log.push(method);
+    if (method === 'open_epoch') {
+      if (round <= lastRound) return fail(NQG_ERR.RoundNotNewer);
+      if (!send) return ok(st.next);
+      st.epochs[st.next] = { state: 'Open', cursor: 0, staged_at: 100 };
+      st.pending = st.next++;
+      return ok(st.pending);
+    }
+    const ep = st.epochs[p.epoch];
+    if (method === 'stage') {
+      if (p.max > maxBatch) return { ok: false, code: null, text: 'resource limit exceeded' };
+      if (st.recalc) return fail(NQG_ERR.SourceChanged);
+      if (!send) return ok(0);
+      ep.cursor = Math.min(entries, ep.cursor + p.max);
+      if (ep.cursor === entries) ep.state = 'Staged';
+      return ok(entries - ep.cursor);
+    }
+    if (method === 'activate') {
+      if (st.waits > 0) { if (!send) st.waits -= 1; return fail(NQG_ERR.ActivationTooEarly); }
+      if (!send) return ok(null);
+      ep.state = 'Active';
+      st.pending = null;
+      return ok(null);
+    }
+    if (method === 'abandon_epoch') {
+      ep.state = 'Abandoned';
+      st.pending = null;
+      st.recalc = false;
+      return ok(null);
+    }
+    throw new Error(`unexpected ${method}`);
+  };
+  const call = {
+    view(_id, method, p) {
+      if (method === 'pending_epoch') return st.pending;
+      if (method === 'epoch') return st.epochs[p.id];
+      if (method === 'config') return { activation_delay: 60 };
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, method, p) => run(method, p, false),
+    send(_id, method, p) {
+      const r = run(method, p, true);
+      if (!r.ok) throw new Error(`${method} failed`);
+      return { value: r.value, txHash: null };
+    }
+  };
+  return { call, st };
+}
+
+const quiet = () => {};
+
+test('sync opens, stages in batches and activates', async () => {
+  const { call, st } = fakeAdapter({ entries: 90 });
+  const out = await sync({ call, adapter: ADAPTER, log: quiet });
+  assert.equal(out.status, 'activated');
+  assert.equal(out.epoch, 1);
+  assert.deepEqual(st.log, ['open_epoch', 'stage', 'stage', 'stage', 'activate']);
+});
+
+test('sync has nothing to do when NQG has no newer round', async () => {
+  const { call, st } = fakeAdapter({ round: 1, lastRound: 1 });
+  assert.equal((await sync({ call, adapter: ADAPTER, log: quiet })).status, 'up-to-date');
+  assert.deepEqual(st.log, []);
+});
+
+test('sync halves a batch the network refuses', async () => {
+  const { call, st } = fakeAdapter({ entries: 30, maxBatch: 10 });
+  const out = await sync({ call, adapter: ADAPTER, log: quiet });
+  assert.equal(out.status, 'activated');
+  assert.deepEqual(st.log, ['open_epoch', 'stage', 'stage', 'stage', 'activate']);
+});
+
+test('sync abandons and reopens after NQG recalculates', async () => {
+  const { call, st } = fakeAdapter({ recalcOnce: true });
+  const out = await sync({ call, adapter: ADAPTER, log: quiet });
+  assert.equal(out.status, 'activated');
+  assert.equal(out.epoch, 2);
+  assert.deepEqual(st.log, ['open_epoch', 'abandon_epoch', 'open_epoch', 'stage', 'activate']);
+});
+
+test('sync waits out the activation delay, or reports it with --no-wait', async () => {
+  const waiting = fakeAdapter({ waits: 2 });
+  const later = await sync({ call: waiting.call, adapter: ADAPTER, wait: false, log: quiet });
+  assert.equal(later.status, 'waiting');
+  assert.equal(later.activatesAt, 160);
+  const out = await sync({ call: waiting.call, adapter: ADAPTER, pollMs: 0, log: quiet });
+  assert.equal(out.status, 'activated');
+});
+
+test('extend covers every holder for the last two epochs', () => {
+  const holders = Array.from({ length: 100 }, (_, i) => `G${String(i).padStart(55, 'A')}`);
+  const sends = [];
+  const call = {
+    view(id, method, p) {
+      if (method === 'checkpoints') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }];
+      if (method === 'membership_token') return TOKEN;
+      if (id === TOKEN && method === 'minted') return 110;
+      if (id === TOKEN && method === 'owner_of') return holders[p.token_id % 100];
+      throw new Error(`unexpected view ${method}`);
+    },
+    send(_id, method, p) {
+      sends.push([method, p.epoch, p.accounts?.length]);
+      return { value: p.accounts ? p.accounts.length : null, txHash: null };
+    }
+  };
+  const out = extend({ call, adapter: ADAPTER, log: quiet });
+  assert.equal(out.holders, 100);
+  assert.deepEqual(out.epochs, [2, 3]);
+  assert.equal(out.extended, 200);
+  assert.deepEqual(sends, [
+    ['extend_storage', undefined, undefined],
+    ['extend_powers', 2, 80], ['extend_powers', 2, 20],
+    ['extend_powers', 3, 80], ['extend_powers', 3, 20]
+  ]);
+});
