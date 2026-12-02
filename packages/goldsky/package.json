@@ -2,6 +2,7 @@
   "version": "0.0.0",
   "name": "@builder-stellar/goldsky",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "generate": "node scripts/generate-pipeline.mjs",

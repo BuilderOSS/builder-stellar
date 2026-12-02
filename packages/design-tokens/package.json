@@ -2,6 +2,7 @@
   "name": "@builder-stellar/design-tokens",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Warm Ink · Dusk: the Panda preset and fonts shared by apps/web and apps/docs (DESIGN.md is the specification).",
   "exports": {
