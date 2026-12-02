@@ -4,7 +4,7 @@
 use soroban_sdk::contracterror;
 
 /// Error-code blocks, one per crate. Every project error code lives in
-/// `7000..=7899`, outside every OpenZeppelin `stellar-contracts` range
+/// `7000..=7999`, outside every OpenZeppelin `stellar-contracts` range
 /// (0-414, 1000-1001, 1300-1302, 1400-1403, 1500-1502, 2000-2203, 3000-3603,
 /// 4000-4104, 5000-5023, 6000-6001), so a code identifies its crate without
 /// knowing which contract raised it. Each crate numbers its errors from
@@ -28,6 +28,8 @@ pub mod codes {
     pub const MARKETPLACE: u32 = 7700;
     /// `minter` (the ClaimMinter).
     pub const MINTER: u32 = 7800;
+    /// `nqg-votes` (the NQG vote adapter).
+    pub const NQG_VOTES: u32 = 7900;
     /// Size of each block.
     pub const BLOCK_SIZE: u32 = 100;
 }

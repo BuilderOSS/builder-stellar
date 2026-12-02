@@ -3476,6 +3476,11 @@ fn error_codes_are_unique_per_crate_block() {
         codes::TOKEN,
         &[O::MintAuthorityNotAllowed as u32, O::BatchTooLarge as u32],
     );
+    use nqg_votes::NqgVotesError as Q;
+    check(
+        codes::NQG_VOTES,
+        &[Q::FutureLookup as u32, Q::ActionNotSupported as u32],
+    );
 }
 
 /// Voting power through a real governor while tokens sit in the real
@@ -6061,6 +6066,9 @@ mod private_sales;
 
 #[path = "vote_adapter.rs"]
 mod vote_adapter;
+
+#[path = "nqg.rs"]
+mod nqg;
 
 #[path = "governance.rs"]
 mod governance;

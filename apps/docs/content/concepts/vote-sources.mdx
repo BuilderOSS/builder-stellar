@@ -22,7 +22,13 @@ The platform's stated policy is to approve only a source where no single party c
 
 ## Neural Quorum Governance (planned)
 
-Neural Quorum Governance (NQG) combines several measures of a member's standing into one voting weight. The create flow shows it as an option, disabled, with "Coming once NQG is available on Stellar." It can't be chosen yet.
+Neural Quorum Governance (NQG) combines several measures of a member's standing into one voting weight. The create flow shows it as an option, disabled, with "Coming once NQG is available on Stellar." It can't be chosen there yet.
+
+For crypto natives: the NQG vote source contract exists (`nqg-votes`). It copies each NQG round into a fixed snapshot, called an epoch, and gives voting power only to holders of the tribe's membership token. A proposal always counts votes with the epoch that was active when it was created, so a new round never changes a vote in progress.
+
+## Sources that count only members
+
+Some vote sources, such as NQG, give voting power only to holders of the tribe's own membership token. For these, the tribe's token must have locked transfers. Otherwise someone could buy a membership just to gain voting power. The platform checks this when the tribe is created and again at launch. It refuses a source set up for another tribe's token, or a token without locked transfers.
 
 ## Why a vote source can't change
 

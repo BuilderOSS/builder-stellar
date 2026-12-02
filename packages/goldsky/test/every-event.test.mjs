@@ -36,7 +36,7 @@ const ADDRESS_FIELDS = new Set([
   'from_delegate', 'to_delegate', 'changed_by', 'cancelled_by', 'governor', 'target', 'token', 'token_address',
   'current_admin', 'proposed_admin', 'cancelled_admin', 'old_admin', 'new_admin', 'from', 'to', 'winner',
   'payment_asset', 'payment_token', 'token_contract', 'treasury_contract',
-  'module', 'address', 'agent', 'claimer', 'claim_minter', 'asset'
+  'module', 'address', 'agent', 'claimer', 'claim_minter', 'asset', 'adapter', 'source'
 ]);
 const BYTES_FIELDS = new Set(['proposal_id', 'wasm_hash', 'from_hash', 'to_hash', 'root', 'hash']);
 const STRING_FIELDS = new Set([

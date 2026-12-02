@@ -102,6 +102,17 @@ pub trait VoteSourceApi {
     fn decimals(e: &Env) -> u32;
 }
 
+/// A vote source that gives power only to holders of one membership token
+/// (the NQG adapter, docs/designs/nqg-compatibility.md §6). The Manager
+/// probes it: a source that answers must name the DAO's own Token, and that
+/// Token must have transfers locked, at create and at launch. A source that
+/// does not answer is ungated.
+#[contractclient(name = "GatedVoteSourceClient")]
+pub trait GatedVoteSourceApi {
+    /// The Token whose holders may have voting power.
+    fn membership_token(e: &Env) -> Address;
+}
+
 /// The Governor's vote source view (Governor 0.5.0+; older Governors read
 /// the Token, so callers treat a failed call as the Token).
 #[contractclient(name = "GovernorVoteSourceClient")]
