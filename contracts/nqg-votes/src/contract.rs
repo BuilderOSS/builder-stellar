@@ -7,15 +7,20 @@ use soroban_sdk::{
 
 use crate::error::NqgVotesError;
 use crate::events::{
-    ActivationDelaySet, EpochAbandoned, EpochActivated, EpochOpened, EpochStaged, SourceSet,
+    ActivationDelaySet, EpochAbandoned, EpochActivated, EpochOpened, EpochReinstated, EpochStaged,
+    SourceSet,
 };
 
 /// NQG scores are fixed point with 18 decimals (`DECIMALS` in SCF's
 /// governance contract).
 pub const NQG_DECIMALS: u32 = 18;
-/// The largest `stage` batch. Each entry may cost a membership-token read and
-/// a storage write; keepers should simulate and usually use about 50.
-pub const MAX_STAGE_BATCH: u32 = 100;
+/// The largest `stage` batch. Each member costs a membership-token balance
+/// read and a `Power` write, plus one write for the epoch, which keeps a full
+/// batch under the network's per-transaction entry limits (about 50 writes).
+/// Keepers should still simulate first.
+pub const MAX_STAGE_BATCH: u32 = 40;
+/// The most accounts one `extend_powers` call extends.
+pub const MAX_EXTEND_BATCH: u32 = 80;
 /// The longest `activation_delay` (30 days, seconds): long enough for a
 /// proposal to abandon a bad epoch, short enough that rounds still land.
 pub const MAX_ACTIVATION_DELAY: u64 = 30 * 24 * 60 * 60;
@@ -57,7 +62,8 @@ pub enum EpochState {
     Open,
     /// Every entry copied; waiting for `activate`.
     Staged,
-    /// Activated: it has a checkpoint.
+    /// Activated at least once: it has a checkpoint, though a later epoch
+    /// may be the active one now (`active_epoch`).
     Active,
     /// Abandoned before activation.
     Abandoned,
@@ -97,7 +103,7 @@ pub struct Checkpoint {
 
 #[contracttype]
 #[derive(Clone)]
-enum Key {
+pub(crate) enum Key {
     /// Instance: `Config`.
     Config,
     /// Instance: the last epoch id issued.
@@ -157,20 +163,28 @@ impl NqgVotes {
     ///
     /// NQG's round must be newer than the last activated epoch's. With
     /// `restage`, the same round may be copied again, for example after the
-    /// DAO admitted or removed members; that needs the admin.
+    /// DAO admitted or removed members; that needs the admin, and abandons
+    /// any open or staged epoch first, so a keeper opening a newer round
+    /// can't make the DAO's restage proposal fail.
     ///
     /// # Errors
     ///
-    /// * `EpochPending` - an epoch is already open or staged
+    /// * `EpochPending` - an epoch is already open or staged (without `restage`)
     /// * `SourceUnavailable` - NQG has no voting powers for its round
     /// * `EmptyRound` - NQG's map is empty
     /// * `RoundNotNewer` - the round is not newer (or, with `restage`, older)
     pub fn open_epoch(e: &Env, restage: bool) -> Result<u32, NqgVotesError> {
         extend_instance(e);
-        if Self::pending_epoch(e).is_some() {
-            return Err(NqgVotesError::EpochPending);
-        }
         let config = Self::config(e);
+        if restage {
+            config.admin.require_auth();
+        }
+        if let Some(pending) = Self::pending_epoch(e) {
+            if !restage {
+                return Err(NqgVotesError::EpochPending);
+            }
+            Self::drop_pending(e, pending, true);
+        }
         let (round, map, map_hash) = Self::read_source(e, &config.source)?;
         if map.is_empty() {
             return Err(NqgVotesError::EmptyRound);
@@ -180,9 +194,6 @@ impl NqgVotes {
             if !allowed {
                 return Err(NqgVotesError::RoundNotNewer);
             }
-        }
-        if restage {
-            config.admin.require_auth();
         }
 
         let id = e
@@ -285,6 +296,7 @@ impl NqgVotes {
     /// * `MembershipUnlocked` - the membership token's transfers are unlocked
     /// * `SourceChanged` - NQG changed since `open_epoch`
     /// * `EmptyEpoch` - no member has voting power
+    /// * `ActivatedThisLedger` - an epoch already activated in this ledger
     pub fn activate(e: &Env, epoch: u32) -> Result<(), NqgVotesError> {
         extend_instance(e);
         let mut ep = Self::pending(e, epoch)?;
@@ -303,20 +315,7 @@ impl NqgVotes {
             return Err(NqgVotesError::EmptyEpoch);
         }
 
-        let ledger = e.ledger().sequence();
-        let mut points = Self::checkpoints(e);
-        let point = Checkpoint {
-            ledger,
-            epoch: ep.id,
-            total: ep.total,
-        };
-        match points.last() {
-            Some(last) if last.ledger == ledger => points.set(points.len() - 1, point),
-            _ => points.push_back(point),
-        }
-        e.storage().persistent().set(&Key::Checkpoints, &points);
-        extend_persistent(e, &Key::Checkpoints);
-
+        let ledger = Self::push_checkpoint(e, ep.id, ep.total)?;
         ep.state = EpochState::Active;
         ep.activated_ledger = ledger;
         Self::write_epoch(e, &ep);
@@ -342,21 +341,96 @@ impl NqgVotes {
     /// * `EpochNotPending` - not the open or staged epoch
     pub fn abandon_epoch(e: &Env, epoch: u32) -> Result<(), NqgVotesError> {
         extend_instance(e);
-        let mut ep = Self::pending(e, epoch)?;
+        let ep = Self::pending(e, epoch)?;
         let config = Self::config(e);
         let unchanged = Self::read_unchanged(e, &config.source, &ep).is_ok();
         if unchanged {
             config.admin.require_auth();
         }
-        ep.state = EpochState::Abandoned;
+        Self::drop_pending(e, epoch, unchanged);
+        Ok(())
+    }
+
+    /// Make an earlier activated epoch the active one again, from this
+    /// ledger on. This is how the DAO undoes a bad epoch that activated
+    /// before its proposal could run: a proposal counts votes at the ledger
+    /// before it was created, so one created while the bad epoch was still
+    /// staged is decided on the previous epoch, and can reinstate it after
+    /// activation. History is append-only: reads at earlier ledgers keep the
+    /// epoch they had. Admin only.
+    ///
+    /// # Errors
+    ///
+    /// * `EpochNotReinstatable` - the epoch never activated, or is active now
+    /// * `ActivatedThisLedger` - an epoch already activated in this ledger
+    pub fn reinstate_epoch(e: &Env, epoch: u32) -> Result<(), NqgVotesError> {
+        let config = Self::config(e);
+        config.admin.require_auth();
+        extend_instance(e);
+        let ep = Self::epoch(e, epoch).ok_or(NqgVotesError::EpochNotReinstatable)?;
+        if ep.state != EpochState::Active || Self::active_epoch(e) == Some(epoch) {
+            return Err(NqgVotesError::EpochNotReinstatable);
+        }
+        let ledger = Self::push_checkpoint(e, ep.id, ep.total)?;
         Self::write_epoch(e, &ep);
-        e.storage().instance().remove(&Key::Pending);
-        EpochAbandoned {
-            epoch: ep.id,
-            by_admin: unchanged,
+        EpochReinstated {
+            epoch,
+            total: ep.total,
+            ledger,
         }
         .publish(e);
         Ok(())
+    }
+
+    // ---------------------------------------------------------------
+    // Storage renewal (permissionless)
+    // ---------------------------------------------------------------
+
+    /// Extend the instance, the checkpoints, and the records of the active
+    /// and previous epochs. The vote reads extend what they touch; a keeper
+    /// calls this and `extend_powers` so a quiet tribe's storage never
+    /// archives between rounds.
+    pub fn extend_storage(e: &Env) {
+        extend_instance(e);
+        let points = Self::checkpoints(e);
+        if points.is_empty() {
+            return;
+        }
+        extend_persistent(e, &Key::Checkpoints);
+        let n = points.len();
+        for i in n.saturating_sub(2)..n {
+            let key = Key::Epoch(points.get_unchecked(i).epoch);
+            if e.storage().persistent().has(&key) {
+                extend_persistent(e, &key);
+            }
+        }
+    }
+
+    /// Extend the stored power of each of `accounts` in `epoch` (accounts
+    /// without power are skipped) and return how many were extended. Keep
+    /// the active and previous epochs alive: a proposal snapshotted before
+    /// an activation reads the previous one until it closes.
+    ///
+    /// # Errors
+    ///
+    /// * `InvalidBatch` - more than `MAX_EXTEND_BATCH` accounts
+    pub fn extend_powers(
+        e: &Env,
+        epoch: u32,
+        accounts: Vec<Address>,
+    ) -> Result<u32, NqgVotesError> {
+        if accounts.len() > MAX_EXTEND_BATCH {
+            return Err(NqgVotesError::InvalidBatch);
+        }
+        let mut extended = 0;
+        for account in accounts.iter() {
+            let key = Key::Power(epoch, account);
+            if e.storage().persistent().has(&key) {
+                extend_persistent(e, &key);
+                extended += 1;
+            }
+        }
+        Ok(extended)
     }
 
     // ---------------------------------------------------------------
@@ -404,7 +478,7 @@ impl NqgVotes {
 
     /// Voting power of `account` in the active epoch.
     pub fn get_votes(e: &Env, account: Address) -> u128 {
-        match Self::checkpoints(e).last() {
+        match Self::read_checkpoints(e).last() {
             Some(point) => Self::power(e, point.epoch, account),
             None => 0,
         }
@@ -413,7 +487,7 @@ impl NqgVotes {
     /// Voting power of `account` at a past `ledger`.
     pub fn get_votes_at_checkpoint(e: &Env, account: Address, ledger: u32) -> u128 {
         Self::require_past(e, ledger);
-        match Self::lookup(&Self::checkpoints(e), ledger) {
+        match Self::lookup(&Self::read_checkpoints(e), ledger) {
             Some(point) => Self::power(e, point.epoch, account),
             None => 0,
         }
@@ -421,13 +495,16 @@ impl NqgVotes {
 
     /// Total voting power of the active epoch.
     pub fn get_total_supply(e: &Env) -> u128 {
-        Self::checkpoints(e).last().map(|p| p.total).unwrap_or(0)
+        Self::read_checkpoints(e)
+            .last()
+            .map(|p| p.total)
+            .unwrap_or(0)
     }
 
     /// Total voting power at a past `ledger`.
     pub fn get_total_supply_at_checkpoint(e: &Env, ledger: u32) -> u128 {
         Self::require_past(e, ledger);
-        Self::lookup(&Self::checkpoints(e), ledger)
+        Self::lookup(&Self::read_checkpoints(e), ledger)
             .map(|p| p.total)
             .unwrap_or(0)
     }
@@ -435,7 +512,7 @@ impl NqgVotes {
     /// Equals `get_total_supply_at_checkpoint(current - 1)`.
     pub fn voting_supply_at_previous_ledger(e: &Env) -> u128 {
         match e.ledger().sequence().checked_sub(1) {
-            Some(previous) => Self::lookup(&Self::checkpoints(e), previous)
+            Some(previous) => Self::lookup(&Self::read_checkpoints(e), previous)
                 .map(|p| p.total)
                 .unwrap_or(0),
             None => 0,
@@ -505,11 +582,57 @@ impl NqgVotes {
         }
     }
 
+    /// An account's power in `epoch`, extending the entry's TTL when it
+    /// exists (a vote read keeps the voter's entry alive).
     fn power(e: &Env, epoch: u32, account: Address) -> u128 {
-        e.storage()
-            .persistent()
-            .get(&Key::Power(epoch, account))
-            .unwrap_or(0)
+        let key = Key::Power(epoch, account);
+        match e.storage().persistent().get::<_, u128>(&key) {
+            Some(power) => {
+                extend_persistent(e, &key);
+                power
+            }
+            None => 0,
+        }
+    }
+
+    /// The checkpoints, for a vote read: extends the instance and, when
+    /// they exist, the checkpoints, so a tribe that keeps voting keeps its
+    /// adapter alive even when NQG publishes no new round.
+    fn read_checkpoints(e: &Env) -> Vec<Checkpoint> {
+        extend_instance(e);
+        let points = Self::checkpoints(e);
+        if !points.is_empty() {
+            extend_persistent(e, &Key::Checkpoints);
+        }
+        points
+    }
+
+    /// Append a checkpoint for `epoch` at this ledger and return the ledger.
+    /// One activation per ledger, so no checkpoint is ever overwritten.
+    fn push_checkpoint(e: &Env, epoch: u32, total: u128) -> Result<u32, NqgVotesError> {
+        let ledger = e.ledger().sequence();
+        let mut points = Self::checkpoints(e);
+        if points.last().is_some_and(|last| last.ledger == ledger) {
+            return Err(NqgVotesError::ActivatedThisLedger);
+        }
+        points.push_back(Checkpoint {
+            ledger,
+            epoch,
+            total,
+        });
+        e.storage().persistent().set(&Key::Checkpoints, &points);
+        extend_persistent(e, &Key::Checkpoints);
+        Ok(ledger)
+    }
+
+    /// Mark the pending epoch abandoned and clear it.
+    fn drop_pending(e: &Env, epoch: u32, by_admin: bool) {
+        if let Some(mut ep) = Self::epoch(e, epoch) {
+            ep.state = EpochState::Abandoned;
+            Self::write_epoch(e, &ep);
+        }
+        e.storage().instance().remove(&Key::Pending);
+        EpochAbandoned { epoch, by_admin }.publish(e);
     }
 
     fn pending(e: &Env, epoch: u32) -> Result<Epoch, NqgVotesError> {

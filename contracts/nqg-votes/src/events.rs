@@ -38,7 +38,18 @@ pub struct EpochActivated {
     pub ledger: u32,
 }
 
-/// `abandon_epoch`: the epoch will never activate.
+/// `reinstate_epoch`: reads at `ledger` and later use an earlier epoch again.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EpochReinstated {
+    #[topic]
+    pub epoch: u32,
+    pub total: u128,
+    pub ledger: u32,
+}
+
+/// `abandon_epoch`, or `open_epoch(restage)` over a pending epoch: the epoch
+/// will never activate.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EpochAbandoned {

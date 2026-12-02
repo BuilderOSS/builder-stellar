@@ -1,8 +1,8 @@
 //! A tribe that votes with Neural Quorum Governance scores, end to end
 //! (docs/designs/nqg-compatibility.md): an `NqgVotes` adapter deployed for
 //! the tribe's predicted Token and Treasury, approved by the Manager, gating
-//! by the real locked Token, synced from an NQG source and voting through the
-//! real Governor. A new epoch activated mid-vote leaves the open proposal on
+//! by the real locked Token, synced from an NQG source, and voting through
+//! the real Governor. A new epoch activated mid-vote leaves the open proposal on
 //! the epoch it snapshotted.
 
 use super::*;
@@ -34,7 +34,7 @@ fn no_modules() -> manager::LaunchConfig {
 
 fn sync(e: &Env, adapter: &NqgVotesClient) {
     let id = adapter.open_epoch(&false);
-    while adapter.stage(&id, &50) > 0 {}
+    while adapter.stage(&id, &40) > 0 {}
     e.ledger().set_timestamp(e.ledger().timestamp() + DELAY);
     adapter.activate(&id);
 }
@@ -132,7 +132,7 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     nqg.set_current_round(&2);
     nqg.set_voting_powers(&scores(&e, &[(&alice, 6 * ONE), (&bob, 100 * ONE)]));
     let epoch2 = adapter.open_epoch(&false);
-    adapter.stage(&epoch2, &50);
+    adapter.stage(&epoch2, &40);
 
     let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
     let targets = vec![&e, target.address.clone()];
@@ -229,11 +229,11 @@ fn unlocking_the_token_stops_nqg_syncs() {
     token.set_transfers_locked(&false);
     let id = adapter.open_epoch(&false);
     assert_eq!(
-        adapter.try_stage(&id, &50),
+        adapter.try_stage(&id, &40),
         Err(Ok(NqgVotesError::MembershipUnlocked))
     );
     token.set_transfers_locked(&true);
-    adapter.stage(&id, &50);
+    adapter.stage(&id, &40);
     adapter.activate(&id);
     token.set_transfers_locked(&false);
     assert_eq!(

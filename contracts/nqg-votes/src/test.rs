@@ -315,6 +315,7 @@ fn rounds_must_move_forward_unless_the_admin_restages() {
     let id = f.adapter.open_epoch(&true);
     f.adapter.stage(&id, &MAX_STAGE_BATCH);
     f.advance_time(DELAY);
+    f.advance_ledgers(1);
     f.adapter.activate(&id);
     f.advance_ledgers(1);
     assert_eq!(f.adapter.get_total_supply(), 2 * VOTE);
@@ -481,4 +482,123 @@ fn admin_settings() {
 #[should_panic]
 fn decimals_above_eighteen_are_refused() {
     setup_with(19);
+}
+
+#[test]
+fn one_activation_per_ledger() {
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    f.adapter.set_activation_delay(&0);
+    f.publish(2, &[(&a, 2 * ONE)]);
+    let id = f.adapter.open_epoch(&false);
+    f.adapter.stage(&id, &MAX_STAGE_BATCH);
+    assert_eq!(f.adapter.try_activate(&id), Err(Ok(E::ActivatedThisLedger)));
+    f.advance_ledgers(1);
+    f.adapter.activate(&id);
+    assert_eq!(f.adapter.checkpoints().len(), 2);
+}
+
+#[test]
+fn restage_abandons_a_pending_epoch() {
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    // A keeper opens round 2 before the DAO's restage proposal executes.
+    f.publish(2, &[(&a, 3 * ONE)]);
+    let keeper_epoch = f.adapter.open_epoch(&false);
+    let id = f.adapter.open_epoch(&true);
+    assert_eq!(
+        f.adapter.epoch(&keeper_epoch).unwrap().state,
+        EpochState::Abandoned
+    );
+    assert_eq!(f.adapter.pending_epoch(), Some(id));
+    assert_eq!(f.adapter.epoch(&id).unwrap().nqg_round, 2);
+}
+
+#[test]
+fn the_dao_can_reinstate_an_earlier_epoch() {
+    let f = setup();
+    let a = f.member();
+    let b = f.member();
+    f.publish(1, &[(&a, 6 * ONE), (&b, 4 * ONE)]);
+    let (good, _) = f.sync();
+    f.advance_ledgers(1);
+    // A bad round activates: b gets a majority.
+    f.publish(2, &[(&a, ONE), (&b, 90 * ONE)]);
+    let (bad, bad_ledger) = f.sync();
+    f.advance_ledgers(1);
+    assert_eq!(f.adapter.get_total_supply(), 91 * VOTE);
+
+    // Only the admin, and not for the active, an open, or an unknown epoch.
+    f.e.set_auths(&[]);
+    assert!(f.adapter.try_reinstate_epoch(&good).is_err());
+    f.e.mock_all_auths();
+    assert_eq!(
+        f.adapter.try_reinstate_epoch(&bad),
+        Err(Ok(E::EpochNotReinstatable))
+    );
+    assert_eq!(
+        f.adapter.try_reinstate_epoch(&99),
+        Err(Ok(E::EpochNotReinstatable))
+    );
+
+    f.adapter.reinstate_epoch(&good);
+    let back = f.e.ledger().sequence();
+    f.advance_ledgers(1);
+    assert_eq!(f.adapter.active_epoch(), Some(good));
+    assert_eq!(f.adapter.get_votes(&b), 4 * VOTE);
+    assert_eq!(f.adapter.get_total_supply_at_checkpoint(&back), 10 * VOTE);
+    // History is unchanged: the bad epoch's ledgers still read it.
+    assert_eq!(
+        f.adapter.get_total_supply_at_checkpoint(&bad_ledger),
+        91 * VOTE
+    );
+    // The bad round can't be re-opened without the admin.
+    assert_eq!(f.adapter.try_open_epoch(&false), Err(Ok(E::RoundNotNewer)));
+    assert_eq!(f.adapter.checkpoints().len(), 3);
+}
+
+#[test]
+fn reads_and_keepers_extend_storage() {
+    use crate::contract::Key;
+    use soroban_sdk::testutils::storage::Persistent as _;
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    let (id, _) = f.sync();
+    let ttl = |key: &Key| {
+        f.e.as_contract(&f.adapter.address, || {
+            f.e.storage().persistent().get_ttl(key)
+        })
+    };
+    let power = Key::Power(id, a.clone());
+    let start = ttl(&power);
+    assert!(start > 29 * common::ttl::DAY_IN_LEDGERS);
+
+    // Run the clock until fewer than 30 days remain.
+    f.advance_ledgers(start - 29 * common::ttl::DAY_IN_LEDGERS);
+    assert!(ttl(&power) < common::ttl::PERSISTENT_TTL_THRESHOLD);
+    // A vote read extends the voter's power and the checkpoints.
+    f.adapter
+        .get_votes_at_checkpoint(&a, &(f.e.ledger().sequence() - 1));
+    assert!(ttl(&power) > common::ttl::PERSISTENT_TTL_THRESHOLD);
+    assert!(ttl(&Key::Checkpoints) > common::ttl::PERSISTENT_TTL_THRESHOLD);
+
+    // The keeper path: bounded, skips accounts without power.
+    let mut accounts = soroban_sdk::Vec::new(&f.e);
+    accounts.push_back(a.clone());
+    accounts.push_back(Address::generate(&f.e));
+    assert_eq!(f.adapter.extend_powers(&id, &accounts), 1);
+    for _ in 0..crate::MAX_EXTEND_BATCH {
+        accounts.push_back(Address::generate(&f.e));
+    }
+    assert_eq!(
+        f.adapter.try_extend_powers(&id, &accounts),
+        Err(Ok(E::InvalidBatch))
+    );
+    f.adapter.extend_storage();
+    assert!(ttl(&Key::Epoch(id)) > common::ttl::PERSISTENT_TTL_THRESHOLD);
 }

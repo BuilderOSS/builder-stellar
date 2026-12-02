@@ -21,12 +21,15 @@ with `SourceChanged` if NQG recalculated or moved on, so an epoch is never a mix
 ```text
 __constructor(source, membership_token, admin, decimals, activation_delay, name)
 
-open_epoch(restage) -> u32        restage (same round again) needs the admin
-stage(epoch, max) -> u32          entries remaining; max 1..=100
-activate(epoch)
+open_epoch(restage) -> u32        restage (same round again) needs the admin, and abandons a pending epoch
+stage(epoch, max) -> u32          entries remaining; max 1..=40
+activate(epoch)                   one activation per ledger
 abandon_epoch(epoch)              anyone once NQG changed under it; otherwise the admin
+reinstate_epoch(epoch)            admin; an earlier epoch is active again from this ledger
 set_source(source)                admin; not while an epoch is pending
 set_activation_delay(seconds)     admin; at most 30 days
+extend_storage()                  anyone; instance, checkpoints, active and previous epoch records
+extend_powers(epoch, accounts)    anyone; up to 80 accounts' power entries
 
 get_votes(account); get_votes_at_checkpoint(account, ledger)
 get_total_supply(); get_total_supply_at_checkpoint(ledger)
@@ -59,19 +62,24 @@ score of 1.0.
   members, the DAO re-stages the same round by proposal (`open_epoch(true)`). Staging and activation refuse while the
   Token's transfers are unlocked (`MembershipUnlocked`), since a membership bought before a sync would carry a score.
 - **Trust.** NQG's admin decides the scores. `activation_delay` (72 hours suggested) gives members time to inspect a
-  staged epoch and abandon it by proposal.
+  staged epoch. To reject it, a member proposes `abandon_epoch` or, if it may activate before the proposal runs,
+  `reinstate_epoch` of the current epoch. Either way the proposal only has to be *created* while the epoch is staged:
+  it counts votes at the ledger before its creation, so the bad epoch never decides it.
 - **Not upgradeable.** To change the code, a tribe would need a new adapter, and the vote source is fixed at creation.
 - **Storage.** Epochs, checkpoints, and powers are persistent, extended to the network maximum (about 180 days) when
-  written. Renewing them through the DAO sweep (`renewal_keys`) is a follow-up in [TODOS.md](../../TODOS.md).
-- **Scale.** NQG keeps a round in one map entry, about 1,000 accounts at most. Each `stage` reads the whole map, so
-  keepers should simulate to size `max` (about 50 is typical).
+  written. Vote reads extend the instance, the checkpoints, and the voter's power. Members who never vote need a
+  keeper: `extend_storage` and `extend_powers` (for the active and previous epochs) are permissionless. Running them
+  from the DAO sweep is a follow-up in [TODOS.md](../../TODOS.md).
+- **Scale.** NQG keeps a round in one map entry, about 1,000 accounts at most. Each `stage` reads the whole map and
+  costs a balance read and a write per member, so `max` is capped at 40, under the per-transaction write limit.
+  Keepers should simulate first.
 
 Errors are in block 7900 (`NqgVotesError`, [src/error.rs](src/error.rs)). Events: `EpochOpened`, `EpochStaged`,
-`EpochActivated`, `EpochAbandoned`, `SourceSet`, `ActivationDelaySet`.
+`EpochActivated`, `EpochReinstated`, `EpochAbandoned`, `SourceSet`, `ActivationDelaySet`.
 
 ## Tests
 
-`cargo test -p nqg-votes` covers the sync, scaling and gating, the activation boundary, recalculation mid-sync, round
-rollback, delays, and overflow. The `testutils` feature provides `NqgSourceMock`, which mirrors the NQG reads of SCF's
+`cargo test -p nqg-votes` covers the sync, scaling, and gating, the activation boundary, recalculation mid-sync, round
+rollback, delays, overflow, reinstating an epoch, and storage extension. The `testutils` feature provides `NqgSourceMock`, which mirrors the NQG reads of SCF's
 governance contract (`main` at `c9db8e8`), and a minimal membership token. The Manager's `*gated_source*` tests and
 `contracts/e2e/src/nqg.rs` drive a tribe through the real Manager, Token, and Governor.

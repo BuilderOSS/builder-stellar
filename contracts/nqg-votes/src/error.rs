@@ -42,4 +42,9 @@ pub enum NqgVotesError {
     SourceUnchanged = 7916,
     /// Delegation is not supported: every member votes their own score.
     ActionNotSupported = 7917,
+    /// An epoch already activated (or was reinstated) in this ledger: retry
+    /// in the next one.
+    ActivatedThisLedger = 7918,
+    /// `reinstate_epoch` on an epoch that never activated or is active now.
+    EpochNotReinstatable = 7919,
 }
