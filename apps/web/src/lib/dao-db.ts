@@ -441,7 +441,17 @@ export async function countBuyableOffers(scopes?: { daoId: string; contractId: s
 }
 
 /** The membership switches a DAO's Token has in force (docs/designs/locked-tokens.md). */
-export type TokenSettings = { transfersLocked: boolean; membersOnlyDelegation: boolean; daoRecovery: boolean };
+export type TokenSettings = {
+  transfersLocked: boolean;
+  membersOnlyDelegation: boolean;
+  daoRecovery: boolean;
+  /**
+   * A locked tribe whose market is a transfer agent behind a resale gate: members still list, and
+   * only approved wallets buy (docs/designs/private-sales.md § 5). From the index; the listing
+   * itself rechecks live state.
+   */
+  gatedResale?: boolean;
+};
 
 export const OPEN_TOKEN_SETTINGS: TokenSettings = {
   transfersLocked: false,
@@ -459,12 +469,26 @@ export async function getAssuranceDeadlineFromDatabase(daoId: string): Promise<n
 }
 
 /** token.settings from the index; all off (an open DAO) until the Token's first event is indexed. */
-export async function getTokenSettingsFromDatabase(daoId: string): Promise<TokenSettings> {
+export async function getTokenSettingsFromDatabase(
+  daoId: string,
+  marketplaceContract?: string | null
+): Promise<TokenSettings> {
   const row = await prisma.tokenSettings.findFirst({ where: { deploymentId: DEPLOYMENT_ID, daoId } });
   if (!row) return { ...OPEN_TOKEN_SETTINGS };
   return {
     transfersLocked: row.transfersLocked,
     membersOnlyDelegation: row.membersOnlyDelegation,
-    daoRecovery: row.daoRecovery
+    daoRecovery: row.daoRecovery,
+    ...(row.transfersLocked ? { gatedResale: await hasGatedResale(daoId, marketplaceContract) } : {})
   };
+}
+
+/** Whether `marketplace` is a transfer agent of the tribe and its resale gate is not Open. */
+async function hasGatedResale(daoId: string, marketplace: string | null | undefined): Promise<boolean> {
+  if (!marketplace) return false;
+  const [agent, gate] = await Promise.all([
+    prisma.tokenTransferAgent.findFirst({ where: { deploymentId: DEPLOYMENT_ID, daoId, module: marketplace } }),
+    prisma.marketplaceResaleGate.findFirst({ where: { deploymentId: DEPLOYMENT_ID, daoId, contractId: marketplace } })
+  ]);
+  return Boolean(agent && gate && gate.kind !== 'open');
 }

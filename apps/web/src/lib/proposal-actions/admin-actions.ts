@@ -14,6 +14,7 @@ import {
   PoolIdForm,
   ResaleFeeForm
 } from '@/components/admin/admin-action-forms';
+import { gateDraftError, OPEN_GATE_DRAFT } from '@/components/sale-gates/sale-gate-fields';
 import type { NetworkName } from '@/config/networks';
 import { getTreasuryAssets } from '@/lib/assets-config';
 import { decimalToStroops, validateReservePrice } from '@/lib/auction-values';
@@ -30,6 +31,7 @@ import {
 import { feeBpsFromPercent, feePercentText } from '@/lib/marketplace/amount';
 import { marketplaceAsset, marketplaceAssetCodes } from '@/lib/marketplace/readiness';
 
+import { gateCallArg, gateFields, gateFromAction } from './gate-actions';
 import type { ActionHandler, FormContext, ValidationResult } from './types';
 
 type EmptyDraft = Record<string, never>;
@@ -571,6 +573,8 @@ export const openPoolHandler: ActionHandler<OpenPoolDraft> = {
       const message = 'Enter a closing date and time in the future.';
       return { valid: false, message, fields: { expiresAt: message } };
     }
+    const gateError = gateDraftError(data.gate ?? OPEN_GATE_DRAFT);
+    if (gateError) return { valid: false, message: gateError, fields: { gate: gateError } };
     return valid();
   },
   // The closing time is queued as unix seconds, fixed in the zone it was typed in. Drafts queued
@@ -586,7 +590,8 @@ export const openPoolHandler: ActionHandler<OpenPoolDraft> = {
     maxPerBuyer: data.maxPerBuyer.trim(),
     maxSoldPerPeriod: data.maxSoldPerPeriod.trim(),
     periodHours: data.periodHours.trim(),
-    expiresAt: String(parseExpiryToUnixSeconds(data.expiresAt) ?? data.expiresAt.trim())
+    expiresAt: String(parseExpiryToUnixSeconds(data.expiresAt) ?? data.expiresAt.trim()),
+    ...gateFields(data.gate ?? OPEN_GATE_DRAFT)
   }),
   deserialize: (action) => ({
     price: action.price || action.amount || '',
@@ -595,7 +600,8 @@ export const openPoolHandler: ActionHandler<OpenPoolDraft> = {
     maxPerBuyer: String(action.maxPerBuyer ?? ''),
     maxSoldPerPeriod: String(action.maxSoldPerPeriod ?? ''),
     periodHours: String(action.periodHours ?? ''),
-    expiresAt: String(action.expiresAt ?? '')
+    expiresAt: String(action.expiresAt ?? ''),
+    gate: gateFromAction(action)
   }),
   buildCallVector: (data, context) => ({
     target: context.config.marketplaceContractId,
@@ -607,7 +613,8 @@ export const openPoolHandler: ActionHandler<OpenPoolDraft> = {
       Number(data.size.trim()),
       Number(data.maxPerBuyer.trim()),
       Number(data.maxSoldPerPeriod.trim()),
-      String(Number(data.periodHours.trim()) * 3600)
+      String(Number(data.periodHours.trim()) * 3600),
+      gateCallArg(data.gate ?? OPEN_GATE_DRAFT)
     ]
   })
 };

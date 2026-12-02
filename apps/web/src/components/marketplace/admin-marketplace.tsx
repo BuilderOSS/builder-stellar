@@ -9,6 +9,8 @@ import type { OpenPoolDraft } from '@/components/admin/admin-action-forms';
 import { actionAuthorityText, ActionSubmit } from '@/components/proposal-actions/action-submit';
 import { EditingActionNotice } from '@/components/proposal-actions/editing-action-notice';
 import { PendingValue, usePendingActions } from '@/components/proposal-actions/pending-value';
+import { DaoSaleGateFields } from '@/components/sale-gates/gate-action-form';
+import { gateDraftError, OPEN_GATE_DRAFT } from '@/components/sale-gates/sale-gate-fields';
 import {
   Address,
   AmountInput,
@@ -32,6 +34,7 @@ import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { largestBuyerShare } from '@/lib/marketplace/pool-share';
 import { ACTION_SOURCES, planBundle } from '@/lib/proposal-actions/action-request';
 import { ACTION_CATALOG, actionAvailability, getActionMeta, type SettingValues } from '@/lib/proposal-actions/catalog';
+import { gateFromAction } from '@/lib/proposal-actions/gate-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import type { ActionHandler, ProposalQueuedAction } from '@/lib/proposal-actions/types';
 import { useEditingAction } from '@/lib/proposal-actions/use-editing-action';
@@ -64,7 +67,8 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
     maxPerBuyer: '1',
     maxSoldPerPeriod: '',
     periodHours: '24',
-    expiresAt: ''
+    expiresAt: '',
+    gate: OPEN_GATE_DRAFT
   });
   const [poolId, setPoolId] = useState('');
   const [message, setMessage] = useState('');
@@ -80,7 +84,8 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
         maxPerBuyer: String(open.maxPerBuyer ?? '1'),
         maxSoldPerPeriod: String(open.maxSoldPerPeriod ?? ''),
         periodHours: String(open.periodHours ?? '24'),
-        expiresAt: expiryInputValue(String(open.expiresAt ?? ''))
+        expiresAt: expiryInputValue(String(open.expiresAt ?? '')),
+        gate: gateFromAction(open)
       });
     }
   });
@@ -109,6 +114,8 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
         const expiry = new Date(pool.expiresAt).getTime();
         if (!Number.isFinite(expiry) || expiry <= Date.now())
           throw new Error('Choose a closing time in the future, allowing time for the vote and execution.');
+        const gateError = gateDraftError(pool.gate);
+        if (gateError) throw new Error(gateError);
         const draft: OpenPoolDraft = { ...pool, asset: data.config.paymentAsset };
         // The pool reserves part of the marketplace's mint allowance: grant it first, in the same proposal.
         const allowance = getActionHandler('change-mint-allowance');
@@ -270,6 +277,12 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
                 />
               </Field>
             </div>
+            <DaoSaleGateFields
+              id="market-pool-gate"
+              label="Who can buy"
+              value={pool.gate}
+              onChange={(gate) => setPool({ ...pool, gate })}
+            />
             <Callout
               variant="warning"
               title="Each token sold adds a vote"

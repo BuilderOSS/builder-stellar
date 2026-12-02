@@ -118,6 +118,8 @@ function invoke(data) {
     SecondaryListingCreated: true, ListingPurchased: true, ListingCancelled: true, ListingExpired: true,
     // Quick-buy pools: opening, each sale and closing are news; restocks and sweeps are bookkeeping.
     PoolOpened: true, PoolPurchased: true, PoolClosed: true,
+    // Private sales: who may bid or buy changes who can join (docs/designs/private-sales.md).
+    BidGateChanged: true, PoolGateChanged: true, ResaleGateChanged: true,
     // The ClaimMinter's own rows tell the story of a claim; the token's MintBatchWithMinter in the
     // same call stays admin so a mint is not announced twice. Refunds are per-claimer side effects.
     // Closing a list by proposal ends its claims early: news, like a pool closing.
@@ -193,6 +195,7 @@ function invoke(data) {
     MinBidIncrementUpdated: 'auction.min_bid_increment_updated',
     TimeBufferUpdated: 'auction.time_buffer_updated',
     PaymentTokenUpdated: 'auction.payment_token_updated',
+    BidGateChanged: 'auction.bid_gate_changed',
     BidRefunded: 'auction.bid_refunded',
     RefundDeferred: 'auction.refund_deferred',
     RefundWithdrawn: 'auction.refund_withdrawn',
@@ -238,6 +241,8 @@ function invoke(data) {
     PoolPurchased: 'marketplace.pool_purchased',
     PoolClosed: 'marketplace.pool_closed',
     PoolSwept: 'marketplace.pool_swept',
+    PoolGateChanged: 'marketplace.pool_gate_changed',
+    ResaleGateChanged: 'marketplace.resale_gate_changed',
     SecondaryListingCreated: 'marketplace.secondary_listing_created',
     ListingPurchased: 'marketplace.listing_purchased',
     ListingCancelled: 'marketplace.listing_cancelled',
@@ -263,6 +268,9 @@ function invoke(data) {
     DelegateChanged: 'Delegation changed',
     DelegateVotesChanged: 'Voting power changed',
     TransfersLockChanged: 'Membership transfer lock changed',
+    BidGateChanged: 'Who can bid changed',
+    PoolGateChanged: 'Who can buy from a pool changed',
+    ResaleGateChanged: 'Who can buy a resale changed',
     MembersOnlyDelegationChanged: 'Delegation rule changed',
     DaoRecoveryChanged: 'DAO recovery changed',
     TransferAgentChanged: 'Transfer agent changed',
@@ -460,6 +468,15 @@ function invoke(data) {
     return text.length > 120 ? text.slice(0, 117) + '...' : text;
   }
 
+  // A sale gate's `kind` (open, holders, allowlist) as the people it admits.
+  function gateAudience() {
+    var kind = pick(data, ['kind']);
+    if (kind === 'holders') return 'members only';
+    if (kind === 'allowlist') return 'invited wallets only';
+    if (kind === 'open') return 'everyone';
+    return 'a changed set of wallets';
+  }
+
   function describeRange() {
     var firstRaw = pick(data, ['first_token_id']);
     var countRaw = pick(data, ['count']);
@@ -539,6 +556,9 @@ function invoke(data) {
       return 'Pool ' + (poolId || '?') + ' opened: ' + (pick(data, ['size']) || '?') + ' tokens at ' + (amount || '?') +
         ', at most ' + (pick(data, ['max_per_buyer']) || '?') + ' per buyer';
     },
+    BidGateChanged: function() { return 'Bidding is now open to ' + gateAudience(); },
+    PoolGateChanged: function() { return 'Pool ' + (poolId || '?') + ' is now open to ' + gateAudience(); },
+    ResaleGateChanged: function() { return 'Resales are now open to ' + gateAudience(); },
     PoolRestocked: function() { return 'Pool ' + (poolId || '?') + ' restocked with ' + describeRange(); },
     PoolPurchased: function() { return 'Token ' + (tokenId || '?') + ' bought from pool ' + (poolId || '?') + ' for ' + (amount || '?'); },
     PoolClosed: function() {

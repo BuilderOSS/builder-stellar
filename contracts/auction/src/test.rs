@@ -901,6 +901,12 @@ mod refunds {
         pub fn holder(e: Env, id: u32) -> Option<Address> {
             e.storage().instance().get(&(2u32, id))
         }
+        pub fn balance(e: Env, account: Address) -> u32 {
+            e.storage().instance().get(&(4u32, account)).unwrap_or(0)
+        }
+        pub fn set_balance(e: Env, account: Address, n: u32) {
+            e.storage().instance().set(&(4u32, account), &n);
+        }
     }
 
     const T0: u64 = 1_000;
@@ -969,8 +975,13 @@ mod refunds {
         }
         fn bid(&self, who: &Address, amount: i128) {
             let id = self.auction.get_auction().token_id;
-            self.auction
-                .create_bid(who, &id, &amount, &String::from_str(&self.e, ""));
+            self.auction.create_bid(
+                who,
+                &id,
+                &amount,
+                &String::from_str(&self.e, ""),
+                &soroban_sdk::vec![&self.e],
+            );
         }
         /// contract balance == live highest bid + sum(PendingRefund)
         fn assert_invariant(&self) {
@@ -1212,7 +1223,14 @@ mod refunds {
             invoke: &MockAuthInvoke {
                 contract: &c.addr,
                 fn_name: "create_bid",
-                args: (who.clone(), id, amount, String::from_str(&c.e, "")).into_val(&c.e),
+                args: (
+                    who.clone(),
+                    id,
+                    amount,
+                    String::from_str(&c.e, ""),
+                    soroban_sdk::Vec::<BytesN<32>>::new(&c.e),
+                )
+                    .into_val(&c.e),
                 sub_invokes: &[MockAuthInvoke {
                     contract: &c.token.address,
                     fn_name: "transfer",
@@ -1221,8 +1239,13 @@ mod refunds {
                 }],
             },
         }]);
-        c.auction
-            .create_bid(who, &id, &amount, &String::from_str(&c.e, ""));
+        c.auction.create_bid(
+            who,
+            &id,
+            &amount,
+            &String::from_str(&c.e, ""),
+            &soroban_sdk::vec![&c.e],
+        );
     }
 
     #[test]
@@ -1502,7 +1525,8 @@ mod refunds {
         let auction = c.auction.get_auction();
         let (id, end) = (auction.token_id, auction.end_time);
         let comment = String::from_str(&c.e, &"a".repeat(common::MAX_COMMENT_LENGTH as usize));
-        c.auction.create_bid(&a, &id, &20_000_000, &comment);
+        c.auction
+            .create_bid(&a, &id, &20_000_000, &comment, &soroban_sdk::vec![&c.e]);
         assert!(c.emitted(&crate::events::BidPlaced {
             token_id: id,
             bidder: a,
@@ -1521,13 +1545,215 @@ mod refunds {
         let comment = String::from_str(&c.e, &"a".repeat(common::MAX_COMMENT_LENGTH as usize + 1));
         assert_eq!(
             c.auction
-                .try_create_bid(&a, &id, &20_000_000, &comment)
+                .try_create_bid(&a, &id, &20_000_000, &comment, &soroban_sdk::vec![&c.e])
                 .err()
                 .unwrap()
                 .unwrap(),
             AuctionError::CommentTooLong.into()
         );
         assert_eq!(c.token.balance(&a), 100_000_000);
+    }
+
+    // ---- Sale gates (docs/designs/private-sales.md) ----
+
+    use common::gate::{AllowlistGate, SaleGate};
+
+    /// A two-leaf allowlist of `a` and `b` (leaves `(address, 1)`); returns
+    /// the gate and each member's proof.
+    fn allowlist(
+        c: &Ctx,
+        a: &Address,
+        b: &Address,
+    ) -> (
+        SaleGate,
+        soroban_sdk::Vec<BytesN<32>>,
+        soroban_sdk::Vec<BytesN<32>>,
+    ) {
+        let la = common::merkle::leaf_hash(&c.e, a, 1);
+        let lb = common::merkle::leaf_hash(&c.e, b, 1);
+        let root = common::merkle::node_hash(&c.e, &la, &lb);
+        let gate = SaleGate::Allowlist(AllowlistGate {
+            root,
+            tree_uri: String::from_str(&c.e, "ipfs://bafyallowlist"),
+        });
+        (
+            gate,
+            soroban_sdk::vec![&c.e, lb],
+            soroban_sdk::vec![&c.e, la],
+        )
+    }
+
+    fn gate(c: &Ctx, gate: &SaleGate) {
+        c.pause();
+        c.auction.set_gate(gate);
+        let admin = c.auction.admin();
+        c.auction.unpause(&admin);
+    }
+
+    fn try_bid(
+        c: &Ctx,
+        who: &Address,
+        amount: i128,
+        proof: &soroban_sdk::Vec<BytesN<32>>,
+    ) -> Option<soroban_sdk::Error> {
+        let id = c.auction.get_auction().token_id;
+        c.auction
+            .try_create_bid(who, &id, &amount, &String::from_str(&c.e, ""), proof)
+            .err()
+            .map(|e| e.unwrap())
+    }
+
+    #[test]
+    fn the_gate_is_open_until_set() {
+        let mut c = setup();
+        assert_eq!(c.auction.gate(), SaleGate::Open);
+        let a = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(a));
+    }
+
+    #[test]
+    fn members_only_refuses_a_wallet_without_a_token_before_payment() {
+        let mut c = setup();
+        gate(&c, &SaleGate::Holders);
+        let outsider = c.funded(100_000_000);
+        let member = c.funded(100_000_000);
+        c.nft.set_balance(&member, &1);
+        let none = soroban_sdk::vec![&c.e];
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &none),
+            Some(AuctionError::NotAHolder.into())
+        );
+        assert_eq!(c.token.balance(&outsider), 100_000_000);
+        assert_eq!(try_bid(&c, &member, 20_000_000, &none), None);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(member));
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn an_allowlist_admits_only_wallets_with_a_proof() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let b = c.funded(100_000_000);
+        let outsider = c.funded(100_000_000);
+        let (g, proof_a, proof_b) = allowlist(&c, &a, &b);
+        gate(&c, &g);
+        assert_eq!(c.auction.gate(), g);
+
+        let none = soroban_sdk::vec![&c.e];
+        // Off the list, with no proof or with someone else's.
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &none),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &proof_a),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        // On the list but with the wrong proof.
+        assert_eq!(
+            try_bid(&c, &a, 20_000_000, &proof_b),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        // A proof longer than 32 siblings never verifies.
+        let mut long = proof_a.clone();
+        for _ in 0..common::merkle::MAX_PROOF_LEN {
+            long.push_back(BytesN::from_array(&c.e, &[7u8; 32]));
+        }
+        assert_eq!(
+            try_bid(&c, &a, 20_000_000, &long),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        assert_eq!(c.token.balance(&outsider), 100_000_000);
+
+        assert_eq!(try_bid(&c, &a, 20_000_000, &proof_a), None);
+        assert_eq!(try_bid(&c, &b, 30_000_000, &proof_b), None);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(b));
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn set_gate_needs_the_pause_the_admin_and_a_valid_allowlist() {
+        let c = setup();
+        // Running: setters need the pause.
+        assert!(c.auction.try_set_gate(&SaleGate::Holders).is_err());
+        c.pause();
+        let bad = |root: [u8; 32], uri: &str| {
+            SaleGate::Allowlist(AllowlistGate {
+                root: BytesN::from_array(&c.e, &root),
+                tree_uri: String::from_str(&c.e, uri),
+            })
+        };
+        for g in [
+            bad([0u8; 32], "ipfs://bafy"),
+            bad([1u8; 32], "https://example.org/tree.json"),
+            bad([1u8; 32], "ipfs://"),
+            bad([1u8; 32], ""),
+        ] {
+            assert_eq!(
+                c.auction.try_set_gate(&g).err().unwrap().unwrap(),
+                AuctionError::InvalidGate.into()
+            );
+        }
+        let admin = c.auction.admin();
+        c.auction.set_gate(&SaleGate::Holders);
+        assert!(c.emitted(&crate::events::BidGateChanged {
+            kind: soroban_sdk::Symbol::new(&c.e, "holders"),
+            root: BytesN::from_array(&c.e, &[0u8; 32]),
+            tree_uri: String::from_str(&c.e, ""),
+            changed_by: admin.clone(),
+        }));
+        // Back to Open removes the key.
+        c.auction.set_gate(&SaleGate::Open);
+        assert!(c.emitted(&crate::events::BidGateChanged {
+            kind: soroban_sdk::Symbol::new(&c.e, "open"),
+            root: BytesN::from_array(&c.e, &[0u8; 32]),
+            tree_uri: String::from_str(&c.e, ""),
+            changed_by: admin,
+        }));
+        assert_eq!(c.auction.gate(), SaleGate::Open);
+        // Only the admin.
+        c.e.set_auths(&[]);
+        assert!(c.auction.try_set_gate(&SaleGate::Holders).is_err());
+    }
+
+    #[test]
+    fn a_gate_change_keeps_the_leader_and_never_blocks_refunds_or_settlement() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let b = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        // The tribe goes members-only while `a` leads; `a` holds no token.
+        gate(&c, &SaleGate::Holders);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(a.clone()));
+        // `b`, a member, outbids: `a` is refunded although the gate refuses `a`.
+        c.nft.set_balance(&b, &1);
+        c.bid(&b, 30_000_000);
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        // The gate changes again; the leader `b` still wins at settlement
+        // though the new gate would refuse them.
+        let outsider = Address::generate(&c.e);
+        let (g, _, _) = allowlist(&c, &a, &outsider);
+        gate(&c, &g);
+        let id = c.auction.get_auction().token_id;
+        let end = c.auction.get_auction().end_time;
+        c.e.ledger().with_mut(|l| l.timestamp = end);
+        c.auction.settle_and_create_new();
+        assert_eq!(c.nft.holder(&(id as u32)), Some(b));
+        assert_eq!(c.token.balance(&c.treasury), 30_000_000);
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn cancelling_refunds_a_leader_the_new_gate_refuses() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        c.pause();
+        c.auction.set_gate(&SaleGate::Holders);
+        c.auction.cancel_auction();
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        c.assert_invariant();
     }
 }
 
@@ -1672,12 +1898,22 @@ fn a_skipped_migration_halts_every_state_change_until_migrate() {
     assert_fails_with!(mismatch, auction.try_set_min_bid_increment(&5));
     assert_fails_with!(mismatch, auction.try_set_time_buffer(&60));
     assert_fails_with!(mismatch, auction.try_set_payment_token(&sac(&e)));
+    assert_fails_with!(
+        mismatch,
+        auction.try_set_gate(&common::gate::SaleGate::Holders)
+    );
 
     // Unpaused: bids and settlement reach it too.
     e.as_contract(&address, || pausable::unpause(&e));
     assert_fails_with!(
         mismatch,
-        auction.try_create_bid(&bidder, &0, &20_000_000, &String::from_str(&e, ""))
+        auction.try_create_bid(
+            &bidder,
+            &0,
+            &20_000_000,
+            &String::from_str(&e, ""),
+            &soroban_sdk::vec![&e]
+        )
     );
     assert_fails_with!(mismatch, auction.try_settle_and_create_new());
 

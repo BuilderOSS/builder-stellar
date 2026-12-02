@@ -387,6 +387,7 @@ fn a_hundred_token_pool_restocks_sells_closes_and_sweeps() {
         &2,
         &50,
         &DAY,
+        &common::gate::SaleGate::Open,
     );
 
     // Restocks at the budget edge fit one transaction.
@@ -411,11 +412,32 @@ fn a_hundred_token_pool_restocks_sells_closes_and_sweeps() {
     let buyer = Address::generate(e);
     StellarAssetClient::new(e, &f.payment.address()).mint(&buyer, &10_000);
     let picks: std::vec::Vec<u32> = market.pool_stock(&pool, &1).iter().take(3).collect();
-    market.buy_from_pool(&pool, &1, &picks[0], &buyer, &1_000);
-    market.buy_from_pool(&pool, &1, &picks[1], &buyer, &1_000);
+    market.buy_from_pool(
+        &pool,
+        &1,
+        &picks[0],
+        &buyer,
+        &1_000,
+        &soroban_sdk::vec![&market.env],
+    );
+    market.buy_from_pool(
+        &pool,
+        &1,
+        &picks[1],
+        &buyer,
+        &1_000,
+        &soroban_sdk::vec![&market.env],
+    );
     assert_eq!(
         market
-            .try_buy_from_pool(&pool, &1, &picks[2], &buyer, &1_000)
+            .try_buy_from_pool(
+                &pool,
+                &1,
+                &picks[2],
+                &buyer,
+                &1_000,
+                &soroban_sdk::vec![&market.env]
+            )
             .err()
             .unwrap()
             .unwrap(),

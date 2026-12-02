@@ -289,6 +289,16 @@ share topics (enforced by `contractEvents()`). Each module's launch event has it
 | removed (0.4.0) | `MintAuthorityChanged`, `PlatformMinterSet`; the shared Minter's `MerkleClaimEvent`, `MintBatchEvent`, `MerkleRootSetEvent`; marketplace `PrimaryListingCreated`, `PrimaryListingPurchased`, `PrimaryListingCancelled`, `PrimaryListingExpired`, `PrimaryListingCommented` | | | no longer emitted or decoded (`test/removed-events.mjs`) |
 | removed | shared `Launched`; OpenZeppelin `OwnershipTransfer`, `OwnershipTransferCompleted`, `OwnershipRenounced`; marketplace `MarketplaceUpgraded`; governor `TreasuryChanged`, `TokenContractChanged`, `GovernorAuthorityChanged`; treasury `GovernorChanged`; auction `TreasuryUpdated` | | | no longer emitted or decoded |
 
+### Event changes for private sales
+
+| Event | Contract | Topics | Data | Feed |
+|---|---|---|---|---|
+| `BidGateChanged` | auction | none | `kind` (`open`, `holders`, `allowlist`), `root`, `tree_uri`, `changed_by` | public: "Bidding is now open to …" |
+| `PoolGateChanged` | marketplace | `pool_id` | as above | public: "Pool 3 is now open to …"; also right after `PoolOpened` for a gated pool |
+| `ResaleGateChanged` | marketplace | none | as above | public: "Resales are now open to …" |
+
+`root` is 32 zero bytes and `tree_uri` empty unless `kind` is `allowlist`. See [private sales](../../docs/designs/private-sales.md).
+
 ### Event changes for membership models (0.4.0)
 
 | Event | Contract | Topics | Data | Feed |

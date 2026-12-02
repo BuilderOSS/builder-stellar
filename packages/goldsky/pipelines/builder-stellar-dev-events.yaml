@@ -540,6 +540,8 @@ transforms:
           AuctionInitialized: ['admin'], AuctionCreated: ['token_id'], BidPlaced: ['token_id', 'bidder'], AuctionSettled: ['token_id'],
           BidRefunded: ['token_id', 'bidder'], AuctionCancelled: ['token_id'], DurationUpdated: [], ReservePriceUpdated: [],
           MinBidIncrementUpdated: [], TimeBufferUpdated: [], PaymentTokenUpdated: [],
+          // Private sales: who may bid (docs/designs/private-sales.md).
+          BidGateChanged: [],
           RefundDeferred: ['token_id', 'bidder'], RefundWithdrawn: ['bidder'],
           // Metadata
           MetadataInitialized: ['token'], PropertyAdded: ['property_id'], SeedGenerated: ['token_id'], SeedsGenerated: ['first_token_id'], PropertiesReset: [],
@@ -552,6 +554,8 @@ transforms:
           ListingPurchased: ['token_id', 'buyer'], ListingCancelled: ['token_id'], ListingExpired: ['token_id'],
           // Quick-buy pools: stock minted into Marketplace custody, sold at a fixed price.
           PoolOpened: ['pool_id'], PoolRestocked: ['pool_id'], PoolPurchased: ['pool_id', 'buyer'], PoolClosed: ['pool_id'], PoolSwept: ['pool_id'],
+          // Private sales: who may buy from a pool or buy a resale.
+          PoolGateChanged: ['pool_id'], ResaleGateChanged: [],
           // Marketplace 0.2.0+: event-only comments (body in data).
           ListingCommented: ['token_id', 'author'],
           PaymentAssetUpdated: ['changed_by'], SecondaryFeeUpdated: ['changed_by'],
@@ -632,7 +636,7 @@ transforms:
             if (/^(MintBatchWithMinter|MetadataUpdated|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
             if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
             if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
-            if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool)/.test(canonical)) return 'marketplace';
+            if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
             if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';
             if (/^(Auction|Bid|ReservePrice|MinBid|TimeBuffer|DurationUpdated|PaymentToken|Refund)/.test(canonical)) return 'auction';
             if (/^(Execute|Treasury)/.test(canonical)) return 'treasury';
@@ -795,6 +799,8 @@ transforms:
           SecondaryListingCreated: true, ListingPurchased: true, ListingCancelled: true, ListingExpired: true,
           // Quick-buy pools: opening, each sale and closing are news; restocks and sweeps are bookkeeping.
           PoolOpened: true, PoolPurchased: true, PoolClosed: true,
+          // Private sales: who may bid or buy changes who can join (docs/designs/private-sales.md).
+          BidGateChanged: true, PoolGateChanged: true, ResaleGateChanged: true,
           // The ClaimMinter's own rows tell the story of a claim; the token's MintBatchWithMinter in the
           // same call stays admin so a mint is not announced twice. Refunds are per-claimer side effects.
           // Closing a list by proposal ends its claims early: news, like a pool closing.
@@ -870,6 +876,7 @@ transforms:
           MinBidIncrementUpdated: 'auction.min_bid_increment_updated',
           TimeBufferUpdated: 'auction.time_buffer_updated',
           PaymentTokenUpdated: 'auction.payment_token_updated',
+          BidGateChanged: 'auction.bid_gate_changed',
           BidRefunded: 'auction.bid_refunded',
           RefundDeferred: 'auction.refund_deferred',
           RefundWithdrawn: 'auction.refund_withdrawn',
@@ -915,6 +922,8 @@ transforms:
           PoolPurchased: 'marketplace.pool_purchased',
           PoolClosed: 'marketplace.pool_closed',
           PoolSwept: 'marketplace.pool_swept',
+          PoolGateChanged: 'marketplace.pool_gate_changed',
+          ResaleGateChanged: 'marketplace.resale_gate_changed',
           SecondaryListingCreated: 'marketplace.secondary_listing_created',
           ListingPurchased: 'marketplace.listing_purchased',
           ListingCancelled: 'marketplace.listing_cancelled',
@@ -940,6 +949,9 @@ transforms:
           DelegateChanged: 'Delegation changed',
           DelegateVotesChanged: 'Voting power changed',
           TransfersLockChanged: 'Membership transfer lock changed',
+          BidGateChanged: 'Who can bid changed',
+          PoolGateChanged: 'Who can buy from a pool changed',
+          ResaleGateChanged: 'Who can buy a resale changed',
           MembersOnlyDelegationChanged: 'Delegation rule changed',
           DaoRecoveryChanged: 'DAO recovery changed',
           TransferAgentChanged: 'Transfer agent changed',
@@ -1137,6 +1149,15 @@ transforms:
           return text.length > 120 ? text.slice(0, 117) + '...' : text;
         }
 
+        // A sale gate's `kind` (open, holders, allowlist) as the people it admits.
+        function gateAudience() {
+          var kind = pick(data, ['kind']);
+          if (kind === 'holders') return 'members only';
+          if (kind === 'allowlist') return 'invited wallets only';
+          if (kind === 'open') return 'everyone';
+          return 'a changed set of wallets';
+        }
+
         function describeRange() {
           var firstRaw = pick(data, ['first_token_id']);
           var countRaw = pick(data, ['count']);
@@ -1216,6 +1237,9 @@ transforms:
             return 'Pool ' + (poolId || '?') + ' opened: ' + (pick(data, ['size']) || '?') + ' tokens at ' + (amount || '?') +
               ', at most ' + (pick(data, ['max_per_buyer']) || '?') + ' per buyer';
           },
+          BidGateChanged: function() { return 'Bidding is now open to ' + gateAudience(); },
+          PoolGateChanged: function() { return 'Pool ' + (poolId || '?') + ' is now open to ' + gateAudience(); },
+          ResaleGateChanged: function() { return 'Resales are now open to ' + gateAudience(); },
           PoolRestocked: function() { return 'Pool ' + (poolId || '?') + ' restocked with ' + describeRange(); },
           PoolPurchased: function() { return 'Token ' + (tokenId || '?') + ' bought from pool ' + (poolId || '?') + ' for ' + (amount || '?'); },
           PoolClosed: function() {

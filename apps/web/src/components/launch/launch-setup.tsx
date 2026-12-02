@@ -24,6 +24,7 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import { LaunchCard, LaunchDriveCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
+import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
 
 const page = css({ display: 'grid', gap: '5' });
@@ -228,6 +229,7 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               }
             />
           ) : null}
+          {session.address ? <SetupGates config={config} address={session.address} /> : null}
           <LaunchStepRow
             status="done"
             title="Voting rules"

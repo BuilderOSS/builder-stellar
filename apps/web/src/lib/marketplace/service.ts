@@ -119,7 +119,8 @@ function mapPool(row: MarketplacePool): MarketplaceListing {
       maxPerBuyer: count(row.maxPerBuyer),
       maxSoldPerPeriod: count(row.maxSoldPerPeriod),
       periodSecs: count(row.periodSecs)
-    }
+    },
+    gate: row.gateKind === 'holders' || row.gateKind === 'allowlist' ? row.gateKind : 'open'
   };
 }
 

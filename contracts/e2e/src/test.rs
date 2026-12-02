@@ -1085,14 +1085,26 @@ fn test_auction_full_lifecycle() {
     assert!(!auction_state.settled);
 
     // Bidder 1 places first bid at reserve price
-    auction.create_bid(&bidder1, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder1,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     let auction_state = auction.get_auction();
     assert_eq!(auction_state.highest_bid, 100_0000000);
     assert_eq!(auction_state.highest_bidder, Some(bidder1.clone()));
 
     // Bidder 2 places higher bid (110 USDC - 10% increment)
-    auction.create_bid(&bidder2, &token_id, &110_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder2,
+        &token_id,
+        &110_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     let auction_state = auction.get_auction();
     assert_eq!(auction_state.highest_bid, 110_0000000);
@@ -1173,7 +1185,13 @@ fn test_auction_time_extension() {
     e.ledger().set_timestamp(original_end - 25);
 
     // Place bid - should extend auction
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     let auction_state = auction.get_auction();
     let config = auction.get_config();
@@ -1266,7 +1284,13 @@ fn test_auction_multiple_consecutive_auctions() {
         let token_id = auction_state.token_id;
 
         // Each bidder bids on their respective auction
-        auction.create_bid(bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+        auction.create_bid(
+            bidder,
+            &token_id,
+            &100_0000000,
+            &String::from_str(&e, ""),
+            &soroban_sdk::vec![&e],
+        );
 
         // Advance and settle
         e.ledger().set_timestamp(auction_state.end_time + 1);
@@ -1298,6 +1322,7 @@ fn test_auction_bid_below_reserve() {
         &auction_state.token_id,
         &50_0000000,
         &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
     );
 }
 
@@ -1318,11 +1343,23 @@ fn test_auction_bid_below_min_increment() {
     let token_id = auction_state.token_id;
 
     // First bid at reserve
-    auction.create_bid(&bidder1, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder1,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Try to bid with insufficient increment (should panic)
     // Min increment is 10%, so need at least 110 USDC
-    auction.create_bid(&bidder2, &token_id, &105_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder2,
+        &token_id,
+        &105_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 }
 
 #[test]
@@ -1344,6 +1381,7 @@ fn test_auction_bid_wrong_token_id() {
         &wrong_token_id,
         &100_0000000,
         &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
     );
 }
 
@@ -1364,7 +1402,13 @@ fn test_auction_bid_after_end() {
     e.ledger().set_timestamp(auction_state.end_time + 1);
 
     // Try to bid after auction ended (should panic)
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 }
 
 #[test]
@@ -1404,7 +1448,13 @@ fn test_auction_pause_and_resume() {
     let token_id = auction_state.token_id;
 
     // Place a bid
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Pause the auction
     auction.pause(&owner);
@@ -1466,7 +1516,13 @@ fn test_auction_settle_auction_vs_settle_and_create() {
     let token_id = auction_state.token_id;
 
     // Place bid
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Advance past end
     e.ledger().set_timestamp(auction_state.end_time + 1);
@@ -1535,7 +1591,13 @@ fn test_auction_rejects_non_positive_bid_before_transfer() {
     auction.unpause(&owner);
 
     let token_id = auction.get_auction().token_id;
-    auction.create_bid(&bidder, &token_id, &0, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &0,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 }
 
 #[test]
@@ -1561,7 +1623,13 @@ fn test_auction_extension_dos_protection() {
 
         // Place bid with incrementing amounts
         let bid_amount = 1_000000000_i128 << i;
-        auction.create_bid(&bidder, &token_id, &bid_amount, &String::from_str(&e, ""));
+        auction.create_bid(
+            &bidder,
+            &token_id,
+            &bid_amount,
+            &String::from_str(&e, ""),
+            &soroban_sdk::vec![&e],
+        );
     }
 
     // The eleventh bid is still valid before the auction's end time. Once the
@@ -1589,14 +1657,26 @@ fn test_auction_payment_currency_locked_on_first_bid() {
     // This is implementation detail - the auction starts with PaymentType::Native placeholder
 
     // Place first bid with SAC token
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // After first bid, payment_currency should be locked to SAC(payment_token_addr)
     // We can't directly inspect payment_currency, but we can test that the behavior is correct
     // by verifying subsequent bids work with the same token
 
     // Place second bid with higher amount - should succeed
-    auction.create_bid(&bidder, &token_id, &150_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &150_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Verify both bids succeeded
     let final_state = auction.get_auction();
@@ -1613,7 +1693,13 @@ fn test_auction_payment_token_cannot_change_after_first_bid() {
     payment_client.mint(&bidder, &1000_0000000);
     auction.unpause(&owner);
     let token_id = auction.get_auction().token_id;
-    auction.create_bid(&bidder, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     auction.pause(&owner);
     let new_payment_token = e
@@ -1803,10 +1889,22 @@ fn test_auction_inconsistent_payment_type_rejection() {
     let token_id = auction_state.token_id;
 
     // First bid locks payment currency to the SAC token
-    auction.create_bid(&bidder1, &token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder1,
+        &token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Second bid with same payment token should succeed
-    auction.create_bid(&bidder2, &token_id, &150_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &bidder2,
+        &token_id,
+        &150_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     // Verify second bid succeeded
     let final_state = auction.get_auction();
@@ -1922,13 +2020,29 @@ fn marketplace_pool_sale_uses_real_token_and_sac() {
     marketplace.launch(&treasury, &true);
     token.increase_mint_allowance(&marketplace_id, &1);
 
-    let pool = marketplace.open_pool(&100, &payment.address(), &2_000, &1, &1, &1, &60);
+    let pool = marketplace.open_pool(
+        &100,
+        &payment.address(),
+        &2_000,
+        &1,
+        &1,
+        &1,
+        &60,
+        &common::gate::SaleGate::Open,
+    );
     marketplace.restock(&pool);
     let token_id = marketplace.pool_stock(&pool, &0).get(0).unwrap();
     assert_eq!(token.owner_of(&token_id), marketplace_id);
     // Custody holds no votes.
     assert_eq!(token.total_supply(), 0);
-    marketplace.buy_from_pool(&pool, &0, &token_id, &buyer, &i128::MAX);
+    marketplace.buy_from_pool(
+        &pool,
+        &0,
+        &token_id,
+        &buyer,
+        &i128::MAX,
+        &soroban_sdk::vec![&marketplace.env],
+    );
 
     assert_eq!(token.owner_of(&token_id), buyer);
     assert_eq!(sac.balance(&treasury), 100);
@@ -2547,6 +2661,7 @@ fn real_auth_auction_mint_bid_refund_and_settle() {
                 tid.into_val(&e),
                 amount.into_val(&e),
                 String::from_str(&e, "").into_val(&e),
+                soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
             ],
             &[MockAuthInvoke {
                 contract: &pay,
@@ -2560,7 +2675,13 @@ fn real_auth_auction_mint_bid_refund_and_settle() {
                 sub_invokes: &[],
             }],
         );
-        auction.create_bid(who, &tid, &amount, &String::from_str(&e, ""));
+        auction.create_bid(
+            who,
+            &tid,
+            &amount,
+            &String::from_str(&e, ""),
+            &soroban_sdk::vec![&e],
+        );
     };
     bid(&b1, 100_0000000);
     bid(&b2, 110_0000000); // refunds b1 through a contract-authorized SAC transfer
@@ -2604,6 +2725,7 @@ fn real_auth_auction_pause_settle_and_cancel() {
             tid.into_val(&e),
             100_0000000_i128.into_val(&e),
             String::from_str(&e, "").into_val(&e),
+            soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
         ],
         &[MockAuthInvoke {
             contract: &pay,
@@ -2617,7 +2739,13 @@ fn real_auth_auction_pause_settle_and_cancel() {
             sub_invokes: &[],
         }],
     );
-    auction.create_bid(&b1, &tid, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &b1,
+        &tid,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
 
     only_auth(
         &e,
@@ -2674,6 +2802,7 @@ fn real_auth_auction_settle_auction_when_paused_moves_nft_and_payment() {
             st.token_id.into_val(&e),
             100_0000000_i128.into_val(&e),
             String::from_str(&e, "").into_val(&e),
+            soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
         ],
         &[MockAuthInvoke {
             contract: &pay,
@@ -2687,7 +2816,13 @@ fn real_auth_auction_settle_auction_when_paused_moves_nft_and_payment() {
             sub_invokes: &[],
         }],
     );
-    auction.create_bid(&b1, &st.token_id, &100_0000000, &String::from_str(&e, ""));
+    auction.create_bid(
+        &b1,
+        &st.token_id,
+        &100_0000000,
+        &String::from_str(&e, ""),
+        &soroban_sdk::vec![&e],
+    );
     only_auth(
         &e,
         &owner,
@@ -2784,10 +2919,20 @@ fn real_auth_marketplace_pool_and_secondary_flows() {
             1u32.into_val(&e),
             1u32.into_val(&e),
             60u64.into_val(&e),
+            common::gate::SaleGate::Open.into_val(&e),
         ],
         &[],
     );
-    let pool = marketplace.open_pool(&100, &pay, &2_000, &1, &1, &1, &60);
+    let pool = marketplace.open_pool(
+        &100,
+        &pay,
+        &2_000,
+        &1,
+        &1,
+        &1,
+        &60,
+        &common::gate::SaleGate::Open,
+    );
     e.set_auths(&[]);
     marketplace.restock(&pool);
     let nft = marketplace.pool_stock(&pool, &0).get(0).unwrap();
@@ -2803,10 +2948,18 @@ fn real_auth_marketplace_pool_and_secondary_flows() {
             nft.into_val(&e),
             seller.into_val(&e),
             100_i128.into_val(&e),
+            soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
         ],
         &[pay_sub(&seller, &treasury, 100)],
     );
-    marketplace.buy_from_pool(&pool, &0, &nft, &seller, &100);
+    marketplace.buy_from_pool(
+        &pool,
+        &0,
+        &nft,
+        &seller,
+        &100,
+        &soroban_sdk::vec![&marketplace.env],
+    );
     assert_eq!(token.owner_of(&nft), seller);
     assert_eq!(sac.balance(&treasury), 100);
 
@@ -2859,13 +3012,14 @@ fn real_auth_marketplace_pool_and_secondary_flows() {
             nft.into_val(&e),
             buyer.into_val(&e),
             1_000_i128.into_val(&e),
+            soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
         ],
         &[
             pay_sub(&buyer, &treasury, 25),
             pay_sub(&buyer, &seller, 975),
         ],
     );
-    marketplace.buy(&nft, &buyer, &1_000);
+    marketplace.buy(&nft, &buyer, &1_000, &soroban_sdk::vec![&marketplace.env]);
     assert_eq!(token.owner_of(&nft), buyer);
     assert_eq!(sac.balance(&seller), 10_000 - 100 + 975);
 
@@ -3240,6 +3394,7 @@ fn treasury_buys_a_marketplace_listing_through_an_authorized_proposal() {
             nft.into_val(&e),
             t.into_val(&e),
             1_000_i128.into_val(&e),
+            soroban_sdk::Vec::<soroban_sdk::BytesN<32>>::new(&e).into_val(&e),
         ],
     ];
     let (_id, hash) = queue_proposal(
@@ -3481,7 +3636,7 @@ fn system_held_tokens_and_votes_through_a_real_proposal() {
     // does not get it back.
     let buyer = Address::generate(&e);
     StellarAssetClient::new(&e, &pay).mint(&buyer, &1_000);
-    marketplace.buy(&0, &buyer, &1_000);
+    marketplace.buy(&0, &buyer, &1_000, &soroban_sdk::vec![&marketplace.env]);
     assert_eq!(token.get_delegate(&buyer), Some(buyer.clone()));
     assert_eq!(token.get_votes(&buyer), 1);
     assert_eq!(token.get_votes(&carol), 2);
@@ -3952,12 +4107,28 @@ fn every_protocol_storage_key_is_namespaced() {
         &payment_asset,
     );
     token.increase_mint_allowance(&marketplace.address, &3);
-    let pool = marketplace.open_pool(&100, &payment_asset, &1_000_000, &3, &1, &3, &60);
+    let pool = marketplace.open_pool(
+        &100,
+        &payment_asset,
+        &1_000_000,
+        &3,
+        &1,
+        &3,
+        &60,
+        &common::gate::SaleGate::Open,
+    );
     marketplace.restock(&pool);
     let pool_buyer = Address::generate(e);
     StellarAssetClient::new(e, &f.payment.address()).mint(&pool_buyer, &100);
     let picked = marketplace.pool_stock(&pool, &0).get(1).unwrap();
-    marketplace.buy_from_pool(&pool, &0, &picked, &pool_buyer, &100);
+    marketplace.buy_from_pool(
+        &pool,
+        &0,
+        &picked,
+        &pool_buyer,
+        &100,
+        &soroban_sdk::vec![&marketplace.env],
+    );
 
     // Governor and Treasury: a proposal through execution.
     let (_id, desc_hash, targets, functions, args) = queue_single_action(
@@ -4403,9 +4574,16 @@ fn protocol_runs_on_chain_state_only() {
         &first.token_id,
         &10_000_000,
         &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
     );
     sac.set_authorized(&alice, &false);
-    auction.create_bid(&bob, &first.token_id, &20_000_000, &String::from_str(e, ""));
+    auction.create_bid(
+        &bob,
+        &first.token_id,
+        &20_000_000,
+        &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
+    );
     assert_eq!(auction.pending_refund(&alice), 10_000_000);
     sac.set_authorized(&alice, &true);
     auction.withdraw_refund(&alice);
@@ -4425,12 +4603,28 @@ fn protocol_runs_on_chain_state_only() {
     sac.mint(&carol, &1_000_000_000);
     let expires = e.ledger().timestamp() + 100_000;
     token.increase_mint_allowance(&marketplace.address, &2);
-    let pool = marketplace.open_pool(&1_000, &pay, &expires, &2, &1, &2, &3_600);
+    let pool = marketplace.open_pool(
+        &1_000,
+        &pay,
+        &expires,
+        &2,
+        &1,
+        &2,
+        &3_600,
+        &common::gate::SaleGate::Open,
+    );
     marketplace.restock(&pool);
     let slot = marketplace.open_pools().get(0).unwrap();
     assert_eq!(slot.pages, 1);
     let picked = marketplace.pool_stock(&pool, &0).get(0).unwrap();
-    marketplace.buy_from_pool(&pool, &0, &picked, &carol, &1_000);
+    marketplace.buy_from_pool(
+        &pool,
+        &0,
+        &picked,
+        &carol,
+        &1_000,
+        &soroban_sdk::vec![&marketplace.env],
+    );
     assert_eq!(token.owner_of(&picked), carol);
     token.approve(
         &bob,
@@ -4439,7 +4633,7 @@ fn protocol_runs_on_chain_state_only() {
         &(e.ledger().sequence() + 10_000),
     );
     marketplace.list(&won, &bob, &5_000, &expires, &250, &pay);
-    marketplace.buy(&won, &carol, &5_000);
+    marketplace.buy(&won, &carol, &5_000, &soroban_sdk::vec![&marketplace.env]);
     assert_eq!(token.owner_of(&won), carol);
 
     // --- A merkle claim with a locally computed proof.
@@ -5724,7 +5918,13 @@ fn a_dao_kept_alive_by_the_sweep_alone_works_after_a_year() {
     sac.mint(&dave, &100_000_000);
     let lot = auction.get_auction().token_id;
     assert_ne!(lot, open.token_id);
-    auction.create_bid(&dave, &lot, &20_000_000, &String::from_str(e, ""));
+    auction.create_bid(
+        &dave,
+        &lot,
+        &20_000_000,
+        &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
+    );
     advance(e, 400);
     auction.settle_and_create_new();
     let lot = u32::try_from(lot).unwrap();
@@ -5855,6 +6055,9 @@ mod membership_hardening;
 
 #[path = "locked.rs"]
 mod locked;
+
+#[path = "private_sales.rs"]
+mod private_sales;
 
 #[path = "vote_adapter.rs"]
 mod vote_adapter;

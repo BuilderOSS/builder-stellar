@@ -48,7 +48,7 @@ export const treasuryAuthorizeHandler: ActionHandler<TreasuryAuthorizeDraft> = {
 };
 
 export type TreasuryBuyListingDraft = { tokenId: string; maxPrice: string };
-/** marketplace.buy(token_id, treasury, max_price): must follow its treasury-authorize action. */
+/** marketplace.buy(token_id, treasury, max_price, proof): must follow its treasury-authorize action. */
 export const treasuryBuyListingHandler: ActionHandler<TreasuryBuyListingDraft> = {
   type: 'treasury-buy-listing',
   label: 'Buy a listing for the treasury',
@@ -74,7 +74,9 @@ export const treasuryBuyListingHandler: ActionHandler<TreasuryBuyListingDraft> =
   buildCallVector: (data, context) => ({
     target: context.config.marketplaceContractId,
     function: 'buy',
-    args: [data.tokenId, context.config.treasuryContractId, data.maxPrice]
+    // No allowlist proof: a tribe whose resale gate is an invite list puts its Treasury on the list
+    // to buy this way, or uses Members only (the Treasury holds tokens) or Open.
+    args: [data.tokenId, context.config.treasuryContractId, data.maxPrice, []]
   })
 };
 

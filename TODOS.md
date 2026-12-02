@@ -44,6 +44,18 @@
 **Priority:** P2
 **Depends on:** the contract release that adds `return_listing` and `recover_token`
 
+### Opening a pool on a market older than private sales
+
+**What:** The web encodes `open_pool` with the pool's gate, so a tribe whose Marketplace still runs a release without sale gates can't open a pool from the app until it upgrades the market.
+
+**Why:** Proposal arguments are encoded against the current bindings' spec (`encodeSupportedCall`). Pre-mainnet every testnet tribe is upgraded or redeployed, so this was left out of the private-sales change (docs/designs/private-sales.md, implementation notes).
+
+**Context:** buying and bidding on older modules already work (the web builds those calls from the contract's on-chain spec). The fix is the same for `open_pool`, or an "upgrade the market first" notice in the pool form, read from `pool_gate` being missing.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** private sales
+
 ## Token
 
 ### Verify `data:` token URIs in Stellar wallets
