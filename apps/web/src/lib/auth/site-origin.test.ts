@@ -16,7 +16,7 @@ vi.mock('@/config/sites.generated', () => ({
   ]
 }));
 
-import { getAuthOrigin, getSep10Domains, getSiteAuthOrigin } from './server';
+import { getAuthOrigin, getSep10Domains, getSiteAuthOrigin, sessionMatchesHost, startSessionAccount } from './server';
 
 const at = (url: string) => new Request(url);
 
@@ -75,5 +75,32 @@ describe('auth origin on white-label sites', () => {
       homeDomain: 'tribes.build',
       webAuthDomain: 'tribes.build'
     });
+  });
+});
+
+describe('sessions on white-label sites', () => {
+  const session = (authHost?: string) => ({ address: 'GABC', network: 'testnet', authHost });
+
+  it('count only on the host that signed them in', () => {
+    expect(sessionMatchesHost(session('lantern.example.org'), 'lantern.example.org')).toBe(true);
+    expect(sessionMatchesHost(session('lantern.example.org'), 'Lantern.Example.org.:443')).toBe(true);
+    // A cookie captured on a site never signs anyone in on the platform, or the reverse.
+    expect(sessionMatchesHost(session('lantern.example.org'), 'tribes.build')).toBe(false);
+    expect(sessionMatchesHost(session('tribes.build'), 'lantern.example.org')).toBe(false);
+  });
+
+  it('from before sign-in recorded a host count on the platform only', () => {
+    expect(sessionMatchesHost(session(), 'tribes.build')).toBe(true);
+    expect(sessionMatchesHost(session(), 'lantern.example.org')).toBe(false);
+  });
+
+  it('record the host they signed in on', () => {
+    const value: Parameters<typeof startSessionAccount>[0] = {};
+    startSessionAccount(
+      value,
+      { address: 'GABC', network: 'testnet', authMethod: 'sep10' },
+      new Request('https://lantern.example.org/api/auth/sep10/verify', { headers: { host: 'Lantern.Example.org' } })
+    );
+    expect(value.authHost).toBe('lantern.example.org');
   });
 });

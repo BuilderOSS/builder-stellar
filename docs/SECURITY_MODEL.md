@@ -297,8 +297,12 @@ sign-in binds its challenge to it, SEP-10's home and web-auth domains are that h
 preparation routes accept only that `Origin`. Each request still has exactly one allowed origin,
 the one for the host it was sent to, and the set of hosts is fixed at build. A page on one site
 can't prepare a transaction or change the session on another, or on the platform: the origins
-differ, and the session cookie is host-only (`__Host-` prefix). With `SITE_ID` set, a deployment
-serves one site and `APP_URL` is that site's origin, as before.
+differ, and the session cookie is host-only (`__Host-` prefix). Every host shares one session
+secret, so a session also records the host it signed in on and counts only there: a cookie taken
+from one site's traffic (by whoever runs that domain's proxy or DNS) does not sign anyone in on
+tribes.build or another site. A session from before hosts were recorded counts only on the
+platform. With `SITE_ID` set, a deployment serves one site and `APP_URL` is that site's origin,
+as before.
 
 Before the wallet signs a SEP-10 challenge, the browser checks it: a transaction on
 this network with sequence number 0, so it can never be applied on chain; from the

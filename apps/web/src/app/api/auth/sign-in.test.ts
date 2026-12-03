@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/headers', () => ({
+  // The host the test requests are sent to: sessions count only on the host that signed them in.
+  headers: async () => new Headers({ host: 'app.example.test' }),
   cookies: async () => ({
     get: (name: string) => (mocks.jar.has(name) ? { name, value: mocks.jar.get(name)!.value } : undefined),
     set: (name: string, value: string, options: Record<string, unknown> = {}) => {

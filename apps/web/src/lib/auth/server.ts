@@ -1,6 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { getIronSession, type IronSession, type SessionOptions } from 'iron-session';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
@@ -88,6 +88,19 @@ export function clearSessionAccount(session: AuthSession) {
   delete session.authMethod;
   delete session.authenticatedAt;
   delete session.refreshedAt;
+  delete session.authHost;
+}
+
+/**
+ * Whether a signed-in session belongs to the host this request was sent to. All hosts of a
+ * deployment share one session secret, so without this a cookie captured on one white-label site
+ * would sign its holder in on tribes.build and every other site. A session from before sign-in
+ * recorded its host counts only on a host that is not a site.
+ */
+export function sessionMatchesHost(session: AuthSession, host: string | null | undefined) {
+  const current = hostNameOf(host);
+  if (session.authHost) return session.authHost === current;
+  return !siteForHost(current);
 }
 
 /** Whether a signed-in session is still within AUTH_SESSION_MAX_AGE_SECONDS of its sign-in. */
@@ -107,14 +120,20 @@ export function withinSessionLifetime(session: AuthSession, now = Date.now()) {
  */
 export async function getAuthSession() {
   const session = await getIronSession<AuthSession>(await cookies(), getSessionOptions());
-  if (session.address && !withinSessionLifetime(session)) clearSessionAccount(session);
+  if (
+    session.address &&
+    (!withinSessionLifetime(session) || !sessionMatchesHost(session, (await headers()).get('host')))
+  ) {
+    clearSessionAccount(session);
+  }
   return session;
 }
 
-/** Mark a session as signed in to `address` from now on. The caller saves it. */
+/** Mark a session as signed in to `address` on the request's host from now on. The caller saves it. */
 export function startSessionAccount(
   session: AuthSession,
   account: { address: string; network: string; authMethod: NonNullable<AuthSession['authMethod']> },
+  request: Request,
   now = Date.now()
 ) {
   delete session.challenge;
@@ -123,6 +142,7 @@ export function startSessionAccount(
   session.authMethod = account.authMethod;
   session.authenticatedAt = now;
   session.refreshedAt = now;
+  session.authHost = hostNameOf(requestHost(request));
 }
 
 /**

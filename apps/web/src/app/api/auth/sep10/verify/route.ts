@@ -99,7 +99,11 @@ export async function POST(request: Request) {
       webAuthDomain: challenge.webAuthDomain
     });
 
-    startSessionAccount(session, { address: parsed.clientAccountID, network: network.name, authMethod: 'sep10' });
+    startSessionAccount(
+      session,
+      { address: parsed.clientAccountID, network: network.name, authMethod: 'sep10' },
+      request
+    );
     await session.save();
     consumeAuthChallenge(claimedChallenge);
 

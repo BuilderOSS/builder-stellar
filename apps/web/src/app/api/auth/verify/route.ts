@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     // for the account, so a master key that was disabled or outweighed can't sign in.
     await verifySep53SignerWeight(body.data.address, network);
 
-    startSessionAccount(session, { address: body.data.address, network: network.name, authMethod: 'sep53' });
+    startSessionAccount(session, { address: body.data.address, network: network.name, authMethod: 'sep53' }, request);
     await session.save();
     consumeAuthChallenge(claimedNonce);
 

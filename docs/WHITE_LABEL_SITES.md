@@ -82,7 +82,7 @@ Every tribe link is built by `daoRoute()` in `apps/web/src/lib/dao-routes.ts`. O
 
 ## Sign-in and transactions
 
-Sign-in and the routes that prepare transactions accept requests only from one origin. On a site host listed in `sites/` that is the site's own origin; everywhere else it is `APP_URL`. SEP-10's home and web-auth domains follow the same rule. See [the security model](SECURITY_MODEL.md) and [the threat model](audit/THREAT_MODEL.md). The session cookie is host-only, so a visitor signs in on each site separately.
+Sign-in and the routes that prepare transactions accept requests only from one origin. On a site host listed in `sites/` that is the site's own origin; everywhere else it is `APP_URL`. SEP-10's home and web-auth domains follow the same rule. See [the security model](SECURITY_MODEL.md) and [the threat model](audit/THREAT_MODEL.md). The session cookie is host-only and the session records the host it signed in on, so a visitor signs in on each site separately, and a cookie from one site never works on another or on the platform.
 
 ## What a site hides
 
