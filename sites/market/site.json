@@ -1,0 +1,11 @@
+{
+  "id": "market",
+  "name": "Builder Market",
+  "network": "testnet",
+  "daoId": "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2",
+  "hosts": ["market.showcase.tribes.build"],
+  "devHosts": ["market.localhost"],
+  "sections": {
+    "enabled": ["vote", "market", "claims", "treasury", "members"]
+  }
+}

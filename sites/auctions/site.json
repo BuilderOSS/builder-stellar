@@ -1,0 +1,11 @@
+{
+  "id": "auctions",
+  "name": "Builder Auctions",
+  "network": "testnet",
+  "daoId": "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3",
+  "hosts": ["auctions.showcase.tribes.build"],
+  "devHosts": ["auctions.localhost"],
+  "sections": {
+    "enabled": ["vote", "auction", "market", "treasury", "members"]
+  }
+}

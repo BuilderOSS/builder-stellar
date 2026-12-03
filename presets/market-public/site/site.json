@@ -1,0 +1,11 @@
+{
+  "id": "my-tribe",
+  "name": "My Tribe",
+  "network": "testnet",
+  "daoId": "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2",
+  "hosts": ["tribe.example.org"],
+  "devHosts": ["my-tribe.localhost"],
+  "sections": {
+    "enabled": ["vote", "market", "claims", "treasury", "members"]
+  }
+}

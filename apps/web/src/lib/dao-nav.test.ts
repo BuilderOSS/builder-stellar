@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeNavKey, canSellOnMarket, resolveDaoNav, resolveSlot3 } from './dao-nav';
+import { activeNavKey, canSellOnMarket, membersOnlyNav, resolveDaoNav, resolveSlot3 } from './dao-nav';
 
 const base = {
   auctionContractId: '',
@@ -171,5 +171,20 @@ describe('resolveDaoNav on a white-label site', () => {
     const nav = resolveDaoNav('~site', full, { canManage: false });
     expect(activeNavKey('/proposals/3', nav.rail)?.key).toBe('vote');
     expect(activeNavKey('/', nav.rail)?.key).toBe('home');
+  });
+});
+
+describe('membersOnlyNav', () => {
+  it('leaves a visitor on a members-only site only Home and claims', () => {
+    const full = { ...base, claimsContractId: 'CN', marketplaceContractId: 'CM' };
+    const nav = membersOnlyNav(
+      resolveDaoNav('~site', full, { canManage: false, site: { labels: { claims: 'Join' } } })
+    );
+    expect(keys(nav.rail)).toEqual(['home', 'claims']);
+    // Both are tabs on phones, so joining is never behind More.
+    expect(keys(nav.tabs)).toEqual(['home', 'claims']);
+    expect(nav.more).toEqual([]);
+    expect(nav.railFooter).toEqual([]);
+    expect(nav.rail.find((item) => item.key === 'claims')).toMatchObject({ label: 'Join', href: '/claims' });
   });
 });

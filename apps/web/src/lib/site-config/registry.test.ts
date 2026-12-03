@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { hostNameOf, parseSites, registeredSites, siteForHost } from './registry';
@@ -15,7 +18,12 @@ function source(id: string, config: Record<string, unknown> = {}) {
 describe('parseSites', () => {
   it('accepts a minimal site and fills defaults', () => {
     const [site] = parseSites([source('lantern')]);
-    expect(site).toMatchObject({ id: 'lantern', hosts: [], devHosts: [], sections: {} });
+    expect(site).toMatchObject({ id: 'lantern', hosts: [], devHosts: [], sections: {}, access: 'public' });
+  });
+
+  it('accepts a members-only site', () => {
+    const [site] = parseSites([source('lantern', { access: 'members-only' })]);
+    expect(site.access).toBe('members-only');
   });
 
   it('lowercases hosts', () => {
@@ -29,6 +37,7 @@ describe('parseSites', () => {
     ['a dev host outside .localhost', { devHosts: ['lantern.example.org'] }, /end in \.localhost/],
     ['a slug instead of the Token address', { daoId: 'lantern-club' }, /Token contract address/],
     ['an unknown section', { sections: { enabled: ['shop'] } }, /sections\.enabled/],
+    ['an unknown access level', { access: 'private' }, /access/],
     ['an unknown field', { theme: {} }, /theme|Unrecognized/i],
     ['a network the app has no name for', { network: 'mainnet' }, /network/]
   ])('refuses %s, naming the file', (_label, config, message) => {
@@ -120,6 +129,28 @@ describe('parseSites with a theme and assets', () => {
 describe('every site in sites/', () => {
   it('is valid', () => {
     expect(() => registeredSites()).not.toThrow();
+  });
+});
+
+describe('every preset in presets/', () => {
+  const presets = resolve(__dirname, '../../../../../presets');
+  const names = readdirSync(presets, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+  it('includes the three presets', () => {
+    expect(names.sort()).toEqual(['auctions-public', 'invite-only', 'market-public']);
+  });
+
+  it.each(names)('%s has a valid site template', (name) => {
+    const config = JSON.parse(readFileSync(resolve(presets, name, 'site/site.json'), 'utf8'));
+    // A template lives in site/, not sites/<id>/, so check it against a folder named for its id.
+    expect(() => parseSites([{ file: `sites/${config.id}/site.json`, config }])).not.toThrow();
+  });
+
+  it('makes the invite-only preset members-only', () => {
+    const config = JSON.parse(readFileSync(resolve(presets, 'invite-only/site/site.json'), 'utf8'));
+    expect(config.access).toBe('members-only');
   });
 });
 

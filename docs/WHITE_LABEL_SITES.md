@@ -2,7 +2,7 @@
 
 A white-label site is one tribe on its own host, such as `tribe.example.org`. The tribe lives at the root (`/`, `/proposals`, `/treasury`), with none of the platform's pages around it: no Discover, no Create, no other tribes. Every site runs the same app as tribes.build; a site is a configuration file, not a fork.
 
-This page covers routing, links, sign-in, and a site's look: its colours, name, icons, and share cards. Presets and members-only pages follow in a later change.
+This page covers routing, links, sign-in, a site's look (its colours, name, icons, and share cards), presets, members-only sites, and invitation links.
 
 ## Configure a site
 
@@ -34,6 +34,7 @@ Each site is one folder under `sites/` at the repository root:
 | `devHosts` | Local names under `.localhost`, for development and browser walkthroughs. |
 | `sections.enabled` | The sections the site shows: `vote`, `auction`, `market`, `treasury`, `members`, `claims`. Unset shows every section. |
 | `sections.labels` | Menu labels to use instead of the defaults. |
+| `access` | `public` (the default) or `members-only`. See [Members-only sites](#members-only-sites). |
 
 A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. For now `sections` controls the menu only: a hidden section's pages still open from a direct link. Home, Setup (before launch), and Manage (for people who can manage) are always available.
 
@@ -90,6 +91,57 @@ On a site host:
 - The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. Middleware serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because middleware doesn't run for it.
 - Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site. A site host serves only its own tribe's images: another tribe's (or a slug's) image path there is a 404, so no one can dress another tribe in the site's name.
 - The rail's home link shows the site's logo (else the tribe's art) and name, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
+
+## Start from a preset
+
+A preset is a tribe configuration and a site template that fit together. Each one is a folder under `presets/` at the repository root, with a `dao.json` in the `configs/*.json` format that `pnpm deploy:dao` reads, and a `site/site.json`:
+
+| Preset | The tribe | The site |
+| --- | --- | --- |
+| `market-public` | New memberships sell from quick-buy pools; founders can hand out claim lists. Only members can be delegates. | Proposals, Market, Claims, Treasury, and Members. |
+| `auctions-public` | A new membership is auctioned every period and the proceeds go to the treasury. Members can resell on the market. | Proposals, Auction, Market, Treasury, and Members. |
+| `invite-only` | Memberships are claimed from free lists by invitation. Transfers are locked, only members can be delegates, and the tribe can recover a membership by vote. | Members-only, with Proposals, Join (claims), Treasury, and Members. |
+
+To start a site from a preset:
+
+1. Copy `presets/<preset>/dao.json` to `configs/`, change the deployer, launch admin, nonce, slug, name, metadata, founders, and payment assets, and create and launch the tribe ([DAO deployment](DAO_DEPLOYMENT.md)).
+2. Copy `presets/<preset>/site/` to `sites/<id>/`, set `id`, `name`, `hosts`, and `devHosts`, and set `daoId` to the new tribe's Token address.
+3. Run `pnpm --dir apps/web codegen` and open the dev host.
+
+See [presets/README.md](../presets/README.md).
+
+## Showcase sites
+
+Three sites in `sites/` show the presets on testnet, each on one tribe of the builder testnet Manager:
+
+| Site | Tribe | Preset | Public host | Dev host |
+| --- | --- | --- | --- | --- |
+| `market` | Builder Market, with a green theme that opens in light, and its own logo and icons | `market-public` | `market.showcase.tribes.build` | `market.localhost` |
+| `auctions` | Builder Auctions | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
+| `club` | Builder Claims | `invite-only` | `club.showcase.tribes.build` | `club.localhost` |
+
+The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreating them is a TODO (`TODOS.md`, White-label sites). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
+
+The walkthroughs W18 to W20 open each site by its dev host ([docs/qa/WALKTHROUGHS.md](qa/WALKTHROUGHS.md)).
+
+## Members-only sites
+
+With `"access": "members-only"`, a visitor who doesn't hold a membership of the tribe sees a short landing page instead of the tribe's pages: the tribe's name, how to get an invitation, and a button to connect a wallet. Members see the whole site.
+
+- The claims page (`/claims`) stays open to everyone, so an invitation still works.
+- Connecting a wallet stays open. A member who connects sees the site at once; nothing reloads.
+- The launch admin of a tribe in Setup sees the whole site, so they can finish setting it up.
+
+**This is a landing page, not data protection.** The check runs in the browser, in the tribe shell (`DaoShell`, using `siteAccess()` in `apps/web/src/lib/site-config/access.ts`), after the page has loaded. The API routes stay open, and everything on chain (proposals, votes, the treasury, and who holds memberships) is public: anyone can read it through the API, an indexer, or tribes.build. Use members-only for a calmer front door, never to keep something secret.
+
+## Invitation links
+
+An invitation link opens the tribe's claims page ready to claim. There are two kinds, and neither needs storage:
+
+- **A list link**, `/claims?list=<id>`. On the Manage claims page, each open list has **Copy invitation link**. The claims page finds the invitee's allocation in the published list once they connect their wallet.
+- **A personal link**, `/claims?proof=<amount>.<hash>.<hash>…`. After a list is opened (or added to a proposal), **Download invitation links** saves a CSV with one link per wallet. The link carries that wallet's allocation and proof, so the invitee can claim even if the published list doesn't load. The proof only works for the wallet it was made for, and the claims page checks it against the list on chain before anything is signed, so the link is not a secret.
+
+The links are built and read in `apps/web/src/lib/minter/invite.ts`. On a site they use the site's own host and clean paths; on tribes.build they use `/dao/<slug>/claims`.
 
 ## Deploy
 

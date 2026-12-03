@@ -146,6 +146,37 @@
 **Priority:** P2
 **Depends on:** Circle v1 on testnet with the forfeit path tested
 
+## White-label sites
+
+### Recreate the showcase tribes after a testnet reset
+
+**What:** A script that recreates the three showcase tribes (Builder Market, Builder Auctions, and Builder Claims) from `presets/*/dao.json` after a testnet reset, and rewrites `daoId` in `sites/market`, `sites/auctions`, and `sites/club` to the new Token addresses.
+
+**Why:** A testnet reset removes every contract, so the showcase sites (`*.showcase.tribes.build`) would point at Token addresses that no longer exist, and the W18 to W20 walkthroughs would fail. Today recreating them is three manual `pnpm deploy:dao` runs (create, checklist, launch) and three hand edits.
+
+**Context:**
+- `scripts/deploy-dao.mjs` creates and launches a tribe from a config and writes `deploys/<network>-dao-<n>.json`; the script reads the new Token address from that file.
+- The configs need a fresh `nonce` and the builder testnet Manager (`deploys/builder-testnet-manager.json`), which itself may need redeploying first (`docs/MANAGER_DEPLOYMENT.md`).
+- After rewriting the sites, run `pnpm --dir apps/web codegen` and the sites walkthroughs (`docs/qa/WALKTHROUGHS.md`).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** the showcase sites (presets PR)
+
+### Custom-domain origins from the site registry
+
+**What:** Derive the origins a site host needs from `sites/*/site.json`: the CSP `connect-src` in `apps/web/src/lib/content-security-policy.ts`, `images.remotePatterns` in `apps/web/next.config.mjs`, and the WalletConnect project's allowed origins.
+
+**Why:** Sites on `*.showcase.tribes.build` share the platform's origins, so nothing extra is needed today. A customer's own domain (`tribe.example.org`) is a new origin: WalletConnect refuses it until the domain is added to the project's allowlist, and a site that loads images or calls services from its own domain needs them in the CSP and image patterns. Keeping these lists by hand is easy to forget when a site is added.
+
+**Context:**
+- Sign-in and transaction origins already follow the registry (`getAuthOrigin`, `docs/WHITE_LABEL_SITES.md`).
+- The CSP and image patterns can be generated at build from the registry, like `sites.generated.ts`. WalletConnect's allowlist lives in the WalletConnect dashboard, so the script can only list what to add, or a per-site project id can go in `site.json`.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the first site on a customer's own domain
+
 ## Build and dependencies
 
 ### Move to OpenZeppelin `v0.8.0` with soroban-sdk 28

@@ -24,12 +24,15 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { useSite } from '@/contexts/site-context';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
-import { activeNavKey, type DaoNavItem, type DaoNavKey, resolveDaoNav } from '@/lib/dao-nav';
+import { useAuthSession } from '@/lib/auth/client';
+import { activeNavKey, type DaoNavItem, type DaoNavKey, membersOnlyNav, resolveDaoNav } from '@/lib/dao-nav';
 import { canonicalDaoUrl } from '@/lib/dao-routes';
 import { docsHref } from '@/lib/site';
+import { siteAccess } from '@/lib/site-config/access';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
 import { DaoSwitcher, SiteMark } from './dao-switcher';
+import { MembersOnlyChecking, MembersOnlyLanding } from './members-only-landing';
 import { GUIDES_NAV_ITEM, NavRail, type ShellNavItem, TabBar } from './nav';
 import { ShellFrame } from './shell-frame';
 import { ThemeMenu } from './theme-menu';
@@ -78,6 +81,7 @@ export function DaoShell({ children }: { children: ReactNode }) {
   const { daoId, routeId, daoConfig } = useDaoContext();
   const site = useSite();
   const membership = useDaoMembership(daoConfig);
+  const authSession = useAuthSession();
   const hasDraft = useProposalComposerStore(selectHasDraft(membership.address || null, daoId));
   const [youOpen, setYouOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -91,10 +95,24 @@ export function DaoShell({ children }: { children: ReactNode }) {
   }, [pathname, routeId]);
   // Match tabs against the canonical path, so the active tab is right even before the swap lands.
   const canonicalPath = canonicalDaoUrl({ pathname }, routeId) ?? pathname;
-  const nav = useMemo(
+  const fullNav = useMemo(
     () => resolveDaoNav(routeId, daoConfig, { canManage: membership.canManage, site: site?.sections }),
     [daoConfig, routeId, membership.canManage, site]
   );
+  // Members-only sites: visitors without a membership see a landing page, with claims left open so an
+  // invitation still works. This hides pages, not data (see lib/site-config/access.ts).
+  const access = siteAccess({
+    access: site?.access,
+    pathname: canonicalPath,
+    sessionLoading: authSession.isLoading,
+    address: membership.address || null,
+    membershipLoading: membership.isLoading,
+    isMember: membership.isMember,
+    canManage: membership.canManage
+  });
+  const gated = site?.access === 'members-only' && !membership.isMember && !membership.canManage;
+  const nav = useMemo(() => (gated ? membersOnlyNav(fullNav) : fullNav), [fullNav, gated]);
+  const claimsItem = fullNav.rail.concat(fullNav.more).find((item) => item.key === 'claims') ?? null;
   const decorate = (item: DaoNavItem) => toShellItem(item, item.key === 'vote' && hasDraft);
   const tabs = nav.tabs.map(decorate);
   const rail = nav.rail.map(decorate);
@@ -184,7 +202,18 @@ export function DaoShell({ children }: { children: ReactNode }) {
         </>
       }
     >
-      {children}
+      {access === 'open' ? (
+        children
+      ) : access === 'checking' ? (
+        <MembersOnlyChecking />
+      ) : (
+        <MembersOnlyLanding
+          name={name}
+          image={daoConfig.image}
+          seed={daoConfig.tokenContractId}
+          claims={claimsItem ? { href: claimsItem.href, label: claimsItem.label } : null}
+        />
+      )}
     </ShellFrame>
   );
 }

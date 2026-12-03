@@ -15,10 +15,14 @@ const state = vi.hoisted(() => ({
   canClose: undefined as boolean | undefined,
   openLists: undefined as unknown,
   driveCode: { data: undefined, error: undefined, isLoading: true } as Record<string, unknown>,
-  propose: vi.fn()
+  propose: vi.fn(),
+  search: ''
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(state.search)
+}));
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate: vi.fn() }), default: vi.fn() }));
 vi.mock('@/contexts/dao-context', () => ({
   useDaoContext: () => ({ daoId: 'CTOKEN', routeId: 'lantern-club', daoConfig: state.config }),
@@ -315,5 +319,52 @@ describe('The code holding a launch drive\u2019s payments', () => {
     expect(render()).not.toContain('Claims code hash');
     state.claims = { ...claimsState([openDrive]), live: true };
     expect(render()).not.toContain('Claims code hash');
+  });
+});
+
+describe('An invitation link', () => {
+  const proof = 'a'.repeat(64);
+  beforeEach(() => {
+    state.search = '';
+    state.claims = claimsState([{ ...baseList, assurance: null }]);
+    state.config = { name: 'testnet', passphrase: PASSPHRASE, tokenContractId: TOKEN, status: 'operational' };
+    state.canManage = false;
+  });
+  afterAll(() => {
+    state.search = '';
+  });
+
+  it('says nothing without one', () => {
+    expect(render()).not.toContain('You have an invitation');
+  });
+
+  it('names the list it invites to', () => {
+    state.search = `list=${baseList.listId}`;
+    expect(render()).toContain('You have an invitation');
+    expect(render()).toContain(`claim list ${baseList.listId + 1}`);
+  });
+
+  it('fills in the proof it carries', () => {
+    state.search = `proof=5.${proof}`;
+    const html = render();
+    expect(html).toContain('You have an invitation');
+    // The proof box is open and holds the link's allocation and proof, ready for "Check proof".
+    expect(html).toContain(`{&quot;amount&quot;:&quot;5&quot;,&quot;proof&quot;:[&quot;${proof}&quot;]}`);
+  });
+
+  it('says so when the proof in the link is damaged', () => {
+    state.search = 'proof=5.abc';
+    expect(render()).toContain('This invitation link is damaged');
+  });
+
+  it('is ignored on the manage view, which offers a link to copy instead', () => {
+    state.search = `list=${baseList.listId}`;
+    const html = render(true);
+    expect(html).not.toContain('You have an invitation');
+    expect(html).toContain('Copy invitation link');
+  });
+
+  it('is not offered to copy from the member view', () => {
+    expect(render()).not.toContain('Copy invitation link');
   });
 });

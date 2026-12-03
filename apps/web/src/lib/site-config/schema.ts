@@ -63,7 +63,13 @@ export const siteConfigSchema = z
         /** Menu labels to use instead of the defaults, such as { "vote": "Decisions" }. */
         labels: z.partialRecord(z.enum(SITE_SECTIONS), z.string().trim().min(1).max(24)).optional()
       })
-      .default({})
+      .default({}),
+    /**
+     * Who sees the tribe's pages. On a members-only site, visitors who don't hold a membership see a
+     * landing page instead (claims and sign-in stay open). It is a landing page, not data protection:
+     * the API and on-chain data stay public.
+     */
+    access: z.enum(['public', 'members-only']).default('public')
   })
   .strict();
 
@@ -86,7 +92,7 @@ export type SiteAssets = Partial<Record<SiteAssetKind, string>>;
 export type SiteConfig = z.infer<typeof siteConfigSchema> & { theme?: SiteTheme; assets?: SiteAssets };
 
 /** What the browser needs to know about the site it is on. */
-export type PublicSite = Pick<SiteConfig, 'id' | 'name' | 'daoId' | 'sections'> & {
+export type PublicSite = Pick<SiteConfig, 'id' | 'name' | 'daoId' | 'sections' | 'access'> & {
   /** The site's logo as an absolute URL, when it has one. */
   logo?: string;
 };
@@ -101,6 +107,7 @@ export function publicSite(site: SiteConfig, origin: URL): PublicSite {
     name: site.name,
     daoId: site.daoId,
     sections: site.sections,
+    access: site.access,
     ...(site.assets?.logo ? { logo: new URL(site.assets.logo, origin).href } : {})
   };
 }
