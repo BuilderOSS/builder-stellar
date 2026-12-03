@@ -1,6 +1,8 @@
 import { appliedTheme, expect, expectNoHorizontalScroll, test } from '../src/fixtures.ts';
 import {
   expectCleanLinks,
+  expectDefaultAppearance,
+  expectSiteColours,
   navLink,
   PLATFORM_ONLY_PATHS,
   showcaseSite,
@@ -24,6 +26,13 @@ const landing = (page: import('@playwright/test').Page) =>
 
 test.describe('W20 members-only club site', { tag: '@sites' }, () => {
   test.skip(!SITES_REACHABLE, 'Site walkthroughs need a local build: *.localhost hosts do not reach a preview.');
+
+  test('uses Warm Ink, as it has no theme.json', async ({ page, browser, theme }) => {
+    await page.goto(siteUrl(site, '/'));
+    expect(await appliedTheme(page)).toBe(theme);
+    await expectSiteColours(page, site);
+    await expectDefaultAppearance(browser, site);
+  });
 
   test('shows a signed-out visitor the landing page instead of tribe pages', async ({ page, theme }) => {
     expect(site.access).toBe('members-only');

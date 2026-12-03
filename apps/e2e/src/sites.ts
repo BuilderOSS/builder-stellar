@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { expect, type Page } from '@playwright/test';
+import { type Browser, expect, type Page } from '@playwright/test';
 
 import { E2E_BASE_URL } from './network.ts';
 import { E2E_ROOT } from './run.ts';
@@ -23,7 +23,12 @@ export type ShowcaseSite = {
   slug: string;
   devHost: string;
   access: 'public' | 'members-only';
+  /** sites/<id>/theme.json, when the site has one. */
+  theme: SiteTheme | null;
 };
+
+type Mode = 'light' | 'dark';
+type SiteTheme = { defaultMode?: Mode | 'system'; light?: Record<string, string>; dark?: Record<string, string> };
 
 const SLUGS: Record<string, string> = {
   market: 'builder-market',
@@ -39,6 +44,8 @@ export function showcaseSite(id: keyof typeof SLUGS): ShowcaseSite {
     devHosts: string[];
     access?: 'public' | 'members-only';
   };
+  const themeFile = resolve(E2E_ROOT, '../../sites', id, 'theme.json');
+  const theme = existsSync(themeFile) ? (JSON.parse(readFileSync(themeFile, 'utf8')) as SiteTheme) : null;
   const devHost = config.devHosts[0];
   if (!devHost) throw new Error(`sites/${id}/site.json has no dev host.`);
   return {
@@ -47,7 +54,8 @@ export function showcaseSite(id: keyof typeof SLUGS): ShowcaseSite {
     daoId: config.daoId,
     slug: SLUGS[id]!,
     devHost,
-    access: config.access ?? 'public'
+    access: config.access ?? 'public',
+    theme
   };
 }
 
@@ -86,3 +94,63 @@ export function navLink(page: Page, site: ShowcaseSite, label: string) {
 
 /** Platform pages that a site host never serves. */
 export const PLATFORM_ONLY_PATHS = ['/discover', '/create', '/platform', '/drafts', '/design'];
+
+/** The colour tokens the page resolved, and the body's background, for the theme checks. */
+async function pageColours(page: Page) {
+  return page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const token = (name: string) => root.getPropertyValue(`--colors-${name}`).trim().toUpperCase();
+    return {
+      canvas: token('canvas'),
+      primary: token('primary'),
+      ink: token('ink'),
+      body: getComputedStyle(document.body).backgroundColor
+    };
+  });
+}
+
+function rgb(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * The site's colours in the appearance the page shows: its theme.json values where it sets them, and
+ * tribes.build's Warm Ink everywhere else (read from the platform page in the same appearance).
+ */
+export async function expectSiteColours(page: Page, site: ShowcaseSite) {
+  const mode = (await page.locator('html').getAttribute('data-theme')) as Mode;
+  expect(await page.locator('html').getAttribute('data-theme-scope'), 'site theme scope').toBe('site');
+  const onSite = await pageColours(page);
+  const set = site.theme?.[mode] ?? {};
+  if (set.canvas) {
+    expect(onSite.canvas, `${site.id} canvas in ${mode}`).toBe(set.canvas.toUpperCase());
+    expect(onSite.body, `${site.id} page background in ${mode}`).toBe(rgb(set.canvas));
+  }
+  if (set.primary) expect(onSite.primary, `${site.id} primary in ${mode}`).toBe(set.primary.toUpperCase());
+  if (set.ink) expect(onSite.ink, `${site.id} ink in ${mode}`).toBe(set.ink.toUpperCase());
+
+  // Tokens the theme leaves alone keep Warm Ink: compare with tribes.build in the same appearance.
+  const unset = (['canvas', 'primary', 'ink'] as const).filter((token) => !set[token]);
+  if (!unset.length) return;
+  const back = page.url();
+  await page.goto(`${E2E_BASE_URL}/discover`);
+  expect(await page.locator('html').getAttribute('data-theme')).toBe(mode);
+  const platform = await pageColours(page);
+  for (const token of unset)
+    expect(onSite[token], `${site.id} ${token} keeps Warm Ink in ${mode}`).toBe(platform[token]);
+  await page.goto(back);
+}
+
+/** A first visit (no stored choice) opens in the site's `defaultMode`, dark when it sets none. */
+export async function expectDefaultAppearance(browser: Browser, site: ShowcaseSite) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(siteUrl(site, '/'));
+    const expected = site.theme?.defaultMode && site.theme.defaultMode !== 'system' ? site.theme.defaultMode : 'dark';
+    expect(await page.locator('html').getAttribute('data-theme'), `${site.id} first-visit appearance`).toBe(expected);
+  } finally {
+    await context.close();
+  }
+}

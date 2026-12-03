@@ -1,6 +1,8 @@
 import { appliedTheme, expect, expectNoHorizontalScroll, test } from '../src/fixtures.ts';
 import {
   expectCleanLinks,
+  expectDefaultAppearance,
+  expectSiteColours,
   navLink,
   pageHrefs,
   PLATFORM_ONLY_PATHS,
@@ -24,6 +26,13 @@ const other = showcaseSite('auctions');
 
 test.describe('W18 market site', { tag: '@sites' }, () => {
   test.skip(!SITES_REACHABLE, 'Site walkthroughs need a local build: *.localhost hosts do not reach a preview.');
+
+  test('uses its theme.json colours (green, opening in light)', async ({ page, browser, theme }) => {
+    await page.goto(siteUrl(site, '/'));
+    expect(await appliedTheme(page)).toBe(theme);
+    await expectSiteColours(page, site);
+    await expectDefaultAppearance(browser, site);
+  });
 
   test('serves the tribe at the root, with clean links through to Proposals', async ({ page, theme }) => {
     await page.goto(siteUrl(site, '/'));
