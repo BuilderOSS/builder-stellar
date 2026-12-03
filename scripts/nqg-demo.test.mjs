@@ -47,13 +47,14 @@ test('expected power: clamped, floor-scaled, members only', () => {
   assert.equal(expectedPower(152n * NQG_ONE, false), 0n);
 });
 
-test('the demo DAO config is locked, module-free, votes through the adapter, and validates', () => {
-  const adapter = `C${'Q'.repeat(55)}`;
+test('the demo DAO config is locked, module-free, chooses NQG, and validates', () => {
+  const nqgSource = `C${'Q'.repeat(55)}`;
   const config = demoDaoConfig(template, {
-    nonce: 7, owner: ADDRESSES.DAO_OWNER, founders: [ADDRESSES.DAO_OWNER, ADDRESSES.MEMBER_A], adapter, runId: 'r'
+    nonce: 7, owner: ADDRESSES.DAO_OWNER, founders: [ADDRESSES.DAO_OWNER, ADDRESSES.MEMBER_A], nqgSource, runId: 'r'
   });
   assert.deepEqual(config.tokenSettings, { transfersLocked: true, membersOnlyDelegation: true, daoRecovery: false });
-  assert.equal(config.governance.voteSource, adapter);
+  assert.deepEqual(config.governance.nqg, { source: nqgSource, decimals: 9, activationDelay: 120 });
+  assert.equal(config.governance.voteSource, undefined);
   assert.equal(config.governance.proposalThreshold, 1_000_000_000);
   assert.equal(config.claims, undefined);
   assert.equal(config.slug, 'nqg-demo-7');
@@ -70,4 +71,23 @@ test('refuses a network other than testnet', () => {
   });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr + r.stdout, /REFUSING/);
+});
+
+test('deploy-dao refuses an NQG config that is unlocked, combined, or out of bounds', () => {
+  const nqgSource = `C${'Q'.repeat(55)}`;
+  const base = demoDaoConfig(template, { nonce: 7, owner: ADDRESSES.DAO_OWNER, founders: [ADDRESSES.DAO_OWNER], nqgSource, runId: 'r' });
+  const dir = mkdtempSync(join(tmpdir(), 'nqg-demo-'));
+  const cases = [
+    [{ ...base, tokenSettings: { ...base.tokenSettings, transfersLocked: false } }, /transfersLocked/],
+    [{ ...base, governance: { ...base.governance, voteSource: nqgSource } }, /exclusive/],
+    [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, decimals: 19 } } }, /decimals/],
+    [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, activationDelay: 2_592_001 } } }, /activationDelay/]
+  ];
+  for (const [config, message] of cases) {
+    const path = join(dir, 'bad.json');
+    writeFileSync(path, JSON.stringify(config));
+    const r = spawnSync('node', [join(root, 'scripts/deploy-dao.mjs'), '--validate-only', path], { encoding: 'utf8' });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr + r.stdout, message);
+  }
 });

@@ -42,7 +42,8 @@ fn pending_adapter_dao() -> AdapterDao {
 
     let deployer = Address::generate(&e);
     let mut params = slug_params_with(&e, &deployer, 1, "adapter-dao", Vec::new(&e));
-    params.initial_config.governance.vote_source = Some(adapter_id.clone());
+    params.initial_config.governance.vote_source =
+        manager::VoteSource::Approved(adapter_id.clone());
     let dao = manager.create_dao(&params);
     // The token stays the membership NFT: the founder still needs one.
     DaoTokenContractClient::new(&e, &dao.token).mint(&deployer, &deployer);
@@ -141,7 +142,8 @@ fn withdrawn_approval_blocks_a_pending_adapter_dao() {
     );
     // A new DAO can't choose it either.
     let mut params = slug_params_with(&e, &Address::generate(&e), 2, "adapter-two", Vec::new(&e));
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source =
+        manager::VoteSource::Approved(adapter.address.clone());
     assert_eq!(
         manager.try_create_dao(&params),
         Err(Ok(M::VoteSourceNotApproved))

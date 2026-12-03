@@ -209,7 +209,22 @@ export const ManagerError = {
    * hash announced as the latest ClaimMinter at least `upgrade_delay()`
    * ledgers ago
    */
-  7148 : { message: "DriveCodeNotAllowed" }
+  7148 : { message: "DriveCodeNotAllowed" },
+  /**
+   * The vote source gives power only to holders of a membership token
+   * (`GatedVoteSourceApi`), and that token is not this DAO's Token
+   */
+  7149 : { message: "VoteSourceWrongToken" },
+  /**
+   * The vote source gates by membership, and the DAO's Token does not
+   * lock transfers, so a membership could be bought to gain its score
+   */
+  7150 : { message: "VoteSourceNeedsLockedToken" },
+  /**
+   * `VoteSource::Nqg` with `decimals` above 18 or an `activation_delay`
+   * above 30 days, or a `source` that does not answer `get_current_round`
+   */
+  7151 : { message: "InvalidNqgConfig" }
 }
 
 export type ManagerError = typeof ManagerError[keyof typeof ManagerError];
@@ -394,6 +409,22 @@ export interface UpgradeApprovedEvent {
 }
 
 /**
+ * `create_dao` deployed an NQG adapter as the DAO's vote source.
+ */
+export interface NqgVotesDeployedEvent {
+  name: "NqgVotesDeployed";
+  data: {
+    token_address: string;
+    adapter?: string;
+    /**
+     * The NQG governance contract the adapter copies scores from.
+     */
+    source?: string;
+    wasm_hash?: Uint8Array;
+  };
+}
+
+/**
  * Emitted by the constructor.
  */
 export interface ManagerInitializedEvent {
@@ -447,6 +478,16 @@ export interface AdminProposalCancelledEvent {
   data: {
     current_admin: string;
     cancelled_admin: string;
+  };
+}
+
+/**
+ * `set_current_nqg_votes`: new NQG DAOs get adapters from `wasm_hash`.
+ */
+export interface CurrentNqgVotesUpdatedEvent {
+  name: "CurrentNqgVotesUpdated";
+  data: {
+    wasm_hash?: Uint8Array;
   };
 }
 
@@ -548,6 +589,27 @@ export interface PendingDao {
 }
 
 /**
+ * Where a DAO's voting power comes from.
+ */
+ export type VoteSource =
+  /**
+   * The DAO's own Token: one membership, one vote.
+   */
+  { tag: "Token"; values: void } |
+  /**
+   * A vote source the Manager admin approved (`approve_vote_source`).
+   * Naming the DAO's own (predicted) Token is token-weighted voting.
+   */
+  { tag: "Approved"; values: readonly [string] } |
+  /**
+   * Neural Quorum Governance scores: `create_dao` deploys an NQG adapter
+   * (the current `NqgVotes` implementation) wired to this DAO's Token and
+   * Treasury. Needs `token_settings.transfers_locked`
+   * (docs/designs/nqg-compatibility.md).
+   */
+  { tag: "Nqg"; values: readonly [NqgVoteConfig] };
+
+/**
  * ClaimMinter creation config: the asset Setup lists are priced in, which
  * must be a Stellar Asset Contract.
  */
@@ -626,6 +688,27 @@ export interface DaoWasmHashes {
 }
 
 /**
+ * What `create_dao` deploys the DAO's NQG adapter with.
+ */
+export interface NqgVoteConfig {
+  /**
+   * Seconds between the end of staging and the earliest activation, at
+   * most `common::MAX_NQG_ACTIVATION_DELAY`.
+   */
+  activation_delay: bigint;
+  /**
+   * Decimal places of one vote, at most `common::NQG_DECIMALS` (9 matches
+   * SCF's own token).
+   */
+  decimals: number;
+  /**
+   * The NQG governance contract scores are copied from. Its admin decides
+   * every score, so it is the party members trust.
+   */
+  source: string;
+}
+
+/**
  * The Governor's settings at creation. `create_dao` checks the bounds; the
  * launch admin may change them in Setup.
  */
@@ -643,12 +726,10 @@ export interface GovernanceConfig {
    */
   quorum_bps: number;
   /**
-   * Where voting power comes from: `None` (or the DAO's own token) for
-   * token-weighted voting, else a vote source the Manager admin approved
-   * (`approve_vote_source`). Permanent once the DAO is created
+   * Where voting power comes from. Permanent once the DAO is created
    * (docs/designs/governance-adapter.md).
    */
-  vote_source: string | null;
+  vote_source: VoteSource;
   /**
    * Seconds from `propose` to the start of voting
    * (`common::MIN_GOVERNANCE_DELAY ..= common::MAX_GOVERNANCE_DELAY`).
@@ -964,5 +1045,5 @@ export interface UpgradeDelayChangedEvent {
     effective_ledger?: number;
   };
 }
-    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | MigratedEvent | UpgradeDelayChangedEvent;
+    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | NqgVotesDeployedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | CurrentNqgVotesUpdatedEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | MigratedEvent | UpgradeDelayChangedEvent;
     

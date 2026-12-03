@@ -48,6 +48,16 @@ export const NETWORKS = ['testnet', 'local'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * A send whose outcome is unknown: a network failure, a timeout, or any failure after the CLI reported
+ * "Sending transaction" (the transaction may have landed and only its reply was lost). Re-read state, never assume.
+ */
+export function isTransient(text) {
+  const t = String(text ?? '');
+  return /Sending transaction/i.test(t) ||
+    /client error \(SendRequest\)|timed out|ETIMEDOUT|ECONNRESET|503 Service|502 Bad Gateway|TRY_AGAIN_LATER/i.test(t);
+}
+
 export function errorCode(text) {
   const match = String(text ?? '').match(/Error\(Contract,\s*#(\d+)\)/);
   return match ? Number(match[1]) : null;
@@ -131,7 +141,7 @@ export function cliCaller({ source, network, run = runQuiet }) {
     sim: (id, method, params) => invoke(id, method, params, false),
     send(id, method, params) {
       const r = invoke(id, method, params, true);
-      if (!r.ok) throw Object.assign(new Error(`${method} failed: ${r.text.slice(0, 500)}`), { code: r.code });
+      if (!r.ok) throw Object.assign(new Error(`${method} failed: ${r.text.slice(0, 500)}`), { code: r.code, transient: r.code === null && isTransient(r.text) });
       return { value: r.value, txHash: r.txHash };
     }
   };
@@ -141,7 +151,22 @@ export function cliCaller({ source, network, run = runQuiet }) {
  * Bring the adapter up to NQG's current round. Returns { status, epoch?, txs } where status is one of
  * up-to-date, source-unavailable, empty-round, empty-epoch, waiting (with activatesAt), activated.
  */
-export async function sync({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
+export async function sync(opts) {
+  const { pollMs = 15_000, log = console.log } = opts;
+  // A send that failed in transit may have landed: wait, then resume from the adapter's state (every step
+  // re-reads it), rather than resending blindly.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await syncOnce(opts);
+    } catch (error) {
+      if (!error?.transient || attempt >= 4) throw error;
+      log(`  network error while sending; re-reading the adapter's state (${attempt + 1}/4)`);
+      await sleep(pollMs);
+    }
+  }
+}
+
+async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
   const txs = [];
   const started = Date.now();
   const sent = (label, r) => { txs.push({ step: label, txHash: r.txHash }); log(`  ${label}${r.txHash ? ` (tx ${r.txHash})` : ''}`); return r; };

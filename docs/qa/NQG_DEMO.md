@@ -1,13 +1,54 @@
 # NQG testnet demonstration: run record
 
-The record of one run of `scripts/nqg-demo.mjs` on testnet: the demonstration that
+The record of runs of `scripts/nqg-demo.mjs` on testnet: the demonstration that
 [nqg-compatibility.md](../designs/nqg-compatibility.md) §2 describes, for the SCF #44 Tranche 2 NQG deliverable. The
-runbook is in [DAO deployment](../DAO_DEPLOYMENT.md). The contracts are throwaway: a demo Manager built from this
-branch, not the dev or production Manager.
+runbook is in [DAO deployment](../DAO_DEPLOYMENT.md). The contracts are throwaway: demo Managers built from these
+branches, not the dev or production Manager.
+
+## Run 2: the Manager deploys the adapter
+
+**Run:** 2026-12-03, branch `feat/nqg-factory`. **Result:** 71 checks passed, 0 failed.
+
+The same scenario as run 1, with the adapter created by `create_dao` (`VoteSource::Nqg`) instead of being deployed and
+approved by hand ([governance-adapter.md](../designs/governance-adapter.md) §4a):
+
+1. The `nqg-votes` WASM (sha256 `903ac1a2…d8cc65`) was uploaded, registered as `NqgVotes`, and made current with
+   `set_current_nqg_votes`. This is the one-time platform step.
+2. `create_dao` with `governance.nqg` deployed the tribe's adapter at `predict_vote_adapter`, gating by the new locked
+   Token and governed by the new Treasury. The adapter is not on the approval list, and the tribe launched on its code.
+3. Scores, powers, quorum (36.12), and votes are identical to run 1. MEMBER_A voted for with 126.2, DAO_OWNER against
+   with 113.0 (233.0 in epoch 2). The proposal succeeded, and the Treasury executed it on the adapter.
+
+Testnet RPC dropped several replies during this run, and one proposal's voting window closed while the run was
+stalled. The keeper and the demo now re-read chain state after a lost reply instead of failing or resending, and this
+run used a clean state.
+
+| Contract | Address |
+|---|---|
+| Demo Manager | [`CCY4YF23…3GEW6`](https://stellar.expert/explorer/testnet/contract/CCY4YF23BIQS4LNU4FIM5CVM7C4OHHVMMJYOBQPQEWBFTKT3EIK3GEW6) |
+| SCF NQG governance | [`CALXINQE…4XTGZL`](https://stellar.expert/explorer/testnet/contract/CALXINQEWJI2X6VYC5CFLNP5VJITXIAVY7FX5PVDWM44PZCTD44XTGZL) |
+| `nqg-votes` adapter (deployed by the Manager) | [`CBGWZG5X…MSFDSG`](https://stellar.expert/explorer/testnet/contract/CBGWZG5XDK3RFOZJDIQNGZQPR26D6HBBNHHTEAETGGUZSZGBU4MSFDSG) |
+| Token | [`CBNRGFVS…RLOCFG`](https://stellar.expert/explorer/testnet/contract/CBNRGFVS2D44MTSDLP3FB4H73K5QKU3734773LKZJZF4EBEJWTRLOCFG) |
+| Governor | [`CBEE6PLE…MVXKL`](https://stellar.expert/explorer/testnet/contract/CBEE6PLEZ6Y3GSDVZUDRMFNQ5CMSCNVM5TVOIDIZVEYUPJVHVLNMVXKL) |
+| Treasury | [`CCHKRN2U…YSBCYF`](https://stellar.expert/explorer/testnet/contract/CCHKRN2UBB6WF2VMWUOFFH3LTNUJLMW46TNQSRRKWILNQG56JIYSBCYF) |
+
+| Step | Transaction |
+|---|---|
+| Upload `nqg_votes.wasm` | [`8dc163b6…`](https://stellar.expert/explorer/testnet/tx/8dc163b65dce938387c48673259a09070f4528095bd419543516e54fb1e8407b) |
+| `register_implementation("NqgVotes")` | [`6ff8e487…`](https://stellar.expert/explorer/testnet/tx/6ff8e487470e5ef5920640ebeb4fc173a3fbc74acb7659cae7d716b95a2faf9e) |
+| `set_current_nqg_votes` | [`f6d1f20f…`](https://stellar.expert/explorer/testnet/tx/f6d1f20f401a3a36cb8f6c0b925a2874c4f26003a2638884dc28b80610cd3f03) |
+| `create_dao` (deploys the adapter) | [`c7b756c0…`](https://stellar.expert/explorer/testnet/tx/c7b756c0269066d33f1590060894bc36ed423ecfedfc8ef42a8f9d318acd92cd) |
+| Propose | [`c90ed608…`](https://stellar.expert/explorer/testnet/tx/c90ed608368e53b1edc42d8814d36a113d0b2a2aace92cf65f70c660e0097e8f) |
+| Keeper: activate epoch 2 | [`28784046…`](https://stellar.expert/explorer/testnet/tx/2878404602cd7664758cb68b0d1b72cf1c943966edf8a06fcc3cdac563aed73b) |
+| MEMBER_A votes for (126.2) | [`18dd95c9…`](https://stellar.expert/explorer/testnet/tx/18dd95c9c50506c8088c8098fd32b8d418e37bdc2a9c3149073cc44d5096fa4c) |
+| DAO_OWNER votes against (113.0) | [`2894bf34…`](https://stellar.expert/explorer/testnet/tx/2894bf3456979c73113aa127dd53034e837d608f53fdd5b252a738a5bdcc0b62) |
+| Treasury executes on the adapter | [`33896794…`](https://stellar.expert/explorer/testnet/tx/338967947e3200747f5cf999441982ad08fc36bf28ede476d2600dca66f8d597) |
+
+## Run 1: an adapter deployed and approved by hand
 
 **Run:** 2026-12-03, branch `feat/nqg-demo` (on `feat/nqg-adapter`). **Result:** 43 checks passed, 0 failed.
 
-## What ran
+### What ran
 
 1. **SCF's NQG contract.** `governance` from `stellar/stellar-community-fund-contracts` at `c9db8e8`, built with this
    repository's pinned toolchain (sha256 `c2001189…bb6031`). It was deployed at round 1 with SCF's example layers
@@ -23,7 +64,7 @@ branch, not the dev or production Manager.
    before voting opened. The proposal was still counted on epoch 1, its snapshot. It succeeded, and the Treasury
    executed it on the adapter.
 
-## Scores and voting power
+### Scores and voting power
 
 NQG scores are 18-decimal fixed point; adapter power is in 9 decimals (a score of 1.0 is `1 000 000 000`).
 
@@ -41,7 +82,7 @@ against with 113.0, its epoch 1 weight; with its epoch 2 weight of 233.0 it woul
 outsider, the account with the highest score, could not propose. After execution, the adapter's activation delay was
 90 seconds, and a proposal created then would use epoch 2.
 
-## Contracts
+### Contracts
 
 | Contract | Address |
 |---|---|
@@ -52,7 +93,7 @@ outsider, the account with the highest score, could not propose. After execution
 | Governor | [`CC4Z326M…625TT`](https://stellar.expert/explorer/testnet/contract/CC4Z326MWJBGJJFRGXP3S7PC4VW2745BGRJO4EZEWOSM6W3BKQN625TT) |
 | Treasury | [`CDQF7WDD…QSEFH`](https://stellar.expert/explorer/testnet/contract/CDQF7WDDAYWVAGB7QCEVLTXPFA2Y7K3JJ2KHOT5OE4FV5AXLMVOQSEFH) |
 
-## Key transactions
+### Key transactions
 
 | Step | Transaction |
 |---|---|
@@ -66,7 +107,7 @@ outsider, the account with the highest score, could not propose. After execution
 | DAO_OWNER votes against (113.0) | [`2fd3f639…`](https://stellar.expert/explorer/testnet/tx/2fd3f63956bf7f5b8a7d4d1e1eea32c62d044f2d2cbafdc2626d898b58950a83) |
 | Treasury executes on the adapter | [`6575e973…`](https://stellar.expert/explorer/testnet/tx/6575e973b598721d35e5c52abd6071fe30c2fa7c7b8259dc093be2ba711b4856) |
 
-## Found while running
+### Found while running
 
 SCF's upload script passes neuron and layer ids as `{"string":"0"}`. A current stellar CLI accepts that but stores
 it as literal text, so `calculate_voting_powers` then fails with `NeuronResultNotSet` (7). The demo passes the ids

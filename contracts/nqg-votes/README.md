@@ -35,20 +35,27 @@ get_votes(account); get_votes_at_checkpoint(account, ledger)
 get_total_supply(); get_total_supply_at_checkpoint(ledger)
 voting_supply_at_previous_ledger()  = get_total_supply_at_checkpoint(current - 1)
 get_delegate(account) = Some(account); delegate(..) fails ActionNotSupported
-decimals(); name(); membership_token(); config()
+decimals(); name(); membership_token(); admin(); config()
 epoch(id); active_epoch(); pending_epoch(); checkpoints()
 ```
 
 ## Deploying one for a tribe
 
-One adapter serves one tribe. `membership_token` is the tribe's Token and `admin` its Treasury, so deploy the
-adapter before `create_dao`, with both from the Manager's `predict_addresses(creator, nonce)`. Then:
+One adapter serves one tribe: `membership_token` is the tribe's Token and `admin` its Treasury. The Manager deploys
+it ([governance-adapter.md](../../docs/designs/governance-adapter.md) §4a):
 
-- The Manager admin approves it (`approve_vote_source`).
-- The tribe is created with the adapter as `vote_source` and `token_settings.transfers_locked = true`. The Manager
-  refuses an adapter that gates by another token (`VoteSourceWrongToken`, 7149) or a Token without locked
-  transfers (`VoteSourceNeedsLockedToken`, 7150), at create and again at launch.
+- Once per platform, the Manager admin registers this WASM as `NqgVotes` and runs `set_current_nqg_votes(hash)`.
+- A founder calls `create_dao` with `vote_source: Nqg { source, decimals, activation_delay }` and
+  `token_settings.transfers_locked = true`. The Manager deploys the adapter at `predict_vote_adapter(deployer, nonce)`,
+  wired to the new Token and Treasury, and makes it the Governor's vote source. No per-tribe approval is needed:
+  launch accepts the adapter because it runs a registered, non-revoked `NqgVotes` implementation and its `admin()` is
+  the tribe's Treasury.
 - The first epoch is synced before launch: launch needs a nonzero total.
+
+The Manager refuses a Token without locked transfers (`VoteSourceNeedsLockedToken`, 7150), `decimals` above 18 or a
+delay above 30 days, and a `source` that doesn't answer `get_current_round` (`InvalidNqgConfig`, 7151). An adapter
+deployed by hand for predicted addresses and approved by address (`approve_vote_source`) also works; the Manager then
+checks that it gates by the tribe's own Token (`VoteSourceWrongToken`, 7149).
 
 `decimals` (9 matches SCF's own token) and `membership_token` never change, so every epoch is in the same units and
 behind the same gate. The proposal threshold and quorum are in adapter units: with 9 decimals, `1_000_000_000` is a

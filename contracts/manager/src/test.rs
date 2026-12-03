@@ -293,7 +293,7 @@ fn test_create_dao_when_paused_fails() {
                 queue_delay: 1,
                 proposal_threshold: 1,
                 quorum_bps: 1,
-                vote_source: None,
+                vote_source: crate::storage::VoteSource::Token,
             },
             modules: soroban_sdk::vec![
                 &env,
@@ -725,7 +725,7 @@ fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
                 queue_delay: 300,
                 proposal_threshold: 1,
                 quorum_bps: 1000,
-                vote_source: None,
+                vote_source: crate::storage::VoteSource::Token,
             },
             modules: soroban_sdk::vec![
                 env,
@@ -4050,7 +4050,8 @@ fn create_dao_accepts_only_approved_vote_sources() {
     let adapter = mock_adapter(&env);
 
     let mut params = dao_params(&env, &deployer, 1);
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(adapter.address.clone());
     assert_eq!(
         client.try_create_dao(&params),
         Err(Ok(ManagerError::VoteSourceNotApproved))
@@ -4062,7 +4063,8 @@ fn create_dao_accepts_only_approved_vote_sources() {
     // Naming the DAO's own (predicted) token is token-weighted voting.
     let mut own = dao_params(&env, &deployer, 2);
     let predicted = client.predict_addresses(&deployer, &2);
-    own.initial_config.governance.vote_source = Some(predicted.token);
+    own.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(predicted.token);
     assert!(client.try_create_dao(&own).is_ok());
 }
 
@@ -4148,7 +4150,8 @@ fn create_dao_requires_a_gated_source_to_gate_by_its_locked_token() {
     client.approve_vote_source(&adapter.address, &true, &name);
 
     let mut params = dao_params(&env, &deployer, 1);
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(adapter.address.clone());
     params.initial_config.token_settings.transfers_locked = false;
     assert_eq!(
         client.try_create_dao(&params),
@@ -4160,7 +4163,8 @@ fn create_dao_requires_a_gated_source_to_gate_by_its_locked_token() {
     client.approve_vote_source(&elsewhere.address, &true, &name);
     let mut wrong = params.clone();
     wrong.initial_config.token_settings.transfers_locked = true;
-    wrong.initial_config.governance.vote_source = Some(elsewhere.address.clone());
+    wrong.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(elsewhere.address.clone());
     assert_eq!(
         client.try_create_dao(&wrong),
         Err(Ok(ManagerError::VoteSourceWrongToken))
@@ -4224,6 +4228,136 @@ fn launch_refuses_a_gated_source_naming_another_token() {
         client.try_launch_dao(&token, &launch_cfg(&env)),
         Err(Ok(ManagerError::VoteSourceWrongToken))
     );
+}
+
+// NQG chosen at creation: the Manager deploys the adapter (VoteSource::Nqg)
+
+/// Register a stub `NqgVotes` implementation (six constructor arguments) and
+/// make it current; returns its hash.
+fn register_nqg_stub(env: &Env, client: &ManagerContractClient) -> BytesN<32> {
+    let hash =
+        env.deployer()
+            .upload_contract_wasm(stub_wasm(env, "NqgVotes", 6, ("initialize", 0)));
+    client.register_implementation(
+        &String::from_str(env, "NqgVotes"),
+        &String::from_str(env, "1"),
+        &hash,
+    );
+    hash
+}
+
+fn nqg_choice(env: &Env) -> crate::storage::VoteSource {
+    let nqg = env.register(NqgSourceMock, (Address::generate(env), 1u32));
+    crate::storage::VoteSource::Nqg(crate::storage::NqgVoteConfig {
+        source: nqg,
+        decimals: 9,
+        activation_delay: 3_600,
+    })
+}
+
+#[test]
+fn set_current_nqg_votes_takes_only_an_active_nqg_votes_hash() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    assert_eq!(client.current_nqg_votes(), None);
+    let missing = BytesN::from_array(&env, &[7; 32]);
+    assert_eq!(
+        client.try_set_current_nqg_votes(&missing),
+        Err(Ok(ManagerError::ImplementationNotFound))
+    );
+    // A registered hash under another name.
+    let token = client.current_implementations().unwrap().token;
+    assert_eq!(
+        client.try_set_current_nqg_votes(&token),
+        Err(Ok(ManagerError::InvalidImplementationName))
+    );
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+    assert_eq!(client.current_nqg_votes(), Some(hash));
+}
+
+#[test]
+fn create_dao_with_nqg_deploys_the_adapter_at_its_predicted_address() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let deployer = Address::generate(&env);
+    let mut params = dao_params(&env, &deployer, 1);
+    params.initial_config.governance.vote_source = nqg_choice(&env);
+    params.initial_config.token_settings.transfers_locked = true;
+
+    // No NqgVotes implementation set yet.
+    assert_eq!(
+        client.try_create_dao(&params),
+        Err(Ok(ManagerError::CurrentImplementationsNotSet))
+    );
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+
+    let predicted = client.predict_vote_adapter(&deployer, &1);
+    client.create_dao(&params);
+    assert_eq!(
+        predicted.executable(),
+        Some(soroban_sdk::Executable::Wasm(hash.clone()))
+    );
+    // The NqgVotesDeployed event names the adapter and its source.
+    use soroban_sdk::testutils::Events as _;
+    let published = std::format!("{:?}", env.events().all());
+    assert!(
+        published.contains("nqg_votes_deployed"),
+        "NqgVotesDeployed emitted"
+    );
+
+    // Revoking the implementation stops new NQG DAOs.
+    client.revoke_implementation(&hash);
+    let mut again = dao_params(&env, &deployer, 2);
+    again.initial_config.governance.vote_source = nqg_choice(&env);
+    again.initial_config.token_settings.transfers_locked = true;
+    assert_eq!(
+        client.try_create_dao(&again),
+        Err(Ok(ManagerError::ImplementationNotFound))
+    );
+}
+
+#[test]
+fn create_dao_with_nqg_checks_the_token_and_the_config() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+    let deployer = Address::generate(&env);
+    let base = {
+        let mut p = dao_params(&env, &deployer, 1);
+        p.initial_config.governance.vote_source = nqg_choice(&env);
+        p.initial_config.token_settings.transfers_locked = true;
+        p
+    };
+    let with = |f: &dyn Fn(&mut crate::storage::NqgVoteConfig)| {
+        let mut p = base.clone();
+        if let crate::storage::VoteSource::Nqg(ref mut c) = p.initial_config.governance.vote_source
+        {
+            f(c);
+        }
+        p
+    };
+
+    let mut unlocked = base.clone();
+    unlocked.initial_config.token_settings.transfers_locked = false;
+    assert_eq!(
+        client.try_create_dao(&unlocked),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+    for bad in [
+        with(&|c| c.decimals = 19),
+        with(&|c| c.activation_delay = common::MAX_NQG_ACTIVATION_DELAY + 1),
+        // A source that is not an NQG contract.
+        with(&|c| c.source = Address::generate(&env)),
+    ] {
+        assert_eq!(
+            client.try_create_dao(&bad),
+            Err(Ok(ManagerError::InvalidNqgConfig))
+        );
+    }
+    assert!(client.try_create_dao(&base).is_ok());
 }
 
 #[test]

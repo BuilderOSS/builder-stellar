@@ -117,11 +117,17 @@ describe('one current creation configuration', () => {
   });
   it('is token-weighted unless an approved vote source is chosen', () => {
     const config = valid();
-    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toBeNull();
+    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toEqual({
+      tag: 'Token',
+      values: undefined
+    });
     const adapter = StrKey.encodeContract(Buffer.alloc(32, 1));
     config.governance.voteSource = adapter;
     expect(createDaoSchema.safeParse(config).success).toBe(true);
-    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toBe(adapter);
+    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toEqual({
+      tag: 'Approved',
+      values: [adapter]
+    });
   });
   it('scales the threshold, entered in whole votes, by the vote source decimals', () => {
     const config = valid();

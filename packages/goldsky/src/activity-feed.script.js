@@ -210,6 +210,8 @@ function invoke(data) {
     ImplementationRevoked: 'manager.implementation_revoked',
     ImplementationRegistered: 'manager.implementation_registered',
     VoteSourceApproved: 'manager.vote_source_approved',
+    NqgVotesDeployed: 'manager.nqg_votes_deployed',
+    CurrentNqgVotesUpdated: 'manager.current_nqg_votes_updated',
     // An NQG tribe's vote adapter copying NQG rounds in (contracts/nqg-votes).
     EpochOpened: 'nqg-votes.epoch_opened',
     EpochStaged: 'nqg-votes.epoch_staged',
@@ -330,6 +332,8 @@ function invoke(data) {
     ImplementationRevoked: 'Implementation revoked',
     ImplementationRegistered: 'Implementation registered',
     VoteSourceApproved: 'Vote source approval changed',
+    NqgVotesDeployed: 'NQG vote source created',
+    CurrentNqgVotesUpdated: 'NQG vote source code updated',
     EpochOpened: 'NQG round copy started',
     EpochStaged: 'NQG scores copied',
     EpochActivated: 'NQG scores now count',
@@ -537,6 +541,8 @@ function invoke(data) {
     EpochAbandoned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' dropped' + (pick(data, ['by_admin']) === 'true' ? ' by the tribe' : ' (it could no longer count)'); },
     SourceSet: function() { return 'Scores now come from NQG contract ' + (pick(data, ['source']) || '?'); },
     ActivationDelaySet: function() { return 'New NQG rounds now wait ' + (pick(data, ['activation_delay']) || '?') + ' seconds before they count'; },
+    NqgVotesDeployed: function() { return 'NQG vote source ' + (pick(data, ['adapter']) || '?') + ' created, with scores from ' + (pick(data, ['source']) || '?'); },
+    CurrentNqgVotesUpdated: function() { var h = pick(data, ['wasm_hash']); return 'New NQG tribes get vote source code ' + (h ? String(h).slice(0, 8) : '?'); },
     VoteSourceApproved: function() {
       var name = pick(data, ['name']) || 'unknown';
       return (pick(data, ['approved']) === 'true' ? 'Vote source approved: ' : 'Vote source withdrawn: ') + name;

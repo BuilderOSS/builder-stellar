@@ -136,4 +136,7 @@ pub enum ManagerError {
     /// The vote source gates by membership, and the DAO's Token does not
     /// lock transfers, so a membership could be bought to gain its score
     VoteSourceNeedsLockedToken = 7150,
+    /// `VoteSource::Nqg` with `decimals` above 18 or an `activation_delay`
+    /// above 30 days, or a `source` that does not answer `get_current_round`
+    InvalidNqgConfig = 7151,
 }

@@ -114,14 +114,14 @@
 
 ## Governance
 
-### NQG: scheduled keeper, create flow, and approval
+### NQG: scheduled keeper and create flow
 
-**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`), the keeper (`scripts/nqg-keeper.mjs`), and the testnet demo (`scripts/nqg-demo.mjs`), to choose NQG from the app:
-- **Approval.** Today each tribe's adapter needs its own Manager approval, so nobody can create an NQG tribe without the platform admin. Approve by WASM hash, or add a Manager-deployed adapter factory that also deploys the adapter for the predicted addresses (governance-adapter.md §10).
+**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), and the testnet demo (`scripts/nqg-demo.mjs`), to choose NQG from the app:
+- **Release.** Ship the Manager's `VoteSource` change with the web app behind a paused factory. Add `nqg-votes` to the release manifests, then `register_implementation("NqgVotes", …)` and `set_current_nqg_votes` (governance-adapter.md §9).
 - **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
-  - Enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`), only on locked tokens.
-  - Deploy the adapter for the predicted addresses before `create_dao` (or through the factory).
+  - Enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`) when `current_nqg_votes` is set, and only on locked tokens. Send `{ tag: 'Nqg', values: [{ source, decimals, activation_delay }] }`.
+  - Name the NQG contract and its admin before the founder signs: that admin sets every score.
   - Show the epoch's age, "voting starts after the first NQG round is synced", and "re-sync after a membership change" on membership proposals.
   - Map the 7900 error block in `contract-errors.ts`.
 
@@ -129,7 +129,7 @@
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** a contracts release that ships the Manager's locked-token gate (7149, 7150) to the testnet Manager. Pointing a tribe at SDF's own scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+**Depends on:** the release above. Pointing a tribe at SDF's own scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -178,6 +178,10 @@
 ### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
 
 `apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
+
+### The Manager deploys NQG adapters (2026-12-03)
+
+`GovernanceConfig.vote_source` is now an enum: `Token`, `Approved(address)`, or `Nqg { source, decimals, activation_delay }`. For `Nqg`, `create_dao` deploys the tribe's adapter from the current `NqgVotes` implementation (`set_current_nqg_votes`), wired to the new Token and Treasury, and launch accepts it by its code, so no per-tribe approval is needed (governance-adapter.md §4a). `scripts/nqg-demo.mjs` runs this path on testnet.
 
 ### NQG vote adapter contract (2026-12-02)
 

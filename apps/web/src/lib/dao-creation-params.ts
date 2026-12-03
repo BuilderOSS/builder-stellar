@@ -84,8 +84,11 @@ export function formDataToCreationParams(
         proposal_threshold:
           BigInt(data.governance.proposalThreshold) *
           10n ** BigInt(data.governance.voteSource ? (data.governance.voteSourceDecimals ?? 0) : 0),
-        // Token-weighted unless the creator chose an approved vote source.
-        vote_source: data.governance.voteSource || null
+        // Token-weighted unless the creator chose an approved vote source. The Manager can also deploy an
+        // NQG adapter ({ tag: 'Nqg' }); the create flow does not offer it yet (TODOS.md).
+        vote_source: data.governance.voteSource
+          ? { tag: 'Approved', values: [data.governance.voteSource] as const }
+          : { tag: 'Token', values: undefined }
       }
     }
   };

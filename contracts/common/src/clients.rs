@@ -6,7 +6,7 @@
 //! call is type-checked against these declarations. Keep each signature in
 //! sync with the callee's contract implementation.
 
-use soroban_sdk::{contractclient, Address, BytesN, Env, String, Symbol, Val, Vec};
+use soroban_sdk::{contractclient, Address, BytesN, Env, Map, String, Symbol, Val, Vec, I256};
 
 /// NFT token surface used by the Manager, Minter, Auction, Marketplace and
 /// Metadata.
@@ -100,6 +100,24 @@ pub trait VoteSourceApi {
     /// Decimal places of one vote. The Token has none (it isn't asked);
     /// adapters report theirs so clients can display power as units.
     fn decimals(e: &Env) -> u32;
+}
+
+/// The two reads of an SCF-style NQG governance contract the NQG adapter and
+/// the Manager rely on. Both SCF interfaces (the mainnet round-28 contract
+/// and `main` at `c9db8e8`) provide them. `get_voting_powers` errors
+/// (`VotingPowersNotSet`) while the current round has none, so callers use
+/// `try_`.
+#[contractclient(name = "NqgSourceClient")]
+pub trait NqgSourceApi {
+    fn get_current_round(e: &Env) -> u32;
+    fn get_voting_powers(e: &Env) -> Map<Address, I256>;
+}
+
+/// An NQG adapter (`contracts/nqg-votes`): the Manager checks its admin is
+/// the DAO's Treasury before accepting it by its code at launch.
+#[contractclient(name = "NqgAdapterClient")]
+pub trait NqgAdapterApi {
+    fn admin(e: &Env) -> Address;
 }
 
 /// A vote source that gives power only to holders of one membership token

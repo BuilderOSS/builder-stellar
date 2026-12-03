@@ -92,6 +92,14 @@ pub const MAX_PROFILE_LENGTH: u32 = 4_096;
 /// English words). Comments are event-only, and a transaction may publish at
 /// most 16 KiB of contract events, so this leaves room for the event envelope.
 pub const MAX_PROPOSAL_COMMENT_LENGTH: u32 = 8_192;
+
+/// NQG scores are fixed point with 18 decimals (`DECIMALS` in SCF's
+/// governance contract); an NQG adapter's `decimals` is at most this.
+pub const NQG_DECIMALS: u32 = 18;
+/// The longest NQG adapter `activation_delay` (30 days, seconds): long
+/// enough for a proposal to abandon a bad epoch, short enough that rounds
+/// still land.
+pub const MAX_NQG_ACTIVATION_DELAY: u64 = 2_592_000;
 /// Maximum length in bytes of a bid or listing comment. Bids also emit token
 /// transfer and refund events in the same transaction, so this stays small.
 pub const MAX_COMMENT_LENGTH: u32 = 1_024;
