@@ -46,8 +46,14 @@ the owner's direct (not pooled) URL in `DATABASE_URL`:
 ./db/grant-permissions.sh      # grants app_writer the appdata tables, and nothing else
 ```
 
+On Neon, `setup-roles.sh` creates the role but cannot set its password: psql's `\password` sends
+a hash, and Neon accepts only a plain password, which it passes to its control plane. Set it as
+the owner with `ALTER ROLE app_writer LOGIN PASSWORD '<password>'`, or reset it in the Neon
+console (which shows the new one once).
+
 Then in the site's Vercel project set `APP_WRITER_DATABASE_URL` to the `app_writer` connection
-on the pooled host, with `sslmode=require` (sensitive), and redeploy. A database reset keeps
+on the pooled host, with `sslmode=verify-full` (sensitive), and redeploy. The `pg` driver treats
+`require` as `verify-full` already, and warns on every cold start when it is not spelled out. A database reset keeps
 `appdata`; run `grant-permissions.sh` after it as usual. See
 [db/README.md](../db/README.md#app-data-appdata) for the schema, its own migration track, and the
 grants, and [key custody](KEY_CUSTODY.md) for the role.
