@@ -217,6 +217,10 @@ The member directory accepts `order=asc|desc` (descending votes by default); ord
 
 Marketplace query filters are `search` (≤120 characters), `page` (0–500), `kind=all|pool|secondary`, `status=all|open|purchased|cancelled|expired|closed` (default `open`), `capability=all|marketplace|auction|metadata`, and `seller` (a `G…` account, for that seller's resales). Community pages use 24 rows; combined offers page each kind independently (12 per kind, or 24 for one kind). Expired open rows can display `awaiting-expiry` until recovery is indexed. Successful responses are private/no-store. Route handlers and `src/lib/marketplace` are the full request/response authority.
 
+## Flag it (testers)
+
+Testers and the platform admin see a **Flag it** tab on every page (`src/components/flag-it`, mounted in the root layout outside the shells). It asks `/api/feedback/me` once the page has loaded and the account is signed in, and only then loads the tools, so nobody else downloads them. Pointing at elements uses Agentation's element finder (`identifyElement`, `getNearbyText`, `getElementClasses`) without its toolbar; screenshots use `modern-screenshot`, loaded when one is taken. The tools stay usable over open sheets through `ui/over-modals.tsx`. Hidden state and position are kept per device (`stores/flag-tab-store.ts`); the draft is kept for the browser tab in sessionStorage. See [Flag it](../../docs/FLAG_IT.md).
+
 ## Agentation (optional, dev only)
 
 A visual feedback toolbar for annotating the running app. It renders only when `NODE_ENV=development` and `NEXT_PUBLIC_AGENTATION_ENABLED=true` (set in `.env.local`). Global keyboard shortcuts are disabled so it can't intercept app keys.

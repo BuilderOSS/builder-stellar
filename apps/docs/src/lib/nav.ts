@@ -186,7 +186,8 @@ export const NAV: DocSection[] = [
         'Payment asset, resale fee, pausing, and pools, changed by vote.'
       ),
       guide('legal', 'export', 'Legal entity export', 'Prepare a bundle for MIDAO.'),
-      guide('platform', 'operators', 'Running the platform', 'The platform page, for operators.')
+      guide('platform', 'operators', 'Running the platform', 'The platform page, for operators.'),
+      guide('platform', 'flag-it', 'Flag it', 'For testers: report a bug, an idea, or something unclear from any page.')
     ]
   },
   {

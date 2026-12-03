@@ -9,6 +9,22 @@ leaves a note the tester sees.
 Each site has its own: dev.tribes.build and tribes.build store reports in their own Neon branch,
 with their own tester list.
 
+## The tab
+
+On every page, a tester sees a tab on the right edge (drag it up or down; arrow keys move it too).
+It opens a card that never blocks the page:
+
+- **New flag:** the kind, what happened, **Point at it** (tap parts of the page to pin numbered
+  marks, each with a note), **Screenshot** (the screen without the card) or **Image** (up to
+  three), and **Send flag**. The card keeps the draft through a reload; screenshots last until
+  the page reloads.
+- **Your flags:** the tester's own reports with their status and the admin's note. A dot on the
+  tab means a status changed since the card was last opened.
+- **Hide:** hides the tab on this device; the You sheet's **Flag it tab** row shows it again.
+
+It works over open sheets and dialogs (`apps/web/src/components/ui/over-modals.tsx`). The tester
+guide is on the docs site: [Flag it](https://docs.tribes.build/guides/platform/flag-it).
+
 ## Who sees what
 
 | Who | Sees |
