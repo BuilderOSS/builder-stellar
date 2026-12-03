@@ -1,6 +1,6 @@
 # Web application
 
-The Next.js and React app for the selected Manager deployment. PostgreSQL, read through Prisma, provides indexed discovery and history; RPC provides live state and transaction confirmation. Wallets sign on-chain actions. The app does not write to the indexed database.
+The Next.js and React app for the selected Manager deployment. PostgreSQL, read through Prisma, provides indexed discovery and history; RPC provides live state and transaction confirmation. Wallets sign on-chain actions. The app does not write to the indexed database; its only writes are its own data in the `appdata` schema ([Flag it](../../docs/FLAG_IT.md)).
 
 ## Setup
 
@@ -17,6 +17,7 @@ Configure the copied file before starting:
 
 - `NEXT_PUBLIC_NETWORK`: `testnet`, `public`, or `local`, matching the selected artifact.
 - `APP_DATABASE_URL`: read-only `app_server` connection to the migrated and indexed database.
+- `APP_WRITER_DATABASE_URL` (optional): the `app_writer` connection, the app's only write access, limited to the `appdata` schema. Unset, Flag it is off. `FLAG_WEBHOOK_URL` and `FLAG_WEBHOOK_FORMAT` (`discord` or `json`) optionally post new flags to a channel. `DEV_PLATFORM_ADMIN` (development only) names an account to treat as the platform admin, to try the inbox with a test wallet. See [Flag it](../../docs/FLAG_IT.md).
 - `APP_URL`: the origin wallet sign-in challenges are bound to; required in production. Local development falls back to the request origin.
 - `NEXT_PUBLIC_SITE_URL`: the public origin. It sets the `metadataBase` for share images, the default profile image, and the `rendererBase` of new drafts. Defaults to `https://tribes.build`; set it to a preview's own origin if that preview creates test tribes. The old host `builder-stellar-web.vercel.app` keeps serving `/api` and `/images` for tribes created before the rename, and its pages redirect to tribes.build (`next.config.mjs`).
 - `IRON_PASSWORD`: private session secret, at least 32 characters, or a JSON map of numbered secrets while rotating it (`{"2":"<new>","1":"<old>"}`; see [dev deployment](../../docs/DEV_DEPLOYMENT.md)).
@@ -204,6 +205,10 @@ All DAO reads are deployment-scoped. Private trading helpers require a session.
 | `GET /api/dao/[daoId]/token/[tokenId]` | The decoded on-chain `token_uri` JSON |
 | `GET /api/slugs/[slug]` | Slug availability from the index: the DAO holding it and the number of pending requests |
 | `GET /api/dashboard` | The signed-in account's dashboard; requires a session |
+| `GET /api/feedback/me` | Whether the signed-in account sees the Flag it tab (`tester`) and reads the inbox (`admin`); `enabled: false` when the store is not set up |
+| `POST /api/feedback`; `GET /api/feedback/mine?cursor&since` | Testers: send a flag (30 an hour; 3 MB body), and page their own flags with `changedSince` for the tab's dot. Never the fixed-in link |
+| `GET /api/feedback/inbox?status&kind&cursor`, `GET`/`PATCH /api/feedback/inbox/[id]`, `GET .../screenshots/[0-2]` | Platform admin: the inbox with counts, one report, triage (status, note, fixed-in link), and screenshots (`private, no-store`) |
+| `GET`/`POST /api/feedback/testers`, `DELETE /api/feedback/testers/[address]` | Platform admin: the tester list; audited |
 | `GET /api/platform/registry`, `/tribes`, `/vote-sources` | The indexed implementation registry and the hashes tribes run, every tribe with the contracts its storage check reads, and the approved vote sources |
 
 Rendering, transaction preparation, claims, health, and CSP reports are rate limited per client (429 with `Retry-After`), and unexpected failures answer with a short message while the detail goes to the server log; see "API errors and rate limits" in [SECURITY_MODEL.md](../../docs/SECURITY_MODEL.md#api-errors-and-rate-limits). Response headers and the page Content-Security-Policy are described under "Response headers" there.

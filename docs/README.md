@@ -36,6 +36,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Storage, TTL, and rent reference](TTL_ECONOMICS.md)
 - [Revenue: paying for the platform (proposed)](REVENUE.md)
 - [Configure artwork during Setup](ARTWORK_SETUP.md)
+- [Flag it](FLAG_IT.md): the testers' report tab, the admin inbox, the `appdata` store, and the optional webhook
 - [Legal entity export](LEGAL_EXPORT.md): what Manage → Legal entity export collects for a DAO registrar, and the two files it downloads
 
 ## Reference and explanation

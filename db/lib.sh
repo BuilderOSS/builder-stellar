@@ -11,11 +11,37 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 DB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MIGRATIONS_DIR="$DB_DIR/migrations"
-ROLLBACK_DIR="$DB_DIR/rollback"
 
-# Every schema owned by the migrations (landing tables first). Reset and grants
-# iterate this list so a new schema only needs to be added here.
+# Two migration tracks share these scripts. DB_TRACK chooses one; the wrappers in
+# db/appdata/ set it, so it is never typed by hand.
+#   core      the read model: db/migrations, ledger public.schema_migrations,
+#             dropped by reset-database.sh and rebuilt on every redeploy.
+#   appdata   what the web app writes itself (Flag it so far): db/appdata/migrations,
+#             ledger appdata.schema_migrations. Goldsky never touches it, it is not
+#             in SCHEMAS, so a reset keeps it, and it is append-only from its first
+#             deploy. The app writes it as app_writer.
+DB_TRACK="${DB_TRACK:-core}"
+case "$DB_TRACK" in
+  core)
+    MIGRATIONS_DIR="$DB_DIR/migrations"
+    ROLLBACK_DIR="$DB_DIR/rollback"
+    LEDGER_SCHEMA=public
+    MIGRATION_LOCK=stellar-builder-migrations ;;
+  appdata)
+    MIGRATIONS_DIR="$DB_DIR/appdata/migrations"
+    ROLLBACK_DIR="$DB_DIR/appdata/rollback"
+    LEDGER_SCHEMA=appdata
+    MIGRATION_LOCK=stellar-builder-appdata-migrations ;;
+  *)
+    echo -e "${RED}Error: DB_TRACK must be core or appdata${NC}" >&2
+    exit 1 ;;
+esac
+LEDGER="$LEDGER_SCHEMA.schema_migrations"
+
+# Every schema owned by the core migrations (landing tables first). Reset and
+# grants iterate this list so a new schema only needs to be added here. The
+# appdata schema is deliberately absent: it holds what people entered, which a
+# replay cannot rebuild.
 SCHEMAS=(chain manager token governance auction metadata treasury marketplace claims app)
 # Schemas the web app may read. chain holds raw landing payloads and is never
 # exposed; app/manager/... views read it with owner privileges.

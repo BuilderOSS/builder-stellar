@@ -36,7 +36,7 @@ flowchart LR
 
 - **Members' and DAOs' on-chain assets.** Protected by wallet signatures and the contracts. This tier can prepare a transaction but cannot sign it.
 - **The operator's paid services.** Pinata storage, bandwidth, and API keys.
-- **Server secrets.** `IRON_PASSWORD` (the session key, and the upload-token key when `UPLOAD_TOKEN_SECRET` is unset), `UPLOAD_TOKEN_SECRET`, `STELLAR_WEB_AUTH_SECRET` (the SEP-10 and SEP-53 challenge key), `PINATA_JWT`, `APP_DATABASE_URL`, `GOLDSKY_API_TOKEN`, and the pipeline's database credentials. [`docs/KEY_CUSTODY.md`](../KEY_CUSTODY.md) lists where each secret and operator key is held and how to replace it, and [`docs/INCIDENT_RUNBOOK.md`](../INCIDENT_RUNBOOK.md) what to do when one leaks.
+- **Server secrets.** `IRON_PASSWORD` (the session key, and the upload-token key when `UPLOAD_TOKEN_SECRET` is unset), `UPLOAD_TOKEN_SECRET`, `STELLAR_WEB_AUTH_SECRET` (the SEP-10 and SEP-53 challenge key), `PINATA_JWT`, `APP_DATABASE_URL`, `APP_WRITER_DATABASE_URL` (the app's only write access, limited to `appdata`), `FLAG_WEBHOOK_URL`, `GOLDSKY_API_TOKEN`, and the pipeline's database credentials. [`docs/KEY_CUSTODY.md`](../KEY_CUSTODY.md) lists where each secret and operator key is held and how to replace it, and [`docs/INCIDENT_RUNBOOK.md`](../INCIDENT_RUNBOOK.md) what to do when one leaks.
 - **Read-model integrity.** What people see (DAOs, feeds, balances, listings) and which contract addresses the app prepares calls against.
 - **Availability.** Shared views that every DAO's pages read.
 

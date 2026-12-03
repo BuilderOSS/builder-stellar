@@ -3,6 +3,7 @@
 # Create the database roles the pipeline and the app log in as:
 #   goldsky_writer  the Goldsky pipeline (landing tables, streamling allowlists)
 #   app_server      the web app (read-only views)
+#   app_writer      the web app's own data (the appdata schema only)
 #
 #   DATABASE_URL=postgres://<owner>@host/db ./db/setup-roles.sh
 #       Create the missing roles and ask for each new role's password.
@@ -20,10 +21,10 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 CYAN='\033[0;36m'
-ROLES=(goldsky_writer app_server)
+ROLES=(goldsky_writer app_server app_writer)
 
 usage() {
-  echo "Usage: DATABASE_URL=postgres://... $0 [--rotate goldsky_writer|app_server]" >&2
+  echo "Usage: DATABASE_URL=postgres://... $0 [--rotate goldsky_writer|app_server|app_writer]" >&2
   exit 1
 }
 
@@ -80,7 +81,7 @@ done
 # the Goldsky sink needs for CREATE SCHEMA IF NOT EXISTS; grant-permissions.sh
 # installs the guard that limits it to the streamling schema.
 psql -v ON_ERROR_STOP=1 -q <<'SQL'
-SELECT format('GRANT CONNECT ON DATABASE %I TO goldsky_writer, app_server', current_database()) \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO goldsky_writer, app_server, app_writer', current_database()) \gexec
 SELECT format('GRANT CREATE ON DATABASE %I TO goldsky_writer', current_database()) \gexec
 SQL
 
@@ -90,5 +91,6 @@ echo ""
 echo -e "${CYAN}Connection settings (fill in each password from where you stored it):${NC}"
 echo "  goldsky_writer: host ${host:-localhost}, port ${port:-5432}, database $DB_NAME"
 echo "  app_server:     postgres://app_server:<password>@${host:-localhost}${port:+:$port}/$DB_NAME?sslmode=require"
+echo "  app_writer:     postgres://app_writer:<password>@${host:-localhost}${port:+:$port}/$DB_NAME?sslmode=require"
 echo ""
-echo "Next: ./db/migrate.sh, then ./db/grant-permissions.sh"
+echo "Next: ./db/migrate.sh and ./db/appdata/migrate.sh, then ./db/grant-permissions.sh"

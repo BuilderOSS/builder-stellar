@@ -246,6 +246,13 @@ Browser-local drafts and private labels do not add writable application
 tables. [Migrations](../db/migrations) define the full schema; Prisma is the app's
 view subset, not a schema-migration owner.
 
+The one writable exception is the `appdata` schema, which the pipeline never touches:
+what the app writes itself, kept across resets, on its own migration track
+([db/appdata](../db/appdata/migrations), [app data](../db/README.md#app-data-appdata)).
+So far it holds Flag it (`appdata.feedback_reports`, `feedback_screenshots`,
+`feedback_testers`) and `appdata.audit`. The app reaches it through `pg` as
+`app_writer`, not through Prisma ([Flag it](FLAG_IT.md)).
+
 Treasury history paginates execution calls (12 per page) with deployment, DAO,
 Treasury and Governor filters; it is not a funding or deposit ledger. Member and owner
 inventory pages include `total` and `hasMore`, and keep counts and amounts as decimal
