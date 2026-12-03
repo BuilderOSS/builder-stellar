@@ -215,7 +215,7 @@ export function DaoShell({ children }: { children: ReactNode }) {
       ) : (
         <MembersOnlyLanding
           name={name}
-          image={daoConfig.image}
+          image={site?.logo ?? daoConfig.image}
           seed={daoConfig.tokenContractId}
           claims={claimsItem ? { href: claimsItem.href, label: claimsItem.label } : null}
         />

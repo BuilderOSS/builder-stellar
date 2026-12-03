@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { type Browser, expect, type Page } from '@playwright/test';
 
+import { appliedTheme, type Theme } from './fixtures.ts';
 import { E2E_BASE_URL } from './network.ts';
 import { E2E_ROOT } from './run.ts';
 
@@ -27,8 +28,7 @@ export type ShowcaseSite = {
   theme: SiteTheme | null;
 };
 
-type Mode = 'light' | 'dark';
-type SiteTheme = { defaultMode?: Mode | 'system'; light?: Record<string, string>; dark?: Record<string, string> };
+type SiteTheme = { defaultMode?: Theme | 'system'; light?: Record<string, string>; dark?: Record<string, string> };
 
 const SLUGS: Record<string, string> = {
   market: 'builder-market',
@@ -119,7 +119,7 @@ function rgb(hex: string) {
  * tribes.build's Warm Ink everywhere else (read from the platform page in the same appearance).
  */
 export async function expectSiteColours(page: Page, site: ShowcaseSite) {
-  const mode = (await page.locator('html').getAttribute('data-theme')) as Mode;
+  const mode = (await appliedTheme(page)) as Theme;
   expect(await page.locator('html').getAttribute('data-theme-scope'), 'site theme scope').toBe('site');
   const onSite = await pageColours(page);
   const set = site.theme?.[mode] ?? {};
@@ -135,22 +135,29 @@ export async function expectSiteColours(page: Page, site: ShowcaseSite) {
   if (!unset.length) return;
   const back = page.url();
   await page.goto(`${E2E_BASE_URL}/discover`);
-  expect(await page.locator('html').getAttribute('data-theme')).toBe(mode);
+  expect(await appliedTheme(page)).toBe(mode);
   const platform = await pageColours(page);
   for (const token of unset)
     expect(onSite[token], `${site.id} ${token} keeps Warm Ink in ${mode}`).toBe(platform[token]);
   await page.goto(back);
 }
 
-/** A first visit (no stored choice) opens in the site's `defaultMode`, dark when it sets none. */
+/**
+ * A first visit (no stored choice) opens in the site's `defaultMode`, dark when it sets none, whatever
+ * the device's own setting: checked with the browser set to light and to dark, so a site's light
+ * default can't pass by matching the device. `system` follows the device.
+ */
 export async function expectDefaultAppearance(browser: Browser, site: ShowcaseSite) {
-  const context = await browser.newContext();
-  try {
-    const page = await context.newPage();
-    await page.goto(siteUrl(site, '/'));
-    const expected = site.theme?.defaultMode && site.theme.defaultMode !== 'system' ? site.theme.defaultMode : 'dark';
-    expect(await page.locator('html').getAttribute('data-theme'), `${site.id} first-visit appearance`).toBe(expected);
-  } finally {
-    await context.close();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme });
+    try {
+      const page = await context.newPage();
+      await page.goto(siteUrl(site, '/'));
+      const mode = site.theme?.defaultMode;
+      const expected = !mode ? 'dark' : mode === 'system' ? colorScheme : mode;
+      expect(await appliedTheme(page), `${site.id} first visit on a ${colorScheme} device`).toBe(expected);
+    } finally {
+      await context.close();
+    }
   }
 }

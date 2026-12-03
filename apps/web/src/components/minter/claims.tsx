@@ -52,6 +52,7 @@ import { assertPreparedIdentity } from '@/lib/minter/identity';
 import { inviteHref, readInvite } from '@/lib/minter/invite';
 import { MAX_CLAIM_PER_CALL } from '@/lib/minter/limits';
 import { parseProofFile, verifyClaimProof } from '@/lib/minter/proof';
+import { isClaimRefreshKey } from '@/lib/minter/refresh';
 import { assertClaimEnvelope } from '@/lib/minter/transaction';
 import type { ClaimAction, ClaimListView, ClaimState, PreparedClaim } from '@/lib/minter/types';
 import { ACTION_SOURCES } from '@/lib/proposal-actions/action-request';
@@ -134,13 +135,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   const api = `/api/dao/${encodeURIComponent(config.tokenContractId)}/claims`;
 
   async function refreshAll() {
-    await mutate(
-      (key) =>
-        Array.isArray(key) &&
-        ['minter', 'member-directory', 'token-holder'].includes(key[0]) &&
-        key[1] === DEPLOYMENT_ID &&
-        key[2] === config.tokenContractId
-    );
+    await mutate((key) => isClaimRefreshKey(key, DEPLOYMENT_ID, config.tokenContractId));
   }
 
   /** Simulate a claim of the next batch of this entry on the server, then check it before showing it. */
