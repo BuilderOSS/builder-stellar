@@ -18,7 +18,7 @@ function RouteId() {
 function render(site: { daoId: string } | null, tokenContractId: string) {
   const config = { tokenContractId, slug: 'lantern' } as DaoNetworkConfig;
   return renderToStaticMarkup(
-    <SiteProvider site={site ? { id: 'lantern', name: 'Lantern Club', sections: {}, ...site } : null}>
+    <SiteProvider site={site ? { id: 'lantern', name: 'Lantern Club', sections: {}, access: 'public', ...site } : null}>
       <DaoProvider daoId={tokenContractId} daoConfig={config}>
         <RouteId />
       </DaoProvider>
