@@ -11,6 +11,7 @@ import { Address, Avatar, Button, Chip, ListRow, Sheet, Skeleton, Text } from '@
 import { ThemeSegments } from '@/components/ui/theme-switch';
 import { setThemePreference, useThemePreference } from '@/components/warm-ink-theme';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
+import { useSite } from '@/contexts/site-context';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
@@ -161,6 +162,8 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
     wallet.openWalletIntro();
   };
   const dao = useOptionalDaoContext();
+  // On a tribe's own site, the platform's guides, community and admin pages are not part of it.
+  const site = useSite();
   const preference = useThemePreference();
   // Only the live Manager admin sees the link; the page itself is readable by anyone.
   const isPlatformAdmin = useIsPlatformAdmin(wallet.isAuthenticated ? wallet.address : null);
@@ -176,11 +179,13 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         <>
           <ThemeSegments id="you-appearance" preference={preference} onChange={setThemePreference} />
           <nav className={footerLinks} aria-label="Guides, legal and community">
-            <span>
-              <a href={docsHref()} target="_blank" rel="noopener noreferrer">
-                Guides
-              </a>
-            </span>
+            {site ? null : (
+              <span>
+                <a href={docsHref()} target="_blank" rel="noopener noreferrer">
+                  Guides
+                </a>
+              </span>
+            )}
             <span>
               <NextLink href={'/privacy' as Route}>Privacy</NextLink>
             </span>
@@ -190,11 +195,13 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
             <span>
               <NextLink href={'/disclaimer' as Route}>Disclaimer</NextLink>
             </span>
-            <span>
-              <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
-                Discord
-              </a>
-            </span>
+            {site ? null : (
+              <span>
+                <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+                  Discord
+                </a>
+              </span>
+            )}
             <span>
               <BuilderDaoCredit />
             </span>
@@ -279,7 +286,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
       {dao ? (
         <section className={block} aria-label="Places">
           <ListRow
-            href={daoRoute(dao.daoId, 'admin')}
+            href={daoRoute(dao.routeId, 'admin')}
             media={<Settings aria-hidden="true" />}
             title="Manage"
             meta="Settings, roles and setup"
@@ -287,7 +294,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         </section>
       ) : null}
 
-      {isPlatformAdmin ? (
+      {isPlatformAdmin && !site ? (
         <section className={block} aria-label="Platform">
           <ListRow
             href={'/platform' as Route}

@@ -109,7 +109,7 @@ describe('page Content-Security-Policy (middleware)', () => {
     expect(nonceOf(first.headers.get('x-middleware-request-content-security-policy')!)).toBe(nonce);
   });
 
-  it('runs for pages, not for API routes, build assets or prefetches', () => {
+  it('runs for pages and their prefetches, not for API routes or build assets', () => {
     const matches = (url: string, headers?: Record<string, string>) =>
       unstable_doesMiddlewareMatch({ config: middlewareConfig, url, headers });
     expect(matches('/')).toBe(true);
@@ -121,7 +121,8 @@ describe('page Content-Security-Policy (middleware)', () => {
     expect(matches('/dao/my-opengraph-image/proposals/3')).toBe(true);
     expect(matches('/dao/api/proposals')).toBe(true);
     expect(matches('/dao/images-of-us')).toBe(true);
-    expect(matches('/dao/abc', { 'next-router-prefetch': '1' })).toBe(false);
+    // Prefetches run it too, so a white-label site rewrites them (middleware.test.ts); they get no CSP.
+    expect(matches('/dao/abc', { 'next-router-prefetch': '1' })).toBe(true);
   });
 });
 

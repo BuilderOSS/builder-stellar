@@ -17,7 +17,8 @@ Configure the copied file before starting:
 
 - `NEXT_PUBLIC_NETWORK`: `testnet`, `public`, or `local`, matching the selected artifact.
 - `APP_DATABASE_URL`: read-only `app_server` connection to the migrated and indexed database.
-- `APP_URL`: the origin wallet sign-in challenges are bound to; required in production. Local development falls back to the request origin.
+- `APP_URL`: the origin wallet sign-in challenges are bound to; required in production. Local development falls back to the request origin. A request to a white-label site host listed in `sites/` uses that site's origin instead ([white-label sites](../../docs/WHITE_LABEL_SITES.md)).
+- `SITE_ID` (optional): serve only the site in `sites/<SITE_ID>/` on every host, for a deployment that belongs to one customer. Set `APP_URL` and `NEXT_PUBLIC_SITE_URL` to that site's origin too. Unset, the app serves tribes.build and every site listed by host.
 - `NEXT_PUBLIC_SITE_URL`: the public origin. It sets the `metadataBase` for share images, the default profile image, and the `rendererBase` of new drafts. Defaults to `https://tribes.build`; set it to a preview's own origin if that preview creates test tribes. The old host `builder-stellar-web.vercel.app` keeps serving `/api` and `/images` for tribes created before the rename, and its pages redirect to tribes.build (`next.config.mjs`).
 - `IRON_PASSWORD`: private session secret, at least 32 characters, or a JSON map of numbered secrets while rotating it (`{"2":"<new>","1":"<old>"}`; see [dev deployment](../../docs/DEV_DEPLOYMENT.md)).
 - `UPLOAD_TOKEN_SECRET` (optional): signs upload and pin tokens, at least 32 characters. Unset, they use a key derived from `IRON_PASSWORD`.

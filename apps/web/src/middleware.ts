@@ -2,18 +2,52 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import type { NetworkName } from '@/config/networks';
 import { buildContentSecurityPolicy, createNonce, cspMode } from '@/lib/content-security-policy';
+import { requestHost, SITE_HEADER, SITE_PATH_HEADER, siteForHost } from '@/lib/site-config/registry';
+import { routeSitePath } from '@/lib/site-config/routing';
+
+function isPrefetch(request: NextRequest) {
+  return request.headers.has('next-router-prefetch') || request.headers.get('purpose') === 'prefetch';
+}
 
 /**
- * Gives every page response a fresh script nonce and its Content-Security-Policy.
+ * Two jobs, for every page request:
  *
- * Next reads the nonce from the request's `content-security-policy` header and puts it on its own
- * scripts; the root layout reads `x-nonce` for the theme boot script. The policy is enforced unless
- * CSP_MODE=report-only. Pages get exactly one CSP header, this one: Next copies a middleware's
- * response headers onto the request, so a second, nonce-free policy (here or in next.config.mjs)
- * would hide the nonce from Next. API routes and static files get their headers from
- * next.config.mjs instead.
+ * 1. Sites. On a host listed in sites/ (or every host, when SITE_ID is set), the tribe is served at
+ *    clean paths: `/proposals` is rewritten to `/dao/<tribe>/proposals`, and the request carries the
+ *    site's id in `x-site-id` for the layouts. The header is always removed from what the visitor
+ *    sent first, so only a host can put a request in site mode. Prefetches are rewritten too, or the
+ *    router would cache the platform's page for a site path. See docs/WHITE_LABEL_SITES.md.
+ *
+ * 2. Content-Security-Policy. Every page response gets a fresh script nonce and its policy. Next
+ *    reads the nonce from the request's `content-security-policy` header and puts it on its own
+ *    scripts; the root layout reads `x-nonce` for the theme boot script. The policy is enforced
+ *    unless CSP_MODE=report-only. Pages get exactly one CSP header, this one: Next copies a
+ *    middleware's response headers onto the request, so a second, nonce-free policy (here or in
+ *    next.config.mjs) would hide the nonce from Next. Prefetches return no HTML of their own and get
+ *    none. API routes and static files get their headers from next.config.mjs instead.
  */
 export function middleware(request: NextRequest) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete(SITE_HEADER);
+  requestHeaders.delete(SITE_PATH_HEADER);
+
+  let rewriteTo: URL | null = null;
+  const site = siteForHost(requestHost(request));
+  if (site) {
+    requestHeaders.set(SITE_HEADER, site.id);
+    requestHeaders.set(SITE_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    const route = routeSitePath(request.nextUrl.pathname, site.daoId);
+    if (route.kind === 'rewrite') {
+      rewriteTo = request.nextUrl.clone();
+      rewriteTo.pathname = route.pathname;
+    }
+  }
+
+  const forward = (headers: Headers) =>
+    rewriteTo ? NextResponse.rewrite(rewriteTo, { request: { headers } }) : NextResponse.next({ request: { headers } });
+
+  if (isPrefetch(request)) return forward(requestHeaders);
+
   const nonce = createNonce();
   const mode = cspMode(process.env.CSP_MODE);
   const network = (process.env.NEXT_PUBLIC_NETWORK || 'testnet') as NetworkName;
@@ -25,10 +59,9 @@ export function middleware(request: NextRequest) {
     upgradeInsecureRequests: mode === 'enforce' && request.nextUrl.protocol === 'https:'
   });
 
-  const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('content-security-policy', policy);
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response = forward(requestHeaders);
   response.headers.set(mode === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only', policy);
   return response;
 }
@@ -36,15 +69,11 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Pages only: not API routes, build assets or public files. Every exclusion is anchored at
-      // the root, so no tribe slug in a path can match one. Share images do pass through.
+      // Pages only, prefetches included: not API routes, build assets or public files. Every
+      // exclusion is anchored at the root, so no tribe slug in a path can match one. Share images
+      // do pass through.
       source:
-        '/((?!api/|_next/static|_next/image|images/|assets/|samples/|pwa-icons/|favicon\\.ico|icon\\.svg|apple-icon|manifest\\.webmanifest).*)',
-      // Prefetches return no HTML of their own.
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' }
-      ]
+        '/((?!api/|_next/static|_next/image|images/|assets/|samples/|pwa-icons/|favicon\\.ico|icon\\.svg|apple-icon|manifest\\.webmanifest).*)'
     }
   ]
 };

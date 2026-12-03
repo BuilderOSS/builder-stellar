@@ -7,6 +7,8 @@ deployment_id = manager:<Manager contract address>
 dao_id        = <DAO Token contract address>
 ```
 
+A deployment can also serve white-label sites: one tribe per host, at clean paths. That changes routing and sign-in origins, not the tenant keys below; see [white-label sites](WHITE_LABEL_SITES.md).
+
 ## Deployment selection
 
 [generate-web-deployment.mjs](../scripts/generate-web-deployment.mjs) generates `DEPLOYMENT_ID` from one Manager artifact: the one `MANAGER_DEPLOYMENT_FILE` names, if set, or else the newest `deploys/*-manager.json` by `deployedAt`. The newest-artifact search skips the gitignored `e2e-*` rehearsal artifacts and any artifact marked `rehearsalOf` ([deployment-artifacts.mjs](../scripts/deployment-artifacts.mjs)). This is a build and dev selection, not a user-supplied query parameter. `NEXT_PUBLIC_NETWORK` independently selects network settings; it must match the artifact. The generator does not filter artifacts by that environment variable.

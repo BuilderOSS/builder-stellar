@@ -122,7 +122,7 @@ function stepErrors(errors: DraftErrors, step: number) {
   return false;
 }
 
-export function LegalExport({ config, daoId, routeId }: { config: DaoNetworkConfig; daoId: string; routeId: string }) {
+export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId: string }) {
   const tribeName = config.label || config.tokenName;
   const [draft, setDraft] = useState<EntityDraft>(() => emptyDraft(tribeName, config.profile.description));
   const [step, setStep] = useState(0);
@@ -130,7 +130,7 @@ export function LegalExport({ config, daoId, routeId }: { config: DaoNetworkConf
   const [exported, setExported] = useState<string | null>(null);
   // The facts as of opening Export, so both files and the preview carry the same moment.
   const [frozen, setFrozen] = useState<ChainFacts | null>(null);
-  const facts = useLegalFacts(config, daoId, routeId);
+  const facts = useLegalFacts(config, daoId);
 
   const errors = validateDraft(draft);
   const shown = showErrors ? errors : {};

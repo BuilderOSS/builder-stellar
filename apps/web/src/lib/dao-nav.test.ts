@@ -124,3 +124,52 @@ describe('canSellOnMarket', () => {
     expect(canSellOnMarket({ ...live, tokenSettings: { transfersLocked: true } })).toBe(false);
   });
 });
+
+describe('resolveDaoNav on a white-label site', () => {
+  const full = {
+    ...base,
+    auctionContractId: 'CA',
+    auctionEnabled: true,
+    marketplaceContractId: 'CM',
+    claimsContractId: 'CN'
+  };
+
+  it('shows only the sections the site enables, and only if the tribe has them', () => {
+    const nav = resolveDaoNav(
+      '~site',
+      { ...base, marketplaceContractId: 'CM' },
+      {
+        canManage: false,
+        site: { enabled: ['vote', 'market', 'claims', 'treasury'] }
+      }
+    );
+    // Claims is enabled by the site but the tribe has no claims module, so it stays hidden.
+    expect(keys(nav.rail)).toEqual(['home', 'vote', 'market', 'treasury']);
+    expect(nav.slot3).toBe('market');
+  });
+
+  it('moves slot 3 past a section the site hides, and drops tabs it hides', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false, site: { enabled: ['vote', 'market'] } });
+    expect(nav.slot3).toBe('market');
+    expect(keys(nav.tabs)).toEqual(['home', 'vote', 'market']);
+    expect(keys(nav.more)).toEqual([]);
+  });
+
+  it('keeps Home, Setup and Manage whatever the site enables', () => {
+    const nav = resolveDaoNav('~site', { ...full, status: 'pending' }, { canManage: true, site: { enabled: [] } });
+    expect(keys(nav.rail)).toEqual(['home']);
+    expect(keys(nav.railFooter)).toEqual(['setup', 'manage']);
+  });
+
+  it('uses the site labels and clean paths', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false, site: { labels: { vote: 'Decisions' } } });
+    expect(nav.rail.find((item) => item.key === 'vote')).toMatchObject({ label: 'Decisions', href: '/proposals' });
+    expect(nav.rail[0]).toMatchObject({ key: 'home', href: '/' });
+  });
+
+  it('matches the active item on clean paths', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false });
+    expect(activeNavKey('/proposals/3', nav.rail)?.key).toBe('vote');
+    expect(activeNavKey('/', nav.rail)?.key).toBe('home');
+  });
+});

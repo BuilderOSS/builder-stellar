@@ -1,4 +1,5 @@
-import { notFound } from 'next/navigation';
+import type { Route } from 'next';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { ProposeActionDialog } from '@/components/proposal/propose-action-dialog';
@@ -8,6 +9,8 @@ import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { isDaoNotFound, resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { SITE_NAME } from '@/lib/site';
+import { cleanPathFor } from '@/lib/site-config/routing';
+import { currentSite, requestedSitePath } from '@/lib/site-config/server';
 
 interface DaoLayoutProps {
   children: ReactNode;
@@ -47,6 +50,16 @@ export default async function DaoLayout({ children, params }: DaoLayoutProps) {
   } catch (error) {
     if (isDaoNotFound(error)) notFound();
     throw error;
+  }
+
+  // On a white-label site only its own tribe exists, at clean paths (docs/WHITE_LABEL_SITES.md).
+  // Middleware rewrites clean paths here; a visitor who typed or followed a /dao/ link instead is
+  // sent to the clean path, and any other tribe is a 404.
+  const site = await currentSite();
+  if (site) {
+    if (daoId !== site.daoId) notFound();
+    const clean = cleanPathFor((await requestedSitePath()) ?? '');
+    if (clean) permanentRedirect(clean as Route);
   }
 
   return (

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+
+import { hostNameOf, parseSites, registeredSites, siteForHost } from './registry';
+
+const DAO = `C${'A'.repeat(55)}`;
+const OTHER_DAO = `C${'B'.repeat(55)}`;
+
+function source(id: string, config: Record<string, unknown> = {}) {
+  return {
+    file: `sites/${id}/site.json`,
+    config: { id, name: 'Lantern Club', network: 'testnet', daoId: DAO, ...config }
+  };
+}
+
+describe('parseSites', () => {
+  it('accepts a minimal site and fills defaults', () => {
+    const [site] = parseSites([source('lantern')]);
+    expect(site).toMatchObject({ id: 'lantern', hosts: [], devHosts: [], sections: {} });
+  });
+
+  it('lowercases hosts', () => {
+    const [site] = parseSites([source('lantern', { hosts: ['Lantern.Example.org'] })]);
+    expect(site.hosts).toEqual(['lantern.example.org']);
+  });
+
+  it.each([
+    ['a host with a scheme', { hosts: ['https://lantern.example.org'] }, /bare host name/],
+    ['a host with a port', { hosts: ['lantern.example.org:443'] }, /bare host name/],
+    ['a dev host outside .localhost', { devHosts: ['lantern.example.org'] }, /end in \.localhost/],
+    ['a slug instead of the Token address', { daoId: 'lantern-club' }, /Token contract address/],
+    ['an unknown section', { sections: { enabled: ['shop'] } }, /sections\.enabled/],
+    ['an unknown field', { theme: {} }, /theme|Unrecognized/i]
+  ])('refuses %s, naming the file', (_label, config, message) => {
+    expect(() => parseSites([source('lantern', config)])).toThrow(/sites\/lantern\/site\.json/);
+    expect(() => parseSites([source('lantern', config)])).toThrow(message);
+  });
+
+  it('requires the id to match its folder', () => {
+    expect(() => parseSites([{ ...source('lantern'), file: 'sites/other/site.json' }])).toThrow(/match its folder/);
+  });
+
+  it('refuses a host two sites claim', () => {
+    expect(() =>
+      parseSites([
+        source('lantern', { hosts: ['lantern.example.org'] }),
+        source('harbour', { daoId: OTHER_DAO, hosts: ['lantern.example.org'] })
+      ])
+    ).toThrow(/also used by sites\/lantern/);
+  });
+});
+
+describe('every site in sites/', () => {
+  it('is valid', () => {
+    expect(() => registeredSites()).not.toThrow();
+  });
+});
+
+describe('siteForHost', () => {
+  const sites = parseSites([
+    source('lantern', { hosts: ['lantern.example.org'], devHosts: ['lantern.localhost'] }),
+    source('harbour', { daoId: OTHER_DAO, hosts: ['harbour.example.org'] })
+  ]);
+
+  it('finds the site for a public or dev host, ignoring case, port and a trailing dot', () => {
+    expect(siteForHost('LANTERN.example.org', sites, undefined)?.id).toBe('lantern');
+    expect(siteForHost('lantern.localhost:4242', sites, undefined)?.id).toBe('lantern');
+    expect(siteForHost('harbour.example.org.', sites, undefined)?.id).toBe('harbour');
+  });
+
+  it('is the platform for every other host', () => {
+    expect(siteForHost('tribes.build', sites, undefined)).toBeNull();
+    expect(siteForHost('dev.tribes.build', sites, undefined)).toBeNull();
+    expect(siteForHost('example.org', sites, undefined)).toBeNull();
+    expect(siteForHost('', sites, undefined)).toBeNull();
+  });
+
+  it('serves one site on every host when SITE_ID is set', () => {
+    expect(siteForHost('tribes.build', sites, 'harbour')?.id).toBe('harbour');
+    expect(siteForHost('lantern.example.org', sites, 'harbour')?.id).toBe('harbour');
+  });
+
+  it('fails loudly for an unknown SITE_ID', () => {
+    expect(() => siteForHost('tribes.build', sites, 'missing')).toThrow(/SITE_ID "missing"/);
+  });
+});
+
+describe('hostNameOf', () => {
+  it('strips port and trailing dot, and ignores IPv6 literals', () => {
+    expect(hostNameOf('Tribes.Build:443')).toBe('tribes.build');
+    expect(hostNameOf('tribes.build.')).toBe('tribes.build');
+    expect(hostNameOf('[::1]:4242')).toBe('');
+    expect(hostNameOf(null)).toBe('');
+  });
+});

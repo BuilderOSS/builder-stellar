@@ -8,6 +8,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Web setup, routes, local workspace, and marketplace](../apps/web/README.md)
 - [Architecture](ARCHITECTURE.md)
 - [Tenant and read-model boundaries](MULTITENANT_ARCHITECTURE.md)
+- [White-label sites](WHITE_LABEL_SITES.md): one tribe on its own host, at clean paths
 - [Design system, brand, and voice](../DESIGN.md)
 - [Audit package](audit/README.md): for auditors, the contracts audit scope and file list, state machines, invariants and their tests, known issues, the app and indexer threat model, and a scope letter template
 

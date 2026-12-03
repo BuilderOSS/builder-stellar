@@ -11,7 +11,10 @@ import { AppToaster } from '@/components/app-toaster';
 import { GlobalShell } from '@/components/shell/app-shell';
 import { WalletSessionProvider } from '@/components/shell/wallet-session';
 import { WarmInkThemeRuntime } from '@/components/warm-ink-theme';
+import { SiteProvider } from '@/contexts/site-context';
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from '@/lib/site';
+import { publicSite } from '@/lib/site-config/schema';
+import { currentSite } from '@/lib/site-config/server';
 import { warmInkBootScript } from '@/lib/warm-ink-theme';
 
 export const metadata: Metadata = {
@@ -47,6 +50,8 @@ export default async function RootLayout({
 }>) {
   // The Content-Security-Policy nonce (src/middleware.ts). Reading it renders every page per request.
   const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // The white-label site this host serves, if any (docs/WHITE_LABEL_SITES.md).
+  const site = await currentSite();
   return (
     <html lang="en" className={fontVariables} data-theme="dark" suppressHydrationWarning>
       <head>
@@ -55,9 +60,11 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: warmInkBootScript }} />
       </head>
       <body>
-        <WalletSessionProvider>
-          <GlobalShell>{children}</GlobalShell>
-        </WalletSessionProvider>
+        <SiteProvider site={site ? publicSite(site) : null}>
+          <WalletSessionProvider>
+            <GlobalShell>{children}</GlobalShell>
+          </WalletSessionProvider>
+        </SiteProvider>
         <WarmInkThemeRuntime />
         <AppToaster />
         <AgentationDevToolbar />

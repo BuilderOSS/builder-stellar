@@ -2,7 +2,6 @@
 
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
 import { RefreshCw, Upload } from 'lucide-react';
-import type { Route } from 'next';
 import { useEffect, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 import { useSWRConfig } from 'swr';
@@ -27,6 +26,7 @@ import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { formatStroops } from '@/lib/auction-values';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { claimMinterClient } from '@/lib/minter/client';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
@@ -125,7 +125,6 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     if (review) reviewHeading.current?.focus();
   }, [review]);
-  const base = `/dao/${encodeURIComponent(routeId)}`;
   const api = `/api/dao/${encodeURIComponent(config.tokenContractId)}/claims`;
 
   async function refreshAll() {
@@ -351,11 +350,11 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </p>
         <div className={styles.row}>
           {admin ? (
-            <ButtonLink href={`${base}/claims` as Route} variant="secondary" size="sm">
+            <ButtonLink href={daoRoute(routeId, 'claims')} variant="secondary" size="sm">
               See the member view
             </ButtonLink>
           ) : canManage ? (
-            <ButtonLink href={`${base}/admin/claims` as Route} variant="secondary" size="sm">
+            <ButtonLink href={daoRoute(routeId, 'admin/claims')} variant="secondary" size="sm">
               {config.status === 'pending' ? 'Manage claim lists' : 'Propose a claim list'}
             </ButtonLink>
           ) : null}

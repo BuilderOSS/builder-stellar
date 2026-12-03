@@ -3,6 +3,7 @@ import { ProfileLinksEditor } from '@/components/admin/profile-links-editor';
 import { Input, MarkdownField } from '@/components/ui';
 import { followsName, suggestSlug, suggestSymbol } from '@/lib/create-dao-identity';
 import { MAX_PROFILE_BYTES, profileBytes } from '@/lib/dao-profile';
+import { daoPathLabel } from '@/lib/dao-routes';
 import { MAX_TOKEN_NAME_BYTES, MAX_TOKEN_SYMBOL_LENGTH } from '@/lib/validation';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
@@ -74,7 +75,7 @@ export function BasicInfoStep() {
             label="Link"
             hint={
               basicInfo.slug
-                ? `/dao/${basicInfo.slug}${slugFollows ? ' · filled in from the name' : ''}`
+                ? `${daoPathLabel(basicInfo.slug)}${slugFollows ? ' · filled in from the name' : ''}`
                 : 'Lowercase letters, numbers and hyphens. Filled in from the name.'
             }
           >

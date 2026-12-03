@@ -263,9 +263,9 @@ export default function Page() {
                 <ExpandableList
                   label="Tribe activity"
                   expandable={activity.data.items.length > 3 || activity.data.hasMore}
-                  preview={<ActivityList items={activity.data.items.slice(0, 3)} daoIdFor={() => daoId} />}
+                  preview={<ActivityList items={activity.data.items.slice(0, 3)} daoIdFor={() => routeId} />}
                 >
-                  <ActivityList items={activity.data.items} daoIdFor={() => daoId} />
+                  <ActivityList items={activity.data.items} daoIdFor={() => routeId} />
                   {activity.data.hasMore ? (
                     <div className={more}>
                       <Button

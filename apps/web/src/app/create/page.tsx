@@ -22,6 +22,7 @@ import {
   unlockedCount,
   validateSection
 } from '@/lib/create-dao-sections';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig, isDeploymentConfigured } from '@/lib/deployment-config';
 import { pollCreatedDao, useDaoDeployment } from '@/lib/use-dao-deployment';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -184,7 +185,7 @@ export default function CreateDaoPage() {
     try {
       const indexed = await pollCreatedDao(token, controller.signal);
       if (controller.signal.aborted) return;
-      if (indexed) router.push(`/dao/${token}`);
+      if (indexed) router.push(daoRoute(token));
       else
         setIndexingMessage(
           "Your tribe is created, but the directory hasn't updated yet. Check again shortly. Don't create it a second time."

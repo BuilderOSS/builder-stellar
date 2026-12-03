@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
 import { SITE_NAME } from '@/lib/site';
+import { requestHost, siteForHost } from '@/lib/site-config/registry';
 
 import { getSessionPasswords } from './secrets';
 import type { AuthSession } from './types';
@@ -172,7 +173,30 @@ export function getConfiguredNetwork() {
   return getNetworkConfig(network);
 }
 
+/**
+ * The origin of a white-label site this request was sent to, on a deployment that serves several
+ * sites by host (docs/WHITE_LABEL_SITES.md), or null. Only hosts listed in sites/ count, so the set
+ * of origins that can sign in or prepare transactions is fixed at build, like APP_URL. With SITE_ID
+ * set the deployment serves one site and APP_URL is that site's origin, so this is null.
+ */
+export function getSiteAuthOrigin(request: Request): string | null {
+  if (process.env.SITE_ID?.trim()) return null;
+  const host = requestHost(request);
+  if (!siteForHost(host)) return null;
+  const configured = process.env.APP_URL?.trim();
+  const protocol = configured ? new URL(configured).protocol : new URL(request.url).protocol;
+  return `${protocol}//${host.toLowerCase()}`;
+}
+
+/**
+ * The one origin a request may come from: the white-label site it was sent to, else APP_URL (the
+ * platform). Sign-in binds its challenge to it, and every route that prepares a transaction refuses
+ * any other Origin.
+ */
 export function getAuthOrigin(request: Request) {
+  const siteOrigin = getSiteAuthOrigin(request);
+  if (siteOrigin) return siteOrigin;
+
   const configuredOrigin = process.env.APP_URL?.trim();
   if (configuredOrigin) {
     return new URL(configuredOrigin).origin;
@@ -201,6 +225,12 @@ export function getSep10ServerKeypair() {
 }
 
 export function getSep10Domains(request: Request) {
+  // A white-label site signs in on its own domain, whatever the platform's configured domains are.
+  const siteOrigin = getSiteAuthOrigin(request);
+  if (siteOrigin) {
+    const siteHost = new URL(siteOrigin).hostname;
+    return { homeDomain: siteHost, webAuthDomain: siteHost };
+  }
   const requestHost = new URL(getAuthOrigin(request)).hostname;
   const homeDomain = process.env.STELLAR_HOME_DOMAIN?.trim() || requestHost;
   const webAuthDomain = process.env.STELLAR_WEB_AUTH_DOMAIN?.trim() || requestHost;

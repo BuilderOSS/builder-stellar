@@ -3,7 +3,9 @@
 import { createContext, type ReactNode, useContext } from 'react';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { daoRouteId } from '@/lib/dao-routes';
+import { daoRouteId, SITE_ROUTE_ID } from '@/lib/dao-routes';
+
+import { useSite } from './site-context';
 
 interface DaoContextValue {
   /**
@@ -12,8 +14,9 @@ interface DaoContextValue {
   daoId: string;
 
   /**
-   * The id to put in links: the claimed slug once launched, otherwise the token address.
-   * Use it with daoRoute(); keep daoId for data lookups.
+   * The id to put in links: the claimed slug once launched, otherwise the token address, or
+   * SITE_ROUTE_ID on the tribe's own white-label site (links there have no /dao/ prefix).
+   * Use it with daoRoute(); keep daoId for data lookups and daoConfig.slug to show the slug.
    */
   routeId: string;
 
@@ -38,11 +41,13 @@ interface DaoProviderProps {
 }
 
 export function DaoProvider({ daoId, daoConfig, children }: DaoProviderProps) {
+  const site = useSite();
+  const ownSite = site?.daoId === daoConfig.tokenContractId;
   return (
     <DaoContext.Provider
       value={{
         daoId,
-        routeId: daoRouteId({ daoId, slug: daoConfig.slug }),
+        routeId: ownSite ? SITE_ROUTE_ID : daoRouteId({ daoId, slug: daoConfig.slug }),
         daoTokenAddress: daoConfig.tokenContractId,
         daoConfig
       }}

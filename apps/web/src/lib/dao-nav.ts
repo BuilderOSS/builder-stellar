@@ -1,5 +1,6 @@
 import type { DaoNetworkConfig } from './dao-config';
 import { daoRoute } from './dao-routes';
+import { SITE_SECTIONS, type SiteSection } from './site-config/schema';
 
 export type DaoNavKey = 'home' | 'vote' | 'auction' | 'market' | 'treasury' | 'members' | 'claims' | 'setup' | 'manage';
 
@@ -60,7 +61,18 @@ export function resolveSlot3(config: NavCapabilities): DaoNav['slot3'] {
   return 'members';
 }
 
-export function resolveDaoNav(daoId: string, config: NavCapabilities, { canManage }: { canManage: boolean }): DaoNav {
+/** What a white-label site changes in the menu (sites/<id>/site.json `sections`). */
+export type SiteNavOptions = {
+  /** Sections the site shows. A section also needs its module on the tribe. Unset: every section. */
+  enabled?: readonly SiteSection[];
+  labels?: Partial<Record<SiteSection, string>>;
+};
+
+export function resolveDaoNav(
+  daoId: string,
+  config: NavCapabilities,
+  { canManage, site }: { canManage: boolean; site?: SiteNavOptions }
+): DaoNav {
   const items: Record<DaoNavKey, DaoNavItem> = {
     home: { key: 'home', label: 'Home', href: daoRoute(daoId), exact: true },
     vote: { key: 'vote', label: 'Proposals', href: daoRoute(daoId, 'proposals') },
@@ -73,8 +85,13 @@ export function resolveDaoNav(daoId: string, config: NavCapabilities, { canManag
     manage: { key: 'manage', label: 'Manage', href: daoRoute(daoId, 'admin') }
   };
 
-  const slot3 = resolveSlot3(config);
-  const available = (key: DaoNavKey) => {
+  for (const [key, label] of Object.entries(site?.labels ?? {}) as [SiteSection, string][]) {
+    items[key] = { ...items[key], label };
+  }
+  // A site can hide sections; it can't show one the tribe doesn't have (the chain decides that).
+  const siteShows = (key: DaoNavKey) =>
+    !site?.enabled || !(SITE_SECTIONS as readonly string[]).includes(key) || site.enabled.includes(key as SiteSection);
+  const onChain = (key: DaoNavKey) => {
     switch (key) {
       case 'auction':
         return hasAuction(config);
@@ -91,8 +108,12 @@ export function resolveDaoNav(daoId: string, config: NavCapabilities, { canManag
         return true;
     }
   };
+  const available = (key: DaoNavKey) => siteShows(key) && onChain(key);
 
-  const tabs = (['home', 'vote', slot3, 'treasury'] as DaoNavKey[]).map((key) => items[key]);
+  const slot3 = site?.enabled
+    ? ((['auction', 'market', 'members'] as const).find(available) ?? 'members')
+    : resolveSlot3(config);
+  const tabs = (['home', 'vote', slot3, 'treasury'] as DaoNavKey[]).filter(available).map((key) => items[key]);
   const more = (['setup', 'auction', 'market', 'members', 'claims', 'manage'] as DaoNavKey[])
     .filter((key) => key !== slot3 && available(key))
     .map((key) => items[key]);
