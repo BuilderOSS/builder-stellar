@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { hostNameOf, parseSites, registeredSites, siteForHost } from './registry';
 
@@ -39,6 +39,17 @@ describe('parseSites', () => {
   it("refuses the platform's own hosts", () => {
     for (const host of ['tribes.build', 'www.tribes.build', 'builder-stellar-web.vercel.app']) {
       expect(() => parseSites([source('lantern', { hosts: [host] })])).toThrow(/platform's own host/);
+    }
+  });
+
+  it('accepts its own host on a deployment that serves only this site', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://lantern.example.org');
+    try {
+      expect(parseSites([source('lantern', { hosts: ['lantern.example.org'] })])[0].hosts).toEqual([
+        'lantern.example.org'
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

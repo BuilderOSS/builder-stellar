@@ -1,14 +1,17 @@
 import { SITE_SOURCES } from '@/config/sites.generated';
-import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN, siteUrl } from '@/lib/site';
+import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '@/lib/site';
 
 import { type NetworkName, parseSiteSources, type SiteConfig } from './schema';
 
 /** Request header middleware sets to the path the visitor asked for, before any rewrite. */
 export const SITE_PATH_HEADER = 'x-site-path';
 
-/** Every site in sites/, checked against this deployment's platform hosts. */
+/**
+ * Every site in sites/, checked against the platform's own hosts. Not NEXT_PUBLIC_SITE_URL: a
+ * deployment that serves one site sets that to the site's own origin.
+ */
 export function parseSites(sources: ReadonlyArray<{ file: string; config: unknown }>): SiteConfig[] {
-  return parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN, siteUrl().origin]);
+  return parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN]);
 }
 
 let registered: { sites: SiteConfig[] } | { error: unknown } | undefined;

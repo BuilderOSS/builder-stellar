@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
 import { SITE_NAME } from '@/lib/site';
-import { requestHost, siteForHost } from '@/lib/site-config/registry';
+import { hostNameOf, requestHost, siteForHost } from '@/lib/site-config/registry';
 
 import { getSessionPasswords } from './secrets';
 import type { AuthSession } from './types';
@@ -185,8 +185,10 @@ export function getSiteAuthOrigin(request: Request): string | null {
   if (!siteForHost(host)) return null;
   const configured = process.env.APP_URL?.trim();
   const protocol = configured ? new URL(configured).protocol : new URL(request.url).protocol;
-  // URL drops a default port (`:443` on https), as a browser's Origin header does.
-  return new URL(`${protocol}//${host.toLowerCase()}`).origin;
+  // The host name as the registry matched it (lowercase, no trailing dot), keeping a port; URL
+  // drops a default one (`:443` on https), as a browser's Origin header does.
+  const port = /:(\d+)$/.exec(host.trim())?.[1];
+  return new URL(`${protocol}//${hostNameOf(host)}${port ? `:${port}` : ''}`).origin;
 }
 
 /**

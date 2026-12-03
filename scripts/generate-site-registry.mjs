@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Node runs these TypeScript files directly (type stripping, Node 22.18+); both import nothing
 // but zod, so no path aliases are needed. See docs/WHITE_LABEL_SITES.md.
 import { parseSiteSources } from '../apps/web/src/lib/site-config/schema.ts';
-import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN, siteUrl } from '../apps/web/src/lib/site.ts';
+import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '../apps/web/src/lib/site.ts';
 
 // Checks sites/<id>/site.json and collects them into apps/web/src/config/sites.generated.ts. A bad
 // site stops codegen (and so the build) here, before it can reach a request.
@@ -31,12 +31,15 @@ if (existsSync(sitesDirectory)) {
   }
 }
 
-const sites = parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN, siteUrl().origin]);
+// The same platform hosts as the app (lib/site-config/registry.ts).
+const sites = parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN]);
 
-// The same check the app makes at runtime (lib/site-config/registry.ts), made at build.
+// The same checks the app makes at runtime (lib/site-config/registry.ts), made at build.
+const network = process.env.NEXT_PUBLIC_NETWORK?.trim() || 'testnet';
+const otherNetwork = sites.filter((site) => site.network !== network).map((site) => `${site.id} (${site.network})`);
+if (otherNetwork.length) console.log(`Site registry: not served on ${network}: ${otherNetwork.join(', ')}`);
 const siteId = process.env.SITE_ID?.trim();
 if (siteId) {
-  const network = process.env.NEXT_PUBLIC_NETWORK?.trim() || 'testnet';
   const site = sites.find((candidate) => candidate.id === siteId);
   if (!site) throw new Error(`SITE_ID "${siteId}" doesn't match any site in sites/.`);
   if (site.network !== network) {

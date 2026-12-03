@@ -76,8 +76,7 @@ function YouDrafts() {
   // On a tribe's own site only that tribe's proposal drafts lead anywhere: the drafts page, new
   // tribes and other tribes are not part of the site.
   const site = useSite();
-  const dao = useOptionalDaoContext();
-  const items = site ? allItems.filter((item) => item.kind === 'proposal' && item.id === dao?.daoId) : allItems;
+  const items = site ? allItems.filter((item) => item.kind === 'proposal' && item.id === site.daoId) : allItems;
   return (
     <section className={block} aria-labelledby="you-drafts-title">
       <div className={css({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '3' })}>
