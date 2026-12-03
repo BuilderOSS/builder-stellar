@@ -10,6 +10,7 @@ function readiness(patch: Partial<LaunchReadiness> = {}): LaunchReadiness {
     pending: { launch_admin: ADMIN, slug: 'lantern-club' } as LaunchReadiness['pending'],
     supply: 0n,
     proposalThreshold: 1n,
+    voteSourceSupply: null,
     admin: ADMIN,
     live: false,
     paymentAssetsMatch: true,
@@ -49,6 +50,28 @@ describe('buildLaunchPlan', () => {
     expect(plan.canLaunch).toBe(true);
     expect(plan.launchHint).toBe('');
     expect([plan.doneCount, plan.totalCount]).toEqual([2, 2]);
+  });
+
+  it('adds a voting-power step for a tribe with its own vote source, such as NQG', () => {
+    const waiting = buildLaunchPlan({
+      readiness: readiness({ supply: 3n, voteSourceSupply: 0n }),
+      artwork: artwork([5]),
+      launchAdmin: ADMIN
+    });
+    expect(statuses(waiting)).toEqual([
+      ['artwork', 'done'],
+      ['founders', 'done'],
+      ['votes', 'todo']
+    ]);
+    expect(waiting.required[2].detail).toContain('NQG keeper');
+    expect([waiting.canLaunch, waiting.launchHint]).toEqual([false, 'Bring in voting power first.']);
+    expect([waiting.doneCount, waiting.totalCount]).toEqual([2, 3]);
+    const synced = buildLaunchPlan({
+      readiness: readiness({ supply: 3n, voteSourceSupply: 7n }),
+      artwork: artwork([5]),
+      launchAdmin: ADMIN
+    });
+    expect([synced.canLaunch, synced.doneCount, synced.totalCount]).toEqual([true, 3, 3]);
   });
 
   it('warns, without blocking launch, when founders hold fewer votes than a proposal needs', () => {

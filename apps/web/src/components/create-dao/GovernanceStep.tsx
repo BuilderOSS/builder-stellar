@@ -4,7 +4,9 @@ import { useState } from 'react';
 
 import { Callout, Chip, ChoiceGroup, Disclosure, DurationInput, Input, OptionSelect } from '@/components/ui';
 import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-presets';
-import { type ApprovedVoteSource, useApprovedVoteSources } from '@/lib/vote-source';
+import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
+import { MAX_NQG_ACTIVATION_DELAY } from '@/lib/nqg';
+import { type ApprovedVoteSource, useApprovedVoteSources, useNqgAvailable, useNqgSource } from '@/lib/vote-source';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { CreationField, fieldAccessibility } from './CreationField';
@@ -19,13 +21,19 @@ const PACE_ICONS: Record<string, typeof Zap> = {
 };
 const GOVERNANCE_FIELDS = ['votingDelay', 'votingPeriod', 'queueDelay', 'quorumBps', 'proposalThreshold'] as const;
 const TOKEN_SOURCE = 'token';
+const NQG_SOURCE = 'nqg';
+
+/** Whether NQG can be chosen, and the line under its option. */
+export type NqgChoice = { available: boolean; locked: boolean; chosen: boolean };
 
 /**
- * How votes are counted (docs/designs/governance-adapter.md): the tribe's token by default; NQG
- * once it exists on Stellar; or a vote source the platform approved, chosen under Advanced.
+ * How votes are counted (docs/designs/governance-adapter.md): the tribe's token by default; NQG,
+ * once the platform registered the NQG vote source code, for tribes with locked memberships; or a
+ * vote source the platform approved, chosen under Advanced.
  */
-export function voteTypeOptions(voteSource: string, approved: ApprovedVoteSource[]) {
+export function voteTypeOptions(voteSource: string, approved: ApprovedVoteSource[], nqg: NqgChoice) {
   const chosen = approved.find((entry) => entry.source === voteSource);
+  const nqgOpen = nqg.chosen || (nqg.available && nqg.locked);
   return [
     {
       value: TOKEN_SOURCE,
@@ -35,12 +43,17 @@ export function voteTypeOptions(voteSource: string, approved: ApprovedVoteSource
       badge: 'Default'
     },
     {
-      value: 'nqg',
+      value: NQG_SOURCE,
       label: 'Neural Quorum Governance (NQG)',
-      description: 'Coming once NQG is available on Stellar.',
+      description:
+        !nqg.available && !nqg.chosen
+          ? 'Coming once NQG is available on this network.'
+          : nqgOpen
+            ? 'Voting power comes from NQG scores. Only members have voting power.'
+            : 'Needs memberships that change hands only with the tribe’s approval. Choose that on the Membership step.',
       icon: <BrainCircuit aria-hidden="true" strokeWidth={1.75} />,
-      badge: 'Soon',
-      disabled: true
+      badge: nqg.available || nqg.chosen ? undefined : 'Soon',
+      disabled: !nqgOpen
     },
     ...(voteSource
       ? [
@@ -63,23 +76,36 @@ export function GovernanceStep() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const paces = votingPaces();
   const pace = votingPaceOf(governance);
+  const transfersLocked = useCreateDaoStore((s) => s.tokenSettings.transfersLocked);
   const hasErrors = GOVERNANCE_FIELDS.some((field) => errors[field]) || Boolean(errors.voteSource);
   const approved = useApprovedVoteSources().data ?? [];
+  const nqgAvailable = useNqgAvailable().data ?? false;
   const voteSource = governance.voteSource ?? '';
+  const nqgEnabled = governance.nqgEnabled ?? false;
+  const clearSourceErrors = () => {
+    const store = useCreateDaoStore.getState();
+    store.clearValidationError('voteSource');
+    store.clearValidationError('nqgSource');
+  };
   return (
     <div className={styles.stack}>
       <ChoiceGroup
         variant="card"
         label="How are votes counted?"
-        value={voteSource || TOKEN_SOURCE}
+        value={nqgEnabled ? NQG_SOURCE : voteSource || TOKEN_SOURCE}
         onValueChange={(value) => {
-          if (value === TOKEN_SOURCE) {
-            update({ voteSource: '', voteSourceDecimals: 0 });
-            useCreateDaoStore.getState().clearValidationError('voteSource');
-          }
+          if (value === TOKEN_SOURCE) update({ voteSource: '', voteSourceDecimals: 0, nqgEnabled: false });
+          else if (value === NQG_SOURCE) update({ voteSource: '', voteSourceDecimals: 0, nqgEnabled: true });
+          else return;
+          clearSourceErrors();
         }}
-        options={voteTypeOptions(voteSource, approved)}
+        options={voteTypeOptions(voteSource, approved, {
+          available: nqgAvailable,
+          locked: transfersLocked,
+          chosen: nqgEnabled
+        })}
       />
+      {nqgEnabled ? <NqgSettings /> : null}
       {voteSource ? (
         <Callout variant="warning" title="This contract decides every member's voting power">
           It is fixed when your tribe is created and can&apos;t be changed later, even by a vote. Memberships still come
@@ -165,9 +191,11 @@ export function GovernanceStep() {
               id="proposalThreshold"
               label="Votes needed to propose"
               hint={
-                voteSource
-                  ? 'Whole votes from the vote source, not a percentage.'
-                  : 'A number of tokens, not a percentage.'
+                nqgEnabled
+                  ? 'Whole votes from NQG scores, not a percentage.'
+                  : voteSource
+                    ? 'Whole votes from the vote source, not a percentage.'
+                    : 'A number of tokens, not a percentage.'
               }
             >
               <Input
@@ -203,9 +231,10 @@ export function GovernanceStep() {
                   ]}
                   onValueChange={(value) => {
                     const entry = approved.find((source) => source.source === value);
-                    if (entry) update({ voteSource: entry.source, voteSourceDecimals: entry.decimals });
+                    if (entry)
+                      update({ voteSource: entry.source, voteSourceDecimals: entry.decimals, nqgEnabled: false });
                     else if (value === TOKEN_SOURCE) update({ voteSource: '', voteSourceDecimals: 0 });
-                    useCreateDaoStore.getState().clearValidationError('voteSource');
+                    clearSourceErrors();
                   }}
                 />
               </CreationField>
@@ -218,6 +247,88 @@ export function GovernanceStep() {
           ) : null}
         </div>
       </Disclosure>
+    </div>
+  );
+}
+
+/** The NQG contract and the activation delay, with what the founder is trusting (governance-adapter.md §4a). */
+function NqgSettings() {
+  const governance = useCreateDaoStore((s) => s.governance);
+  const errors = useCreateDaoStore((s) => s.validationErrors);
+  const update = useCreateDaoStore((s) => s.updateGovernance);
+  const transfersLocked = useCreateDaoStore((s) => s.tokenSettings.transfersLocked);
+  const source = governance.nqgSource ?? '';
+  const nqg = useNqgSource(source);
+  // Shown as soon as memberships are unlocked, not only once the section is checked.
+  const problem = errors.nqgSource ?? (transfersLocked ? undefined : NQG_NEEDS_LOCK);
+  const delay = governance.nqgActivationDelay;
+  return (
+    <div className={styles.stack}>
+      <div className={styles.stack}>
+        <CreationField
+          id="nqgSource"
+          label="NQG contract"
+          hint="The NQG governance contract that publishes scores, such as the Stellar Community Fund's."
+        >
+          <Input
+            id="nqgSource"
+            value={source}
+            placeholder="C…"
+            spellCheck={false}
+            autoComplete="off"
+            {...fieldAccessibility('nqgSource', errors)}
+            onChange={(e) => {
+              update({ nqgSource: e.target.value.trim() });
+              useCreateDaoStore.getState().clearValidationError('nqgSource');
+            }}
+          />
+        </CreationField>
+        {problem ? (
+          <p className={styles.error} id="nqgSource-error">
+            {problem}
+          </p>
+        ) : nqg.isLoading ? (
+          <p className={styles.muted}>Checking the contract…</p>
+        ) : nqg.error ? (
+          <p className={styles.error}>This address doesn&apos;t answer as an NQG contract. Check it and try again.</p>
+        ) : nqg.data ? (
+          <p className={styles.muted}>
+            {nqg.data.scored === null
+              ? `Round ${nqg.data.round}. Scores for this round aren't published yet.`
+              : `Round ${nqg.data.round}. ${nqg.data.scored} ${nqg.data.scored === 1 ? 'account has' : 'accounts have'} a score.`}
+          </p>
+        ) : null}
+      </div>
+      <div className={styles.field}>
+        <DurationInput
+          id="nqgActivationDelay"
+          label="Wait before new scores count"
+          value={Number.isFinite(delay) ? delay : ''}
+          onChange={(seconds) => {
+            update({ nqgActivationDelay: Math.min(seconds, MAX_NQG_ACTIVATION_DELAY) });
+            useCreateDaoStore.getState().clearValidationError('nqgActivationDelay');
+          }}
+          invalid={Boolean(errors.nqgActivationDelay)}
+          showSeconds={false}
+          helperText="Members can check each new round during this wait. Up to 30 days. A vote can change it later."
+        />
+        {errors.nqgActivationDelay ? (
+          <p className={styles.error} id="nqgActivationDelay-error">
+            {errors.nqgActivationDelay}
+          </p>
+        ) : null}
+      </div>
+      <Callout variant="warning" title="The NQG contract's administrator decides every score">
+        Whoever runs the NQG contract sets each member&apos;s score, so members trust them with their voting power. Only
+        members get voting power: an account with a score but no membership has none. Your tribe can switch to another
+        NQG contract by a vote.
+      </Callout>
+      <Callout variant="info" title="Scores are copied before they count">
+        In setup, mint founder tokens first: only accounts that hold a membership when scores are copied get voting
+        power. Then copy NQG&apos;s current scores into your tribe with the NQG keeper. They count once the wait above
+        has passed, and your tribe can launch after that. A proposal always counts votes with the scores that counted
+        when it was made.
+      </Callout>
     </div>
   );
 }

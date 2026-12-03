@@ -7,6 +7,7 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { readVoteSourceSupply } from '@/lib/nqg';
 
 export type LaunchReadiness = {
   pending: PendingDao | null;
@@ -20,6 +21,12 @@ export type LaunchReadiness = {
    * be read or the tribe votes through another source, where token supply says nothing about it.
    */
   proposalThreshold: bigint | null;
+  /**
+   * The total voting power of a vote source other than the token, or null for a token-weighted tribe
+   * or when it could not be read. Manager.launch_dao needs it above zero (an NQG tribe has none until
+   * a round is copied in and counts).
+   */
+  voteSourceSupply: bigint | null;
   admin: string;
   live: boolean;
   /** Every module the DAO has still uses the payment asset recorded at creation. */
@@ -29,25 +36,28 @@ export type LaunchReadiness = {
   /** The requested slug is already claimed by another launched DAO (launch would fail with SlugTaken). */
   slugTaken: boolean;
 };
-async function readProposalThreshold(
-  options: { rpcUrl: string; networkPassphrase: string; allowHttp: boolean },
+type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };
+/** The proposal threshold (token-weighted only) and a separate vote source's supply. */
+async function readVoting(
+  options: RpcOptions,
   governorId: string,
   daoId: string
-): Promise<bigint | null> {
-  try {
-    const governor = new GovernorClient({ ...options, contractId: governorId });
-    const [threshold, source] = await Promise.all([
-      governor.proposal_threshold(),
-      // Governor 0.4.0 has no vote_source and always votes with the token.
-      governor.vote_source().then(
-        (tx) => tx.result,
-        () => daoId
-      )
-    ]);
-    return source === daoId ? threshold.result : null;
-  } catch {
-    return null;
+): Promise<{ proposalThreshold: bigint | null; voteSourceSupply: bigint | null }> {
+  const governor = new GovernorClient({ ...options, contractId: governorId });
+  // Governor 0.4.0 has no vote_source and always votes with the token.
+  const source = await governor.vote_source().then(
+    (tx) => tx.result,
+    () => daoId
+  );
+  if (source !== daoId) {
+    const voteSourceSupply = await readVoteSourceSupply(options, source).catch(() => null);
+    return { proposalThreshold: null, voteSourceSupply };
   }
+  const proposalThreshold = await governor.proposal_threshold().then(
+    (tx) => tx.result,
+    () => null
+  );
+  return { proposalThreshold, voteSourceSupply: null };
 }
 
 export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfig): Promise<LaunchReadiness> {
@@ -70,7 +80,7 @@ export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfi
   const pending = pendingTx.result;
   let paymentAssetsMatch = false;
   let slugTaken = false;
-  let proposalThreshold: bigint | null = null;
+  let voting: Awaited<ReturnType<typeof readVoting>> = { proposalThreshold: null, voteSourceSupply: null };
   if (pending) {
     // get_dao_by_slug resolves launched DAOs only; a hit for another DAO means
     // this request lost the race and launch_dao would fail (SlugTaken, 7123).
@@ -80,7 +90,7 @@ export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfi
     // Each module the DAO has must still use the asset recorded when it was created (launch
     // refuses otherwise, PaymentAssetMismatch); a module it does not have has nothing to check.
     const { auction, marketplace, claims } = pending.addresses;
-    const thresholdRead = readProposalThreshold(options, pending.addresses.governor, daoId);
+    const votingRead = readVoting(options, pending.addresses.governor, daoId).catch(() => voting);
     const checks = await Promise.all([
       auction
         ? new AuctionClient({ ...options, contractId: auction })
@@ -99,12 +109,12 @@ export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfi
         : true
     ]);
     paymentAssetsMatch = checks.every(Boolean);
-    proposalThreshold = await thresholdRead;
+    voting = await votingRead;
   }
   return {
     pending,
     supply: supplyTx.result,
-    proposalThreshold,
+    ...voting,
     admin: adminTx.result,
     live: liveTx.result,
     paymentAssetsMatch,
@@ -124,6 +134,10 @@ export function launchReadinessIssues(readiness: LaunchReadiness, launchAdmin: s
   if (readiness.admin !== launchAdmin) issues.push('Token admin no longer belongs to the launch administrator.');
   if (readiness.supply <= 0n)
     issues.push('Mint at least one founder token to a member (not the treasury) before launch.');
+  if (readiness.voteSourceSupply === 0n)
+    issues.push(
+      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then copy its current scores with the NQG keeper and wait for them to count.'
+    );
   if (readiness.slugTaken && readiness.pending)
     issues.push(`Another tribe launched first with /dao/${readiness.pending.slug}. Choose a different link below.`);
   if (!readiness.paymentAssetsMatch)

@@ -3,7 +3,9 @@ import { Stack } from 'styled-system/jsx';
 
 import { Address, Badge, Card, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { useVoteSource } from '@/lib/vote-source';
+import { formatDuration } from '@/lib/duration';
+import { nqgWaitPhrase } from '@/lib/nqg';
+import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
 
 /**
  * Where the tribe's voting power comes from (docs/designs/governance-adapter.md). Read from the
@@ -11,6 +13,7 @@ import { useVoteSource } from '@/lib/vote-source';
  */
 export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
   const { voteSource, error } = useVoteSource(config);
+  const nqg = useNqgAdapter(config, voteSource && !voteSource.isToken ? voteSource.address : null).data ?? null;
   if (!voteSource) {
     return error ? (
       <Card p="5">
@@ -30,6 +33,18 @@ export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
         <Heading size="heading">How votes are counted</Heading>
         {voteSource.isToken ? (
           <Text size="sm">Token-weighted: each membership is one vote, and members can delegate their votes.</Text>
+        ) : nqg ? (
+          <>
+            <Text size="sm">
+              Neural Quorum Governance: each member&apos;s voting power is their NQG score, copied in one round at a
+              time. A new round counts {nqgWaitPhrase(nqg.activationDelay, (t) => formatDuration(t, { style: 'long' }))}
+              , and a proposal always uses the round that counted when it was made.
+              {nqg.activeEpoch === null ? ' No round has been copied in yet.' : ''} A vote can switch to another NQG
+              contract or change the wait.
+            </Text>
+            <Address value={nqg.source} label="NQG contract" />
+            <Address value={voteSource.address} label="Vote source" />
+          </>
         ) : (
           <>
             <Text size="sm">

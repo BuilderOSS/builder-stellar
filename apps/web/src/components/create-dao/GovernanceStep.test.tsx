@@ -7,14 +7,24 @@ const state = vi.hoisted(() => ({
   approved: [] as Array<{ source: string; name: string; decimals: number }>,
   voteSource: '',
   /** Custom timings (no pace) open Advanced settings. */
-  votingDelay: 86400
+  votingDelay: 86400,
+  nqgAvailable: false,
+  nqgEnabled: false,
+  nqgSource: '',
+  nqgRead: undefined as undefined | { round: number; scored: number | null },
+  transfersLocked: false
 }));
 
-vi.mock('@/lib/vote-source', () => ({ useApprovedVoteSources: () => ({ data: state.approved }) }));
+vi.mock('@/lib/vote-source', () => ({
+  useApprovedVoteSources: () => ({ data: state.approved }),
+  useNqgAvailable: () => ({ data: state.nqgAvailable }),
+  useNqgSource: () => ({ data: state.nqgRead, isLoading: false, error: undefined })
+}));
 vi.mock('@/stores/create-dao-store', () => {
   const store = {
     governance: { votingDelay: 86400, votingPeriod: 259200, queueDelay: 3600, quorumBps: 1000, proposalThreshold: 1 },
     auction: { duration: 86400, timeBuffer: 900 },
+    tokenSettings: { transfersLocked: false },
     validationErrors: {},
     updateGovernance: () => undefined,
     clearValidationError: () => undefined
@@ -22,7 +32,15 @@ vi.mock('@/stores/create-dao-store', () => {
   const useCreateDaoStore = (select: (s: typeof store) => unknown) =>
     select({
       ...store,
-      governance: { ...store.governance, votingDelay: state.votingDelay, voteSource: state.voteSource }
+      governance: {
+        ...store.governance,
+        votingDelay: state.votingDelay,
+        voteSource: state.voteSource,
+        nqgEnabled: state.nqgEnabled,
+        nqgSource: state.nqgSource,
+        nqgActivationDelay: 86400
+      },
+      tokenSettings: { transfersLocked: state.transfersLocked }
     } as typeof store);
   useCreateDaoStore.getState = () => store;
   return { useCreateDaoStore };
@@ -36,20 +54,68 @@ describe('governance type choice', () => {
     state.approved = [];
     state.voteSource = '';
     state.votingDelay = 86400;
+    state.nqgAvailable = false;
+    state.nqgEnabled = false;
+    state.nqgSource = '';
+    state.nqgRead = undefined;
+    state.transfersLocked = false;
   });
 
-  it('offers token-weighted voting and shows NQG as coming, not selectable', () => {
-    const options = voteTypeOptions('', []);
+  const NO_NQG = { available: false, locked: false, chosen: false };
+
+  it('offers token-weighted voting and shows NQG as coming where the platform has no NQG code', () => {
+    const options = voteTypeOptions('', [], NO_NQG);
     expect(options.map((option) => [option.value, Boolean(option.disabled)])).toEqual([
       ['token', false],
       ['nqg', true]
     ]);
-    expect(options[1]!.description).toBe('Coming once NQG is available on Stellar.');
+    expect(options[1]!.description).toBe('Coming once NQG is available on this network.');
+    expect(options[1]!.badge).toBe('Soon');
+  });
+
+  it('offers NQG only to tribes with locked memberships', () => {
+    const unlocked = voteTypeOptions('', [], { available: true, locked: false, chosen: false })[1]!;
+    expect(unlocked.disabled).toBe(true);
+    expect(unlocked.description).toContain('Membership step');
+    const locked = voteTypeOptions('', [], { available: true, locked: true, chosen: false })[1]!;
+    expect(locked.disabled).toBe(false);
+    expect(locked.badge).toBeUndefined();
+  });
+
+  it('keeps a chosen NQG option selectable, so the Voting step can show why it is invalid', () => {
+    expect(voteTypeOptions('', [], { available: true, locked: false, chosen: true })[1]!.disabled).toBe(false);
   });
 
   it('adds the chosen approved source as the selected way votes are counted', () => {
-    const options = voteTypeOptions(ADAPTER, [{ source: ADAPTER, name: 'Mock adapter', decimals: 0 }]);
+    const options = voteTypeOptions(ADAPTER, [{ source: ADAPTER, name: 'Mock adapter', decimals: 0 }], NO_NQG);
     expect(options.at(-1)).toMatchObject({ value: ADAPTER, label: 'Mock adapter' });
+  });
+
+  it('shows the NQG contract, its round and the trust it needs when NQG is chosen', () => {
+    Object.assign(state, { nqgAvailable: true, transfersLocked: true, nqgEnabled: true, nqgSource: ADAPTER });
+    state.votingDelay = 4000; // custom timings keep Advanced open, with the threshold's hint
+    state.nqgRead = { round: 4, scored: 12 };
+    const html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('NQG contract');
+    expect(html).toContain('Round 4. 12 accounts have a score.');
+    expect(html).toContain('Wait before new scores count');
+    expect(html).toContain('administrator decides every score');
+    expect(html).toContain('Whole votes from NQG scores');
+    state.nqgRead = { round: 5, scored: null };
+    expect(renderToStaticMarkup(<GovernanceStep />)).toContain('Scores for this round aren&#x27;t published yet.');
+  });
+
+  it('says at once when NQG is chosen but memberships are unlocked', () => {
+    Object.assign(state, { nqgAvailable: true, transfersLocked: false, nqgEnabled: true, nqgSource: ADAPTER });
+    expect(renderToStaticMarkup(<GovernanceStep />)).toContain('Lock them on the Membership step.');
+    state.transfersLocked = true;
+    expect(renderToStaticMarkup(<GovernanceStep />)).not.toContain('Lock them on the Membership step.');
+  });
+
+  it('hides the NQG settings for token-weighted voting', () => {
+    state.nqgAvailable = true;
+    state.transfersLocked = true;
+    expect(renderToStaticMarkup(<GovernanceStep />)).not.toContain('NQG contract');
   });
 
   it('renders the choice, and hides the vote source picker until a source is approved', () => {

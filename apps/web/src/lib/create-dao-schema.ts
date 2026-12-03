@@ -19,6 +19,7 @@ import {
   validateVotingDelay,
   validateVotingPeriod
 } from './governance-limits';
+import { DEFAULT_NQG_ACTIVATION_DELAY, MAX_NQG_ACTIVATION_DELAY } from './nqg';
 import {
   isValidHttpUrl,
   isValidStellarAddress,
@@ -153,9 +154,24 @@ const governanceSchema = z.object({
     .refine((value) => value === '' || StrKey.isValidContract(value), 'Choose an approved vote source')
     .default(''),
   /** The vote source's `decimals()`: `proposalThreshold` is in whole votes and scaled by it. */
-  voteSourceDecimals: z.number().int().min(0).max(38).optional()
+  voteSourceDecimals: z.number().int().min(0).max(38).optional(),
+  /**
+   * Votes come from Neural Quorum Governance: the Manager deploys the tribe's own NQG vote source at
+   * creation (docs/designs/governance-adapter.md §4a). Needs locked memberships and an `nqgSource`,
+   * and can't be combined with an approved vote source.
+   */
+  nqgEnabled: z.boolean().default(false),
+  /** The NQG contract scores are copied from. Kept while NQG is switched off, so it isn't retyped. */
+  nqgSource: z.string().trim().default(''),
+  /** Seconds a new NQG round waits after it is copied before it counts (members can check it first). */
+  nqgActivationDelay: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_NQG_ACTIVATION_DELAY, 'At most 30 days.')
+    .default(DEFAULT_NQG_ACTIVATION_DELAY)
 });
-export const draftConfigurationSchema = z.object({
+const draftConfigurationObject = z.object({
   basicInfo: basicInfoSchema,
   auction: auctionSchema,
   marketplace: marketplaceSchema,
@@ -164,9 +180,38 @@ export const draftConfigurationSchema = z.object({
   tokenSettings: tokenSettingsSchema.default(OPEN_MEMBERSHIP),
   governance: governanceSchema
 });
-export const createDaoSchema = draftConfigurationSchema.extend({
-  launchAdmin: z.string().refine(isValidStellarAddress, 'Connect a valid Stellar wallet')
-});
+function refineVoteSource(config: Parameters<typeof voteSourceIssues>[0], ctx: z.RefinementCtx) {
+  for (const issue of voteSourceIssues(config)) ctx.addIssue({ code: 'custom', ...issue });
+}
+export const draftConfigurationSchema = draftConfigurationObject.superRefine(refineVoteSource);
+/** Why NQG can't be used with memberships that can be sold freely (the Manager refuses them, 7150). */
+export const NQG_NEEDS_LOCK =
+  'NQG needs memberships that change hands only with the tribe’s approval. Lock them on the Membership step.';
+/**
+ * The vote-source rules that span sections: NQG needs locked memberships (the Manager refuses
+ * otherwise, 7150), and a tribe has one vote source.
+ */
+export function voteSourceIssues(config: {
+  tokenSettings: { transfersLocked: boolean };
+  governance: { voteSource?: string; nqgEnabled?: boolean; nqgSource?: string };
+}): Array<{ path: string[]; message: string }> {
+  if (!config.governance.nqgEnabled) return [];
+  if (!config.governance.nqgSource || !StrKey.isValidContract(config.governance.nqgSource))
+    return [{ path: ['governance', 'nqgSource'], message: 'Enter the NQG contract address (C…)' }];
+  if (config.governance.voteSource)
+    return [{ path: ['governance', 'nqgSource'], message: 'Choose NQG or an approved vote source, not both.' }];
+  if (!config.tokenSettings.transfersLocked)
+    return [
+      {
+        path: ['governance', 'nqgSource'],
+        message: NQG_NEEDS_LOCK
+      }
+    ];
+  return [];
+}
+export const createDaoSchema = draftConfigurationObject
+  .extend({ launchAdmin: z.string().refine(isValidStellarAddress, 'Connect a valid Stellar wallet') })
+  .superRefine(refineVoteSource);
 export type DraftConfiguration = z.infer<typeof draftConfigurationSchema>;
 export type CreateDaoFormData = z.infer<typeof createDaoSchema>;
 export function validateCreationAssets(config: DraftConfiguration, network: CreationNetwork) {

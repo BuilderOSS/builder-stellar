@@ -4,7 +4,10 @@ type Auction = DraftConfiguration['auction'];
 type Marketplace = DraftConfiguration['marketplace'];
 type TokenSettings = DraftConfiguration['tokenSettings'];
 /** The voting timings a pace sets; the vote source is chosen apart from the pace. */
-type Governance = Omit<DraftConfiguration['governance'], 'voteSource'>;
+type Governance = Omit<
+  DraftConfiguration['governance'],
+  'voteSource' | 'voteSourceDecimals' | 'nqgEnabled' | 'nqgSource' | 'nqgActivationDelay'
+>;
 
 /**
  * How people join a community. A type decides which modules the community is created with:

@@ -6,7 +6,7 @@ import useSWR from 'swr';
 
 import { readLaunchReadiness } from '@/components/create-dao/launch-readiness';
 import { SlugRename } from '@/components/create-dao/SlugRename';
-import { Address, ButtonLink, Callout, IconButton } from '@/components/ui';
+import { Address, ButtonLink, Callout, GuideLink, IconButton } from '@/components/ui';
 import { card, muted, title } from '@/components/ui/panel-styles';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useGovernorSettings } from '@/lib/admin-queries';
@@ -188,6 +188,8 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
                   >
                     {step.status === 'done' ? 'Mint more' : 'Mint founder tokens'}
                   </ButtonLink>
+                ) : step.id === 'votes' && step.status === 'todo' ? (
+                  <GuideLink path="concepts/vote-sources#bringing-in-nqg-scores" label="How to bring in scores" />
                 ) : null
               }
             >

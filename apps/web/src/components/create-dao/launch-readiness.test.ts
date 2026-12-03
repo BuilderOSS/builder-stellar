@@ -14,8 +14,10 @@ const mocks = vi.hoisted(() => ({
   auction: vi.fn(),
   marketplace: vi.fn(),
   threshold: vi.fn(),
-  voteSource: vi.fn()
+  voteSource: vi.fn(),
+  sourceSupply: vi.fn()
 }));
+vi.mock('@/lib/nqg', () => ({ readVoteSourceSupply: mocks.sourceSupply }));
 vi.mock('@builder-stellar/manager-bindings', () => ({
   Client: class {
     get_pending_dao = mocks.pending;
@@ -74,6 +76,7 @@ const ready = (): LaunchReadiness => ({
   },
   supply: 1n,
   proposalThreshold: 1n,
+  voteSourceSupply: null,
   admin: 'wallet-A',
   live: false,
   paymentAssetsMatch: true,
@@ -92,6 +95,7 @@ beforeEach(() => {
   mocks.marketplace.mockResolvedValue({ result: { payment_asset: 'usdc' } });
   mocks.threshold.mockResolvedValue({ result: 2n });
   mocks.voteSource.mockResolvedValue({ result: 'dao-A' });
+  mocks.sourceSupply.mockResolvedValue(5n);
 });
 describe('live launch readiness', () => {
   it('does not require indexed auctionEnabled (null in Setup); an assurance drive launches by itself', async () => {
@@ -136,6 +140,22 @@ describe('live launch readiness', () => {
     // Governor 0.4.0 has no vote_source: it votes with the token.
     mocks.voteSource.mockRejectedValueOnce(new Error('missing function'));
     expect((await readLaunchReadiness('dao-A', config)).proposalThreshold).toBe(2n);
+  });
+  it('blocks launch while a separate vote source, such as NQG before its first round, has no voting power', async () => {
+    mocks.voteSource.mockResolvedValue({ result: 'adapter-A' });
+    mocks.sourceSupply.mockResolvedValueOnce(0n);
+    const empty = await readLaunchReadiness('dao-A', config);
+    expect(mocks.sourceSupply).toHaveBeenCalledWith(expect.anything(), 'adapter-A');
+    expect(empty.voteSourceSupply).toBe(0n);
+    expect(launchReadinessIssues(empty, 'wallet-A')).toEqual([
+      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then copy its current scores with the NQG keeper and wait for them to count.'
+    ]);
+    const synced = await readLaunchReadiness('dao-A', config);
+    expect(synced.voteSourceSupply).toBe(5n);
+    expect(launchReadinessIssues(synced, 'wallet-A')).toEqual([]);
+    // An unreadable source doesn't block here; the launch transaction still checks it.
+    mocks.sourceSupply.mockRejectedValueOnce(new Error('RPC unavailable'));
+    expect((await readLaunchReadiness('dao-A', config)).voteSourceSupply).toBeNull();
   });
   it('requires every module’s payment asset to match, even one not launched', async () => {
     mocks.marketplace.mockResolvedValue({ result: { payment_asset: 'changed' } });
