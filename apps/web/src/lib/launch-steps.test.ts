@@ -107,6 +107,24 @@ describe('buildLaunchPlan', () => {
     expect(live).toMatchObject({ live: true, required: [], canLaunch: false });
   });
 
+  it('blocks a private tribe until each chosen gate is set, without counting it as progress', () => {
+    const ready = { readiness: readiness({ supply: 1n }), artwork: artwork([1]), launchAdmin: ADMIN };
+    const blocked = buildLaunchPlan({ ...ready, privateGates: ['bid', 'resale'] });
+    expect(blocked.required.at(-1)).toMatchObject({ id: 'gates', status: 'blocked' });
+    expect(blocked.required.at(-1)?.detail).toMatch(/who can bid and who can buy resales/);
+    expect(blocked.canLaunch).toBe(false);
+    expect(blocked.launchHint).toBe('Choose who can join first.');
+    expect([blocked.doneCount, blocked.totalCount]).toEqual([2, 2]);
+
+    const loading = buildLaunchPlan({ ...ready, privateGates: null });
+    expect(loading.required.at(-1)).toMatchObject({ id: 'gates', status: 'loading' });
+    expect(loading.canLaunch).toBe(false);
+
+    const set = buildLaunchPlan({ ...ready, privateGates: [] });
+    expect(set.required.map((step) => step.id)).not.toContain('gates');
+    expect(set.canLaunch).toBe(true);
+  });
+
   it('blocks launch while a contract is on a withdrawn version, without counting it as progress', () => {
     const plan = buildLaunchPlan({
       readiness: readiness({ supply: 1n }),

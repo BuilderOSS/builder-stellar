@@ -100,6 +100,24 @@ describe('Treasury buys a listing proposal', () => {
     expect(buy!.map((arg) => scValToNative(arg))).toEqual([5, treasury, price, []]);
   });
 
+  it("carries the Treasury's invite-list proof into the buy call", () => {
+    const proof = ['ab'.repeat(32), 'cd'.repeat(32)];
+    const gated = [
+      actions[0],
+      getActionHandler('treasury-buy-listing').serialize(
+        { tokenId: '5', maxPrice: price.toString(), proof },
+        formContext
+      )
+    ];
+    const vectors = buildProposalCallVectors(gated, config.tokenContractId, treasury, daoConfig);
+    expect(vectors.args[1]).toEqual(['5', treasury, '1000', proof]);
+    const [, buy] = encodeProposalCallArgs(vectors.targets, vectors.functions, vectors.args, config);
+    expect((scValToNative(buy![3]) as Uint8Array[]).map((node) => Buffer.from(node).toString('hex'))).toEqual(proof);
+    expect(
+      getActionHandler('treasury-buy-listing').validate({ tokenId: '5', maxPrice: '1', proof: ['xyz'] }, formContext)
+    ).toEqual(expect.objectContaining({ valid: false }));
+  });
+
   it('refuses a buy aimed at anything but this DAO’s Marketplace, or with a bad price', () => {
     expect(() => encodeProposalCallArgs([contract(9)], ['buy'], [['5', treasury, '1000', []]], config)).toThrow(
       /Unsupported external call/

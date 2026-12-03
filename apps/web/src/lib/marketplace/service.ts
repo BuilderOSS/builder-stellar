@@ -1,11 +1,12 @@
 import { Client as MarketplaceClient } from '@builder-stellar/marketplace-bindings';
-import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing } from '@prisma/client';
+import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing, Prisma } from '@prisma/client';
 
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { countBuyableOffers, getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { prisma } from '@/lib/prisma';
+import { beforeMigration } from '@/lib/schema-guard';
 
 import { marketplaceId } from './amount';
 import {
@@ -90,7 +91,29 @@ function mapListing(row: MarketplaceSecondaryListing): MarketplaceListing {
 }
 
 /** A pool as an offer: no seller or fee (the price goes to the Treasury), the token picked at purchase. */
-function mapPool(row: MarketplacePool): MarketplaceListing {
+/** Pool columns added by migration 0017 (sale gates). */
+const POOL_GATE_COLUMNS = { gateKind: true, gateRoot: true, gateTreeUri: true } as const;
+
+/**
+ * Pools, read without the gate columns while migration 0017 has not run: they show as open
+ * then, which is what every pool was before it.
+ */
+export async function findPools(args: {
+  where: Prisma.MarketplacePoolWhereInput;
+  orderBy: Prisma.MarketplacePoolOrderByWithRelationInput[];
+  skip?: number;
+  take: number;
+}): Promise<PoolRow[]> {
+  return beforeMigration(
+    () => prisma.marketplacePool.findMany(args),
+    () => prisma.marketplacePool.findMany({ ...args, omit: POOL_GATE_COLUMNS })
+  );
+}
+
+type PoolRow = Omit<MarketplacePool, keyof typeof POOL_GATE_COLUMNS> &
+  Partial<Pick<MarketplacePool, keyof typeof POOL_GATE_COLUMNS>>;
+
+function mapPool(row: PoolRow): MarketplaceListing {
   const count = (value: bigint) => Number(value);
   const status = listingStatus(row.status, row.expiresAt.toString());
   return {
@@ -206,7 +229,7 @@ export async function marketplaceOffers(
   const [pools, secondary] = await Promise.all([
     query.kind === 'secondary' || query.seller || (query.status !== 'all' && !['open', 'closed'].includes(query.status))
       ? []
-      : prisma.marketplacePool.findMany({
+      : findPools({
           where: { deploymentId: DEPLOYMENT_ID, OR: scoped, ...(buyable?.pool ?? poolStatus) },
           orderBy: [{ openedLedger: 'desc' }, { eventId: 'desc' }],
           ...page
@@ -257,9 +280,9 @@ export async function marketplaceListing(
   const where = { ...scope, eventId };
   const listing =
     kind === 'pool'
-      ? await prisma.marketplacePool
-          .findFirst({ where: { ...where, poolId: parsed } })
-          .then((row) => row && mapPool(row))
+      ? await findPools({ where: { ...where, poolId: parsed }, orderBy: [], take: 1 }).then(
+          ([row]) => row && mapPool(row)
+        )
       : await prisma.marketplaceSecondaryListing
           .findFirst({ where: { ...where, tokenId: parsed } })
           .then((row) => row && mapListing(row));

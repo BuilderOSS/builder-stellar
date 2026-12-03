@@ -115,8 +115,8 @@ community's payment asset. Adding an action does not sign or execute it. Sources
 
 **Private sales** ([design](../../docs/designs/private-sales.md)). The Auction and the Marketplace each have
 a gate: Everyone, Members only, or Invited wallets (a published list in the claim-list format, every entry
-`(address, 1)`). Before a bid, `/api/dao/[daoId]/auctions/gate` reads the live gate, fetches and rebuilds
-the list from its `tree_uri`, checks it against the root, and returns the wallet's proof; the bid page
+`(address, 1)`). Before a bid, `/api/dao/[daoId]/auctions/gate` reads the live gate, fetches
+the list from its `tree_uri`, rebuilds it, checks it against the root, and returns the wallet's proof; the bid page
 disables bidding with one plain line for a refused wallet. Pool and resale purchases do the same on the
 server inside the marketplace preparation, and the purchase check pins the proof in the root call. A module
 on code older than sale gates is Open, and its calls are built from its own on-chain spec without a proof.

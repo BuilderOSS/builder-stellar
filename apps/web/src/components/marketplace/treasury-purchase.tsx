@@ -9,12 +9,22 @@ import { Callout, Field, FieldLabel, Input } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { readSource } from '@/lib/dao-config';
 import { formatMarketplaceAmount, marketplaceFee } from '@/lib/marketplace/amount';
+import { treasuryBuyProof, type TreasuryResaleAdmission } from '@/lib/marketplace/treasury-gate';
 import { ACTION_SOURCES, type ActionRequest, planBundle } from '@/lib/proposal-actions/action-request';
 import type { ProposeResult } from '@/lib/proposal-actions/propose-action';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import { authNodeSpecValue, describeAuthNodes, treasuryPurchaseAuthNodes } from '@/lib/treasury-authorize';
 
 import styles from './marketplace-styles';
+
+async function treasuryAdmission(daoId: string, treasury: string): Promise<TreasuryResaleAdmission> {
+  const response = await fetch(
+    `/api/dao/${encodeURIComponent(daoId)}/marketplace/resale-gate?address=${encodeURIComponent(treasury)}`
+  );
+  const body = (await response.json().catch(() => null)) as (TreasuryResaleAdmission & { message?: string }) | null;
+  if (!response.ok || !body) throw new Error(body?.message ?? 'Who can buy resales could not be checked. Try again.');
+  return body;
+}
 
 /**
  * Proposes that the Treasury buys an escrowed secondary listing. The purchase
@@ -23,6 +33,7 @@ import styles from './marketplace-styles';
  * validated by simulating Treasury.check_authorization before it is drafted.
  */
 export function TreasuryPurchase({
+  daoId,
   enabled,
   propose
 }: {
@@ -66,6 +77,8 @@ export function TreasuryPurchase({
         nodes: nodes.map(authNodeSpecValue) as unknown as AuthNode[]
       });
       if (checked.result !== nodes.length) throw new Error('The Treasury rejected this authorisation tree.');
+      // Behind a resale gate the Treasury buys like any wallet: on the list, with its proof.
+      const proof = treasuryBuyProof(await treasuryAdmission(daoId, config.treasuryContractId));
 
       const context = { config, session: { address: null, kit: null } };
       const authorize = getActionHandler('treasury-authorize');
@@ -75,7 +88,7 @@ export function TreasuryPurchase({
       const result = propose({
         actions: [
           authorize.serialize({ nodes }, context),
-          buy.serialize({ tokenId, maxPrice: price.toString() }, context)
+          buy.serialize({ tokenId, maxPrice: price.toString(), proof }, context)
         ],
         bundle: planBundle(`Treasury buys listed token #${tokenId}`, 2),
         source: ACTION_SOURCES.marketplace,
@@ -96,7 +109,7 @@ export function TreasuryPurchase({
         <p>
           The Treasury can buy an escrowed secondary listing through governance. The proposal gets two actions: an
           authorisation for exactly the listing&apos;s payment transfers, then the purchase at no more than the current
-          price.
+          price. When only some wallets can buy resales, the Treasury must be one of them.
         </p>
         <Field>
           <FieldLabel htmlFor="treasury-purchase-token">Listed token ID</FieldLabel>

@@ -5,13 +5,15 @@ import { useState } from 'react';
 import { Checkbox, ChoiceGroup, Disclosure, DurationInput, Input, Select } from '@/components/ui';
 import {
   ACCESS_CHOICES,
+  type AccessChoiceId,
   MEMBERSHIP_RULES,
   MEMBERSHIP_SWITCHES,
   MEMBERSHIP_TYPES,
   type MembershipRulesId,
   membershipRulesOf,
   type MembershipTypeId,
-  membershipTypeOf
+  membershipTypeOf,
+  settingsForAccess
 } from '@/lib/create-dao-presets';
 import { configuredCreationNetwork, creationAssets } from '@/lib/create-dao-schema';
 import { MAX_MARKETPLACE_FEE_BPS } from '@/lib/governance-limits';
@@ -105,7 +107,7 @@ export function MembershipStep() {
             const isPrivate = id === 'private';
             store.updateAuction({ private: isPrivate });
             store.updateMarketplace({ private: isPrivate });
-            if (isPrivate) store.updateTokenSettings({ transfersLocked: true });
+            store.updateTokenSettings(settingsForAccess(id as AccessChoiceId, tokenSettings));
           }}
           options={ACCESS_CHOICES.map((option) => ({
             value: option.id,

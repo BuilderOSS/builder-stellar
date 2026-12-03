@@ -47,36 +47,56 @@ export const treasuryAuthorizeHandler: ActionHandler<TreasuryAuthorizeDraft> = {
   })
 };
 
-export type TreasuryBuyListingDraft = { tokenId: string; maxPrice: string };
-/** marketplace.buy(token_id, treasury, max_price, proof): must follow its treasury-authorize action. */
+export type TreasuryBuyListingDraft = { tokenId: string; maxPrice: string; proof?: string[] };
+
+const PROOF_NODE = /^[0-9a-f]{64}$/i;
+
+/**
+ * marketplace.buy(token_id, treasury, max_price, proof): must follow its treasury-authorize action.
+ * `proof` is the Treasury's invite-list proof when resales are open to invited wallets, found
+ * when the purchase is prepared (docs/designs/private-sales.md); empty otherwise.
+ */
 export const treasuryBuyListingHandler: ActionHandler<TreasuryBuyListingDraft> = {
   type: 'treasury-buy-listing',
   label: 'Buy a listing for the treasury',
   description: 'The treasury buys a token listed in the market, paying no more than the reviewed price',
   group: 'Treasury',
   FormComponent: ({ value }: ActionFormProps<TreasuryBuyListingDraft>) => (
-    <Readonly lines={[`Token #${value.tokenId}`, `Max price (base units): ${value.maxPrice}`]} />
+    <Readonly
+      lines={[
+        `Token #${value.tokenId}`,
+        `Max price (base units): ${value.maxPrice}`,
+        ...(value.proof?.length ? [`Invite-list proof: ${value.proof.length} hashes`] : [])
+      ]}
+    />
   ),
-  getDefaultValues: () => ({ tokenId: '', maxPrice: '' }),
-  validate: (data) =>
-    /^\d+$/.test(data.tokenId) && /^\d+$/.test(data.maxPrice) && BigInt(data.maxPrice) > 0n
-      ? valid()
-      : invalid('Enter the token id and a positive maximum price.'),
+  getDefaultValues: () => ({ tokenId: '', maxPrice: '', proof: [] }),
+  validate: (data) => {
+    if (!/^\d+$/.test(data.tokenId) || !/^\d+$/.test(data.maxPrice) || BigInt(data.maxPrice) <= 0n)
+      return invalid('Enter the token id and a positive maximum price.');
+    const proof = data.proof ?? [];
+    if (proof.length > 32 || proof.some((node) => !PROOF_NODE.test(node)))
+      return invalid('The invite-list proof is not valid. Prepare the purchase again.');
+    return valid();
+  },
   serialize: (data) => ({
     id: crypto.randomUUID(),
     type: 'treasury-buy-listing',
     recipient: '',
     amount: data.maxPrice,
     tokenId: data.tokenId,
-    maxPrice: data.maxPrice
+    maxPrice: data.maxPrice,
+    proof: data.proof ?? []
   }),
-  deserialize: (action) => ({ tokenId: action.tokenId || '', maxPrice: action.maxPrice || action.amount || '' }),
+  deserialize: (action) => ({
+    tokenId: action.tokenId || '',
+    maxPrice: action.maxPrice || action.amount || '',
+    proof: Array.isArray(action.proof) ? action.proof.map(String) : []
+  }),
   buildCallVector: (data, context) => ({
     target: context.config.marketplaceContractId,
     function: 'buy',
-    // No allowlist proof: a tribe whose resale gate is an invite list puts its Treasury on the list
-    // to buy this way, or uses Members only (the Treasury holds tokens) or Open.
-    args: [data.tokenId, context.config.treasuryContractId, data.maxPrice, []]
+    args: [data.tokenId, context.config.treasuryContractId, data.maxPrice, data.proof ?? []]
   })
 };
 

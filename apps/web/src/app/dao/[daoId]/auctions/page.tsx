@@ -36,6 +36,7 @@ import { auctionQueryKey, useBidGate, useBuyerRefund, useCurrentAuction } from '
 import {
   assertAuctionWallet,
   auctionBuyerState,
+  bidGateBlock,
   formatAuctionAmount,
   minimumAuctionBid,
   parseAuctionAmount,
@@ -148,9 +149,11 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
       );
     if (action === 'bid' && commentBytes(comment) > MAX_COMMENT_BYTES)
       return setMessage('Your comment is too long. Shorten it to place the bid.');
-    if (action === 'bid' && !bidGate.data) return setMessage('Checking who can bid. Try again in a moment.');
-    if (action === 'bid' && gateRefused)
-      return setMessage(bidGate.data?.reason ?? 'This wallet cannot bid in this auction.');
+    const gateBlock = action === 'bid' ? bidGateBlock(bidGate) : null;
+    if (gateBlock) {
+      if (bidGate.error) void bidGate.mutate();
+      return setMessage(gateBlock);
+    }
     inFlight.current = true;
     setBusy(action);
     tx.start(
@@ -382,6 +385,24 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
               />
             ) : null}
 
+            {bidGate.error && !bidGate.data ? (
+              <Callout
+                variant="warning"
+                title="We couldn't check who can bid"
+                description="Bids stay closed on this page until the check works."
+              >
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void bidGate.mutate()}
+                    loading={bidGate.isValidating}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              </Callout>
+            ) : null}
             {gateKind !== 'open' ? (
               <Callout
                 variant={gateRefused ? 'warning' : 'info'}

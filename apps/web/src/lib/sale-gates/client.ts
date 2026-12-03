@@ -31,9 +31,9 @@ function options(config: DaoNetworkConfig, contractId: string) {
 }
 
 /** Who may bid and who may buy resales, read live from the chain. */
-export function useTribeGates(config: DaoNetworkConfig) {
+export function useTribeGates(config: DaoNetworkConfig, enabled = true) {
   return useSWR(
-    ['tribe-gates', config.name, config.auctionContractId, config.marketplaceContractId],
+    enabled ? ['tribe-gates', config.name, config.auctionContractId, config.marketplaceContractId] : null,
     async () => {
       const [bid, resale] = await Promise.all([
         config.auctionContractId

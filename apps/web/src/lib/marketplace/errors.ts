@@ -44,6 +44,10 @@ export function marketplaceErrorMessage(error: unknown, { showUnknown = true }: 
     '7725': "This pool is still open, so its unsold tokens can't go back to the treasury yet.",
     '7726': 'A pool needs a size, a limit per wallet, a sales limit and a sales period that are each more than zero.',
     '7727': 'This pool is fully stocked. Its tokens are ready to buy.',
+    // Sale gates (docs/designs/private-sales.md): who may buy changed after the page was loaded.
+    '7731': 'Only members can buy here, and this wallet holds no membership. Refresh to see who can buy.',
+    '7732': 'Only invited wallets can buy here, and this wallet is not on the list. Refresh to see who can buy.',
+    '7733': 'The invite list needs a root and an ipfs:// link to the published list.',
     '7001': 'The marketplace has not launched yet.',
     '7216': 'Memberships in this tribe are locked, so tokens cannot be listed for sale.',
     // The token's transfer_from, which List calls to move the token into the market's care.

@@ -16,6 +16,7 @@ import { type DaoProfile, EMPTY_PROFILE } from '@/lib/dao-profile';
 import { type ProfileView, verifyProfiles } from '@/lib/dao-profile-server';
 import { buyableOfferWhere } from '@/lib/marketplace/query';
 import { prisma } from '@/lib/prisma';
+import { beforeMigration } from '@/lib/schema-guard';
 
 /**
  * DAO Configuration from Database
@@ -488,7 +489,14 @@ async function hasGatedResale(daoId: string, marketplace: string | null | undefi
   if (!marketplace) return false;
   const [agent, gate] = await Promise.all([
     prisma.tokenTransferAgent.findFirst({ where: { deploymentId: DEPLOYMENT_ID, daoId, module: marketplace } }),
-    prisma.marketplaceResaleGate.findFirst({ where: { deploymentId: DEPLOYMENT_ID, daoId, contractId: marketplace } })
+    // Before migration 0017 there are no resale gates: every market is open.
+    beforeMigration(
+      () =>
+        prisma.marketplaceResaleGate.findFirst({
+          where: { deploymentId: DEPLOYMENT_ID, daoId, contractId: marketplace }
+        }),
+      () => null
+    )
   ]);
   return Boolean(agent && gate && gate.kind !== 'open');
 }

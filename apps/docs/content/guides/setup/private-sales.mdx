@@ -26,6 +26,10 @@ Refunds, cancelled listings, and settlement are never limited. A change to who c
 4. For **Invited wallets**, paste the addresses and select **Publish the list**. The list is uploaded to IPFS, where anyone can read it.
 5. Select **Save** and sign in your wallet.
 
+If you chose **Approved wallets only** when you created the tribe, setup shows **Choose who can join** until each chosen setting is no longer **Everyone**, and **Launch** stays unavailable until then. This check uses the choice saved in the browser you created the tribe in. In another browser, check both settings yourself before launch.
+
+If the treasury buys a resale by a vote, the treasury must be allowed to buy too: on the invite list, or holding a membership for **Members only**. The app checks this when you prepare the purchase and tells you what to change if it isn't.
+
 After launch, the treasury runs the auction and the market, so these settings change only by a vote. In **Manage**, use **Change who can bid**, **Change who can buy from a pool**, or **Change who can buy resales**. A pool's setting is part of **Open a quick-buy pool**. The auction must be paused while its setting changes: add **Pause auctions** before the change and **Resume auctions** after it, in the same proposal.
 
 ## What happens on chain
@@ -44,6 +48,8 @@ After launch, the treasury runs the auction and the market, so these settings ch
 
 - **"Bidding is open to invited wallets. This wallet is not on the list."** Your wallet is not on the tribe's published list. Ask the tribe to add it by a vote, or connect a wallet that is on the list.
 - **"This sale is open to members only, and this wallet holds no membership."** Buy from a pool or bid with a wallet that holds a membership. A membership listed for sale does not count while it is in the market.
+- **"We couldn't check who can bid."** The app could not read the auction's setting. Select **Try again**. Bidding stays closed on the page until the check works.
+- **"Choose who can join first."** You chose **Approved wallets only**, and a setting is still **Everyone**. Set it under **Review (optional)**, then launch.
 - **"The published list couldn't be loaded from IPFS."** The app could not check the list. Try again later. Nothing was sent.
 - **"The published list is not an invite list."** The link points to another kind of file. Publish the list again from the app.
 
