@@ -1,7 +1,7 @@
 'use client';
 import { Stack } from 'styled-system/jsx';
 
-import { Address, Badge, Card, Heading, Text } from '@/components/ui';
+import { Address, Badge, Button, Card, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatDuration } from '@/lib/duration';
 import { nqgWaitPhrase } from '@/lib/nqg';
@@ -57,6 +57,22 @@ export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
                 onSynced={() => void adapter.mutate()}
               />
             ) : null}
+          </>
+        ) : adapter.error ? (
+          // Not known to be NQG or not: say so, rather than describe an NQG tribe as another source.
+          <>
+            <Text size="sm">This vote source&apos;s details couldn&apos;t be read right now.</Text>
+            <Address value={voteSource.address} label="Vote source" />
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={adapter.isValidating}
+                onClick={() => void adapter.mutate()}
+              >
+                Try again
+              </Button>
+            </div>
           </>
         ) : (
           <>
