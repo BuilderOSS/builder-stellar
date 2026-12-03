@@ -121,7 +121,7 @@ export function buildLaunchPlan({
       detail:
         sourceSupply > 0n
           ? 'Members have voting power from the vote source.'
-          : 'Your vote source has no voting power yet. For NQG, mint founder tokens, then copy its current scores with the NQG keeper and wait for them to count.'
+          : 'Your vote source has no voting power yet. For NQG, mint founder tokens first, then bring in its scores and wait for them to count.'
     });
   if (readiness?.slugTaken && readiness.pending)
     required.push({

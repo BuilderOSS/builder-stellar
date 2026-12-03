@@ -327,9 +327,9 @@ function NqgSettings() {
       </Callout>
       <Callout variant="info" title="Scores are copied before they count">
         In setup, mint founder tokens first: only accounts that hold a membership when scores are copied get voting
-        power. Then copy NQG&apos;s current scores into your tribe with the NQG keeper. They count once the wait above
-        has passed, and your tribe can launch after that. A proposal always counts votes with the scores that counted
-        when it was made.
+        power. Then bring NQG&apos;s current scores in from the launch checklist. They count once the wait above has
+        passed, and your tribe can launch after that. A proposal always counts votes with the scores that counted when
+        it was made.
       </Callout>
     </div>
   );

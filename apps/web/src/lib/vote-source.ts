@@ -147,14 +147,10 @@ export function useNqgSource(address: string) {
 
 /** A tribe's NQG vote source settings; null data when its vote source is not an NQG adapter. */
 export function useNqgAdapter(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase'>, address: string | null) {
-  const options = {
-    rpcUrl: config.rpcUrl,
-    networkPassphrase: config.passphrase,
-    allowHttp: config.rpcUrl.startsWith('http://')
-  };
   return useSWR(
-    address ? (['nqg-adapter', address, config.rpcUrl] as const) : null,
-    ([, id]) => readNqgAdapter(options, id),
+    address ? (['nqg-adapter', address, config.rpcUrl, config.passphrase] as const) : null,
+    ([, id, rpcUrl, networkPassphrase]) =>
+      readNqgAdapter({ rpcUrl, networkPassphrase, allowHttp: rpcUrl.startsWith('http://') }, id),
     {
       revalidateOnFocus: false
     }

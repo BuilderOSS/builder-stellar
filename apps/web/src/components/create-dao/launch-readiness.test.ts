@@ -77,6 +77,7 @@ const ready = (): LaunchReadiness => ({
   supply: 1n,
   proposalThreshold: 1n,
   voteSourceSupply: null,
+  voteSource: null,
   voteSourceUnread: false,
   admin: 'wallet-A',
   live: false,
@@ -148,8 +149,9 @@ describe('live launch readiness', () => {
     const empty = await readLaunchReadiness('dao-A', config);
     expect(mocks.sourceSupply).toHaveBeenCalledWith(expect.anything(), 'adapter-A');
     expect(empty.voteSourceSupply).toBe(0n);
+    expect(empty.voteSource).toBe('adapter-A');
     expect(launchReadinessIssues(empty, 'wallet-A')).toEqual([
-      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then copy its current scores with the NQG keeper and wait for them to count.'
+      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then bring in its scores and wait for them to count.'
     ]);
     const synced = await readLaunchReadiness('dao-A', config);
     expect(synced.voteSourceSupply).toBe(5n);

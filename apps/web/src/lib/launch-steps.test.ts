@@ -11,6 +11,7 @@ function readiness(patch: Partial<LaunchReadiness> = {}): LaunchReadiness {
     supply: 0n,
     proposalThreshold: 1n,
     voteSourceSupply: null,
+    voteSource: null,
     voteSourceUnread: false,
     admin: ADMIN,
     live: false,
@@ -64,7 +65,7 @@ describe('buildLaunchPlan', () => {
       ['founders', 'done'],
       ['votes', 'todo']
     ]);
-    expect(waiting.required[2].detail).toContain('NQG keeper');
+    expect(waiting.required[2].detail).toContain('bring in its scores');
     expect([waiting.canLaunch, waiting.launchHint]).toEqual([false, 'Bring in voting power first.']);
     expect([waiting.doneCount, waiting.totalCount]).toEqual([2, 3]);
     const synced = buildLaunchPlan({

@@ -1,0 +1,67 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({ pending: null as null | { id: number; activatesAt: number | null }, auth: true }));
+vi.mock('swr', () => ({ default: () => ({ data: state.pending, mutate: vi.fn() }) }));
+vi.mock('@/lib/transaction-feedback', () => ({
+  useTransactionFeedback: () => ({ start: vi.fn(), success: vi.fn(), fail: vi.fn() })
+}));
+vi.mock('@/hooks/use-deadline-clock', () => ({ useDeadlineClock: () => 1_000 }));
+vi.mock('@/lib/nqg-sync-chain', () => ({ nqgSyncApi: vi.fn(), readHoldersAndScores: vi.fn() }));
+vi.mock('@/stores/auth-session-store', () => ({
+  useAuthSessionStore: () => ({
+    authStatus: state.auth ? 'authenticated' : 'anonymous',
+    address: state.auth ? `G${'A'.repeat(55)}` : null,
+    walletNetworkIssue: null,
+    walletNetworkPassphrase: 'test'
+  })
+}));
+
+vi.stubGlobal('React', React);
+const { NqgScoresAction, syncResultText, syncStepText } = await import('./nqg-scores-action');
+
+const props = {
+  config: { name: 'testnet', rpcUrl: 'https://rpc.test', passphrase: 'test' } as never,
+  token: 'CTOKEN',
+  adapter: 'CADAPTER',
+  nqgSource: 'CNQG',
+  onSynced: () => {}
+};
+
+describe('Bring in scores', () => {
+  it('words each place a sync can stop', () => {
+    expect(syncResultText({ status: 'activated', epoch: 1 })).toBe('Scores brought in. Members now have voting power.');
+    expect(syncResultText({ status: 'waiting', epoch: 1, activatesAt: 500 }, 600)).toBe(
+      'Scores copied. Select Finish to make them count.'
+    );
+    expect(syncResultText({ status: 'waiting', epoch: 1, activatesAt: 900 }, 600)).toMatch(
+      /^Scores copied\. They can count from .+\. Come back then and select Finish\.$/
+    );
+    expect(syncResultText({ status: 'empty-epoch', epoch: 1 })).toContain('No member had a score');
+    expect(syncResultText({ status: 'source-unavailable' })).toContain('hasn’t published scores');
+  });
+
+  it('describes the step the wallet is signing', () => {
+    expect(syncStepText({ method: 'open_epoch' })).toBe('Starting the copy…');
+    expect(syncStepText({ method: 'stage', remaining: 12 })).toBe('Copying scores (12 left after this batch)…');
+    expect(syncStepText({ method: 'stage', remaining: 0 })).toBe('Copying the last scores…');
+    expect(syncStepText({ method: 'activate' })).toBe('Making the scores count…');
+  });
+
+  it('offers to bring scores in, then to finish once they are copied, and asks for a wallet', () => {
+    state.pending = null;
+    expect(renderToStaticMarkup(<NqgScoresAction {...props} />)).toContain('Bring in scores');
+    state.pending = { id: 1, activatesAt: 900 };
+    const ready = renderToStaticMarkup(<NqgScoresAction {...props} />);
+    expect(ready).toContain('Finish bringing in scores');
+    expect(ready).toContain('Select Finish to make them count.');
+    state.pending = { id: 1, activatesAt: 5_000 };
+    const early = renderToStaticMarkup(<NqgScoresAction {...props} />);
+    expect(early).toContain('Come back then and select Finish.');
+    expect(early).toMatch(/<button[^>]*disabled/);
+    state.auth = false;
+    state.pending = null;
+    expect(renderToStaticMarkup(<NqgScoresAction {...props} />)).toContain('Connect a wallet');
+  });
+});
