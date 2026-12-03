@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { decodeInviteProof, encodeInviteProof, inviteHref, inviteLinksCsv, readInvite } from './invite';
+import { parseProofFile } from './proof';
 
 const A = 'a'.repeat(64);
 const B = 'B'.repeat(64);
@@ -15,6 +16,19 @@ describe('invite proofs', () => {
 
   it('accepts a proof with no siblings (a list of one)', () => {
     expect(decodeInviteProof('1')).toEqual({ amount: '1', proof: [] });
+  });
+
+  it('fills in a proof the claims page accepts', () => {
+    const decoded = decodeInviteProof(`5.${A}.${B}`);
+    expect(parseProofFile(JSON.stringify(decoded))).toEqual({ amount: '5', proof: [A, B.toLowerCase()] });
+  });
+
+  it.each([
+    ['a zero amount', { amount: '0', proof: [A] }],
+    ['a proof deeper than 32', { amount: '5', proof: Array(33).fill(A) }],
+    ['a short hash', { amount: '5', proof: ['abcd'] }]
+  ])('refuses to encode %s', (_label, value) => {
+    expect(() => encodeInviteProof(value)).toThrow();
   });
 
   it.each([

@@ -31,7 +31,7 @@ export function decodeInviteProof(value: string): InviteEntry {
   return { amount, proof: proof.map((hash) => hashBytes(hash).toString('hex')) };
 }
 
-/** The search part of an invitation link to `claimsPath` (from `daoRoute(routeId, 'claims')`). */
+/** The invitation link to `claimsPath` (from `daoRoute(routeId, 'claims')`): its path and query. */
 export function inviteHref(claimsPath: string, invite: { listId?: number; entry?: InviteEntry }): string {
   const params = new URLSearchParams();
   if (invite.listId !== undefined) params.set('list', String(invite.listId));

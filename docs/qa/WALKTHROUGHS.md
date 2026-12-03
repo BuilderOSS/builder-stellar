@@ -872,7 +872,7 @@ pnpm --dir apps/e2e test:sites
 | Spec | What it checks (desktop dark and mobile light) |
 |---|---|
 | `w18-site-market` | The tribe at `/`, a click through to `/proposals`, no `/dao/` link on any page, platform pages and other tribes answer 404, `/dao/<own slug or id>/…` redirects (308) to the clean path, and tribes.build (`localhost`) still serves `/dao/builder-market/…` |
-| `w19-site-auctions` | The home with the auction, clean links to `/auctions` and `/proposals`, Claims hidden because the site doesn't enable it, and 404s for platform pages and other tribes |
+| `w19-site-auctions` | The home with the auction, clean links to `/auctions` and `/proposals`, Claims hidden from the menu and its page showing "Page not found" because the site doesn't enable it, and 404s for platform pages and other tribes |
 | `w20-site-club` | The members-only landing on every tribe page for a signed-out visitor, a menu of Home and Join only, the open claims page and an invitation link (`/claims?list=0`), and the claims API still answering without a session |
 
 They skip against a preview deployment (`E2E_BASE_URL`), where `*.localhost` names don't reach it.

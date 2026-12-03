@@ -177,6 +177,30 @@
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain
 
+### Rebuild invitation links for an open list
+
+**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
+
+**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
+
+**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** invitation links (presets PR)
+
+### Members-only check when the indexer is behind or the tribe votes through an adapter
+
+**What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
+
+**Why:** `siteAccess()` (`apps/web/src/lib/site-config/access.ts`) uses `useDaoMembership().isMember`, which reads the indexed token count and voting power. A lookup error or lag shows a member the landing page ("The connected wallet doesn't hold a membership") until it refreshes, and a tribe with a custom vote source counts token holders only. It is a landing page, not data protection, so nothing leaks; the cost is a confusing page for a real member.
+
+**Context:** Options: show a retry on a lookup error, refresh the member query after a claim confirms, or read the token balance on chain for the check.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** members-only sites (presets PR)
+
 ## Build and dependencies
 
 ### Move to OpenZeppelin `v0.8.0` with soroban-sdk 28

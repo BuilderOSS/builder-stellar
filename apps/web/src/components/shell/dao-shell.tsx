@@ -26,13 +26,13 @@ import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { useAuthSession } from '@/lib/auth/client';
 import { activeNavKey, type DaoNavItem, type DaoNavKey, membersOnlyNav, resolveDaoNav } from '@/lib/dao-nav';
-import { canonicalDaoUrl } from '@/lib/dao-routes';
+import { canonicalDaoUrl, daoRoute } from '@/lib/dao-routes';
 import { docsHref } from '@/lib/site';
-import { siteAccess } from '@/lib/site-config/access';
+import { siteAccess, siteHidesPath } from '@/lib/site-config/access';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
 import { DaoSwitcher, SiteMark } from './dao-switcher';
-import { MembersOnlyChecking, MembersOnlyLanding } from './members-only-landing';
+import { MembersOnlyChecking, MembersOnlyLanding, SiteSectionNotFound } from './members-only-landing';
 import { GUIDES_NAV_ITEM, NavRail, type ShellNavItem, TabBar } from './nav';
 import { ShellFrame } from './shell-frame';
 import { ThemeMenu } from './theme-menu';
@@ -110,8 +110,12 @@ export function DaoShell({ children }: { children: ReactNode }) {
     isMember: membership.isMember,
     canManage: membership.canManage
   });
-  const gated = site?.access === 'members-only' && !membership.isMember && !membership.canManage;
+  // The menu shrinks only for a confirmed visitor, never while sign-in or membership loads.
+  const gated = access === 'landing';
   const nav = useMemo(() => (gated ? membersOnlyNav(fullNav) : fullNav), [fullNav, gated]);
+  // A section the site turns off is not just out of the menu: its pages are "Page not found", even when
+  // the activity feed or a card links there.
+  const hidden = siteHidesPath(site?.sections.enabled, canonicalPath);
   const claimsItem = fullNav.rail.concat(fullNav.more).find((item) => item.key === 'claims') ?? null;
   const decorate = (item: DaoNavItem) => toShellItem(item, item.key === 'vote' && hasDraft);
   const tabs = nav.tabs.map(decorate);
@@ -202,7 +206,9 @@ export function DaoShell({ children }: { children: ReactNode }) {
         </>
       }
     >
-      {access === 'open' ? (
+      {hidden ? (
+        <SiteSectionNotFound homeHref={daoRoute(routeId)} />
+      ) : access === 'open' ? (
         children
       ) : access === 'checking' ? (
         <MembersOnlyChecking />

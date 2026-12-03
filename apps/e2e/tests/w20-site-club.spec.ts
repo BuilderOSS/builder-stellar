@@ -52,7 +52,7 @@ test.describe('W20 members-only club site', { tag: '@sites' }, () => {
   test('keeps the claims page open, and opens it from an invitation link', async ({ page }) => {
     await page.goto(siteUrl(site, '/'));
     await waitForVisible(landing(page), 'members-only landing');
-    await page.getByRole('link', { name: 'I have an invitation' }).click();
+    await page.getByRole('link', { name: 'Claim with an invitation' }).click();
     await expect(page).toHaveURL(siteUrl(site, '/claims'));
     await waitForVisible(page.getByRole('heading', { name: 'Claim your tokens', level: 1 }), 'claims heading');
     await expect(landing(page)).toHaveCount(0);

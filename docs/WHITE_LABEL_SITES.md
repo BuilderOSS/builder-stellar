@@ -36,7 +36,9 @@ Each site is one folder under `sites/` at the repository root:
 | `sections.labels` | Menu labels to use instead of the defaults. |
 | `access` | `public` (the default) or `members-only`. See [Members-only sites](#members-only-sites). |
 
-A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. For now `sections` controls the menu only: a hidden section's pages still open from a direct link. Home, Setup (before launch), and Manage (for people who can manage) are always available.
+A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. Home, Setup (before launch), and Manage (for people who can manage) are always available.
+
+A section the site turns off is gone from the site, not only from the menu. Its pages (for example `/auctions` and `/auctions/12` when `auction` is off) show "Page not found" with a link home, even when the activity feed or a card links there. The tribe shell decides this (`siteHidesPath()` in `apps/web/src/lib/site-config/access.ts`), using the same paths as the menu: `proposals` is `vote`, `auctions` is `auction`, `marketplace` is `market`, and `treasury`, `members`, and `claims` are themselves. Token pages and member profiles (`/members/<address>`) belong to no section and stay. Like members-only, this hides pages, not data: the API and the chain still answer.
 
 A site folder can also hold a theme and images; see [Look and feel](#look-and-feel).
 

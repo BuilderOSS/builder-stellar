@@ -517,7 +517,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </section>
       ) : null}
 
-      {!admin && openLists.length ? (
+      {!admin && (openLists.length || invite?.entry) ? (
         <section className={styles.panel}>
           <Disclosure title="Have a proof file instead?" open={proofOpen} onOpenChange={setProofOpen}>
             <p>
@@ -829,6 +829,15 @@ function InviteNote({
   if (invite.error)
     return <Callout variant="warning" title="This invitation link is damaged" description={invite.error} />;
   const list = invite.listId === null ? null : state?.lists.find((item) => item.listId === invite.listId);
+  const anyOpen = Boolean(state?.lists.some((item) => listPhase(item) === 'open'));
+  if (state && !anyOpen)
+    return (
+      <Callout
+        variant="info"
+        title="You have an invitation"
+        description="No claim list is open yet. Keep this link, and open it again once the tribe opens its list."
+      />
+    );
   const where = list ? listName(list).toLowerCase() : 'a claim list';
   return (
     <Callout
@@ -847,22 +856,32 @@ function InviteNote({
 
 /** Admin view: copy the link that opens this list's claims page for an invitee. */
 function CopyInviteLink({ path }: { path: string }) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const link = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = setTimeout(() => setState('idle'), 2_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  async function copy() {
+    try {
+      // Unavailable outside a secure context, and the browser can refuse it.
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(link);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+  }
   return (
-    <div>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => {
-          void navigator.clipboard.writeText(`${window.location.origin}${path}`).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2_000);
-          });
-        }}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-        {copied ? 'Link copied' : 'Copy invitation link'}
+    <div className={styles.row}>
+      <Button variant="secondary" size="sm" onClick={() => void copy()}>
+        {state === 'copied' ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+        Copy invitation link
       </Button>
+      <span role="status" className={styles.muted}>
+        {state === 'copied' ? 'Link copied.' : state === 'failed' ? `Couldn't copy. The link is ${link}` : ''}
+      </span>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { SiteConfig } from './schema';
+import type { SiteConfig, SiteSection } from './schema';
 
 /**
  * Members-only sites (`access: 'members-only'` in site.json): who sees the tribe's pages.
@@ -25,6 +25,38 @@ export function tribeSubpath(pathname: string): string {
 export function isOpenTribePath(pathname: string): boolean {
   const path = tribeSubpath(pathname);
   return OPEN_SECTIONS.some((section) => path === `/${section}` || path.startsWith(`/${section}/`));
+}
+
+/** The first path segment of each section's pages, as the tribe menu links them (lib/dao-nav.ts). */
+const SECTION_PATHS: Record<string, SiteSection> = {
+  proposals: 'vote',
+  auctions: 'auction',
+  marketplace: 'market',
+  treasury: 'treasury',
+  members: 'members',
+  claims: 'claims'
+};
+
+/**
+ * The site section a tribe path belongs to, or null for pages every site keeps: Home, Setup, Manage,
+ * token pages, and member profiles (`/members/<address>`, linked from activity and proposals).
+ */
+export function sectionForPath(pathname: string): SiteSection | null {
+  const [first, second] = tribeSubpath(pathname).split('/').filter(Boolean);
+  const section = first ? SECTION_PATHS[first] : undefined;
+  if (!section) return null;
+  if (section === 'members' && second) return null;
+  return section;
+}
+
+/**
+ * True when a site turns off the section this path belongs to (`sections.enabled` in site.json), so
+ * the shell shows "Page not found" instead of the page. Unset `enabled` shows every section.
+ */
+export function siteHidesPath(enabled: readonly SiteSection[] | undefined, pathname: string): boolean {
+  if (!enabled) return false;
+  const section = sectionForPath(pathname);
+  return Boolean(section && !enabled.includes(section));
 }
 
 export function siteAccess(input: {

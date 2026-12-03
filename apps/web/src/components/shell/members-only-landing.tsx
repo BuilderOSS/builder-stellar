@@ -3,7 +3,7 @@
 import type { Route } from 'next';
 import { css } from 'styled-system/css';
 
-import { Button, ButtonLink, Crest, Spinner } from '@/components/ui';
+import { Button, ButtonLink, Crest, EmptyState, Spinner } from '@/components/ui';
 
 import { useWalletSession } from './wallet-session';
 
@@ -53,9 +53,10 @@ export function MembersOnlyLanding({
         {name} is for members
       </h1>
       <p className={body}>
-        Members use this site to read and vote on proposals and to follow the treasury. To join, ask a member for an
-        invitation. An invitation is a link to the {claims ? claims.label.toLowerCase() : 'claims'} page, where you
-        claim your membership with your wallet.
+        Members use this site to read and vote on proposals and to follow the treasury.{' '}
+        {claims
+          ? `To join, ask a member for an invitation. An invitation is a link to the ${claims.label.toLowerCase()} page, where you claim your membership with your wallet.`
+          : 'To join, ask a member how to become one.'}
       </p>
       {wallet.isAuthenticated ? (
         <p className={body}>The connected wallet doesn&apos;t hold a membership of {name}.</p>
@@ -70,7 +71,7 @@ export function MembersOnlyLanding({
         )}
         {claims ? (
           <ButtonLink href={claims.href as Route} variant={wallet.isAuthenticated ? 'primary' : 'secondary'}>
-            {wallet.isAuthenticated ? 'Claim a membership' : 'I have an invitation'}
+            {wallet.isAuthenticated ? 'Claim a membership' : 'Claim with an invitation'}
           </ButtonLink>
         ) : null}
       </div>
@@ -79,5 +80,21 @@ export function MembersOnlyLanding({
         Stellar, where anyone can read them.
       </p>
     </section>
+  );
+}
+
+/** A page of a section the site turns off (`sections.enabled`): not part of this site. */
+export function SiteSectionNotFound({ homeHref }: { homeHref: string }) {
+  return (
+    <EmptyState
+      title="Page not found"
+      action={
+        <ButtonLink href={homeHref as Route} variant="secondary">
+          Go to the home page
+        </ButtonLink>
+      }
+    >
+      This site doesn&apos;t include this page.
+    </EmptyState>
   );
 }

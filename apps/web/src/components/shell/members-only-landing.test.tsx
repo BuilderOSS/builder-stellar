@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 const wallet = vi.hoisted(() => ({ isAuthenticated: false, isAuthBusy: false, connect: vi.fn() }));
 vi.mock('./wallet-session', () => ({ useWalletSession: () => wallet }));
 
-import { MembersOnlyLanding } from './members-only-landing';
+import { MembersOnlyLanding, SiteSectionNotFound } from './members-only-landing';
 
 // The existing Vitest config uses classic JSX, while Next uses the automatic runtime.
 vi.stubGlobal('React', React);
@@ -32,7 +32,7 @@ describe('MembersOnlyLanding', () => {
     const html = render();
     expect(html).toContain('Connect wallet');
     expect(html).toContain('href="/claims"');
-    expect(html).toContain('I have an invitation');
+    expect(html).toContain('Claim with an invitation');
   });
 
   it('tells a signed-in visitor without a membership, and offers to claim one', () => {
@@ -46,7 +46,16 @@ describe('MembersOnlyLanding', () => {
   it('leaves out the claims link when the tribe takes no claims', () => {
     wallet.isAuthenticated = false;
     const html = render(null);
-    expect(html).not.toContain('I have an invitation');
-    expect(html).toContain('the claims page');
+    expect(html).not.toContain('Claim with an invitation');
+    expect(html).not.toContain('claims page');
+    expect(html).toContain('ask a member how to become one');
+  });
+});
+
+describe('SiteSectionNotFound', () => {
+  it('says the page is not part of this site and links home', () => {
+    const html = renderToStaticMarkup(<SiteSectionNotFound homeHref="/" />);
+    expect(html).toContain('Page not found');
+    expect(html).toContain('href="/"');
   });
 });

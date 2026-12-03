@@ -289,6 +289,30 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     }
   }
 
+  // Shown after a list opens or goes into a proposal, including once a launch drive is open.
+  const inviteLinks = invites ? (
+    <div className={css({ display: 'grid', gap: '2', justifyItems: 'start' })}>
+      <p className={intro}>
+        {invites.proposed ? 'Once members approve the proposal, send' : 'Send'} each person their invitation link. It
+        opens the claims page with their proof filled in, so they can claim even if the published list doesn&apos;t
+        load. A link only works for the wallet it was made for. Download them now: they can&apos;t be made again later.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          downloadText(
+            `invitation-links-${invites.root.slice(0, 8)}.csv`,
+            'text/csv',
+            inviteLinksCsv(window.location.origin, daoRoute(routeId, 'claims'), invites.claims)
+          )
+        }
+      >
+        Download invitation links
+      </Button>
+    </div>
+  ) : null;
+
   if (driveOpen)
     return (
       <div className={form}>
@@ -297,6 +321,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           The launch drive is open, so no other list can open now. Once the tribe launches, new lists go through a
           proposal.
         </p>
+        {inviteLinks}
       </div>
     );
 
@@ -473,28 +498,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           ]}
         />
       ) : null}
-      {invites ? (
-        <div className={css({ display: 'grid', gap: '2', justifyItems: 'start' })}>
-          <p className={intro}>
-            {invites.proposed ? 'Once members approve the proposal, send' : 'Send'} each person their invitation link.
-            It opens the claims page with their proof filled in, so they can claim even if the published list
-            doesn&apos;t load. A link only works for the wallet it was made for.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              downloadText(
-                `invitation-links-${invites.root.slice(0, 8)}.csv`,
-                'text/csv',
-                inviteLinksCsv(window.location.origin, daoRoute(routeId, 'claims'), invites.claims)
-              )
-            }
-          >
-            Download invitation links
-          </Button>
-        </div>
-      ) : null}
+      {inviteLinks}
       {message ? (
         <p role="status" aria-live="polite" className={intro}>
           {message}

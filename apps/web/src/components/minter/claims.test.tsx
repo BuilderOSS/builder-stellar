@@ -352,6 +352,14 @@ describe('An invitation link', () => {
     expect(html).toContain(`{&quot;amount&quot;:&quot;5&quot;,&quot;proof&quot;:[&quot;${proof}&quot;]}`);
   });
 
+  it('keeps the proof and says no list is open yet when none is', () => {
+    state.search = `proof=5.${proof}`;
+    state.claims = claimsState([{ ...baseList, assurance: null, expiresAt: Math.floor(Date.now() / 1000) - 60 }]);
+    const html = render();
+    expect(html).toContain('No claim list is open yet');
+    expect(html).toContain('Have a proof file instead?');
+  });
+
   it('says so when the proof in the link is damaged', () => {
     state.search = 'proof=5.abc';
     expect(render()).toContain('This invitation link is damaged');

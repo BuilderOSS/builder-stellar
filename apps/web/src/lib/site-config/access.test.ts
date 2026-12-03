@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isOpenTribePath, siteAccess, tribeSubpath } from './access';
+import { isOpenTribePath, sectionForPath, siteAccess, siteHidesPath, tribeSubpath } from './access';
 
 const SIGNED_OUT = {
   sessionLoading: false,
@@ -75,5 +75,49 @@ describe('siteAccess', () => {
 
   it('opens the site to the launch admin in Setup, before anyone holds a membership', () => {
     expect(siteAccess({ access: 'members-only', pathname: '/setup', ...VISITOR, canManage: true })).toBe('open');
+  });
+});
+
+describe('sectionForPath', () => {
+  it.each([
+    ['/proposals', 'vote'],
+    ['/proposals/3', 'vote'],
+    ['/proposals/create', 'vote'],
+    ['/auctions', 'auction'],
+    ['/auctions/12', 'auction'],
+    ['/marketplace', 'market'],
+    ['/treasury', 'treasury'],
+    ['/members', 'members'],
+    ['/claims', 'claims'],
+    ['/dao/builder-market/marketplace', 'market']
+  ])('%s belongs to %s', (pathname, section) => {
+    expect(sectionForPath(pathname)).toBe(section);
+  });
+
+  it.each(['/', '/setup', '/admin', '/admin/claims', '/token/4', '/members/GABC', '/dao/builder-market'])(
+    '%s belongs to no section, so every site keeps it',
+    (pathname) => {
+      expect(sectionForPath(pathname)).toBeNull();
+    }
+  );
+});
+
+describe('siteHidesPath', () => {
+  it('hides the pages of a section the site turns off', () => {
+    expect(siteHidesPath(['vote', 'market'], '/auctions')).toBe(true);
+    expect(siteHidesPath(['vote', 'market'], '/auctions/12')).toBe(true);
+    expect(siteHidesPath(['vote', 'market'], '/claims')).toBe(true);
+  });
+
+  it('keeps enabled sections and pages outside any section', () => {
+    expect(siteHidesPath(['vote', 'market'], '/proposals/3')).toBe(false);
+    expect(siteHidesPath(['vote', 'market'], '/marketplace')).toBe(false);
+    expect(siteHidesPath(['vote'], '/')).toBe(false);
+    expect(siteHidesPath(['vote'], '/admin/claims')).toBe(false);
+    expect(siteHidesPath(['vote'], '/members/GABC')).toBe(false);
+  });
+
+  it('hides nothing when the site enables every section, or on tribes.build', () => {
+    expect(siteHidesPath(undefined, '/auctions')).toBe(false);
   });
 });

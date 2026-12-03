@@ -44,6 +44,15 @@ test.describe('W19 auctions site', { tag: '@sites' }, () => {
     await expectCleanLinks(page);
   });
 
+  test('shows "Page not found" for a section the site turns off, with a link home', async ({ page }) => {
+    // The site doesn't enable Claims, so its page is gone from the site, not only from the menu.
+    await page.goto(siteUrl(site, '/claims'));
+    await waitForVisible(page.getByText('Page not found'), 'section not found');
+    await expect(page.getByRole('heading', { name: 'Claim your tokens' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Go to the home page' }).click();
+    await expect(page).toHaveURL(siteUrl(site, '/'));
+  });
+
   test('answers 404 for platform pages and other tribes', async ({ page }) => {
     for (const path of PLATFORM_ONLY_PATHS) {
       const response = await page.request.get(siteUrl(site, path), { maxRedirects: 0 });
