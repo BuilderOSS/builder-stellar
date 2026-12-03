@@ -284,6 +284,33 @@ fn abandoning_an_unchanged_epoch_needs_the_admin() {
 }
 
 #[test]
+fn anyone_may_abandon_an_epoch_staged_with_no_members() {
+    let f = setup();
+    let outsider = Address::generate(&f.e);
+    f.publish(1, &[(&outsider, ONE)]);
+    // An open epoch with no members yet still needs the admin: staging may add some.
+    let id = f.adapter.open_epoch(&false);
+    f.e.set_auths(&[]);
+    assert!(f.adapter.try_abandon_epoch(&id).is_err());
+    f.e.mock_all_auths();
+    f.adapter.stage(&id, &MAX_STAGE_BATCH);
+    assert_eq!(f.adapter.epoch(&id).unwrap().total, 0);
+
+    // Staged and empty: it can never activate, so anyone may drop it.
+    f.e.set_auths(&[]);
+    f.adapter.abandon_epoch(&id);
+    f.e.mock_all_auths();
+    assert_eq!(f.adapter.epoch(&id).unwrap().state, EpochState::Abandoned);
+
+    // NQG is unchanged; once the scored account holds a membership, the same round copies again.
+    f.token.set_balance(&outsider, &1);
+    let (id2, _) = f.sync();
+    assert_eq!(id2, id + 1);
+    f.advance_ledgers(1);
+    assert_eq!(f.adapter.get_votes(&outsider), VOTE);
+}
+
+#[test]
 fn activation_waits_for_the_delay() {
     let f = setup();
     let a = f.member();

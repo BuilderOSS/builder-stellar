@@ -24,7 +24,7 @@ __constructor(source, membership_token, admin, decimals, activation_delay, name)
 open_epoch(restage) -> u32        restage (same round again) needs the admin, and abandons a pending epoch
 stage(epoch, max) -> u32          entries remaining; max 1..=40
 activate(epoch)                   one activation per ledger
-abandon_epoch(epoch)              anyone once NQG changed under it; otherwise the admin
+abandon_epoch(epoch)              anyone once NQG changed under it or it staged empty; otherwise the admin
 reinstate_epoch(epoch)            admin; an earlier epoch is active again from this ledger
 set_source(source)                admin; not while an epoch is pending
 set_activation_delay(seconds)     admin; at most 30 days

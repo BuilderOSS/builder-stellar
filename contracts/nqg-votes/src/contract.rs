@@ -332,9 +332,11 @@ impl NqgVotes {
     }
 
     /// Drop the open or staged epoch so a new one can be opened. Anyone may
-    /// do this once NQG's round or map no longer match the epoch (it could
-    /// never activate). While they still match, only the admin may, for
-    /// example to stop a staged epoch the DAO rejects.
+    /// do this once it can never activate: NQG's round or map no longer
+    /// match it, or it was staged with no member's power (`EmptyEpoch`, for
+    /// example a sync run before any membership was minted, which the admin
+    /// may be unable to drop before the DAO launches). Otherwise only the
+    /// admin may, for example to stop a staged epoch the DAO rejects.
     ///
     /// # Errors
     ///
@@ -343,11 +345,12 @@ impl NqgVotes {
         extend_instance(e);
         let ep = Self::pending(e, epoch)?;
         let config = Self::config(e);
-        let unchanged = Self::read_unchanged(e, &config.source, &ep).is_ok();
-        if unchanged {
+        let empty = ep.state == EpochState::Staged && ep.total == 0;
+        let by_admin = !empty && Self::read_unchanged(e, &config.source, &ep).is_ok();
+        if by_admin {
             config.admin.require_auth();
         }
-        Self::drop_pending(e, epoch, unchanged);
+        Self::drop_pending(e, epoch, by_admin);
         Ok(())
     }
 
