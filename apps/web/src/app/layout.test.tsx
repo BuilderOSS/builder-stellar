@@ -15,7 +15,6 @@ vi.mock('@/components/shell/wallet-session', () => ({ WalletSessionProvider: pas
 vi.mock('@/components/warm-ink-theme', () => ({ WarmInkThemeRuntime: () => null }));
 vi.mock('@/components/app-toaster', () => ({ AppToaster: () => null }));
 vi.mock('@/components/flag-it/flag-it-mount', () => ({ FlagItMount: () => null }));
-vi.mock('@/components/agentation-dev-toolbar', () => ({ AgentationDevToolbar: () => null }));
 
 import RootLayout from './layout';
 

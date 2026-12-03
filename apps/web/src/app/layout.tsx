@@ -6,7 +6,6 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
-import { AgentationDevToolbar } from '@/components/agentation-dev-toolbar';
 import { AppToaster } from '@/components/app-toaster';
 import { FlagItMount } from '@/components/flag-it/flag-it-mount';
 import { GlobalShell } from '@/components/shell/app-shell';
@@ -63,7 +62,6 @@ export default async function RootLayout({
         </WalletSessionProvider>
         <WarmInkThemeRuntime />
         <AppToaster />
-        <AgentationDevToolbar />
       </body>
     </html>
   );

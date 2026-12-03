@@ -80,8 +80,21 @@ What is stored with each report, who can read it, and how screenshots are served
 [SECURITY_MODEL.md](SECURITY_MODEL.md#flag-it-tester-reports). Reports are never deleted by the
 app; rolling back `appdata`'s first migration deletes them all.
 
-## Trying it locally
+## Local development
 
-Set `APP_WRITER_DATABASE_URL` to a local database migrated as above, and set
-`DEV_PLATFORM_ADMIN` to the account you sign in with to see the inbox (development only;
-production builds ignore it).
+Flag it is also how to review a local build: it replaces the dev-only Agentation toolbar the app
+used to have. Point it at a database on your machine:
+
+```bash
+docker run -d --name tribes-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:16
+DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres ./db/appdata/local-setup.sh
+```
+
+`local-setup.sh` refuses any host but this machine. It applies both migration tracks, creates the
+roles (`app_writer` logs in with the password `app_writer`), grants, and prints the line for
+`apps/web/.env.local`. Add `DEV_PLATFORM_ADMIN` set to the wallet you sign in with: in
+development that account is the platform admin, so it sees the tab and the inbox (production
+builds ignore it). The read model can stay wherever `APP_DATABASE_URL` points.
+
+Then flag what you see, and hand it to an agent with **Copy for Claude** in the inbox or
+`pnpm feedback show <id>`.
