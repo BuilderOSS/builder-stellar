@@ -262,8 +262,8 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         <section className={block} aria-label="Wallet">
           <p className={css({ textStyle: 'heading', m: '0' })}>Connect a wallet</p>
           <Text>
-            Your wallet is how you vote, bid and hold membership. Tribe Builder never holds your funds and can&apos;t
-            move them without your signature.
+            Your wallet is how you vote, bid and hold membership. {site ? site.name : 'Tribe Builder'} never holds your
+            funds and can&apos;t move them without your signature.
           </Text>
           <Button
             onClick={() => {
@@ -279,7 +279,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           </Button>
           <div className={networkStatus}>
             <span className={dot} aria-hidden="true" />
-            Tribe Builder is on {wallet.network.label}
+            {site ? site.name : 'Tribe Builder'} is on {wallet.network.label}
           </div>
           <div>
             <Button variant="link" size="sm" className={flushLink} onClick={openIntro}>

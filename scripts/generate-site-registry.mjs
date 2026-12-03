@@ -1,53 +1,107 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Node runs these TypeScript files directly (type stripping, Node 22.18+); both import nothing
-// but zod, so no path aliases are needed. See docs/WHITE_LABEL_SITES.md.
-import { parseSiteSources } from '../apps/web/src/lib/site-config/schema.ts';
+// Node runs these TypeScript files directly (type stripping, Node 22.18+). They import nothing but
+// zod and the design-tokens package, so no path aliases are needed. See docs/WHITE_LABEL_SITES.md.
+import { parseSiteSources, SITE_ASSET_FILES } from '../apps/web/src/lib/site-config/schema.ts';
+import { parseSiteTheme } from '../apps/web/src/lib/site-config/theme.ts';
 import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '../apps/web/src/lib/site.ts';
 
-// Checks sites/<id>/site.json and collects them into apps/web/src/config/sites.generated.ts. A bad
-// site stops codegen (and so the build) here, before it can reach a request.
+// Checks every site in sites/<id>/ and collects it into apps/web/src/config/sites.generated.ts:
+// - site.json (required) and theme.json (optional);
+// - assets/ (optional): known image files, copied to apps/web/public/site-assets/<id>/ (not
+//   committed) and recorded by URL, with a content hash so a changed logo isn't served stale.
+// A bad site stops codegen (and so the build) here, before it can reach a request.
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const sitesDirectory = resolve(repositoryRoot, 'sites');
-const outputPath = resolve(repositoryRoot, 'apps/web/src/config/sites.generated.ts');
 
-const sources = [];
-if (existsSync(sitesDirectory)) {
-  for (const entry of readdirSync(sitesDirectory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+function readJson(root, file) {
+  try {
+    return JSON.parse(readFileSync(resolve(root, file), 'utf8'));
+  } catch (error) {
+    throw new Error(`${file} is not valid JSON: ${error.message}`);
+  }
+}
+
+/**
+ * Reads every site under `<root>/sites` and copies its assets into `<publicDirectory>/site-assets`.
+ * Returns the registry's sources, unchecked. Exported for the generator's test.
+ */
+export function collectSites(root, publicDirectory) {
+  const sitesDirectory = resolve(root, 'sites');
+  const assetsOutput = resolve(publicDirectory, 'site-assets');
+  // Start clean, so a deleted site or asset is not served from an old copy.
+  rmSync(assetsOutput, { recursive: true, force: true });
+
+  const sources = [];
+  if (!existsSync(sitesDirectory)) return sources;
+  const entries = readdirSync(sitesDirectory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const file = `sites/${entry.name}/site.json`;
-    const path = resolve(repositoryRoot, file);
-    if (!existsSync(path)) continue;
-    let config;
-    try {
-      config = JSON.parse(readFileSync(path, 'utf8'));
-    } catch (error) {
-      throw new Error(`${file} is not valid JSON: ${error.message}`);
+    const folder = `sites/${entry.name}`;
+    const file = `${folder}/site.json`;
+    if (!existsSync(resolve(root, file))) continue;
+    const source = { file, config: readJson(root, file) };
+
+    const themeFile = `${folder}/theme.json`;
+    if (existsSync(resolve(root, themeFile))) source.theme = { file: themeFile, config: readJson(root, themeFile) };
+
+    const assetsDirectory = resolve(root, folder, 'assets');
+    if (existsSync(assetsDirectory)) {
+      const assets = {};
+      const files = readdirSync(assetsDirectory).filter((name) => !name.startsWith('.'));
+      for (const name of files.sort()) {
+        const kind = Object.keys(SITE_ASSET_FILES).find((key) => SITE_ASSET_FILES[key].includes(name));
+        if (!kind) {
+          const allowed = Object.values(SITE_ASSET_FILES).flat().join(', ');
+          throw new Error(`${folder}/assets/${name}: unknown asset. Use one of ${allowed}.`);
+        }
+        if (assets[kind]) throw new Error(`${folder}/assets/${name}: the site already has a ${kind} file.`);
+        const bytes = readFileSync(resolve(assetsDirectory, name));
+        const version = createHash('sha256').update(bytes).digest('hex').slice(0, 10);
+        const target = resolve(assetsOutput, entry.name);
+        mkdirSync(target, { recursive: true });
+        copyFileSync(resolve(assetsDirectory, name), resolve(target, name));
+        assets[kind] = `/site-assets/${entry.name}/${name}?v=${version}`;
+      }
+      if (Object.keys(assets).length) source.assets = assets;
     }
-    sources.push({ file, config });
+    sources.push(source);
   }
+  return sources;
 }
 
-// The same platform hosts as the app (lib/site-config/registry.ts).
-const sites = parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN]);
-
-// The same checks the app makes at runtime (lib/site-config/registry.ts), made at build.
-const network = process.env.NEXT_PUBLIC_NETWORK?.trim() || 'testnet';
-const otherNetwork = sites.filter((site) => site.network !== network).map((site) => `${site.id} (${site.network})`);
-if (otherNetwork.length) console.log(`Site registry: not served on ${network}: ${otherNetwork.join(', ')}`);
-const siteId = process.env.SITE_ID?.trim();
-if (siteId) {
-  const site = sites.find((candidate) => candidate.id === siteId);
-  if (!site) throw new Error(`SITE_ID "${siteId}" doesn't match any site in sites/.`);
-  if (site.network !== network) {
-    throw new Error(`SITE_ID "${siteId}" is a ${site.network} site; this deployment is on ${network}.`);
-  }
+/** Checks sources as the app does: site.json, theme.json and asset URLs, against the platform's hosts. */
+export function checkSites(sources) {
+  // The same platform hosts as the app (lib/site-config/registry.ts).
+  return parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN], parseSiteTheme);
 }
 
-const output = `// Generated by scripts/generate-site-registry.mjs from sites/*/site.json. Do not edit.\n\nexport const SITE_SOURCES: ReadonlyArray<{ file: string; config: unknown }> = ${JSON.stringify(sources, null, 2)};\n`;
+export function registrySource(sources) {
+  return `// Generated by scripts/generate-site-registry.mjs from sites/*/. Do not edit.\n\nimport type { SiteSource } from '@/lib/site-config/schema';\n\nexport const SITE_SOURCES: ReadonlyArray<SiteSource> = ${JSON.stringify(sources, null, 2)};\n`;
+}
 
-writeFileSync(outputPath, output);
-console.log(`Site registry: ${sites.length} site${sites.length === 1 ? '' : 's'} (${sites.map((site) => site.id).join(', ') || 'none'})`);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const sources = collectSites(repositoryRoot, resolve(repositoryRoot, 'apps/web/public'));
+  const sites = checkSites(sources);
+
+  // The same checks the app makes at runtime (lib/site-config/registry.ts), made at build.
+  const network = process.env.NEXT_PUBLIC_NETWORK?.trim() || 'testnet';
+  const otherNetwork = sites.filter((site) => site.network !== network).map((site) => `${site.id} (${site.network})`);
+  if (otherNetwork.length) console.log(`Site registry: not served on ${network}: ${otherNetwork.join(', ')}`);
+  const siteId = process.env.SITE_ID?.trim();
+  if (siteId) {
+    const site = sites.find((candidate) => candidate.id === siteId);
+    if (!site) throw new Error(`SITE_ID "${siteId}" doesn't match any site in sites/.`);
+    if (site.network !== network) {
+      throw new Error(`SITE_ID "${siteId}" is a ${site.network} site; this deployment is on ${network}.`);
+    }
+  }
+
+  writeFileSync(resolve(repositoryRoot, 'apps/web/src/config/sites.generated.ts'), registrySource(sources));
+  console.log(
+    `Site registry: ${sites.length} site${sites.length === 1 ? '' : 's'} (${sites.map((site) => site.id).join(', ') || 'none'})`
+  );
+}

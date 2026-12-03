@@ -72,7 +72,7 @@ export const config = {
       // exclusion is anchored at the root, so no tribe slug in a path can match one. Share images
       // do pass through.
       source:
-        '/((?!api/|_next/static|_next/image|images/|assets/|samples/|pwa-icons/|favicon\\.ico|icon\\.svg|apple-icon|manifest\\.webmanifest).*)'
+        '/((?!api/|_next/static|_next/image|images/|assets/|site-assets/|samples/|pwa-icons/|favicon\\.ico|icon\\.svg|apple-icon|manifest\\.webmanifest).*)'
     }
   ]
 };

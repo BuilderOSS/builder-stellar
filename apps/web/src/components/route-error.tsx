@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { Button, ButtonLink, Callout, ErrorState } from '@/components/ui';
+import { useSite } from '@/contexts/site-context';
 import { canAutoReload, isChunkLoadError, reloadForChunkError } from '@/lib/chunk-reload';
 import { SITE_NAME } from '@/lib/site';
 
@@ -21,6 +22,7 @@ export function RouteError({
   title: string;
   homeLabel: string;
 }) {
+  const site = useSite();
   const stale = isChunkLoadError(error);
   // Decided once per boundary mount, so a failed reload falls back to the button.
   const [reloading] = useState(() => stale && canAutoReload());
@@ -33,7 +35,7 @@ export function RouteError({
     return (
       // Not a failure: a newer version is live. Info, not error styling.
       <Callout
-        title={`${SITE_NAME} was updated`}
+        title={`${site?.name ?? SITE_NAME} was updated`}
         description={reloading ? 'Loading the latest version…' : 'Reload to continue with the latest version.'}
       >
         <div>

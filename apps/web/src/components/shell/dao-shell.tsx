@@ -110,13 +110,16 @@ export function DaoShell({ children }: { children: ReactNode }) {
         <NavRail
           label={`${name} sections`}
           items={rail}
+          brand={
+            site ? { name: site.name, seed: daoConfig.tokenContractId, image: site.logo ?? daoConfig.image } : undefined
+          }
           footerItems={site ? railFooter : [...railFooter, GUIDES_NAV_ITEM]}
           activeKey={active}
         />
       }
       topStart={
         site ? (
-          <SiteMark name={name} image={daoConfig.image} seed={daoConfig.tokenContractId} />
+          <SiteMark name={name} image={site.logo ?? daoConfig.image} seed={daoConfig.tokenContractId} />
         ) : (
           <DaoSwitcher current={{ id: daoId, name, image: daoConfig.image, seed: daoConfig.tokenContractId }} />
         )

@@ -23,6 +23,7 @@ describe('routeSitePath', () => {
     '/_next/static/chunk.js',
     '/images/dao-logo.png',
     '/pwa-icons/192',
+    '/site-assets/example/logo.svg',
     '/favicon.ico',
     '/manifest.webmanifest',
     '/apple-icon',

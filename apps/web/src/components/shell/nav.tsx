@@ -212,10 +212,16 @@ export function NavRail({
   activeKey,
   action,
   communities = [],
-  communitiesHref = '/'
+  communitiesHref = '/',
+  brand
 }: {
   label: string;
   homeHref?: string;
+  /**
+   * The home link's mark and name on a white-label site: its logo (or the tribe's art) and its name.
+   * Unset, the rail shows Tribe Builder's mark and wordmark.
+   */
+  brand?: { name: string; seed: string; image?: string | null };
   items: ShellNavItem[];
   footerItems?: ShellNavItem[];
   activeKey?: string;
@@ -261,11 +267,13 @@ export function NavRail({
       <div className={classes.panel}>
         <NextLink href={homeHref as Route} className={classes.item}>
           <span className={classes.icon}>
-            <BrandMark size={36} />
+            {brand ? (
+              <Crest name={brand.name} seed={brand.seed} src={brand.image} size="sm" />
+            ) : (
+              <BrandMark size={36} />
+            )}
           </span>
-          <span className={cx(classes.label, classes.brand)}>
-            <BrandWordmark />
-          </span>
+          <span className={cx(classes.label, classes.brand)}>{brand ? brand.name : <BrandWordmark />}</span>
           <span className="sr-only"> home</span>
         </NextLink>
         <span className={classes.separator} aria-hidden="true" />

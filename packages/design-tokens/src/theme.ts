@@ -8,6 +8,24 @@
 export const THEME_STORAGE_KEY = 'builder.warm-ink.theme.v1';
 export const THEME_COOKIE = 'tribes-theme';
 export const THEME_COOKIE_DOMAIN = 'tribes.build';
+/**
+ * The cookie a white-label site keeps its own choice in. It is host-only and has a different name, so
+ * a site on a tribes.build subdomain never reads the platform's shared `tribes-theme` cookie.
+ */
+export const SITE_THEME_COOKIE = 'tribes-site-theme';
+
+/** Where a preference is kept: the cookie's name, and whether it is shared across .tribes.build. */
+export type ThemeStore = { cookie: string; shared: boolean };
+/** tribes.build and docs.tribes.build: one choice for both. */
+export const PLATFORM_THEME_STORE: ThemeStore = { cookie: THEME_COOKIE, shared: true };
+/** A white-label site: its own choice, on its own host. */
+export const SITE_THEME_STORE: ThemeStore = { cookie: SITE_THEME_COOKIE, shared: false };
+
+function cookiePattern(name: string): RegExp {
+  // Cookie names here are constants made of letters and hyphens; nothing to escape.
+  return new RegExp(`(?:^|;\\s*)${name}=([^;]*)`);
+}
+
 /** Fired on window after every apply, for useSyncExternalStore subscribers. */
 export const THEME_EVENT = 'builder:warm-ink-theme';
 
@@ -19,20 +37,26 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 }
 
 /** Reads the cookie value from a `document.cookie` string. */
-export function readThemeCookie(cookie: string | undefined): ThemePreference | null {
-  const match = (cookie ?? '').match(new RegExp(`(?:^|;\\s*)${THEME_COOKIE}=([^;]*)`));
+export function readThemeCookie(cookie: string | undefined, name = THEME_COOKIE): ThemePreference | null {
+  const match = (cookie ?? '').match(cookiePattern(name));
   const value = match?.[1];
   return isThemePreference(value) ? value : null;
 }
 
 /**
- * The cookie string to write. On tribes.build and its subdomains it is scoped to
- * `.tribes.build` so both sites share it; elsewhere it stays host-only.
+ * The cookie string to write. For the platform store on tribes.build and its subdomains it is
+ * scoped to `.tribes.build` so the app and the docs share it; everywhere else, and always for a
+ * white-label site's store, it stays host-only.
  */
-export function themeCookie(preference: ThemePreference, hostname: string, secure: boolean): string {
-  const shared = hostname === THEME_COOKIE_DOMAIN || hostname.endsWith(`.${THEME_COOKIE_DOMAIN}`);
+export function themeCookie(
+  preference: ThemePreference,
+  hostname: string,
+  secure: boolean,
+  store: ThemeStore = PLATFORM_THEME_STORE
+): string {
+  const shared = store.shared && (hostname === THEME_COOKIE_DOMAIN || hostname.endsWith(`.${THEME_COOKIE_DOMAIN}`));
   return [
-    `${THEME_COOKIE}=${preference}`,
+    `${store.cookie}=${preference}`,
     'path=/',
     'max-age=31536000',
     'samesite=lax',
@@ -48,8 +72,11 @@ export function themeCookie(preference: ThemePreference, hostname: string, secur
  * site's default. Storage and cookies can be denied in private browsing; the default
  * must still resolve then.
  */
-export function themeBootScript(defaultPreference: ThemePreference): string {
-  return `(()=>{const ok=(v)=>v==='light'||v==='dark'||v==='system';let p='${defaultPreference}';try{const s=localStorage.getItem('${THEME_STORAGE_KEY}');if(ok(s))p=s}catch{}try{const m=document.cookie.match(/(?:^|;\\s*)${THEME_COOKIE}=([^;]*)/);if(m&&ok(m[1]))p=m[1]}catch{}const r=document.documentElement;r.dataset.themePreference=p;r.dataset.theme=p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p})()`;
+export function themeBootScript(defaultPreference: ThemePreference, store: ThemeStore = PLATFORM_THEME_STORE): string {
+  if (!isThemePreference(defaultPreference)) throw new Error(`Unknown theme preference "${defaultPreference}".`);
+  if (!/^[a-z-]+$/.test(store.cookie))
+    throw new Error(`Theme cookie name "${store.cookie}" must be letters and hyphens.`);
+  return `(()=>{const ok=(v)=>v==='light'||v==='dark'||v==='system';let p='${defaultPreference}';try{const s=localStorage.getItem('${THEME_STORAGE_KEY}');if(ok(s))p=s}catch{}try{const m=document.cookie.match(/(?:^|;\\s*)${store.cookie}=([^;]*)/);if(m&&ok(m[1]))p=m[1]}catch{}const r=document.documentElement;r.dataset.themePreference=p;r.dataset.theme=p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p})()`;
 }
 
 export function resolveTheme(preference: ThemePreference, prefersDark: boolean): ResolvedTheme {
@@ -79,14 +106,14 @@ export function applyThemePreference(preference: ThemePreference) {
 }
 
 /** Saves to both stores and applies. Either store may be denied; the in-memory theme still works. */
-export function saveThemePreference(preference: ThemePreference) {
+export function saveThemePreference(preference: ThemePreference, store: ThemeStore = PLATFORM_THEME_STORE) {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
     /* Storage denied. */
   }
   try {
-    document.cookie = themeCookie(preference, window.location.hostname, window.location.protocol === 'https:');
+    document.cookie = themeCookie(preference, window.location.hostname, window.location.protocol === 'https:', store);
   } catch {
     /* Cookies denied. */
   }
