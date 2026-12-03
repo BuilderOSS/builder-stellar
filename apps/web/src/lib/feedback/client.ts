@@ -5,6 +5,8 @@ import useSWRInfinite from 'swr/infinite';
 
 import type {
   FeedbackAccess,
+  FeedbackKind,
+  FeedbackStatus,
   FeedbackSubmit,
   FeedbackUpdate,
   InboxPage,
@@ -79,6 +81,54 @@ export function useMyFlags(since: string, enabled: boolean) {
 }
 
 export type MyFlags = ReturnType<typeof useMyFlags>;
+
+/** The inbox for the platform admin, 50 a page, filtered by status and kind (null for all). */
+export function useInbox(status: FeedbackStatus | null, kind: FeedbackKind | null) {
+  const pages = useSWRInfinite<InboxPage>(
+    (index, previous: InboxPage | null) => {
+      if (index > 0 && !previous?.nextCursor) return null;
+      const params = new URLSearchParams();
+      if (status) params.set('status', status);
+      if (kind) params.set('kind', kind);
+      if (index > 0 && previous?.nextCursor) params.set('cursor', previous.nextCursor);
+      return `/api/feedback/inbox?${params}`;
+    },
+    (url: string) => request<InboxPage>(url),
+    { revalidateFirstPage: true }
+  );
+  const last = pages.data?.[pages.data.length - 1];
+  return {
+    items: pages.data?.flatMap((p) => p.items),
+    counts: pages.data?.[0]?.counts,
+    error: pages.error as Error | undefined,
+    hasMore: Boolean(last?.nextCursor),
+    loadingMore: pages.isValidating && pages.size > (pages.data?.length ?? 0),
+    loadMore: () => void pages.setSize(pages.size + 1),
+    refresh: () => pages.mutate()
+  };
+}
+
+/** One report in full, for the inbox's detail sheet. */
+export function useInboxReport(id: string | null) {
+  return useSWR(id ? ['feedback-report', id] : null, () =>
+    request<{ report: InboxReport }>(`/api/feedback/inbox/${id}`)
+  );
+}
+
+/**
+ * What is waiting, for the Platform page and the You sheet: the counts and the newest flags. Asked
+ * only for the platform admin; null while unknown, or when Flag it is off on this site.
+ */
+export function useInboxSummary(enabled: boolean) {
+  const { data } = useSWR(enabled ? 'feedback-inbox-summary' : null, () =>
+    request<InboxPage>('/api/feedback/inbox?status=new').catch(() => null)
+  );
+  return data ? { counts: data.counts, newest: data.items.slice(0, 3) } : null;
+}
+
+export function useTesters() {
+  return useSWR('feedback-testers', () => request<{ testers: Tester[] }>('/api/feedback/testers'));
+}
 
 export const feedbackApi = {
   submit: (body: FeedbackSubmit) =>
