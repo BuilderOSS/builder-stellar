@@ -43,7 +43,7 @@ test('helpers', () => {
  * A fake adapter: one NQG round of `entries` entries, an activation delay passed after `waits` polls, and an
  * optional recalculation that makes the first epoch's stage fail with SourceChanged.
  */
-function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcOnce = false, maxBatch = MAX_STAGE_BATCH } = {}) {
+function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcOnce = false, maxBatch = MAX_STAGE_BATCH, members = 1 } = {}) {
   const st = { pending: null, epochs: {}, next: 1, waits, recalc: recalcOnce, log: [] };
   const fail = (code) => ({ ok: false, code, text: `Error(Contract, #${code})` });
   const ok = (value) => ({ ok: true, code: null, value });
@@ -57,6 +57,7 @@ function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcO
       return ok(st.pending);
     }
     const ep = st.epochs[p.epoch];
+    if (p.epoch !== st.pending) return fail(NQG_ERR.EpochNotPending);
     if (method === 'stage') {
       if (p.max > maxBatch) return { ok: false, code: null, text: 'resource limit exceeded' };
       if (st.recalc) return fail(NQG_ERR.SourceChanged);
@@ -67,6 +68,7 @@ function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcO
     }
     if (method === 'activate') {
       if (st.waits > 0) { if (!send) st.waits -= 1; return fail(NQG_ERR.ActivationTooEarly); }
+      if (members === 0) return fail(NQG_ERR.EmptyEpoch);
       if (!send) return ok(null);
       ep.state = 'Active';
       st.pending = null;
@@ -90,7 +92,7 @@ function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcO
     sim: (_id, method, p) => run(method, p, false),
     send(_id, method, p) {
       const r = run(method, p, true);
-      if (!r.ok) throw new Error(`${method} failed`);
+      if (!r.ok) throw Object.assign(new Error(`${method} failed`), { code: r.code });
       return { value: r.value, txHash: null };
     }
   };
@@ -135,6 +137,41 @@ test('sync waits out the activation delay, or reports it with --no-wait', async 
   assert.equal(later.activatesAt, 160);
   const out = await sync({ call: waiting.call, adapter: ADAPTER, pollMs: 0, log: quiet });
   assert.equal(out.status, 'activated');
+});
+
+test('sync stops cleanly when someone else activates the epoch it is waiting on', async () => {
+  const { call, st } = fakeAdapter({ waits: 5 });
+  // The founder finishes from the app while the keeper waits.
+  const log = (line) => {
+    if (!line.includes('waiting to activate')) return;
+    st.epochs[1].state = 'Active';
+    st.pending = null;
+  };
+  const out = await sync({ call, adapter: ADAPTER, pollMs: 0, log });
+  assert.equal(out.status, 'up-to-date');
+  assert.deepEqual(st.log, ['open_epoch', 'stage']);
+});
+
+test('sync starts again when the epoch it is waiting on is abandoned', async () => {
+  const { call, st } = fakeAdapter({ waits: 1 });
+  let dropped = false;
+  const log = (line) => {
+    if (dropped || !line.includes('waiting to activate')) return;
+    dropped = true;
+    st.epochs[1].state = 'Abandoned';
+    st.pending = null;
+  };
+  const out = await sync({ call, adapter: ADAPTER, pollMs: 0, log });
+  assert.equal(out.status, 'activated');
+  assert.equal(out.epoch, 2);
+});
+
+test('sync abandons an epoch that staged with no member', async () => {
+  const { call, st } = fakeAdapter({ members: 0 });
+  const out = await sync({ call, adapter: ADAPTER, log: quiet });
+  assert.equal(out.status, 'empty-epoch');
+  assert.deepEqual(st.log, ['open_epoch', 'stage', 'abandon_epoch']);
+  assert.equal(st.pending, null);
 });
 
 test('extend covers every holder for the last two epochs', () => {

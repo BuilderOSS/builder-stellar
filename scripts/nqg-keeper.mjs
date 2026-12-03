@@ -9,9 +9,10 @@
  *   node scripts/nqg-keeper.mjs status --adapter C... --source <key> [--network testnet|local]
  *
  * sync    Copies NQG's current round into the adapter: open_epoch, stage in batches, then activate once the
- *         activation delay has passed (waits for it unless --no-wait). Resumes a pending epoch. If NQG
- *         recalculated or moved on mid-copy (SourceChanged), abandons the epoch, which anyone may do then, and
- *         starts again. Exits 0 with nothing to do when NQG has no newer round. Each step is simulated before it
+ *         activation delay has passed (waits for it unless --no-wait). Resumes a pending epoch, and follows
+ *         along when someone else stages, activates or abandons it meanwhile. If NQG recalculated or moved on
+ *         mid-copy (SourceChanged), abandons the epoch, which anyone may do then, and starts again. An epoch
+ *         that staged with no member's power (EmptyEpoch) is abandoned too, so a later sync can copy again. Exits 0 with nothing to do when NQG has no newer round. Each step is simulated before it
  *         is sent, and a batch the network refuses is halved.
  * extend  Keeps the adapter's storage alive: extend_storage, then extend_powers for the active and previous
  *         epochs over every holder of the membership token (only holders can have power). Members who vote
@@ -28,6 +29,7 @@ import { runQuiet } from './lib.mjs';
 /** NqgVotesError codes (contracts/nqg-votes/src/error.rs); nqg-keeper.test.mjs checks them against the enum. */
 export const NQG_ERR = {
   EpochPending: 7904,
+  EpochNotPending: 7905,
   WrongEpochState: 7906,
   RoundNotNewer: 7907,
   SourceUnavailable: 7908,
@@ -157,7 +159,20 @@ export async function sync({ call, adapter, batch = MAX_STAGE_BATCH, wait = true
     }
     id = Number(id);
     let ep = call.view(adapter, 'epoch', { id });
-    const abandon = () => { sent(`abandon_epoch ${id} (NQG changed under it)`, call.send(adapter, 'abandon_epoch', { epoch: id })); };
+    const abandon = (why = 'NQG changed under it') => { sent(`abandon_epoch ${id} (${why})`, call.send(adapter, 'abandon_epoch', { epoch: id })); };
+    // Someone else (the app, another keeper) moved the epoch on between our read and our call: re-read it.
+    const moved = (code) => code === NQG_ERR.EpochNotPending || code === NQG_ERR.WrongEpochState;
+    const reread = () => { ep = call.view(adapter, 'epoch', { id }); };
+    const trySend = (label, method, params) => {
+      try {
+        return sent(label, call.send(adapter, method, params));
+      } catch (error) {
+        if (!moved(error?.code)) throw error;
+        log(`  epoch ${id} moved on meanwhile; re-reading it`);
+        reread();
+        return null;
+      }
+    };
 
     let size = batch;
     let restart = false;
@@ -167,22 +182,29 @@ export async function sync({ call, adapter, batch = MAX_STAGE_BATCH, wait = true
         if (probe.code === NQG_ERR.SourceChanged) { abandon(); restart = true; break; }
         if (probe.code === NQG_ERR.MembershipUnlocked) throw new Error('the membership token has transfers unlocked: the adapter refuses to stage (MembershipUnlocked)');
         if (probe.code === null && size > 1) { size = Math.max(1, Math.floor(size / 2)); log(`  stage batch too large for one transaction; retrying with ${size}`); continue; }
+        if (moved(probe.code)) { reread(); continue; }
         throw new Error(`stage would fail: ${probe.text?.slice(0, 400)}`);
       }
-      const remaining = Number(sent(`stage epoch ${id} (batch ${size})`, call.send(adapter, 'stage', { epoch: id, max: size })).value);
-      log(`    ${remaining} entries left`);
-      ep = call.view(adapter, 'epoch', { id });
+      const r = trySend(`stage epoch ${id} (batch ${size})`, 'stage', { epoch: id, max: size });
+      if (!r) continue;
+      log(`    ${Number(r.value)} entries left`);
+      reread();
     }
     if (restart) continue;
 
     while (variant(ep.state) === 'Staged') {
       const probe = call.sim(adapter, 'activate', { epoch: id });
       if (probe.ok) {
-        sent(`activate epoch ${id}`, call.send(adapter, 'activate', { epoch: id }));
+        if (!trySend(`activate epoch ${id}`, 'activate', { epoch: id })) continue;
         return { status: 'activated', epoch: id, txs };
       }
+      if (moved(probe.code)) { reread(); continue; }
       if (probe.code === NQG_ERR.SourceChanged) { abandon(); restart = true; break; }
-      if (probe.code === NQG_ERR.EmptyEpoch) return { status: 'empty-epoch', epoch: id, txs };
+      if (probe.code === NQG_ERR.EmptyEpoch) {
+        // It can never count, and anyone may drop it: clear the way for a sync once members are scored.
+        abandon('no member has a score');
+        return { status: 'empty-epoch', epoch: id, txs };
+      }
       if (probe.code === NQG_ERR.MembershipUnlocked) throw new Error('the membership token has transfers unlocked: the adapter refuses to activate (MembershipUnlocked)');
       if (probe.code !== NQG_ERR.ActivationTooEarly && probe.code !== NQG_ERR.ActivatedThisLedger) {
         throw new Error(`activate would fail: ${probe.text?.slice(0, 400)}`);
@@ -193,8 +215,11 @@ export async function sync({ call, adapter, batch = MAX_STAGE_BATCH, wait = true
       if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting to activate epoch ${id} (activates at ${activatesAt})`);
       log(`  waiting to activate epoch ${id} (activation delay ends at ${new Date(activatesAt * 1000).toISOString()})`);
       await sleep(pollMs);
+      reread();
     }
     if (restart) continue;
+    // Abandoned meanwhile (by the admin, or because NQG changed): start again from NQG's current round.
+    if (variant(ep.state) === 'Abandoned') continue;
     return { status: variant(ep.state) === 'Active' ? 'up-to-date' : `epoch-${variant(ep.state)}`, epoch: id, txs };
   }
   throw new Error('NQG kept changing during the sync (abandoned three epochs in a row); try again later');
