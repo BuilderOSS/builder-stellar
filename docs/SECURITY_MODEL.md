@@ -470,6 +470,9 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
+Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
+stored reports, so it holds across server instances ([Flag it](#flag-it-tester-reports)).
+
 Over the limit, a route answers 429 with `Retry-After`. The limits leave room for a group that
 shares one network address, such as people claiming at an event. The client is identified as
 sign-in identifies it: by `x-vercel-forwarded-for` on Vercel, or by the header
@@ -478,6 +481,34 @@ sign-in refuses it, so these public routes stay available; off Vercel the limits
 `TRUSTED_CLIENT_IP_HEADER` is set. Local development is not counted. The limits stop one client
 from hammering a route; they don't stop a distributed flood, which needs the platform's own
 protection. Each health route also reuses one result for 10 seconds.
+
+### Flag it (tester reports)
+
+Testers send reports from the Flag it tab ([runbook](FLAG_IT.md)). They are the app's only
+writes, and go to the `appdata` schema as `app_writer`, a role with no access to the read model;
+`app_server` and the pipeline's writer can't read them ([db/README.md](../db/README.md#app-data-appdata)).
+
+- **Who.** Every Flag it route needs a signed-in session. Sending and reading your own reports need
+  the account to be on the tester list or to be the platform admin. The inbox, screenshots, triage
+  and the tester list need the platform admin, which the server reads from the Manager
+  (`get_admin`) and keeps for a minute; a failed read counts as no admin. Being a tester grants
+  nothing else: no other check reads the list. Writes are refused from any page but the app's own
+  (`Sec-Fetch-Site`, as for sign-in).
+- **What is stored.** The page's path without its query or fragment; the message and marks; the
+  window size, pixel ratio, colour scheme, time zone and browser; up to five recent uncaught errors
+  with emails and secret seeds masked; and up to three screenshots. The environment and version
+  come from the server. The tab tells the tester what is sent before they send it.
+- **Screenshots** are checked by decoding them (PNG, JPEG or WebP only, 600 KB each), stored in
+  the database rather than on IPFS, and served only to the admin, `private, no-store`, with
+  `nosniff`. A tester can't read one back, not even their own. The report and its screenshots are
+  written in one transaction.
+- **What testers see back:** their own reports' status and the admin's note, never the admin's
+  fixed-in link.
+- **Webhook.** An optional `FLAG_WEBHOOK_URL` gets the kind, a short reporter address, the path,
+  the message's first line and a link to the inbox, never a screenshot. It is sent after the
+  response, with a 3-second limit, and a failure is only logged.
+- Every tester change and every triage writes a row to `appdata.audit`, which `app_writer` can
+  add to but not change or delete.
 
 ### Server-side fetches
 

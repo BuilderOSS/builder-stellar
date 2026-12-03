@@ -3,8 +3,9 @@
 # Migration integrity checks.
 #
 #   ./db/test-migrations.sh
-#       Static checks only: naming, a rollback for every migration, no
-#       CONCURRENTLY (migrations run in one transaction), no role-dependent SQL.
+#       Static checks only, for both tracks (db/migrations, db/appdata/migrations):
+#       naming, a rollback for every migration, no CONCURRENTLY (migrations run
+#       in one transaction), no role-dependent SQL, appdata outside SCHEMAS.
 #
 #   TEST_DATABASE_URL=postgres://admin@localhost:5432/postgres ./db/test-migrations.sh
 #       Also creates a scratch database on that server, then runs
@@ -12,7 +13,9 @@
 #       destructive scripts' confirmation and the role grants (the writer's
 #       schema guard included), runs the Goldsky read-model integration tests
 #       (events through the real pipeline transforms, then asserts on the views
-#       and the Prisma schema), and finally drops the scratch database. The
+#       and the Prisma schema), checks the appdata track (migrate, grants that
+#       keep app_writer and app_server apart, a reset that keeps it, rollback,
+#       then the Flag it store tests in apps/web as app_writer), and finally drops the scratch database. The
 #       URL's role needs CREATEDB and must be a superuser (roles and an event
 #       trigger are created); use a throwaway server.
 #
@@ -20,19 +23,23 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 count=0
-for migration in "$MIGRATIONS_DIR"/*.sql; do
-  version="$(basename "$migration" .sql)"
-  [[ "$version" =~ ^[0-9]{4}_[a-z0-9_]+$ ]] || { echo "bad migration name: $version" >&2; exit 1; }
-  [ -f "$ROLLBACK_DIR/${version}_rollback.sql" ] || { echo "missing rollback: $version" >&2; exit 1; }
-  if grep -qi 'CONCURRENTLY' "$migration"; then echo "$version uses CONCURRENTLY; migrations run in a transaction" >&2; exit 1; fi
-  if grep -qiE '(GRANT|REVOKE)[^;]*(app_server|goldsky_writer)' "$migration"; then
-    echo "$version grants to a role; grants belong in grant-permissions.sh" >&2; exit 1
-  fi
-  count=$((count + 1))
+for track_dir in "$DB_DIR" "$DB_DIR/appdata"; do
+  for migration in "$track_dir/migrations"/*.sql; do
+    version="$(basename "$migration" .sql)"
+    [[ "$version" =~ ^[0-9]{4}_[a-z0-9_]+$ ]] || { echo "bad migration name: $version" >&2; exit 1; }
+    [ -f "$track_dir/rollback/${version}_rollback.sql" ] || { echo "missing rollback: $version" >&2; exit 1; }
+    if grep -qi 'CONCURRENTLY' "$migration"; then echo "$version uses CONCURRENTLY; migrations run in a transaction" >&2; exit 1; fi
+    if grep -qiE '(GRANT|REVOKE)[^;]*(app_server|goldsky_writer|app_writer)' "$migration"; then
+      echo "$version grants to a role; grants belong in grant-permissions.sh" >&2; exit 1
+    fi
+    count=$((count + 1))
+  done
+  for rollback in "$track_dir/rollback"/*_rollback.sql; do
+    [ -f "$track_dir/migrations/$(basename "$rollback" _rollback.sql).sql" ] || { echo "orphan rollback: $rollback" >&2; exit 1; }
+  done
 done
-for rollback in "$ROLLBACK_DIR"/*_rollback.sql; do
-  [ -f "$MIGRATIONS_DIR/$(basename "$rollback" _rollback.sql).sql" ] || { echo "orphan rollback: $rollback" >&2; exit 1; }
-done
+# App data must outlive a reset: its schema is never one the reset drops.
+[[ " ${SCHEMAS[*]} " != *" appdata "* ]] || { echo "appdata is in SCHEMAS; reset-database.sh would drop it" >&2; exit 1; }
 echo "✓ static checks passed ($count migrations, a rollback for each)"
 
 [ -n "${TEST_DATABASE_URL:-}" ] || { echo "(set TEST_DATABASE_URL to also run the database tests)"; exit 0; }
@@ -114,4 +121,61 @@ echo "→ read-model integration tests"
 for test_file in read-model.integration.test.mjs module-roles.integration.test.mjs; do
   (cd "$DB_DIR/../packages/goldsky" && TEST_DATABASE_URL="$scratch_conn" node --test "test/$test_file")
 done
+echo "→ appdata track: migrate, and again as a no-op"
+on_appdata() { DATABASE_URL="$scratch_url" DB_TRACK=appdata bash "$@"; }
+on_appdata "$DB_DIR/migrate.sh" > /dev/null
+on_appdata "$DB_DIR/migrate.sh" | grep "0 migration(s) applied" > /dev/null
+psql "$scratch_conn" -v ON_ERROR_STOP=1 -q -c "DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_writer') THEN CREATE ROLE app_writer NOLOGIN; END IF;
+END \$\$"
+on_scratch "$DB_DIR/grant-permissions.sh" > /dev/null
+
+echo "→ app_writer writes appdata and reads nothing else; app_server cannot see it"
+tester="G$(printf 'A%.0s' {1..55})"
+as_role() { psql "$scratch_conn" -v ON_ERROR_STOP=1 -q -c "SET ROLE $1" -c "$2" > /dev/null 2>&1; }
+as_role app_writer "INSERT INTO appdata.feedback_testers (address, granted_by) VALUES ('$tester', '$tester')" \
+  || { echo "app_writer cannot add a tester" >&2; exit 1; }
+as_role app_writer "WITH r AS (INSERT INTO appdata.feedback_reports (reporter, kind, message, path, environment, app_version)
+  VALUES ('$tester', 'bug', 'kept across a reset', '/', 'test', 'test') RETURNING id)
+  INSERT INTO appdata.feedback_screenshots (report_id, position, mime, width, height, data) SELECT id, 0, 'image/png', 1, 1, '\\x00' FROM r" \
+  || { echo "app_writer cannot send a report" >&2; exit 1; }
+as_role app_writer "UPDATE appdata.feedback_reports SET status = 'seen', status_changed_at = now()" \
+  || { echo "app_writer cannot triage a report" >&2; exit 1; }
+as_role app_writer "INSERT INTO appdata.audit (actor, action, target) VALUES ('$tester', 'feedback.report.update', 'x')" \
+  || { echo "app_writer cannot write the audit trail" >&2; exit 1; }
+for sql in "DELETE FROM appdata.feedback_reports" "UPDATE appdata.audit SET target = 'y'" "DELETE FROM appdata.audit" \
+  "SELECT * FROM appdata.schema_migrations" "SELECT * FROM chain.raw_events" "SELECT * FROM manager.settings" \
+  "SELECT * FROM app.activity_feed" "CREATE TABLE appdata.extra (id int)"; do
+  if as_role app_writer "$sql"; then echo "app_writer was allowed to: $sql" >&2; exit 1; fi
+done
+for role in app_server goldsky_writer; do
+  for sql in "SELECT * FROM appdata.feedback_reports" "SELECT * FROM appdata.feedback_screenshots" "SELECT * FROM appdata.audit" \
+    "INSERT INTO appdata.feedback_testers (address, granted_by) VALUES ('$tester', '$tester')"; do
+    if as_role "$role" "$sql"; then echo "$role was allowed to: $sql" >&2; exit 1; fi
+  done
+done
+
+echo "→ a reset keeps app data"
+on_scratch "$DB_DIR/reset-database.sh" --confirm-database "$(confirm_target_name "$scratch")" > /dev/null
+[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.feedback_reports")" = "1" ] \
+  || { echo "the reset lost Flag it reports" >&2; exit 1; }
+[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.schema_migrations")" = "1" ] \
+  || { echo "the reset lost the appdata ledger" >&2; exit 1; }
+on_appdata "$DB_DIR/migrate.sh" | grep "0 migration(s) applied" > /dev/null
+# As after a redeploy: the read model is migrated again, then the grants.
+on_scratch "$DB_DIR/migrate.sh" > /dev/null
+
+echo "→ appdata rollback, then migrate"
+on_appdata "$DB_DIR/rollback.sh" --confirm-database "$(confirm_target_name "$scratch")" > /dev/null
+[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname = 'appdata' AND tablename <> 'schema_migrations'")" = "0" ] \
+  || { echo "the appdata rollback left tables behind" >&2; exit 1; }
+on_appdata "$DB_DIR/migrate.sh" > /dev/null
+on_scratch "$DB_DIR/grant-permissions.sh" > /dev/null
+
+echo "→ Flag it store tests, connected as app_writer"
+# The URL's role logs in and switches to app_writer at connect (role=), so the tests
+# use exactly app_writer's grants. apps/web needs its dependencies and codegen.
+case "$scratch_url" in *\?*) writer_url="$scratch_url&options=-c%20role%3Dapp_writer" ;; *) writer_url="$scratch_url?options=-c%20role%3Dapp_writer" ;; esac
+(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts > /dev/null) \
+  || { echo "the Flag it store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
 echo "✓ database checks passed"

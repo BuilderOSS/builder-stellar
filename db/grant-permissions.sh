@@ -6,6 +6,8 @@
 #   goldsky_writer  writes ONLY the three landing tables; may create no schema
 #                   but `streamling` (the guard below)
 #   app_server      read-only on the app-facing schemas; no access to chain.*
+#   app_writer      the web app's own data: the appdata schema and nothing else
+#                   (granted once ./db/appdata/migrate.sh has created it)
 #
 #   DATABASE_URL=postgres://... ./db/grant-permissions.sh
 #
@@ -93,11 +95,38 @@ CREATE EVENT TRIGGER goldsky_writer_ddl_guard ON ddl_command_end
   EXECUTE FUNCTION public.goldsky_writer_ddl_guard();
 SQL
 
+# ---------------------------------------------------------------------------
+# app_writer: the web app's only write access, to its own data in appdata.
+# Each table is granted on its own, so a new table stays closed until it is
+# listed here. Flag it reports are updated (triage) but never deleted; testers
+# are added and removed; the audit trail is insert-only. The ledger is the
+# owner's alone. app_server and goldsky_writer get nothing here. Skipped until
+# the appdata track has run.
+# ---------------------------------------------------------------------------
+if [ "$(psql -Atc "SELECT count(*) FROM pg_namespace WHERE nspname = 'appdata'")" = "1" ]; then
+  [ "$(psql -Atc "SELECT count(*) FROM pg_roles WHERE rolname = 'app_writer'")" = "1" ] \
+    || { echo -e "${RED}✗ role app_writer does not exist; run ./db/setup-roles.sh${NC}" >&2; exit 1; }
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+REVOKE ALL ON SCHEMA appdata FROM PUBLIC, app_server, goldsky_writer, app_writer;
+REVOKE ALL ON ALL TABLES IN SCHEMA appdata FROM PUBLIC, app_server, goldsky_writer, app_writer;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA appdata FROM PUBLIC, app_server, goldsky_writer, app_writer;
+GRANT USAGE ON SCHEMA appdata TO app_writer;
+GRANT SELECT, INSERT ON appdata.audit TO app_writer;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA appdata TO app_writer;
+-- Flag it
+GRANT SELECT, INSERT, UPDATE ON appdata.feedback_reports TO app_writer;
+GRANT SELECT, INSERT ON appdata.feedback_screenshots TO app_writer;
+GRANT SELECT, INSERT, DELETE ON appdata.feedback_testers TO app_writer;
+SQL
+else
+  echo -e "${YELLOW}No appdata schema yet: run ./db/appdata/migrate.sh, then this script again${NC}"
+fi
+
 echo -e "${GREEN}✓ Permissions granted${NC}"
 psql -c "
 SELECT grantee, table_schema, count(DISTINCT table_name) AS objects,
        string_agg(DISTINCT privilege_type, ', ' ORDER BY privilege_type) AS privileges
 FROM information_schema.table_privileges
-WHERE grantee IN ('goldsky_writer', 'app_server')
-  AND table_schema IN ($(sql_schema_list))
+WHERE grantee IN ('goldsky_writer', 'app_server', 'app_writer')
+  AND table_schema IN ($(sql_schema_list), 'appdata')
 GROUP BY grantee, table_schema ORDER BY grantee, table_schema;"
