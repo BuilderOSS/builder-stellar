@@ -43,6 +43,7 @@
     "buffer": "^6.0.3",
     "iron-session": "^8.0.4",
     "lucide-react": "^1.27.0",
+    "modern-screenshot": "^4.7.0",
     "next": "^15.5.29",
     "pg": "^8.23.1",
     "react": "^19.0.0",

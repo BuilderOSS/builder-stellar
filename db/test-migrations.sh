@@ -40,6 +40,10 @@ for track_dir in "$DB_DIR" "$DB_DIR/appdata"; do
 done
 # App data must outlive a reset: its schema is never one the reset drops.
 [[ " ${SCHEMAS[*]} " != *" appdata "* ]] || { echo "appdata is in SCHEMAS; reset-database.sh would drop it" >&2; exit 1; }
+# The local setup's fixed password must never reach a shared database: it refuses before connecting.
+if DATABASE_URL="postgres://u:p@db.example.com:5432/x" bash "$DB_DIR/appdata/local-setup.sh" > /dev/null 2>&1; then
+  echo "appdata/local-setup.sh did not refuse a remote host" >&2; exit 1
+fi
 echo "✓ static checks passed ($count migrations, a rollback for each)"
 
 [ -n "${TEST_DATABASE_URL:-}" ] || { echo "(set TEST_DATABASE_URL to also run the database tests)"; exit 0; }

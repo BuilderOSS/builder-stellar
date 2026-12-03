@@ -100,6 +100,7 @@ Rules:
 | `setup-roles.sh [--rotate <role>]` | once per database: create `goldsky_writer`, `app_server` and `app_writer`; `--rotate` sets a new password for one of them |
 | `migrate.sh` | apply pending migrations (idempotent) |
 | `appdata/migrate.sh`, `appdata/rollback.sh` | the same for the [app data](#app-data-appdata) track: `db/appdata/migrations`, ledger `appdata.schema_migrations` |
+| `appdata/local-setup.sh` | a database on this machine only, for local development: both tracks, the roles (`app_writer` with a fixed local password), the grants, and the `.env.local` line ([Flag it](../docs/FLAG_IT.md#local-development)) |
 | `grant-permissions.sh` | (re)apply role privileges and the writer's DDL guard; run after every migrate |
 | `rollback.sh [--steps N] [--confirm-database DB@HOST]` | roll back the newest N migrations (default: all) |
 | `reset-database.sh [--confirm-database DB@HOST]` | drop every read-model schema and the ledger, leaving an empty read model; `appdata` is kept |

@@ -1,8 +1,9 @@
 'use client';
 
-import { LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
+import { Flag, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
+import { useEffect } from 'react';
 import { css } from 'styled-system/css';
 
 import { DraftRow } from '@/components/drafts/draft-row';
@@ -16,11 +17,13 @@ import { useDaoMembership } from '@/hooks/use-dao-membership';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
+import { useFeedbackAccess } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
 import { hasSeenWalletIntro } from '@/lib/wallet-intro';
+import { syncFlagTab, useFlagTabStore } from '@/stores/flag-tab-store';
 
 import { BuilderDaoCredit } from './brand-mark';
 import { formatXlmBalance, useWalletSession } from './wallet-session';
@@ -153,6 +156,33 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * Everything about "you": wallet, membership in the current community,
  * places (Home, drafts), appearance and sign-out.
  */
+/**
+ * Testers only: the Flag it tab can be hidden from its own card, and comes back only from here, so
+ * a hidden tab is never lost.
+ */
+function FlagTabRow({ address }: { address: string }) {
+  const access = useFeedbackAccess(address);
+  const hidden = useFlagTabStore((s) => s.hidden);
+  const show = useFlagTabStore((s) => s.show);
+  const hide = useFlagTabStore((s) => s.hide);
+  useEffect(() => syncFlagTab(), []);
+  if (!access.tester) return null;
+  return (
+    <section className={block} aria-label="Testing">
+      <ListRow
+        media={<Flag aria-hidden="true" />}
+        title="Flag it tab"
+        meta={hidden ? 'Hidden on this device' : 'On every page, to report what you find'}
+        trailing={
+          <Button variant="secondary" size="sm" onClick={hidden ? show : hide}>
+            {hidden ? 'Show' : 'Hide'}
+          </Button>
+        }
+      />
+    </section>
+  );
+}
+
 export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useCloseOnNavigate(() => onOpenChange(false));
   const wallet = useWalletSession();
@@ -297,6 +327,8 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           />
         </section>
       ) : null}
+
+      {wallet.isAuthenticated ? <FlagTabRow address={wallet.address} /> : null}
 
       <YouDrafts />
     </Sheet>

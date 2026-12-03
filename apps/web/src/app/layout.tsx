@@ -6,8 +6,8 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
-import { AgentationDevToolbar } from '@/components/agentation-dev-toolbar';
 import { AppToaster } from '@/components/app-toaster';
+import { FlagItMount } from '@/components/flag-it/flag-it-mount';
 import { GlobalShell } from '@/components/shell/app-shell';
 import { WalletSessionProvider } from '@/components/shell/wallet-session';
 import { WarmInkThemeRuntime } from '@/components/warm-ink-theme';
@@ -57,10 +57,11 @@ export default async function RootLayout({
       <body>
         <WalletSessionProvider>
           <GlobalShell>{children}</GlobalShell>
+          {/* Testers' Flag it tab: outside the shells, so tribe pages have it too. */}
+          <FlagItMount />
         </WalletSessionProvider>
         <WarmInkThemeRuntime />
         <AppToaster />
-        <AgentationDevToolbar />
       </body>
     </html>
   );
