@@ -30,9 +30,9 @@ import {
   FEEDBACK_MARK_NOTE_MAX,
   FEEDBACK_MAX_SCREENSHOTS,
   FEEDBACK_MESSAGE_MAX,
-  type FeedbackKind,
-  type FeedbackStatus
+  type FeedbackKind
 } from '@/lib/feedback/contract';
+import { STATUS_TONE, when } from '@/lib/feedback/format';
 import { KIND_LABEL, STATUS_LABEL } from '@/lib/feedback/rules';
 
 import { canSend, type FlagMark } from './marks';
@@ -56,13 +56,6 @@ const PROMPT: Record<FeedbackKind, string> = {
   idea: 'What would make this better?',
   confusing: 'What was unclear?',
   praise: 'What worked well?'
-};
-
-const STATUS_TONE: Record<FeedbackStatus, 'outline' | 'live' | 'success' | 'neutral'> = {
-  new: 'outline',
-  seen: 'live',
-  fixed: 'success',
-  closed: 'neutral'
 };
 
 /** How far the element may go: clear of the phone tab bar at the bottom, and of the top bar. */
@@ -785,14 +778,6 @@ function Sent({ onAnother, onClose }: { onAnother: () => void; onClose: () => vo
     </div>
   );
 }
-
-const when = (iso: string) => {
-  try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
 
 /** The tester's flags, newest first, each with its status and the admin's note. */
 function YourFlags({ mine }: { mine: MyFlags }) {

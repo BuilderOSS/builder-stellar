@@ -46,11 +46,51 @@ the owner's direct (not pooled) URL in `DATABASE_URL`:
 ./db/grant-permissions.sh      # grants app_writer the appdata tables, and nothing else
 ```
 
+On Neon, `setup-roles.sh` creates the role but cannot set its password: psql's `\password` sends
+a hash, and Neon accepts only a plain password, which it passes to its control plane. Set it as
+the owner with `ALTER ROLE app_writer LOGIN PASSWORD '<password>'`, or reset it in the Neon
+console (which shows the new one once).
+
 Then in the site's Vercel project set `APP_WRITER_DATABASE_URL` to the `app_writer` connection
-on the pooled host, with `sslmode=require` (sensitive), and redeploy. A database reset keeps
+on the pooled host, with `sslmode=verify-full` (sensitive), and redeploy. The `pg` driver treats
+`require` as `verify-full` already, and warns on every cold start when it is not spelled out. A database reset keeps
 `appdata`; run `grant-permissions.sh` after it as usual. See
 [db/README.md](../db/README.md#app-data-appdata) for the schema, its own migration track, and the
 grants, and [key custody](KEY_CUSTODY.md) for the role.
+
+## The inbox
+
+The platform admin reads every flag at `/platform/feedback`, linked from the Platform page's
+**Flag it** section and the You sheet's **Flag it inbox** row (each shows how many are new). The
+server checks the signed-in account against the Manager's admin and shows anyone else a 404.
+
+- Filter by status (Flagged, Seen, Fixed, Closed, or all) and kind. A link with `?open=<id>`, such
+  as the webhook's, opens that flag.
+- A flag shows the message, the page, the sender, the screenshots (served only to the admin), the
+  marks with the elements and React components they point at, and what was sent with it.
+- **Mark seen** when you pick it up. Then choose **Fixed** or **Closed**, with a note the tester
+  sees under Your flags and the fixed-in link only admins see. Every change is in
+  `appdata.audit`.
+- **Copy for Claude** copies the flag as markdown, ready to paste into an agent session.
+- **Testers**, below the list: add an account address (and an optional name), or remove one.
+
+## From the command line
+
+`pnpm feedback` reads and changes flags with `APP_WRITER_DATABASE_URL` (from the environment, or
+`apps/web/.env.local`):
+
+```bash
+pnpm feedback list --status new
+pnpm feedback show <id>            # markdown, with the screenshots saved to a temp folder
+pnpm feedback resolve <id> --status fixed --note "Thanks, fixed on dev" --fixed-in https://github.com/…/pull/…
+pnpm feedback testers
+pnpm feedback tester add G… --label "Name"
+pnpm feedback tester remove G…
+```
+
+Writes to a database that is not on this machine ask for its host, typed in full, or take it as
+`--confirm-host <host>`. They are audited with no actor, by `pnpm feedback`. Adding the first
+tester this way needs no admin wallet.
 
 ## Webhook
 

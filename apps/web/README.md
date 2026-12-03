@@ -56,6 +56,7 @@ Warm Ink · Dusk fonts (Bricolage Grotesque, Figtree, and JetBrains Mono) are lo
 | `/dao/[daoId]/admin` and its settings pages | Setup/launch and governance preparation; authority is each module's `admin()` (launch admin, then the Treasury); no post-launch unilateral admin power |
 | `/design` | Design catalogue of every primitive, brand asset, and token in both themes (unlisted); not operational DAO state |
 | `/platform` | Operator page: shared storage, every tribe's storage, the registry, and the factory (unlisted) |
+| `/platform/feedback` | Flag it inbox and tester list, for the platform admin only (checked on the server; a 404 for anyone else) |
 | `/privacy`, `/terms`, `/disclaimer` | Informational pages |
 
 The canonical `daoId` is the Token contract address. The DAO layout also resolves a registered on-chain slug within the selected deployment, then provides the canonical ID to components/APIs. Do not assume every API accepts slugs directly. This is not the old network/label route format.

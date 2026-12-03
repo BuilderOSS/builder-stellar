@@ -1,6 +1,6 @@
 'use client';
 
-import { Flag, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
+import { Flag, Inbox, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
 import { useEffect } from 'react';
@@ -17,7 +17,7 @@ import { useDaoMembership } from '@/hooks/use-dao-membership';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
-import { useFeedbackAccess } from '@/lib/feedback/client';
+import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
@@ -157,18 +157,29 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * places (Home, drafts), appearance and sign-out.
  */
 /**
- * Testers only: the Flag it tab can be hidden from its own card, and comes back only from here, so
- * a hidden tab is never lost.
+ * Flag it, for testers and the platform admin: the tab can be hidden from its own card and comes
+ * back only from here, so a hidden tab is never lost; the admin also gets the inbox. Both follow
+ * the server's answer (/api/feedback/me), so they show only where Flag it is set up.
  */
-function FlagTabRow({ address }: { address: string }) {
+function FlagItSection({ address }: { address: string }) {
   const access = useFeedbackAccess(address);
+  const inbox = useInboxSummary(access.admin);
   const hidden = useFlagTabStore((s) => s.hidden);
   const show = useFlagTabStore((s) => s.show);
   const hide = useFlagTabStore((s) => s.hide);
   useEffect(() => syncFlagTab(), []);
   if (!access.tester) return null;
   return (
-    <section className={block} aria-label="Testing">
+    <section className={block} aria-label="Flag it">
+      {access.admin ? (
+        <ListRow
+          href={'/platform/feedback' as Route}
+          media={<Inbox aria-hidden="true" />}
+          title="Flag it inbox"
+          meta="What testers flagged on this site"
+          trailing={inbox?.counts.new ? <Chip tone="live">{inbox.counts.new} new</Chip> : null}
+        />
+      ) : null}
       <ListRow
         media={<Flag aria-hidden="true" />}
         title="Flag it tab"
@@ -328,7 +339,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         </section>
       ) : null}
 
-      {wallet.isAuthenticated ? <FlagTabRow address={wallet.address} /> : null}
+      {wallet.isAuthenticated ? <FlagItSection address={wallet.address} /> : null}
 
       <YouDrafts />
     </Sheet>
