@@ -75,7 +75,7 @@ describe('Treasury buys a listing proposal', () => {
     const vectors = buildProposalCallVectors(actions, config.tokenContractId, treasury, daoConfig);
     expect(vectors.targets).toEqual([treasury, config.marketplaceContractId]);
     expect(vectors.functions).toEqual(['authorize', 'buy']);
-    expect(vectors.args[1]).toEqual(['5', treasury, '1000']);
+    expect(vectors.args[1]).toEqual(['5', treasury, '1000', []]);
   });
 
   it('encodes both calls from the contract specs, the buy as (u32 token, address buyer, i128 max price)', () => {
@@ -91,21 +91,39 @@ describe('Treasury buys a listing proposal', () => {
     );
 
     const marketplaceSpec = new MarketplaceClient({ ...options, contractId: config.marketplaceContractId }).spec;
-    expect(buy!.map((arg) => arg.type)).toEqual(['scvU32', 'scvAddress', 'scvI128']);
+    expect(buy!.map((arg) => arg.type)).toEqual(['scvU32', 'scvAddress', 'scvI128', 'scvVec']);
     expect(buy!.map((arg) => arg.toXDR('base64'))).toEqual(
       marketplaceSpec
-        .funcArgsToScVals('buy', { token_id: 5, buyer: treasury, max_price: price })
+        .funcArgsToScVals('buy', { token_id: 5, buyer: treasury, max_price: price, proof: [] })
         .map((arg) => arg.toXDR('base64'))
     );
-    expect(buy!.map((arg) => scValToNative(arg))).toEqual([5, treasury, price]);
+    expect(buy!.map((arg) => scValToNative(arg))).toEqual([5, treasury, price, []]);
+  });
+
+  it("carries the Treasury's invite-list proof into the buy call", () => {
+    const proof = ['ab'.repeat(32), 'cd'.repeat(32)];
+    const gated = [
+      actions[0],
+      getActionHandler('treasury-buy-listing').serialize(
+        { tokenId: '5', maxPrice: price.toString(), proof },
+        formContext
+      )
+    ];
+    const vectors = buildProposalCallVectors(gated, config.tokenContractId, treasury, daoConfig);
+    expect(vectors.args[1]).toEqual(['5', treasury, '1000', proof]);
+    const [, buy] = encodeProposalCallArgs(vectors.targets, vectors.functions, vectors.args, config);
+    expect((scValToNative(buy![3]) as Uint8Array[]).map((node) => Buffer.from(node).toString('hex'))).toEqual(proof);
+    expect(
+      getActionHandler('treasury-buy-listing').validate({ tokenId: '5', maxPrice: '1', proof: ['xyz'] }, formContext)
+    ).toEqual(expect.objectContaining({ valid: false }));
   });
 
   it('refuses a buy aimed at anything but this DAO’s Marketplace, or with a bad price', () => {
-    expect(() => encodeProposalCallArgs([contract(9)], ['buy'], [['5', treasury, '1000']], config)).toThrow(
+    expect(() => encodeProposalCallArgs([contract(9)], ['buy'], [['5', treasury, '1000', []]], config)).toThrow(
       /Unsupported external call/
     );
     expect(() =>
-      encodeProposalCallArgs([config.marketplaceContractId], ['buy'], [['5', treasury, 'x']], config)
+      encodeProposalCallArgs([config.marketplaceContractId], ['buy'], [['5', treasury, 'x', []]], config)
     ).toThrow(/whole-number/);
     expect(() => encodeProposalCallArgs([config.marketplaceContractId], ['buy'], [['5', treasury]], config)).toThrow(
       /argument count/

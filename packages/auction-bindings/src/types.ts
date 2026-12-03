@@ -89,7 +89,21 @@ export const AuctionError = {
    * (or, for an older layout, another `upgrade`) brings the two back in
    * step
    */
-  7421 : { message: "StorageVersionMismatch" }
+  7421 : { message: "StorageVersionMismatch" },
+  /**
+   * `create_bid` under a Members-only gate by a wallet that holds no token
+   */
+  7422 : { message: "NotAHolder" },
+  /**
+   * `create_bid` under an allowlist gate whose proof does not lead from
+   * the bidder's leaf to the root (or has more than 32 siblings)
+   */
+  7423 : { message: "NotOnAllowlist" },
+  /**
+   * `set_gate` with an allowlist whose root is zero or whose `tree_uri`
+   * is empty, longer than `common::MAX_STRING_LENGTH`, or not `ipfs://`
+   */
+  7424 : { message: "InvalidGate" }
 }
 
 /**
@@ -147,6 +161,21 @@ export interface AuctionSettledEvent {
     token_id: bigint;
     winner?: string | null;
     amount?: bigint;
+  };
+}
+
+/**
+ * `set_gate`: who may bid from now on (docs/designs/private-sales.md).
+ * `kind` is `open`, `holders` or `allowlist`; `root` is 32 zero bytes and
+ * `tree_uri` empty unless it is `allowlist`.
+ */
+export interface BidGateChangedEvent {
+  name: "BidGateChanged";
+  data: {
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
   };
 }
 
@@ -384,6 +413,32 @@ export interface AuctionConfig {
 }
 
 /**
+ * Who may acquire a membership through a module.
+ */
+ export type SaleGate =
+  /**
+   * Anyone (the default; an absent gate key reads as this).
+   */
+  { tag: "Open"; values: void } |
+  /**
+   * Only a wallet that already holds at least one token.
+   */
+  { tag: "Holders"; values: void } |
+  /**
+   * Only a wallet in the published allowlist tree.
+   */
+  { tag: "Allowlist"; values: readonly [AllowlistGate] };
+
+/**
+ * An allowlist: the root of a `merkle-v1` tree whose leaves are
+ * `(address, 1)`, and the `ipfs://` URI of the published tree.
+ */
+export interface AllowlistGate {
+  root: Uint8Array;
+  tree_uri: string;
+}
+
+/**
  * Emitted by [`handoff`]. The emitting contract address is the event's contract id.
  *
  * Same shape as the Manager's own `AdminChanged`, so indexers decode both
@@ -560,5 +615,5 @@ export const PausableError = {
    */
   1001 : { message: "ExpectedPause" }
 }
-    export type ContractEvent = BidPlacedEvent | BidRefundedEvent | AuctionCreatedEvent | AuctionSettledEvent | RefundDeferredEvent | AuctionLaunchedEvent | DurationUpdatedEvent | RefundWithdrawnEvent | AuctionCancelledEvent | TimeBufferUpdatedEvent | AuctionInitializedEvent | PaymentTokenUpdatedEvent | ReservePriceUpdatedEvent | MinBidIncrementUpdatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | PausedEvent | UnpausedEvent;
+    export type ContractEvent = BidPlacedEvent | BidRefundedEvent | AuctionCreatedEvent | AuctionSettledEvent | BidGateChangedEvent | RefundDeferredEvent | AuctionLaunchedEvent | DurationUpdatedEvent | RefundWithdrawnEvent | AuctionCancelledEvent | TimeBufferUpdatedEvent | AuctionInitializedEvent | PaymentTokenUpdatedEvent | ReservePriceUpdatedEvent | MinBidIncrementUpdatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | PausedEvent | UnpausedEvent;
     

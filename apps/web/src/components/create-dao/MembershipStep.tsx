@@ -4,13 +4,16 @@ import { useState } from 'react';
 
 import { Checkbox, ChoiceGroup, Disclosure, DurationInput, Input, Select } from '@/components/ui';
 import {
+  ACCESS_CHOICES,
+  type AccessChoiceId,
   MEMBERSHIP_RULES,
   MEMBERSHIP_SWITCHES,
   MEMBERSHIP_TYPES,
   type MembershipRulesId,
   membershipRulesOf,
   type MembershipTypeId,
-  membershipTypeOf
+  membershipTypeOf,
+  settingsForAccess
 } from '@/lib/create-dao-presets';
 import { configuredCreationNetwork, creationAssets } from '@/lib/create-dao-schema';
 import { MAX_MARKETPLACE_FEE_BPS } from '@/lib/governance-limits';
@@ -95,10 +98,30 @@ export function MembershipStep() {
       {!rules ? (
         <p className={styles.muted}>Your own mix of membership rules, set in Advanced settings below.</p>
       ) : null}
+      {auction.enabled || market.enabled ? (
+        <ChoiceGroup
+          variant="card"
+          label="Who can join?"
+          value={auction.private || market.private ? 'private' : 'anyone'}
+          onValueChange={(id) => {
+            const isPrivate = id === 'private';
+            store.updateAuction({ private: isPrivate });
+            store.updateMarketplace({ private: isPrivate });
+            store.updateTokenSettings(settingsForAccess(id as AccessChoiceId, tokenSettings));
+          }}
+          options={ACCESS_CHOICES.map((option) => ({
+            value: option.id,
+            label: option.title,
+            description: option.description,
+            icon: option.id === 'private' ? <Lock aria-hidden="true" strokeWidth={1.75} /> : undefined
+          }))}
+        />
+      ) : null}
       {market.enabled && tokenSettings.transfersLocked ? (
         <p className={styles.muted}>
-          While memberships are locked, members can&apos;t resell on the market. It still sells new tokens from pools
-          the tribe opens by vote.
+          {market.private
+            ? 'Members can resell on the market, but only to approved wallets. It also sells new tokens from pools the tribe opens by vote.'
+            : 'While memberships are locked, members can’t resell on the market. It still sells new tokens from pools the tribe opens by vote.'}
         </p>
       ) : null}
       <p className={styles.muted}>

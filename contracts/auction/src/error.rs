@@ -53,4 +53,12 @@ pub enum AuctionError {
     /// (or, for an older layout, another `upgrade`) brings the two back in
     /// step
     StorageVersionMismatch = 7421,
+    /// `create_bid` under a Members-only gate by a wallet that holds no token
+    NotAHolder = 7422,
+    /// `create_bid` under an allowlist gate whose proof does not lead from
+    /// the bidder's leaf to the root (or has more than 32 siblings)
+    NotOnAllowlist = 7423,
+    /// `set_gate` with an allowlist whose root is zero or whose `tree_uri`
+    /// is empty, longer than `common::MAX_STRING_LENGTH`, or not `ipfs://`
+    InvalidGate = 7424,
 }

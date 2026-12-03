@@ -61,8 +61,8 @@
 //! wait for it before members can refund.
 
 use soroban_sdk::{
-    contract, contractimpl, token::TokenClient, vec, xdr::ToXdr, Address, Bytes, BytesN, Env,
-    IntoVal, String, Val, Vec,
+    contract, contractimpl, token::TokenClient, vec, Address, BytesN, Env, IntoVal, String, Val,
+    Vec,
 };
 
 use crate::errors::ClaimMinterError as Error;
@@ -676,51 +676,17 @@ fn failed(e: &Env, terms: &AssuranceTerms, live: bool) -> bool {
 }
 
 /// `tree_uri` must be an `ipfs://` URI with a non-empty path, at most
-/// `common::MAX_STRING_LENGTH` bytes.
+/// `common::MAX_STRING_LENGTH` bytes (`common::merkle::is_valid_tree_uri`).
 fn check_tree_uri(tree_uri: &String) -> Result<(), Error> {
-    const PREFIX: &[u8; 7] = b"ipfs://";
-    let len = tree_uri.len();
-    if len <= PREFIX.len() as u32 || len > common::MAX_STRING_LENGTH {
-        return Err(Error::InvalidTreeUri);
-    }
-    let mut head = [0u8; 7];
-    tree_uri
-        .to_bytes()
-        .slice(0..PREFIX.len() as u32)
-        .copy_into_slice(&mut head);
-    if head != *PREFIX {
-        return Err(Error::InvalidTreeUri);
-    }
-    Ok(())
-}
-
-/// The leaf of `(claimer, amount)`: `sha256(xdr(claimer) || amount_be_u128)`.
-///
-/// `xdr(claimer)` is the `ScVal::Address` XDR: 44 bytes for an account and
-/// 40 for a contract, so a leaf hashes 60 or 56 bytes, never the 64 bytes of
-/// a node (see the module docs on hashing).
-pub(crate) fn leaf_hash(e: &Env, claimer: &Address, amount: u128) -> BytesN<32> {
-    let mut leaf = Bytes::new(e);
-    leaf.append(&claimer.clone().to_xdr(e));
-    leaf.extend_from_array(&amount.to_be_bytes());
-    e.crypto().sha256(&leaf).into()
-}
-
-/// An internal node: `sha256(min(a, b) || max(a, b))`, so proofs carry no
-/// direction bits.
-pub(crate) fn node_hash(e: &Env, a: &BytesN<32>, b: &BytesN<32>) -> BytesN<32> {
-    let (low, high) = if a.to_array() <= b.to_array() {
-        (a, b)
+    if common::merkle::is_valid_tree_uri(tree_uri) {
+        Ok(())
     } else {
-        (b, a)
-    };
-    let mut pair = Bytes::new(e);
-    pair.extend_from_array(&low.to_array());
-    pair.extend_from_array(&high.to_array());
-    e.crypto().sha256(&pair).into()
+        Err(Error::InvalidTreeUri)
+    }
 }
 
-/// Verify a merkle proof of the leaf `(claimer, amount)` against `root`.
+/// Verify a merkle proof of the leaf `(claimer, amount)` against `root`
+/// (`common::merkle`; proofs have at most `MAX_PROOF_LEN` siblings).
 fn verify_merkle_proof(
     e: &Env,
     claimer: &Address,
@@ -728,15 +694,7 @@ fn verify_merkle_proof(
     proof: &Vec<BytesN<32>>,
     root: &BytesN<32>,
 ) -> Result<(), Error> {
-    // Bounds the hashing work per claim; 32 levels cover 2^32 leaves.
-    if proof.len() > MAX_PROOF_LEN {
-        return Err(Error::MerkleProofInvalid);
-    }
-    let mut node = leaf_hash(e, claimer, amount);
-    for sibling in proof.iter() {
-        node = node_hash(e, &node, &sibling);
-    }
-    if node == *root {
+    if common::merkle::verify(e, claimer, amount, proof, root) {
         Ok(())
     } else {
         Err(Error::MerkleProofInvalid)

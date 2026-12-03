@@ -123,7 +123,7 @@ async function loadDaoNetworkConfig(daoId: string): Promise<DaoNetworkConfig> {
   // Get network configuration from static config
   const networkConfig = getNetworkConfig(daoConfig.network);
   const [tokenSettings, assuranceDeadline] = await Promise.all([
-    getTokenSettingsFromDatabase(daoConfig.dao_id),
+    getTokenSettingsFromDatabase(daoConfig.dao_id, daoConfig.marketplace_contract),
     daoConfig.assurance_outcome ? getAssuranceDeadlineFromDatabase(daoConfig.dao_id) : null
   ]);
 

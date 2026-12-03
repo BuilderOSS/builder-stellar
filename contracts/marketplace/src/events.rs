@@ -1,7 +1,7 @@
 //! Events published by the Marketplace contract. Admin changes are
 //! `common::admin::AdminChanged`.
 
-use soroban_sdk::{contractevent, Address, Env, String};
+use soroban_sdk::{contractevent, Address, BytesN, Env, String, Symbol};
 
 /// Emitted once by the constructor, with the starting configuration.
 #[contractevent]
@@ -49,6 +49,33 @@ pub struct PoolOpened {
     pub max_per_buyer: u32,
     pub max_sold_per_period: u32,
     pub period_secs: u64,
+}
+
+/// `open_pool` with a gate other than Open (after `PoolOpened`), or
+/// `set_pool_gate`: who may buy from the pool from now on
+/// (docs/designs/private-sales.md). `kind` is `open`, `holders` or
+/// `allowlist`; `root` is 32 zero bytes and `tree_uri` empty unless it is
+/// `allowlist`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PoolGateChanged {
+    #[topic]
+    pub pool_id: u32,
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
+    pub changed_by: Address,
+}
+
+/// `set_resale_gate`: who may buy a resale from now on. Fields as in
+/// `PoolGateChanged`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResaleGateChanged {
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
+    pub changed_by: Address,
 }
 
 /// `count` tokens from `first_token_id` minted into the pool's custody.
@@ -219,6 +246,34 @@ pub fn emit_secondary_created(e: &Env, token_id: u32, listing: &crate::storage::
         expires_at: listing.expires_at,
         fee_bps: listing.fee_bps,
         payment_asset: listing.payment_asset.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `PoolGateChanged`.
+pub fn emit_pool_gate_changed(
+    e: &Env,
+    pool_id: u32,
+    gate: &common::gate::SaleGate,
+    changed_by: &Address,
+) {
+    PoolGateChanged {
+        pool_id,
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
+        changed_by: changed_by.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `ResaleGateChanged`.
+pub fn emit_resale_gate_changed(e: &Env, gate: &common::gate::SaleGate, changed_by: &Address) {
+    ResaleGateChanged {
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
+        changed_by: changed_by.clone(),
     }
     .publish(e);
 }

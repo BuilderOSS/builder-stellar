@@ -1181,7 +1181,7 @@ fn the_contract_hashes_the_shared_leaf_vectors() {
         );
         let n = amount(&vector["amount"]);
         let want = hash32(&env, text(&vector["leaf"]));
-        assert_eq!(crate::contract::leaf_hash(&env, &claimer, n), want);
+        assert_eq!(common::merkle::leaf_hash(&env, &claimer, n), want);
         // The test's own copy of the rule agrees.
         assert_eq!(leaf(&env, &claimer, n), want);
     }

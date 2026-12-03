@@ -1715,7 +1715,16 @@ mod real_dao {
         );
         assert_eq!(
             dao.marketplace
-                .try_open_pool(&100, &dao.payment, &10_000, &1, &1, &1, &60)
+                .try_open_pool(
+                    &100,
+                    &dao.payment,
+                    &10_000,
+                    &1,
+                    &1,
+                    &1,
+                    &60,
+                    &common::gate::SaleGate::Open
+                )
                 .err()
                 .unwrap()
                 .unwrap(),

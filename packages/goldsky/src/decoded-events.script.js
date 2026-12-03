@@ -165,6 +165,8 @@ function invoke(data) {
     AuctionInitialized: ['admin'], AuctionCreated: ['token_id'], BidPlaced: ['token_id', 'bidder'], AuctionSettled: ['token_id'],
     BidRefunded: ['token_id', 'bidder'], AuctionCancelled: ['token_id'], DurationUpdated: [], ReservePriceUpdated: [],
     MinBidIncrementUpdated: [], TimeBufferUpdated: [], PaymentTokenUpdated: [],
+    // Private sales: who may bid (docs/designs/private-sales.md).
+    BidGateChanged: [],
     RefundDeferred: ['token_id', 'bidder'], RefundWithdrawn: ['bidder'],
     // Metadata
     MetadataInitialized: ['token'], PropertyAdded: ['property_id'], SeedGenerated: ['token_id'], SeedsGenerated: ['first_token_id'], PropertiesReset: [],
@@ -177,6 +179,8 @@ function invoke(data) {
     ListingPurchased: ['token_id', 'buyer'], ListingCancelled: ['token_id'], ListingExpired: ['token_id'],
     // Quick-buy pools: stock minted into Marketplace custody, sold at a fixed price.
     PoolOpened: ['pool_id'], PoolRestocked: ['pool_id'], PoolPurchased: ['pool_id', 'buyer'], PoolClosed: ['pool_id'], PoolSwept: ['pool_id'],
+    // Private sales: who may buy from a pool or buy a resale.
+    PoolGateChanged: ['pool_id'], ResaleGateChanged: [],
     // Marketplace 0.2.0+: event-only comments (body in data).
     ListingCommented: ['token_id', 'author'],
     PaymentAssetUpdated: ['changed_by'], SecondaryFeeUpdated: ['changed_by'],
@@ -257,7 +261,7 @@ function invoke(data) {
       if (/^(MintBatchWithMinter|MetadataUpdated|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
       if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
       if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
-      if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool)/.test(canonical)) return 'marketplace';
+      if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
       if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';
       if (/^(Auction|Bid|ReservePrice|MinBid|TimeBuffer|DurationUpdated|PaymentToken|Refund)/.test(canonical)) return 'auction';
       if (/^(Execute|Treasury)/.test(canonical)) return 'treasury';

@@ -152,6 +152,9 @@ const ERRORS: Record<number, string> = {
   7419: 'The auction’s payment asset must be a Stellar asset contract (NotStellarAsset).',
   7420: 'That token is in the running auction: settle or cancel the auction first (TokenInAuction).',
   7421: 'The Auction code and its stored data are from different releases; a storage migration may be due (StorageVersionMismatch).',
+  7422: 'Bidding is open to members only, and this wallet holds no membership (NotAHolder).',
+  7423: 'Bidding is open to invited wallets, and this wallet is not on the list (NotOnAllowlist).',
+  7424: 'The invite list needs a root and an ipfs:// link to the published list (InvalidGate).',
   // governor
   7501: 'Queue delay must be at least 300 seconds.',
   7502: 'Proposal threshold must be at least 1 vote and cannot exceed the voting supply.',
@@ -210,6 +213,9 @@ const ERRORS: Record<number, string> = {
   7728: 'The market’s payment asset must be a Stellar asset contract (NotStellarAsset).',
   7729: 'Pause the market first (NotPaused).',
   7730: 'The Marketplace code and its stored data are from different releases; a storage migration may be due (StorageVersionMismatch).',
+  7731: 'This sale is open to members only, and this wallet holds no membership (NotAHolder).',
+  7732: 'This sale is open to invited wallets, and this wallet is not on the list (NotOnAllowlist).',
+  7733: 'The invite list needs a root and an ipfs:// link to the published list (InvalidGate).',
   // minter
   7801: 'Claim at least one token, and lists hold at least one (InvalidAmount).',
   7803: 'One claim mints at most 43 tokens; claim the rest in another transaction (BatchTooLarge).',

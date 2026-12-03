@@ -87,6 +87,37 @@ export function membershipRulesOf(settings: TokenSettings) {
   );
 }
 
+/**
+ * Who can join (docs/designs/private-sales.md): anyone, or only approved wallets. Private locks
+ * memberships too (D7), since an unlocked token can be passed to anyone outside the tribe.
+ */
+export const ACCESS_CHOICES = [
+  {
+    id: 'anyone',
+    title: 'Anyone can join',
+    description: 'Anyone with a Stellar wallet can bid or buy.'
+  },
+  {
+    id: 'private',
+    title: 'Approved wallets only',
+    description:
+      'Only wallets you approve can bid or buy: members only, or a published invite list you choose in Setup. Memberships are locked, so they can’t be passed on outside the tribe.'
+  }
+] as const;
+
+export type AccessChoiceId = (typeof ACCESS_CHOICES)[number]['id'];
+
+/**
+ * The membership switches after a "Who can join?" choice. Approved wallets only locks memberships
+ * (D7). Going back to Anyone undoes that lock, unless the creator chose a members-only club, whose
+ * other switches show the lock is theirs.
+ */
+export function settingsForAccess(id: AccessChoiceId, settings: TokenSettings): TokenSettings {
+  if (id === 'private') return { ...settings, transfersLocked: true };
+  if (settings.membersOnlyDelegation || settings.daoRecovery) return settings;
+  return { ...settings, transfersLocked: false };
+}
+
 /** Advanced: each switch in plain words. */
 export const MEMBERSHIP_SWITCHES: Array<{ key: keyof TokenSettings; label: string }> = [
   { key: 'transfersLocked', label: 'Membership changes hands only with the tribe’s approval' },

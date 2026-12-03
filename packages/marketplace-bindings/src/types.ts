@@ -130,7 +130,23 @@ export const MarketplaceError = {
    * (or, for an older layout, another `upgrade`) brings the two back in
    * step
    */
-  7730 : { message: "StorageVersionMismatch" }
+  7730 : { message: "StorageVersionMismatch" },
+  /**
+   * `buy_from_pool` or `buy` under a Members-only gate by a wallet that
+   * holds no token
+   */
+  7731 : { message: "NotAHolder" },
+  /**
+   * `buy_from_pool` or `buy` under an allowlist gate whose proof does not
+   * lead from the buyer's leaf to the root (or has more than 32 siblings)
+   */
+  7732 : { message: "NotOnAllowlist" },
+  /**
+   * `open_pool`, `set_pool_gate` or `set_resale_gate` with an allowlist
+   * whose root is zero or whose `tree_uri` is empty, longer than
+   * `common::MAX_STRING_LENGTH`, or not `ipfs://`
+   */
+  7733 : { message: "InvalidGate" }
 }
 
 /**
@@ -212,6 +228,24 @@ export interface ListingExpiredEvent {
 }
 
 /**
+ * `open_pool` with a gate other than Open (after `PoolOpened`), or
+ * `set_pool_gate`: who may buy from the pool from now on
+ * (docs/designs/private-sales.md). `kind` is `open`, `holders` or
+ * `allowlist`; `root` is 32 zero bytes and `tree_uri` empty unless it is
+ * `allowlist`.
+ */
+export interface PoolGateChangedEvent {
+  name: "PoolGateChanged";
+  data: {
+    pool_id: number;
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
+  };
+}
+
+/**
  * The listing ended and `token_id` went back to `seller`: the seller's
  * `cancel`, or the admin's `return_listing`.
  */
@@ -262,6 +296,20 @@ export interface MarketplacePausedEvent {
      * The admin, or the Manager when `launch` forces the pause.
      */
     changed_by: string;
+  };
+}
+
+/**
+ * `set_resale_gate`: who may buy a resale from now on. Fields as in
+ * `PoolGateChanged`.
+ */
+export interface ResaleGateChangedEvent {
+  name: "ResaleGateChanged";
+  data: {
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
   };
 }
 
@@ -471,6 +519,32 @@ export interface MarketplaceConfig {
 }
 
 /**
+ * Who may acquire a membership through a module.
+ */
+ export type SaleGate =
+  /**
+   * Anyone (the default; an absent gate key reads as this).
+   */
+  { tag: "Open"; values: void } |
+  /**
+   * Only a wallet that already holds at least one token.
+   */
+  { tag: "Holders"; values: void } |
+  /**
+   * Only a wallet in the published allowlist tree.
+   */
+  { tag: "Allowlist"; values: readonly [AllowlistGate] };
+
+/**
+ * An allowlist: the root of a `merkle-v1` tree whose leaves are
+ * `(address, 1)`, and the `ipfs://` URI of the published tree.
+ */
+export interface AllowlistGate {
+  root: Uint8Array;
+  tree_uri: string;
+}
+
+/**
  * Emitted by [`handoff`]. The emitting contract address is the event's contract id.
  *
  * Same shape as the Manager's own `AdminChanged`, so indexers decode both
@@ -613,5 +687,5 @@ export interface UpgradedEvent {
     version?: string;
   };
 }
-    export type ContractEvent = PoolSweptEvent | PoolClosedEvent | PoolOpenedEvent | PoolPurchasedEvent | PoolRestockedEvent | ListingExpiredEvent | ListingCancelledEvent | ListingCommentedEvent | ListingPurchasedEvent | MarketplacePausedEvent | MarketplaceLaunchedEvent | MarketplaceUnpausedEvent | PaymentAssetUpdatedEvent | SecondaryFeeUpdatedEvent | MarketplaceInitializedEvent | SecondaryListingCreatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent;
+    export type ContractEvent = PoolSweptEvent | PoolClosedEvent | PoolOpenedEvent | PoolPurchasedEvent | PoolRestockedEvent | ListingExpiredEvent | PoolGateChangedEvent | ListingCancelledEvent | ListingCommentedEvent | ListingPurchasedEvent | MarketplacePausedEvent | ResaleGateChangedEvent | MarketplaceLaunchedEvent | MarketplaceUnpausedEvent | PaymentAssetUpdatedEvent | SecondaryFeeUpdatedEvent | MarketplaceInitializedEvent | SecondaryListingCreatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent;
     

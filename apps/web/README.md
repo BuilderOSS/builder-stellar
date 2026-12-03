@@ -113,6 +113,20 @@ community's payment asset. Adding an action does not sign or execute it. Sources
 [list form](src/components/minter/allocation-draft.tsx),
 [proposal adapter](src/lib/minter/allocation-proposal.ts), and [action registry](src/lib/proposal-actions/registry.ts).
 
+**Private sales** ([design](../../docs/designs/private-sales.md)). The Auction and the Marketplace each have
+a gate: Everyone, Members only, or Invited wallets (a published list in the claim-list format, every entry
+`(address, 1)`). Before a bid, `/api/dao/[daoId]/auctions/gate` reads the live gate, fetches
+the list from its `tree_uri`, rebuilds it, checks it against the root, and returns the wallet's proof; the bid page
+disables bidding with one plain line for a refused wallet. Pool and resale purchases do the same on the
+server inside the marketplace preparation, and the purchase check pins the proof in the root call. A module
+on code older than sale gates is Open, and its calls are built from its own on-chain spec without a proof.
+Gates are set by the launch admin in Setup (Review → Who can bid / Who can buy resales), at `open_pool`,
+and by the proposal actions *Change who can bid*, *Change who can buy from a pool*, and *Change who can buy
+resales*. A locked tribe whose market is a transfer agent behind a resale gate shows Sell, with no Allow
+step. Sources: [gates](src/lib/sale-gates/gate.ts), [server checks](src/lib/sale-gates/server.ts),
+[market gates](src/lib/marketplace/gates.ts), [gate actions](src/lib/proposal-actions/gate-actions.ts),
+[Setup card](src/components/launch/setup-gates.tsx).
+
 ## Artwork and module upgrades
 
 Artwork administration reads Metadata's `admin()`/wired Token, supports paginated item/IPFS inspection, the renderer base setting, registered post-launch renderer/append proposals, and lists tokens minted without traits for `regenerate` (direct in setup, proposal after launch; `/api/dao/:id/tokens/unseeded`). Settings strings are capped at 256 bytes. Destructive resets are not registered in the composer. Append review includes current property counts and ordering; state can change before governance execution.

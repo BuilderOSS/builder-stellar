@@ -110,7 +110,9 @@ const auctionSchema = z.object({
       ctx.addIssue({ code: 'custom', message: 'Use an amount from 0.0001 with up to 7 decimal places (within i128)' });
   }),
   duration: z.number().int().min(300).max(2_592_000),
-  timeBuffer: z.number().int().min(1).max(86_400)
+  timeBuffer: z.number().int().min(1).max(86_400),
+  /** Only approved wallets bid (docs/designs/private-sales.md); the gate is set in Setup. Older drafts: open. */
+  private: z.boolean().default(false)
 });
 const marketplaceSchema = z.object({
   enabled: z.boolean(),
@@ -119,7 +121,12 @@ const marketplaceSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(MAX_MARKETPLACE_FEE_BPS, 'The marketplace fee is at most 2,500 bps (25%).')
+    .max(MAX_MARKETPLACE_FEE_BPS, 'The marketplace fee is at most 2,500 bps (25%).'),
+  /**
+   * Only approved wallets buy (docs/designs/private-sales.md): the market is made the tribe's transfer
+   * agent so members can resell to approved wallets while memberships are locked. Older drafts: open.
+   */
+  private: z.boolean().default(false)
 });
 /** A ClaimMinter for invite and claim lists (registry kind `claims`), priced in the auction's asset. */
 const claimsSchema = z.object({ enabled: z.boolean() });

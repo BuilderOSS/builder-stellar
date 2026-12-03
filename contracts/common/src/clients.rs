@@ -63,6 +63,14 @@ pub trait NftApi {
     fn transfer(e: &Env, from: Address, to: Address, token_id: u32);
     /// Moves `token_id` from `from` with `spender`'s approval.
     fn transfer_from(e: &Env, spender: Address, from: Address, to: Address, token_id: u32);
+    /// Tokens `account` holds.
+    fn balance(e: &Env, account: Address) -> u32;
+    /// Whether holder-to-holder transfers are locked (locked-tokens switch 1).
+    fn transfers_locked(e: &Env) -> bool;
+    /// The registered modules allowed to call `agent_transfer`.
+    fn transfer_agents(e: &Env) -> Vec<Address>;
+    /// A transfer agent moves `token_id` (`agent` and `from` both authorize).
+    fn agent_transfer(e: &Env, agent: Address, from: Address, to: Address, token_id: u32);
 }
 
 /// Where a Governor's voting power comes from (docs/designs/governance-adapter.md).

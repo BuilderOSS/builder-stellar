@@ -83,3 +83,16 @@ export function validateAuctionBid(
       `Bid at least ${formatAuctionAmount(minimumAuctionBid(data))} ${assetCode ?? 'of the auction’s payment asset'} (up to 7 decimals).`
     );
 }
+
+/**
+ * Why a bid can't be sent yet because of the bid gate, or null when it can.
+ * A failed gate check says so and offers a retry, rather than waiting forever.
+ */
+export function bidGateBlock(gate: {
+  data?: { admitted: boolean; reason: string | null } | null;
+  error?: unknown;
+}): string | null {
+  if (gate.data) return gate.data.admitted ? null : (gate.data.reason ?? 'This wallet cannot bid in this auction.');
+  if (gate.error) return "We couldn't check who can bid. Try again.";
+  return 'Checking who can bid. Try again in a moment.';
+}

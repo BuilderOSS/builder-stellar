@@ -12,7 +12,7 @@
 //! Admin changes are `common::admin::AdminChanged`; pause state changes are
 //! OpenZeppelin's `Paused` / `Unpaused`.
 
-use soroban_sdk::{contractevent, Address, Env, String};
+use soroban_sdk::{contractevent, Address, BytesN, Env, String, Symbol};
 
 /// Emitted once by the constructor, with the starting configuration.
 #[contractevent]
@@ -97,6 +97,18 @@ pub struct MinBidIncrementUpdated {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TimeBufferUpdated {
     pub time_buffer: u64,
+    pub changed_by: Address,
+}
+
+/// `set_gate`: who may bid from now on (docs/designs/private-sales.md).
+/// `kind` is `open`, `holders` or `allowlist`; `root` is 32 zero bytes and
+/// `tree_uri` empty unless it is `allowlist`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BidGateChanged {
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
     pub changed_by: Address,
 }
 
@@ -277,6 +289,17 @@ pub fn emit_min_bid_increment_updated(
 pub fn emit_time_buffer_updated(e: &Env, time_buffer: u64, changed_by: &Address) {
     TimeBufferUpdated {
         time_buffer,
+        changed_by: changed_by.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `BidGateChanged` from `set_gate`.
+pub fn emit_bid_gate_changed(e: &Env, gate: &common::gate::SaleGate, changed_by: &Address) {
+    BidGateChanged {
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
         changed_by: changed_by.clone(),
     }
     .publish(e);

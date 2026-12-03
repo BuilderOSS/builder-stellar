@@ -289,7 +289,7 @@ describe('current proposal ABI encoding', () => {
       ['unpause', [], {}],
       [
         'open_pool',
-        ['9007199254740993', contract(10), '9007199254740994', 100, 2, 10, '86400'],
+        ['9007199254740993', contract(10), '9007199254740994', 100, 2, 10, '86400', { tag: 'Holders', values: [] }],
         {
           price: 9007199254740993n,
           asset: contract(10),
@@ -297,7 +297,8 @@ describe('current proposal ABI encoding', () => {
           size: 100,
           max_per_buyer: 2,
           max_sold_per_period: 10,
-          period_secs: 86400n
+          period_secs: 86400n,
+          gate: { tag: 'Holders', values: undefined }
         }
       ],
       ['close_pool', [7], { pool_id: 7 }],
