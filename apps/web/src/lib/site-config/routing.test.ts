@@ -41,6 +41,12 @@ describe('cleanPathFor', () => {
     expect(cleanPathFor('/dao/lantern-club/proposals/3?tab=votes')).toBe('/proposals/3?tab=votes');
   });
 
+  it('never sends a visitor off the site', () => {
+    expect(cleanPathFor('/dao/lantern-club//evil.example/a')).toBe('/evil.example/a');
+    expect(cleanPathFor('/dao/lantern-club/\\evil.example')).toBe('/evil.example');
+    expect(cleanPathFor('/dao/lantern-club///\\evil.example?x=1')).toBe('/evil.example?x=1');
+  });
+
   it('leaves share images and non-tribe paths alone', () => {
     expect(cleanPathFor('/dao/lantern-club/opengraph-image-1a2b3c')).toBeNull();
     expect(cleanPathFor('/dao/lantern-club/proposals/3/twitter-image')).toBeNull();

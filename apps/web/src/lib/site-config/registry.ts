@@ -1,48 +1,37 @@
 import { SITE_SOURCES } from '@/config/sites.generated';
+import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN, siteUrl } from '@/lib/site';
 
-import { type SiteConfig, siteConfigSchema } from './schema';
+import { type NetworkName, parseSiteSources, type SiteConfig } from './schema';
 
-/** Request header middleware sets to the site serving the request. Never trusted from the client. */
-export const SITE_HEADER = 'x-site-id';
 /** Request header middleware sets to the path the visitor asked for, before any rewrite. */
 export const SITE_PATH_HEADER = 'x-site-path';
 
-/**
- * Parses every site and checks that ids, hosts and tribes are unique. Throws with the site's file
- * on the first problem, so a bad site.json fails codegen-time tests and the build, not a request.
- */
+/** Every site in sites/, checked against this deployment's platform hosts. */
 export function parseSites(sources: ReadonlyArray<{ file: string; config: unknown }>): SiteConfig[] {
-  const sites: SiteConfig[] = [];
-  const seenIds = new Map<string, string>();
-  const seenHosts = new Map<string, string>();
-
-  for (const { file, config } of sources) {
-    const parsed = siteConfigSchema.safeParse(config);
-    if (!parsed.success) {
-      throw new Error(
-        `${file}: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'} ${i.message}`).join('; ')}`
-      );
-    }
-    const site = parsed.data;
-    const folder = file.split('/').at(-2);
-    if (folder && folder !== site.id) throw new Error(`${file}: id "${site.id}" must match its folder "${folder}".`);
-    if (seenIds.has(site.id)) throw new Error(`${file}: id "${site.id}" is also used by ${seenIds.get(site.id)}.`);
-    seenIds.set(site.id, file);
-    for (const host of [...site.hosts, ...site.devHosts]) {
-      if (seenHosts.has(host)) throw new Error(`${file}: host "${host}" is also used by ${seenHosts.get(host)}.`);
-      seenHosts.set(host, file);
-    }
-    sites.push(site);
-  }
-  return sites;
+  return parseSiteSources(sources, [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN, siteUrl().origin]);
 }
 
-let registered: SiteConfig[] | undefined;
+let registered: { sites: SiteConfig[] } | { error: unknown } | undefined;
 
-/** Every site in sites/, parsed once. */
+/**
+ * Every site in sites/, parsed once. Codegen already refused an invalid site, so a failure here
+ * means the generated file was edited by hand; it is remembered rather than re-parsed per request.
+ */
 export function registeredSites(): SiteConfig[] {
-  registered ??= parseSites(SITE_SOURCES);
-  return registered;
+  if (!registered) {
+    try {
+      registered = { sites: parseSites(SITE_SOURCES) };
+    } catch (error) {
+      registered = { error };
+    }
+  }
+  if ('error' in registered) throw registered.error;
+  return registered.sites;
+}
+
+/** The network this deployment serves (NEXT_PUBLIC_NETWORK). */
+export function deploymentNetwork(): NetworkName {
+  return (process.env.NEXT_PUBLIC_NETWORK?.trim() || 'testnet') as NetworkName;
 }
 
 export function siteById(id: string | null | undefined, sites = registeredSites()): SiteConfig | null {
@@ -69,22 +58,31 @@ export function hostNameOf(host: string | null | undefined): string {
 
 /**
  * The site serving a request, or null for the platform (tribes.build, previews and every host not
- * listed in a site).
+ * listed in a site). Only sites on this deployment's network count: a testnet deployment never
+ * serves a public-network site's host, or the reverse.
  *
  * SITE_ID set: the deployment serves only that site, on every host (one deployment per customer).
- * An unknown SITE_ID throws, so a misconfigured deployment fails loudly instead of showing the platform.
+ * An unknown SITE_ID, or one for another network, throws, so a misconfigured deployment fails
+ * loudly instead of showing the platform.
  */
 export function siteForHost(
   host: string | null | undefined,
   sites = registeredSites(),
-  siteId = process.env.SITE_ID?.trim()
+  siteId = process.env.SITE_ID?.trim(),
+  network = deploymentNetwork()
 ): SiteConfig | null {
   if (siteId) {
     const site = siteById(siteId, sites);
     if (!site) throw new Error(`SITE_ID "${siteId}" doesn't match any site in sites/.`);
+    if (site.network !== network) {
+      throw new Error(`SITE_ID "${siteId}" is a ${site.network} site; this deployment is on ${network}.`);
+    }
     return site;
   }
   const name = hostNameOf(host);
   if (!name) return null;
-  return sites.find((site) => site.hosts.includes(name) || site.devHosts.includes(name)) ?? null;
+  return (
+    sites.find((site) => site.network === network && (site.hosts.includes(name) || site.devHosts.includes(name))) ??
+    null
+  );
 }

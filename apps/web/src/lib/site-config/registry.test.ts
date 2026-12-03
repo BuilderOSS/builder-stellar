@@ -29,10 +29,23 @@ describe('parseSites', () => {
     ['a dev host outside .localhost', { devHosts: ['lantern.example.org'] }, /end in \.localhost/],
     ['a slug instead of the Token address', { daoId: 'lantern-club' }, /Token contract address/],
     ['an unknown section', { sections: { enabled: ['shop'] } }, /sections\.enabled/],
-    ['an unknown field', { theme: {} }, /theme|Unrecognized/i]
+    ['an unknown field', { theme: {} }, /theme|Unrecognized/i],
+    ['a network the app has no name for', { network: 'mainnet' }, /network/]
   ])('refuses %s, naming the file', (_label, config, message) => {
     expect(() => parseSites([source('lantern', config)])).toThrow(/sites\/lantern\/site\.json/);
     expect(() => parseSites([source('lantern', config)])).toThrow(message);
+  });
+
+  it("refuses the platform's own hosts", () => {
+    for (const host of ['tribes.build', 'www.tribes.build', 'builder-stellar-web.vercel.app']) {
+      expect(() => parseSites([source('lantern', { hosts: [host] })])).toThrow(/platform's own host/);
+    }
+  });
+
+  it('refuses a host too long for wallet sign-in', () => {
+    const host = `${'a'.repeat(52)}.example`;
+    expect(host.length).toBe(60);
+    expect(() => parseSites([source('lantern', { hosts: [host] })])).toThrow(/at most 59 characters/);
   });
 
   it('requires the id to match its folder', () => {
@@ -81,6 +94,14 @@ describe('siteForHost', () => {
 
   it('fails loudly for an unknown SITE_ID', () => {
     expect(() => siteForHost('tribes.build', sites, 'missing')).toThrow(/SITE_ID "missing"/);
+  });
+
+  it('serves only the sites on its own network', () => {
+    expect(siteForHost('lantern.example.org', sites, undefined, 'public')).toBeNull();
+    expect(siteForHost('lantern.example.org', sites, undefined, 'testnet')?.id).toBe('lantern');
+    expect(() => siteForHost('tribes.build', sites, 'lantern', 'public')).toThrow(
+      /testnet site; this deployment is on public/
+    );
   });
 });
 

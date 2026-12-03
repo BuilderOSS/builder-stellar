@@ -1,15 +1,15 @@
 import { headers } from 'next/headers';
 
-import { SITE_HEADER, SITE_PATH_HEADER, siteById } from './registry';
+import { SITE_PATH_HEADER, siteForHost } from './registry';
 import type { SiteConfig } from './schema';
 
 /**
- * The site serving this request, from the header middleware set (never the visitor's: middleware
- * removes theirs first). Null on tribes.build. Page code only: API routes are not matched by the
- * middleware, so they must not read this.
+ * The site serving this request, worked out from its Host (or SITE_ID), the same way middleware
+ * does. It never reads a header a visitor could send: some pages, such as a 404 under /images/,
+ * render without the middleware running. Null on tribes.build.
  */
 export async function currentSite(): Promise<SiteConfig | null> {
-  return siteById((await headers()).get(SITE_HEADER));
+  return siteForHost((await headers()).get('host'));
 }
 
 /** The path and query the visitor asked for on a site host, before middleware rewrote it. */

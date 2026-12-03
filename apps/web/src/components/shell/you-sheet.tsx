@@ -72,14 +72,19 @@ const DRAFTS_SHOWN = 3;
 
 /** Your latest drafts, each with a discard, and a way to see them all. */
 function YouDrafts() {
-  const { items, hydrated, discard } = useAllDrafts();
+  const { items: allItems, hydrated, discard } = useAllDrafts();
+  // On a tribe's own site only that tribe's proposal drafts lead anywhere: the drafts page, new
+  // tribes and other tribes are not part of the site.
+  const site = useSite();
+  const dao = useOptionalDaoContext();
+  const items = site ? allItems.filter((item) => item.kind === 'proposal' && item.id === dao?.daoId) : allItems;
   return (
     <section className={block} aria-labelledby="you-drafts-title">
       <div className={css({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '3' })}>
         <h3 id="you-drafts-title" className={heading}>
           Drafts
         </h3>
-        {items.length ? (
+        {items.length && !site ? (
           <NextLink href={'/drafts' as Route} className={allLink}>
             {items.length > DRAFTS_SHOWN ? `All ${items.length}` : 'All drafts'}
           </NextLink>
@@ -94,7 +99,11 @@ function YouDrafts() {
           ))}
         </div>
       ) : (
-        <p className={statLabel}>No drafts. Build a tribe or write a proposal and it saves here as you go.</p>
+        <p className={statLabel}>
+          {site
+            ? 'No drafts. Write a proposal and it saves here as you go.'
+            : 'No drafts. Build a tribe or write a proposal and it saves here as you go.'}
+        </p>
       )}
     </section>
   );
@@ -178,7 +187,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
       footer={
         <>
           <ThemeSegments id="you-appearance" preference={preference} onChange={setThemePreference} />
-          <nav className={footerLinks} aria-label="Guides, legal and community">
+          <nav className={footerLinks} aria-label={site ? 'Legal' : 'Guides, legal, and community'}>
             {site ? null : (
               <span>
                 <a href={docsHref()} target="_blank" rel="noopener noreferrer">

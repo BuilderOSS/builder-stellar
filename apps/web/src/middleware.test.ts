@@ -31,22 +31,23 @@ describe('middleware on the platform', () => {
     expect(response.headers.get('content-security-policy')).toContain('nonce-');
   });
 
-  it("removes a visitor's own site headers, so no request can claim to be a site", () => {
-    const response = middleware(
-      request('http://localhost:4242/discover', { 'x-site-id': 'lantern', 'x-site-path': '/dao/x' })
-    );
-    expect(forwarded(response, 'x-site-id')).toBeNull();
+  it("removes a visitor's own site path header", () => {
+    const response = middleware(request('http://localhost:4242/discover', { 'x-site-path': '/dao/x' }));
     expect(forwarded(response, 'x-site-path')).toBeNull();
+  });
+
+  it('stays the platform whatever site header a visitor sends', () => {
+    const response = middleware(request('http://localhost:4242/discover', { 'x-site-id': 'lantern' }));
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 });
 
 describe('middleware on a site host', () => {
-  it('serves the tribe at clean paths and marks the request with the site', () => {
+  it('serves the tribe at clean paths and passes on the path the visitor asked for', () => {
     const response = middleware(request('http://lantern.localhost:4242/proposals/3?tab=votes'));
     expect(response.headers.get('x-middleware-rewrite')).toBe(
       `http://lantern.localhost:4242/dao/${DAO}/proposals/3?tab=votes`
     );
-    expect(forwarded(response, 'x-site-id')).toBe('lantern');
     expect(forwarded(response, 'x-site-path')).toBe('/proposals/3?tab=votes');
     expect(response.headers.get('content-security-policy')).toContain('nonce-');
   });
@@ -62,9 +63,9 @@ describe('middleware on a site host', () => {
     expect(response.headers.get('content-security-policy')).toBeNull();
   });
 
-  it('replaces a forged site header with the real one', () => {
-    const response = middleware(request('http://lantern.localhost:4242/', { 'x-site-id': 'other' }));
-    expect(forwarded(response, 'x-site-id')).toBe('lantern');
+  it('replaces a forged path header with the real path', () => {
+    const response = middleware(request('http://lantern.localhost:4242/', { 'x-site-path': '/dao/other' }));
+    expect(forwarded(response, 'x-site-path')).toBe('/');
   });
 
   it('leaves /dao/ paths for the tribe layout to check', () => {

@@ -185,7 +185,8 @@ export function getSiteAuthOrigin(request: Request): string | null {
   if (!siteForHost(host)) return null;
   const configured = process.env.APP_URL?.trim();
   const protocol = configured ? new URL(configured).protocol : new URL(request.url).protocol;
-  return `${protocol}//${host.toLowerCase()}`;
+  // URL drops a default port (`:443` on https), as a browser's Origin header does.
+  return new URL(`${protocol}//${host.toLowerCase()}`).origin;
 }
 
 /**

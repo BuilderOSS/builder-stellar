@@ -35,6 +35,14 @@ describe('auth origin on white-label sites', () => {
     expect(getAuthOrigin(at('http://lantern.example.org/api/marketplace/prepare'))).toBe('https://lantern.example.org');
   });
 
+  it('drops a default port the way a browser does', () => {
+    vi.stubEnv('APP_URL', 'https://tribes.build');
+    const request = new Request('https://lantern.example.org/api/auth/challenge', {
+      headers: { host: 'lantern.example.org:443' }
+    });
+    expect(getAuthOrigin(request)).toBe('https://lantern.example.org');
+  });
+
   it('keeps the port of a dev site host', () => {
     vi.stubEnv('APP_URL', 'http://localhost:4242');
     expect(getAuthOrigin(at('http://lantern.localhost:4242/api/auth/challenge'))).toBe('http://lantern.localhost:4242');

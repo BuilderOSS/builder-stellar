@@ -47,5 +47,8 @@ export function cleanPathFor(requested: string): string | null {
   if (!match) return null;
   const rest = match[1] ?? '';
   if (/\/(opengraph-image|twitter-image)[^/]*$/.test(rest)) return null;
-  return `${rest || '/'}${search}`;
+  // Exactly one leading slash and no backslash, so the redirect can never leave the site
+  // (`//host` and `/\host` are other hosts to a browser), whatever the server normalised first.
+  const clean = `/${rest.replace(/\\/g, '/').replace(/^\/+/, '')}`;
+  return `${clean}${search}`;
 }

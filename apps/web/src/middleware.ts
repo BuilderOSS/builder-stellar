@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import type { NetworkName } from '@/config/networks';
 import { buildContentSecurityPolicy, createNonce, cspMode } from '@/lib/content-security-policy';
-import { requestHost, SITE_HEADER, SITE_PATH_HEADER, siteForHost } from '@/lib/site-config/registry';
+import { requestHost, SITE_PATH_HEADER, siteForHost } from '@/lib/site-config/registry';
 import { routeSitePath } from '@/lib/site-config/routing';
 
 function isPrefetch(request: NextRequest) {
@@ -14,9 +14,10 @@ function isPrefetch(request: NextRequest) {
  *
  * 1. Sites. On a host listed in sites/ (or every host, when SITE_ID is set), the tribe is served at
  *    clean paths: `/proposals` is rewritten to `/dao/<tribe>/proposals`, and the request carries the
- *    site's id in `x-site-id` for the layouts. The header is always removed from what the visitor
- *    sent first, so only a host can put a request in site mode. Prefetches are rewritten too, or the
- *    router would cache the platform's page for a site path. See docs/WHITE_LABEL_SITES.md.
+ *    path the visitor asked for in `x-site-path` for the tribe layout (any copy the visitor sent is
+ *    removed first). Layouts work out the site from the host themselves. Prefetches are rewritten
+ *    too, or the router would cache the platform's page for a site path. See
+ *    docs/WHITE_LABEL_SITES.md.
  *
  * 2. Content-Security-Policy. Every page response gets a fresh script nonce and its policy. Next
  *    reads the nonce from the request's `content-security-policy` header and puts it on its own
@@ -28,13 +29,11 @@ function isPrefetch(request: NextRequest) {
  */
 export function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.delete(SITE_HEADER);
   requestHeaders.delete(SITE_PATH_HEADER);
 
   let rewriteTo: URL | null = null;
   const site = siteForHost(requestHost(request));
   if (site) {
-    requestHeaders.set(SITE_HEADER, site.id);
     requestHeaders.set(SITE_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
     const route = routeSitePath(request.nextUrl.pathname, site.daoId);
     if (route.kind === 'rewrite') {
