@@ -19,7 +19,7 @@ vi.mock('@/stores/auth-session-store', () => ({
 }));
 
 vi.stubGlobal('React', React);
-const { NqgScoresAction, syncResultText, syncStepText } = await import('./nqg-scores-action');
+const { FINISH_GRACE_SECONDS, NqgScoresAction, syncResultText, syncStepText } = await import('./nqg-scores-action');
 
 const props = {
   config: { name: 'testnet', rpcUrl: 'https://rpc.test', passphrase: 'test' } as never,
@@ -32,8 +32,9 @@ const props = {
 describe('Bring in scores', () => {
   it('words each place a sync can stop', () => {
     expect(syncResultText({ status: 'activated', epoch: 1 })).toBe('Scores brought in. Members now have voting power.');
+    // The network's clock hadn't reached the time yet, though this device's had.
     expect(syncResultText({ status: 'waiting', epoch: 1, activatesAt: 500 }, 600)).toBe(
-      'Scores copied. Select Finish to make them count.'
+      'Scores copied. The network hasn’t reached the end of the wait yet. Try Finish again in a minute.'
     );
     expect(syncResultText({ status: 'waiting', epoch: 1, activatesAt: 900 }, 600)).toMatch(
       /^Scores copied\. They can count from .+\. Come back then and select Finish\.$/
@@ -52,6 +53,9 @@ describe('Bring in scores', () => {
   it('offers to bring scores in, then to finish once they are copied, and asks for a wallet', () => {
     state.pending = null;
     expect(renderToStaticMarkup(<NqgScoresAction {...props} />)).toContain('Bring in scores');
+    // Finish waits a little past the activation time, as the network's clock can run behind.
+    state.pending = { id: 1, activatesAt: 1_000 - FINISH_GRACE_SECONDS + 1 };
+    expect(renderToStaticMarkup(<NqgScoresAction {...props} />)).toMatch(/<button[^>]*disabled/);
     state.pending = { id: 1, activatesAt: 900 };
     const ready = renderToStaticMarkup(<NqgScoresAction {...props} />);
     expect(ready).toContain('Finish bringing in scores');

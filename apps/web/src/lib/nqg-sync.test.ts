@@ -18,7 +18,9 @@ function fakeAdapter({
   delayPassed = true,
   recalcOnce = false,
   maxBatch = MAX_STAGE_BATCH,
-  members = 3
+  members = 3,
+  /** Runs before each send: someone else's step landing first. */
+  beforeSend = (_method: string, _st: unknown) => {}
 } = {}) {
   const st = {
     pending: null as number | null,
@@ -40,7 +42,9 @@ function fakeAdapter({
       return { ok: true, value: st.pending };
     }
     const ep = st.epochs[Number(args.epoch)]!;
+    if (Number(args.epoch) !== st.pending) return fail(NQG_ERR.EpochNotPending);
     if (method === 'stage') {
+      if (ep.state !== 'Open') return fail(NQG_ERR.WrongEpochState);
       if (Number(args.max) > maxBatch) return { ok: false, code: null, text: 'resource limit exceeded' };
       if (st.recalc) return fail(NQG_ERR.SourceChanged);
       const after = Math.min(entries, ep.cursor + Number(args.max));
@@ -50,6 +54,7 @@ function fakeAdapter({
       return { ok: true, value: entries - after };
     }
     if (method === 'activate') {
+      if (ep.state !== 'Staged') return fail(NQG_ERR.WrongEpochState);
       if (!st.delayPassed) return fail(NQG_ERR.ActivationTooEarly);
       if (members === 0) return fail(NQG_ERR.EmptyEpoch);
       if (!send) return { ok: true, value: null };
@@ -59,6 +64,7 @@ function fakeAdapter({
       return { ok: true, value: null };
     }
     if (method === 'abandon_epoch') {
+      if (!send) return { ok: true, value: null };
       ep.state = 'Abandoned';
       st.pending = null;
       st.recalc = false;
@@ -72,6 +78,7 @@ function fakeAdapter({
     activationDelay: async () => 60,
     probe: async (method, args) => run(method, args, false),
     send: async (method, args) => {
+      beforeSend(method, st);
       const r = run(method, args, true);
       if (!r.ok) throw new Error(`${method} failed`);
       return r.value;
@@ -127,9 +134,57 @@ describe('syncNqg', () => {
     expect(st.log).toEqual(['open_epoch', 'abandon_epoch', 'open_epoch', 'stage', 'activate']);
   });
 
-  it('reports an epoch no member is scored in', async () => {
-    const { api } = fakeAdapter({ members: 0 });
+  it('reports an epoch no member is scored in, and drops it so a later copy can start', async () => {
+    const { api, st } = fakeAdapter({ members: 0 });
     expect(await syncNqg(api)).toEqual({ status: 'empty-epoch', epoch: 1 });
+    expect(st.log).toEqual(['open_epoch', 'stage', 'abandon_epoch']);
+    expect(st.pending).toBeNull();
+  });
+
+  it('leaves an empty epoch to the tribe when the adapter won’t let anyone drop it', async () => {
+    const { api, st } = fakeAdapter({ members: 0 });
+    const probe = api.probe;
+    api.probe = async (method, args) =>
+      method === 'abandon_epoch' ? { ok: false, code: null, text: 'auth' } : probe(method, args);
+    expect(await syncNqg(api)).toEqual({ status: 'empty-epoch', epoch: 1 });
+    expect(st.log).toEqual(['open_epoch', 'stage']);
+  });
+
+  it('carries on when someone else finishes copying first', async () => {
+    const { api, st } = fakeAdapter({
+      entries: 60,
+      beforeSend: (method, state) => {
+        // A keeper stages the rest just before the founder's second batch lands.
+        const s = state as typeof st;
+        if (method === 'stage' && s.epochs[1]!.cursor === 40)
+          Object.assign(s.epochs[1]!, { cursor: 60, state: 'Staged' });
+      }
+    });
+    expect(await syncNqg(api)).toEqual({ status: 'activated', epoch: 1 });
+    expect(st.log).toEqual(['open_epoch', 'stage', 'stage', 'activate']);
+  });
+
+  it('reports up to date when someone else makes the scores count first', async () => {
+    const { api, st } = fakeAdapter({
+      beforeSend: (method, state) => {
+        const s = state as typeof st;
+        if (method !== 'activate' || s.pending === null) return;
+        Object.assign(s.epochs[1]!, { state: 'Active' });
+        Object.assign(s, { pending: null, lastRound: 2 });
+      }
+    });
+    expect(await syncNqg(api)).toEqual({ status: 'up-to-date' });
+    expect(st.log).toEqual(['open_epoch', 'stage', 'activate']);
+  });
+
+  it('still reports a failure that isn’t someone else’s step', async () => {
+    const { api } = fakeAdapter();
+    const send = api.send;
+    api.send = async (method, args) => {
+      if (method === 'stage') throw new Error('User declined');
+      return send(method, args);
+    };
+    await expect(syncNqg(api)).rejects.toThrow('User declined');
   });
 
   it('explains unlocked memberships and other refusals in plain words', async () => {

@@ -14,6 +14,11 @@ import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 const wrap = css({ display: 'grid', gap: '2', justifyItems: 'start' });
+/**
+ * Seconds Finish waits past the activation time. The network checks the wait against its own clock,
+ * which can run behind this device's, so Finish turns on a little late rather than fail early.
+ */
+export const FINISH_GRACE_SECONDS = 30;
 
 /** The line under the button for each place a sync can stop. */
 export function syncResultText(result: SyncResult, now = Math.floor(Date.now() / 1000)): string {
@@ -24,14 +29,14 @@ export function syncResultText(result: SyncResult, now = Math.floor(Date.now() /
       return 'Scores are up to date.';
     case 'waiting':
       return result.activatesAt <= now
-        ? 'Scores copied. Select Finish to make them count.'
+        ? 'Scores copied. The network hasn’t reached the end of the wait yet. Try Finish again in a minute.'
         : `Scores copied. They can count from ${formatClaimDate(result.activatesAt) ?? 'later'}. Come back then and select Finish.`;
     case 'source-unavailable':
       return 'NQG hasn’t published scores for its current round yet. Try again once it has.';
     case 'empty-round':
       return 'NQG’s current round has no scores. Try again once NQG publishes a round with scores.';
     case 'empty-epoch':
-      return 'No member had a score when these scores were copied, so they can’t count. They can be replaced once NQG publishes a new round.';
+      return 'No member had a score in NQG’s current round, so those scores can’t count. Once members are scored, bring the scores in again.';
   }
 }
 
@@ -83,9 +88,10 @@ export function NqgScoresAction({
     Boolean(address) && !session.walletNetworkIssue && session.walletNetworkPassphrase === config.passphrase;
   const staged = pending.data?.activatesAt != null;
   // Re-renders when the delay ends, so Finish turns on without a reload.
-  const now = useDeadlineClock(pending.data?.activatesAt ?? null);
+  const finishAt = staged ? pending.data!.activatesAt! + FINISH_GRACE_SECONDS : null;
+  const now = useDeadlineClock(finishAt);
   const label = staged ? 'Finish bringing in scores' : pending.data ? 'Continue copying scores' : 'Bring in scores';
-  const tooEarly = staged && pending.data!.activatesAt! > now;
+  const tooEarly = finishAt !== null && finishAt > now;
 
   async function run() {
     if (!address || lock.current) return;
