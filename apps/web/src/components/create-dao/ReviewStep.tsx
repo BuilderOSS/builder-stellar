@@ -12,7 +12,7 @@ import { useCreateDaoStore } from '@/stores/create-dao-store';
 import { CreationField, fieldAccessibility } from './CreationField';
 import styles from './workspace-styles';
 
-/** C…XXXX for an address; empty stays empty. */
+/** C…XXXX for an address; 'not set' when empty. */
 const short = (address: string) => (address ? `${address.slice(0, 4)}…${address.slice(-4)}` : 'not set');
 
 export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) {

@@ -11,6 +11,7 @@ function readiness(patch: Partial<LaunchReadiness> = {}): LaunchReadiness {
     supply: 0n,
     proposalThreshold: 1n,
     voteSourceSupply: null,
+    voteSourceUnread: false,
     admin: ADMIN,
     live: false,
     paymentAssetsMatch: true,
@@ -72,6 +73,16 @@ describe('buildLaunchPlan', () => {
       launchAdmin: ADMIN
     });
     expect([synced.canLaunch, synced.doneCount, synced.totalCount]).toEqual([true, 3, 3]);
+  });
+
+  it('keeps launch blocked while the vote source’s voting power can’t be read', () => {
+    const plan = buildLaunchPlan({
+      readiness: readiness({ supply: 3n, voteSourceUnread: true }),
+      artwork: artwork([5]),
+      launchAdmin: ADMIN
+    });
+    expect(statuses(plan)).toContainEqual(['votes', 'blocked']);
+    expect([plan.canLaunch, plan.launchHint]).toEqual([false, 'Refresh to check voting power first.']);
   });
 
   it('warns, without blocking launch, when founders hold fewer votes than a proposal needs', () => {

@@ -211,7 +211,8 @@ export function GovernanceStep() {
               />
             </CreationField>
           </div>
-          {approved.length > 0 || voteSource ? (
+          {/* NQG is its own choice above; this lists the platform's approved sources only. */}
+          {!nqgEnabled && (approved.length > 0 || voteSource) ? (
             <div className={styles.stack}>
               <CreationField
                 id="voteSource"
@@ -233,7 +234,8 @@ export function GovernanceStep() {
                     const entry = approved.find((source) => source.source === value);
                     if (entry)
                       update({ voteSource: entry.source, voteSourceDecimals: entry.decimals, nqgEnabled: false });
-                    else if (value === TOKEN_SOURCE) update({ voteSource: '', voteSourceDecimals: 0 });
+                    else if (value === TOKEN_SOURCE)
+                      update({ voteSource: '', voteSourceDecimals: 0, nqgEnabled: false });
                     clearSourceErrors();
                   }}
                 />

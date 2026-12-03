@@ -106,7 +106,14 @@ export function buildLaunchPlan({
   const required = [artworkStep, foundersStep];
   // A tribe voting through another source (NQG) launches only once that source reports voting power.
   const sourceSupply = readiness?.voteSourceSupply ?? null;
-  if (sourceSupply !== null)
+  if (readiness?.voteSourceUnread)
+    required.push({
+      id: 'votes',
+      title: 'Bring in voting power',
+      status: 'blocked',
+      detail: 'We couldn’t read voting power from your vote source. Refresh to try again.'
+    });
+  else if (sourceSupply !== null)
     required.push({
       id: 'votes',
       title: 'Bring in voting power',
@@ -184,7 +191,9 @@ export function buildLaunchPlan({
           : firstOpen?.id === 'founders'
             ? 'Mint founder tokens first.'
             : firstOpen?.id === 'votes'
-              ? 'Bring in voting power first.'
+              ? readiness.voteSourceUnread
+                ? 'Refresh to check voting power first.'
+                : 'Bring in voting power first.'
               : firstOpen?.id === 'artwork'
                 ? 'Add your artwork first.'
                 : blockers.length

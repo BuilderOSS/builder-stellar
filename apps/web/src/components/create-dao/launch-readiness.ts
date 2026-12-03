@@ -27,6 +27,11 @@ export type LaunchReadiness = {
    * a round is copied in and counts).
    */
   voteSourceSupply: bigint | null;
+  /**
+   * True when the tribe votes through another source and its voting power could not be read. Launch
+   * stays blocked until it can be, rather than letting a launch the Manager would refuse go ahead.
+   */
+  voteSourceUnread: boolean;
   admin: string;
   live: boolean;
   /** Every module the DAO has still uses the payment asset recorded at creation. */
@@ -42,7 +47,7 @@ async function readVoting(
   options: RpcOptions,
   governorId: string,
   daoId: string
-): Promise<{ proposalThreshold: bigint | null; voteSourceSupply: bigint | null }> {
+): Promise<{ proposalThreshold: bigint | null; voteSourceSupply: bigint | null; voteSourceUnread: boolean }> {
   const governor = new GovernorClient({ ...options, contractId: governorId });
   // Governor 0.4.0 has no vote_source and always votes with the token.
   const source = await governor.vote_source().then(
@@ -51,13 +56,13 @@ async function readVoting(
   );
   if (source !== daoId) {
     const voteSourceSupply = await readVoteSourceSupply(options, source).catch(() => null);
-    return { proposalThreshold: null, voteSourceSupply };
+    return { proposalThreshold: null, voteSourceSupply, voteSourceUnread: voteSourceSupply === null };
   }
   const proposalThreshold = await governor.proposal_threshold().then(
     (tx) => tx.result,
     () => null
   );
-  return { proposalThreshold, voteSourceSupply: null };
+  return { proposalThreshold, voteSourceSupply: null, voteSourceUnread: false };
 }
 
 export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfig): Promise<LaunchReadiness> {
@@ -80,7 +85,11 @@ export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfi
   const pending = pendingTx.result;
   let paymentAssetsMatch = false;
   let slugTaken = false;
-  let voting: Awaited<ReturnType<typeof readVoting>> = { proposalThreshold: null, voteSourceSupply: null };
+  let voting: Awaited<ReturnType<typeof readVoting>> = {
+    proposalThreshold: null,
+    voteSourceSupply: null,
+    voteSourceUnread: false
+  };
   if (pending) {
     // get_dao_by_slug resolves launched DAOs only; a hit for another DAO means
     // this request lost the race and launch_dao would fail (SlugTaken, 7123).

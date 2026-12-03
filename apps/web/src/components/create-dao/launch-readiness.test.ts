@@ -77,6 +77,7 @@ const ready = (): LaunchReadiness => ({
   supply: 1n,
   proposalThreshold: 1n,
   voteSourceSupply: null,
+  voteSourceUnread: false,
   admin: 'wallet-A',
   live: false,
   paymentAssetsMatch: true,
@@ -153,9 +154,11 @@ describe('live launch readiness', () => {
     const synced = await readLaunchReadiness('dao-A', config);
     expect(synced.voteSourceSupply).toBe(5n);
     expect(launchReadinessIssues(synced, 'wallet-A')).toEqual([]);
-    // An unreadable source doesn't block here; the launch transaction still checks it.
+    expect(synced.voteSourceUnread).toBe(false);
+    // An unreadable source is marked, so the checklist keeps launch blocked until it can be read.
     mocks.sourceSupply.mockRejectedValueOnce(new Error('RPC unavailable'));
-    expect((await readLaunchReadiness('dao-A', config)).voteSourceSupply).toBeNull();
+    const unread = await readLaunchReadiness('dao-A', config);
+    expect([unread.voteSourceSupply, unread.voteSourceUnread]).toEqual([null, true]);
   });
   it('requires every module’s payment asset to match, even one not launched', async () => {
     mocks.marketplace.mockResolvedValue({ result: { payment_asset: 'changed' } });

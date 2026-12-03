@@ -141,6 +141,14 @@ describe('governance type choice', () => {
     expect(html).toContain('Only sources the platform approved are listed.');
   });
 
+  it('hides the approved-source picker while NQG is chosen', () => {
+    state.approved = [{ source: ADAPTER, name: 'Mock adapter', decimals: 0 }];
+    Object.assign(state, { nqgAvailable: true, transfersLocked: true, nqgEnabled: true, votingDelay: 4000 });
+    const html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('Advanced settings');
+    expect(html).not.toContain('Only sources the platform approved are listed.');
+  });
+
   it('shows no picker in Advanced settings when nothing is approved', () => {
     state.votingDelay = 4000;
     const html = renderToStaticMarkup(<GovernanceStep />);
