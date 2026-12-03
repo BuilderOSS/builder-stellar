@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +16,9 @@ import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '../apps/web/src/lib/
 // A bad site stops codegen (and so the build) here, before it can reach a request.
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Largest image a site may ship. Logos and icons are small; anything bigger is a mistake. */
+export const MAX_ASSET_BYTES = 1024 * 1024;
 
 function readJson(root, file) {
   try {
@@ -50,6 +53,9 @@ export function collectSites(root, publicDirectory) {
 
     const assetsDirectory = resolve(root, folder, 'assets');
     if (existsSync(assetsDirectory)) {
+      // Copies are published on every host, so only real files inside the repository count: a
+      // symlink could publish any file the build machine can read.
+      if (!lstatSync(assetsDirectory).isDirectory()) throw new Error(`${folder}/assets must be a folder, not a link.`);
       const assets = {};
       const files = readdirSync(assetsDirectory).filter((name) => !name.startsWith('.'));
       for (const name of files.sort()) {
@@ -59,11 +65,14 @@ export function collectSites(root, publicDirectory) {
           throw new Error(`${folder}/assets/${name}: unknown asset. Use one of ${allowed}.`);
         }
         if (assets[kind]) throw new Error(`${folder}/assets/${name}: the site already has a ${kind} file.`);
+        const stat = lstatSync(resolve(assetsDirectory, name));
+        if (!stat.isFile()) throw new Error(`${folder}/assets/${name}: must be a file, not a link or folder.`);
+        if (stat.size > MAX_ASSET_BYTES) throw new Error(`${folder}/assets/${name}: larger than 1 MB.`);
         const bytes = readFileSync(resolve(assetsDirectory, name));
         const version = createHash('sha256').update(bytes).digest('hex').slice(0, 10);
         const target = resolve(assetsOutput, entry.name);
         mkdirSync(target, { recursive: true });
-        copyFileSync(resolve(assetsDirectory, name), resolve(target, name));
+        writeFileSync(resolve(target, name), bytes);
         assets[kind] = `/site-assets/${entry.name}/${name}?v=${version}`;
       }
       if (Object.keys(assets).length) source.assets = assets;

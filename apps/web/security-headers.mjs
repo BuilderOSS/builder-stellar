@@ -21,6 +21,12 @@ export const PERMISSIONS_POLICY = [
 export const API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
 
 /**
+ * White-label site images (public/site-assets/, from sites/<id>/assets). An SVG opened on its own
+ * is a document on this origin; sandboxed and with no script source, one can never run code here.
+ */
+export const SITE_ASSET_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+/**
  * The page policy is enforced unless CSP_MODE says exactly `report-only`, so a missing or mistyped
  * value never turns it off.
  *
@@ -59,6 +65,10 @@ export function securityHeaderRules(env = process.env) {
   }
   return [
     { source: '/:path*', headers },
-    { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CONTENT_SECURITY_POLICY }] }
+    { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CONTENT_SECURITY_POLICY }] },
+    {
+      source: '/site-assets/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: SITE_ASSET_CONTENT_SECURITY_POLICY }]
+    }
   ];
 }

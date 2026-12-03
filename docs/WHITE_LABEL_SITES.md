@@ -72,7 +72,7 @@ sites/lantern/
 | Field | Meaning |
 | --- | --- |
 | `defaultMode` | `light`, `dark` or `system`: the appearance a first visit gets. Unset, it is dark, as on tribes.build. |
-| `light`, `dark` | Colours by token name, as hex (`#RRGGBB`, or `#RRGGBBAA` for washes and edges). Any token not listed keeps its Warm Ink value. |
+| `light`, `dark` | Colours by token name, as hex: `#RRGGBB`, or `#RRGGBBAA` for the translucent tokens only (washes, edges, `scrim`, `skeleton`, `imageEdge`). Any token not listed keeps its Warm Ink value. |
 
 The keys are the semantic colour tokens in `DESIGN.md` and `packages/design-tokens/src/colors.ts`: `canvas`, `surface`, `raised`, `hover`, `rule`, `rule.strong`, `ink`, `ink.muted`, `ink.faint`, `signal` (and `.wash`, `.edge`), `primary` (and `.hover`, `.fg`), `brass`, `success`, `warning`, `danger` (each with `.wash`, `.edge`), `scrim`, `skeleton`, and `imageEdge`. The schema takes them from the design-tokens package, so an unknown name fails, and a new token is allowed as soon as it exists.
 
@@ -86,9 +86,9 @@ The root layout adds the overrides to every page as one `<style>` (with the requ
 
 On a site host:
 
-- Page titles read `<page> · <site name>`, and the site's name is the app name and the share `siteName`. Share links and images use the site's own origin: the host the visitor used when it is one of the site's hosts (with the scheme of `APP_URL`), else `APP_URL`.
-- The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. Middleware serves `/site-assets/` as it is. The manifest is chosen by the Host header, because middleware doesn't run for it.
-- Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site.
+- Page titles read `<page> · <site name>`, and the site's name is the app name and the share `siteName`. Share links and images use the site's own origin: the host the visitor used when it is one of the site's hosts (with the scheme of `APP_URL`, and never a port from the request; dev hosts keep theirs), else `APP_URL`.
+- The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. Middleware serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because middleware doesn't run for it.
+- Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site. A site host serves only its own tribe's images: another tribe's (or a slug's) image path there is a 404, so no one can dress another tribe in the site's name.
 - The rail's home link shows the site's logo (else the tribe's art) and name, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
 
 ## Deploy

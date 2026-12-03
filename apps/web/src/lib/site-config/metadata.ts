@@ -15,17 +15,21 @@ const PLATFORM_OG_DESCRIPTION = 'Build a tribe on Stellar. Members share a treas
 
 /**
  * The public origin of a site for this request: the host the visitor used when it is one of the
- * site's own hosts (with the scheme of APP_URL, else https), so share links and images point back to
- * the same site. Any other host (a SITE_ID deployment reached by its preview URL) uses APP_URL, which
- * such a deployment sets to the site's origin. A Host header is never trusted beyond the site's list.
+ * site's own hosts, so share links and images point back to the same site. Any other host (a SITE_ID
+ * deployment reached by its preview URL) uses APP_URL, which such a deployment sets to the site's
+ * origin. A Host header is never trusted beyond the site's list: a public host takes the scheme of
+ * APP_URL (else https) and never a port from the request; a dev host (.localhost) keeps its port,
+ * and is http unless APP_URL says otherwise.
  */
 export function siteOrigin(site: SiteConfig, host: string | null | undefined, appUrl = process.env.APP_URL): URL {
   const configured = appUrl?.trim() ? new URL(appUrl.trim()) : null;
   const name = hostNameOf(host);
-  if (host && name && (site.hosts.includes(name) || site.devHosts.includes(name))) {
-    const protocol = configured?.protocol ?? 'https:';
+  if (host && name && site.hosts.includes(name)) {
+    return new URL(`${configured?.protocol ?? 'https:'}//${name}`);
+  }
+  if (host && name && site.devHosts.includes(name)) {
     const port = /:(\d+)$/.exec(host.trim())?.[1];
-    return new URL(`${protocol}//${name}${port ? `:${port}` : ''}`);
+    return new URL(`${configured?.protocol ?? 'http:'}//${name}${port ? `:${port}` : ''}`);
   }
   return configured ? new URL(configured.origin) : siteUrl();
 }
@@ -35,12 +39,20 @@ export function siteDescription(site: SiteConfig): string {
   return `${site.name}: a tribe on Stellar, with a shared treasury and decisions made together.`;
 }
 
+/** The platform's own icons (app/icon.svg, app/apple-icon.tsx), for a site without its own. */
+const PLATFORM_ICON = { url: '/icon.svg', type: 'image/svg+xml' };
+const PLATFORM_APPLE_ICON = { url: '/apple-icon', sizes: '180x180', type: 'image/png' };
+
+/**
+ * A site's tab and iOS icons. Next adds the platform's file icons only when metadata names none, so
+ * a site with one of its own icons gets the platform's for the other kind here.
+ */
 function siteIcons(site: SiteConfig): Metadata['icons'] | undefined {
   const { icon, appleIcon } = site.assets ?? {};
   if (!icon && !appleIcon) return undefined;
   return {
-    ...(icon ? { icon: [{ url: icon, type: icon.includes('.svg') ? 'image/svg+xml' : 'image/png' }] } : {}),
-    ...(appleIcon ? { apple: [{ url: appleIcon, sizes: '180x180', type: 'image/png' }] } : {})
+    icon: [icon ? { url: icon, type: icon.includes('.svg') ? 'image/svg+xml' : 'image/png' } : PLATFORM_ICON],
+    apple: [appleIcon ? { url: appleIcon, sizes: '180x180', type: 'image/png' } : PLATFORM_APPLE_ICON]
   };
 }
 

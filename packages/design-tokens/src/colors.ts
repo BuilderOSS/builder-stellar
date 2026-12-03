@@ -94,7 +94,19 @@ export function semanticColorDefaults(mode: ColorMode): Record<string, string> {
   );
 }
 
-/** The CSS variable Panda generates for a semantic colour (`ink.muted` → `--colors-ink-muted`). */
+/**
+ * The CSS variable Panda generates for a semantic colour: dots become dashes and camelCase becomes
+ * kebab-case (`ink.muted` → `--colors-ink-muted`, `imageEdge` → `--colors-image-edge`).
+ */
 export function colorVariable(name: string): string {
-  return `--colors-${name.replaceAll('.', '-')}`;
+  const kebab = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  return `--colors-${kebab.replaceAll('.', '-')}`;
+}
+
+/**
+ * Tokens meant to be see-through (washes, edges, overlays). Only these may take a colour with an
+ * alpha channel in a site theme; every other token is a solid surface or text colour.
+ */
+export function isTranslucentColor(name: string): boolean {
+  return /\.(wash|edge)$/.test(name) || ['scrim', 'skeleton', 'imageEdge'].includes(name);
 }

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { checkSites, collectSites, registrySource } from './generate-site-registry.mjs';
+import { checkSites, collectSites, MAX_ASSET_BYTES, registrySource } from './generate-site-registry.mjs';
 
 function workspace(files) {
   const root = mkdtempSync(join(tmpdir(), 'site-registry-'));
@@ -129,5 +129,33 @@ test('codegen checks theme.json and assets as the app does, naming the file', ()
     assert.match(site.assets.icon, /^\/site-assets\/lantern\/icon\.svg\?v=/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('never follows a link out of the site folder, and refuses oversized files', () => {
+  const { root, publicDirectory } = workspace({ 'sites/lantern/site.json': SITE, 'secret.txt': 'not for the web' });
+  try {
+    mkdirSync(join(root, 'sites/lantern/assets'), { recursive: true });
+    symlinkSync(join(root, 'secret.txt'), join(root, 'sites/lantern/assets/logo.png'));
+    assert.throws(() => collectSites(root, publicDirectory), /logo\.png: must be a file, not a link/);
+    assert.equal(existsSync(join(publicDirectory, 'site-assets/lantern/logo.png')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const linked = workspace({ 'sites/lantern/site.json': SITE, 'elsewhere/logo.svg': '<svg/>' });
+  try {
+    symlinkSync(join(linked.root, 'elsewhere'), join(linked.root, 'sites/lantern/assets'));
+    assert.throws(() => collectSites(linked.root, linked.publicDirectory), /assets must be a folder, not a link/);
+  } finally {
+    rmSync(linked.root, { recursive: true, force: true });
+  }
+  const big = workspace({
+    'sites/lantern/site.json': SITE,
+    'sites/lantern/assets/logo.png': Buffer.alloc(MAX_ASSET_BYTES + 1)
+  });
+  try {
+    assert.throws(() => collectSites(big.root, big.publicDirectory), /larger than 1 MB/);
+  } finally {
+    rmSync(big.root, { recursive: true, force: true });
   }
 });

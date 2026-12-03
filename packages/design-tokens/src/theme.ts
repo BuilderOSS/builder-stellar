@@ -29,7 +29,9 @@ function cookiePattern(name: string): RegExp {
 /** Fired on window after every apply, for useSyncExternalStore subscribers. */
 export const THEME_EVENT = 'builder:warm-ink-theme';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+/** Every appearance a visitor (or a white-label site's theme.json) can choose. */
+export const THEME_PREFERENCES = ['light', 'dark', 'system'] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 export type ResolvedTheme = 'light' | 'dark';
 
 export function isThemePreference(value: unknown): value is ThemePreference {

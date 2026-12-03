@@ -1,15 +1,22 @@
 import { runInNewContext } from 'node:vm';
 
-import { readThemeCookie, SITE_THEME_STORE, themeCookie } from '@builder-stellar/design-tokens/theme';
-import { describe, expect, it } from 'vitest';
+import {
+  PLATFORM_THEME_STORE,
+  readThemeCookie,
+  SITE_THEME_STORE,
+  themeCookie
+} from '@builder-stellar/design-tokens/theme';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isWarmInkPreference, themeBootScriptFor, themeSettings, warmInkBootScript } from './warm-ink-theme';
+import { documentThemeSettings, isWarmInkPreference, themeBootScriptFor, themeSettings } from './warm-ink-theme';
+
+const platformBootScript = themeBootScriptFor(themeSettings(null));
 
 describe('Warm Ink first paint', () => {
   function boot(stored: string | null, dark: boolean, denied = false, cookie?: string) {
     const dataset: Record<string, string> = {};
     const documentElement = { dataset };
-    runInNewContext(warmInkBootScript, {
+    runInNewContext(platformBootScript, {
       document:
         cookie === undefined
           ? { documentElement }
@@ -106,5 +113,26 @@ describe('White-label site theme', () => {
     );
     expect(themeCookie('dark', 'lantern.example.org', true, SITE_THEME_STORE)).not.toContain('domain=');
     expect(readThemeCookie('tribes-theme=dark; tribes-site-theme=light', SITE_THEME_STORE.cookie)).toBe('light');
+  });
+});
+
+describe('documentThemeSettings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const onPage = (dataset: Record<string, string>) => vi.stubGlobal('document', { documentElement: { dataset } });
+
+  it("reads the site's scope and default mode from <html>, so the site keeps its own cookie", () => {
+    onPage({ themeScope: 'site', themeDefault: 'light' });
+    expect(documentThemeSettings()).toEqual({ scope: 'site', defaultPreference: 'light', store: SITE_THEME_STORE });
+  });
+
+  it('falls back to dark for an unknown default, and to the platform without a site scope', () => {
+    onPage({ themeScope: 'site', themeDefault: 'sepia' });
+    expect(documentThemeSettings()).toMatchObject({ scope: 'site', defaultPreference: 'dark' });
+    onPage({});
+    expect(documentThemeSettings()).toEqual({
+      scope: 'platform',
+      defaultPreference: 'dark',
+      store: PLATFORM_THEME_STORE
+    });
   });
 });

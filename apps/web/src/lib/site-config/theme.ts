@@ -1,9 +1,11 @@
 import {
   type ColorMode,
   colorVariable,
+  isTranslucentColor,
   SEMANTIC_COLOR_NAMES,
   semanticColorDefaults
 } from '@builder-stellar/design-tokens/colors';
+import { THEME_PREFERENCES } from '@builder-stellar/design-tokens/theme';
 import { z } from 'zod';
 
 // This file imports nothing but zod and the design-tokens package at runtime: the site registry
@@ -16,19 +18,30 @@ import { z } from 'zod';
  * live here and nowhere else: components use tokens. See docs/WHITE_LABEL_SITES.md.
  */
 
-const hexColour = z
+const solidColour = z.string().regex(/^#[0-9a-fA-F]{6}$/, { message: 'Use a solid hex colour such as #1F6F5C.' });
+const translucentColour = z
   .string()
   .regex(/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, { message: 'Use a hex colour such as #1F6F5C or #1F6F5C1A.' });
 
-const palette = z.partialRecord(z.enum(SEMANTIC_COLOR_NAMES), hexColour);
-
-export const THEME_MODES = ['light', 'dark', 'system'] as const;
-export type ThemeMode = (typeof THEME_MODES)[number];
+/**
+ * Overrides for one appearance. Only washes, edges and overlays may be translucent (#RRGGBBAA):
+ * surfaces and text must be solid, or the contrast check below couldn't know what shows through.
+ */
+const palette = z
+  .object(
+    Object.fromEntries(
+      SEMANTIC_COLOR_NAMES.map((name) => [
+        name,
+        (isTranslucentColor(name) ? translucentColour : solidColour).optional()
+      ])
+    )
+  )
+  .strict();
 
 export const siteThemeSchema = z
   .object({
     /** The appearance a first visit gets. Visitors can still choose; their choice is kept per host. */
-    defaultMode: z.enum(THEME_MODES).optional(),
+    defaultMode: z.enum(THEME_PREFERENCES).optional(),
     /** Colour overrides for the light appearance. */
     light: palette.optional(),
     /** Colour overrides for the dark appearance. */
@@ -56,17 +69,17 @@ export function themePalette(theme: SiteTheme | null | undefined, mode: ColorMod
 
 /**
  * The stylesheet a site's theme adds to every page. It sets the token variables under the same
- * `[data-theme]` attribute the boot script sets, so it wins over Panda's own (layered) values in
- * both appearances. Keys and values are validated by the schema, so nothing here can escape the rule.
+ * `[data-theme]` selector Panda uses (on <html> from the boot script, or on any element that sets
+ * its own), and, being outside Panda's cascade layers, wins over Panda's values in both appearances. Keys and values are validated by the schema, so nothing here can escape the rule.
  */
 export function siteThemeCss(theme: SiteTheme | null | undefined): string {
   if (!theme) return '';
   const rules: string[] = [];
   for (const mode of ['light', 'dark'] as const) {
-    const entries = Object.entries(theme[mode] ?? {});
+    const entries = Object.entries(theme[mode] ?? {}).filter((entry): entry is [string, string] => Boolean(entry[1]));
     if (!entries.length) continue;
     const declarations = entries.map(([name, value]) => `${colorVariable(name)}:${value};`).join('');
-    rules.push(`:root[data-theme=${mode}]{${declarations}}`);
+    rules.push(`[data-theme=${mode}]{${declarations}}`);
   }
   return rules.join('\n');
 }

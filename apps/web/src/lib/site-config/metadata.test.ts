@@ -28,7 +28,17 @@ describe('siteOrigin', () => {
     expect(siteOrigin(SITE, 'lantern.localhost:4242', 'http://localhost:4242').href).toBe(
       'http://lantern.localhost:4242/'
     );
-    expect(siteOrigin(SITE, 'lantern.example.org', undefined).protocol).toBe('https:');
+  });
+
+  it('defaults to https for public hosts and http for dev hosts without APP_URL', () => {
+    expect(siteOrigin(SITE, 'lantern.example.org', '').protocol).toBe('https:');
+    expect(siteOrigin(SITE, 'lantern.localhost:3000', '').href).toBe('http://lantern.localhost:3000/');
+  });
+
+  it('never takes a port from the request for a public host', () => {
+    expect(siteOrigin(SITE, 'lantern.example.org:1337', 'https://tribes.build').href).toBe(
+      'https://lantern.example.org/'
+    );
   });
 
   it("never trusts a host outside the site's list: APP_URL instead", () => {
@@ -57,6 +67,13 @@ describe('rootMetadata', () => {
       apple: [{ url: SITE.assets?.appleIcon, sizes: '180x180', type: 'image/png' }]
     });
     expect(rootMetadata({ ...SITE, assets: undefined }, origin).icons).toBeUndefined();
+  });
+
+  it("keeps the platform's icon for whichever kind a site doesn't supply", () => {
+    const onlyIcon = rootMetadata({ ...SITE, assets: { icon: SITE.assets?.icon } }, origin).icons;
+    expect(onlyIcon).toMatchObject({ apple: [{ url: '/apple-icon' }] });
+    const onlyApple = rootMetadata({ ...SITE, assets: { appleIcon: SITE.assets?.appleIcon } }, origin).icons;
+    expect(onlyApple).toMatchObject({ icon: [{ url: '/icon.svg' }], apple: [{ url: SITE.assets?.appleIcon }] });
   });
 
   it('is Tribe Builder on the platform', () => {

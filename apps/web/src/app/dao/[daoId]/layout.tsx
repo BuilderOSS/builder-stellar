@@ -8,6 +8,7 @@ import { DaoProvider } from '@/contexts/dao-context';
 import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { isDaoNotFound, resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
+import { SITE_TRIBE_FALLBACK_SUBTITLE, TRIBE_FALLBACK_SUBTITLE } from '@/lib/og/site';
 import { siteNameFor } from '@/lib/site-config/metadata';
 import { cleanPathFor } from '@/lib/site-config/routing';
 import { currentSite, requestedSitePath } from '@/lib/site-config/server';
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ daoId: st
     const title = daoConfig.tokenName || 'Tribe';
     // First line of the verified profile description, as plain text.
     const description =
-      plainSummary(daoConfig.profile.description) || (site ? 'A tribe on Stellar.' : 'A tribe on Tribe Builder.');
+      plainSummary(daoConfig.profile.description) || (site ? SITE_TRIBE_FALLBACK_SUBTITLE : TRIBE_FALLBACK_SUBTITLE);
     return {
       title,
       description,

@@ -19,8 +19,6 @@ export const isWarmInkPreference = isThemePreference;
 /** Dark is the hero theme: first visits (and denied storage) start dark. */
 export const WARM_INK_DEFAULT_PREFERENCE: WarmInkPreference = 'dark';
 
-export const warmInkBootScript = themeBootScript(WARM_INK_DEFAULT_PREFERENCE);
-
 /** How this page keeps the visitor's appearance: where it is stored, and where it starts. */
 export type ThemeSettings = { scope: 'platform' | 'site'; defaultPreference: WarmInkPreference; store: ThemeStore };
 

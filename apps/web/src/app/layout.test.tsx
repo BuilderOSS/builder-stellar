@@ -38,7 +38,7 @@ describe('RootLayout', () => {
     requestHeaders.value = new Headers({ 'x-nonce': 'bm9uY2U=', host: 'example.localhost:4242' });
     const html = renderToStaticMarkup(await RootLayout({ children: null }));
     expect(html).toMatch(/<html[^>]* data-theme="light" data-theme-scope="site" data-theme-default="light"/);
-    expect(html).toMatch(/<style nonce="bm9uY2U=">:root\[data-theme=light\]\{--colors-canvas:#[0-9A-F]{6};/);
+    expect(html).toMatch(/<style nonce="bm9uY2U=">\[data-theme=light\]\{--colors-canvas:#[0-9A-F]{6};/);
     expect(html).toContain('tribes-site-theme');
   });
 
