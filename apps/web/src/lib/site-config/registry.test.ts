@@ -42,6 +42,17 @@ describe('parseSites', () => {
     }
   });
 
+  it('allows only showcase names under the platform domain', () => {
+    expect(parseSites([source('lantern', { hosts: ['market.showcase.tribes.build'] })])[0].hosts).toEqual([
+      'market.showcase.tribes.build'
+    ]);
+    for (const host of ['dev.tribes.build', 'staging.tribes.build', 'showcase.tribes.build', 'a.b.tribes.build']) {
+      expect(() => parseSites([source('lantern', { hosts: [host] })])).toThrow(/showcase\.tribes\.build/);
+    }
+    // Not the platform's domain, just a name that ends the same way.
+    expect(() => parseSites([source('lantern', { hosts: ['nottribes.build'] })])).not.toThrow();
+  });
+
   it('accepts its own host on a deployment that serves only this site', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://lantern.example.org');
     try {

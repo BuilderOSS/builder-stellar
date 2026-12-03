@@ -74,9 +74,16 @@ export function publicSite(site: SiteConfig): PublicSite {
 }
 
 /**
+ * The one part of a platform domain sites may use: `<name>.showcase.tribes.build`. Every other name
+ * under a platform domain (dev.tribes.build, staging.tribes.build and so on) belongs to the platform.
+ */
+export const SHOWCASE_SUBDOMAIN = 'showcase';
+
+/**
  * Parses every site and checks that ids and hosts are unique and that no site claims a platform
- * host (one of `platformOrigins`, or its www. name). Throws with the site's file on the first
- * problem, so a bad site.json fails codegen and the build, never a request.
+ * host: one of `platformOrigins`, or any name under it except `*.showcase.<platform domain>`.
+ * Throws with the site's file on the first problem, so a bad site.json fails codegen and the
+ * build, never a request.
  */
 export function parseSiteSources(
   sources: ReadonlyArray<{ file: string; config: unknown }>,
@@ -85,12 +92,16 @@ export function parseSiteSources(
   const sites: SiteConfig[] = [];
   const seenIds = new Map<string, string>();
   const seenHosts = new Map<string, string>();
-  const platformHosts = new Set(
-    platformOrigins.flatMap((origin) => {
-      const host = new URL(origin).hostname;
-      return [host, `www.${host}`];
-    })
-  );
+  const platformHosts = platformOrigins.map((origin) => new URL(origin).hostname);
+  const platformProblem = (host: string) => {
+    for (const platform of platformHosts) {
+      if (host === platform || host === `www.${platform}`) return `"${host}" is the platform's own host`;
+      if (host.endsWith(`.${platform}`) && !host.endsWith(`.${SHOWCASE_SUBDOMAIN}.${platform}`)) {
+        return `"${host}" is under the platform's domain; sites may use only *.${SHOWCASE_SUBDOMAIN}.${platform}`;
+      }
+    }
+    return null;
+  };
 
   for (const { file, config } of sources) {
     const parsed = siteConfigSchema.safeParse(config);
@@ -104,7 +115,8 @@ export function parseSiteSources(
     if (seenIds.has(site.id)) throw new Error(`${file}: id "${site.id}" is also used by ${seenIds.get(site.id)}.`);
     seenIds.set(site.id, file);
     for (const host of [...site.hosts, ...site.devHosts]) {
-      if (platformHosts.has(host)) throw new Error(`${file}: host "${host}" is the platform's own host.`);
+      const problem = platformProblem(host);
+      if (problem) throw new Error(`${file}: host ${problem}.`);
       if (seenHosts.has(host)) throw new Error(`${file}: host "${host}" is also used by ${seenHosts.get(host)}.`);
       seenHosts.set(host, file);
     }

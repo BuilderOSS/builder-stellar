@@ -30,14 +30,14 @@ Each site is one folder under `sites/` at the repository root:
 | `name` | The site's name. |
 | `network` | `testnet`, `public`, or `local`, as `NEXT_PUBLIC_NETWORK` names them. A deployment serves only the sites on its own network; `SITE_ID` naming a site on another network fails. |
 | `daoId` | The tribe's Token contract address. Never its slug: a tribe can change its slug by vote, and the site keeps working. |
-| `hosts` | Public host names that serve the site. Bare names: no scheme, port, or path; at most 59 characters (wallet sign-in writes `<host> auth` into a 64-byte field); never the platform's own host. |
+| `hosts` | Public host names that serve the site. Bare names: no scheme, port, or path; at most 59 characters (wallet sign-in writes `<host> auth` into a 64-byte field); never the platform's own host, and under `tribes.build` only `*.showcase.tribes.build`. |
 | `devHosts` | Local names under `.localhost`, for development and browser walkthroughs. |
 | `sections.enabled` | The sections the site shows: `vote`, `auction`, `market`, `treasury`, `members`, `claims`. Unset shows every section. |
 | `sections.labels` | Menu labels to use instead of the defaults. |
 
 A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. For now `sections` controls the menu only: a hidden section's pages still open from a direct link. Home, Setup (before launch), and Manage (for people who can manage) are always available.
 
-`pnpm --dir apps/web codegen` checks every `site.json` and collects them into `apps/web/src/config/sites.generated.ts` (`scripts/generate-site-registry.mjs`, using `parseSiteSources()` in `src/lib/site-config/schema.ts`). A bad file stops codegen, so it fails the build before it can reach a request; `src/lib/site-config/registry.test.ts` checks the sites again in CI. Ids and hosts must be unique, and no site may claim the platform's own host.
+`pnpm --dir apps/web codegen` checks every `site.json` and collects them into `apps/web/src/config/sites.generated.ts` (`scripts/generate-site-registry.mjs`, using `parseSiteSources()` in `src/lib/site-config/schema.ts`). A bad file stops codegen, so it fails the build before it can reach a request; `src/lib/site-config/registry.test.ts` checks the sites again in CI. Ids and hosts must be unique, no site may claim the platform's own host, and under `tribes.build` sites may use only `*.showcase.tribes.build` names (other subdomains, such as `dev.tribes.build`, belong to the platform).
 
 To try a site locally, add a dev host, run codegen, start the app and open `http://<dev host>:<port>/`. Browsers resolve every `*.localhost` name to this computer.
 
