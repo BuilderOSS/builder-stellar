@@ -8,10 +8,13 @@ import { Button, Text } from '@/components/ui';
 import { useDeadlineClock } from '@/hooks/use-deadline-clock';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatClaimDate } from '@/lib/minter/display';
-import { anyMemberScored, NqgSyncError, syncNqg, type SyncResult, type SyncStep, variant } from '@/lib/nqg-sync';
-import { nqgSyncApi, readHoldersAndScores } from '@/lib/nqg-sync-chain';
+import { anyMemberScored, NqgSyncError, syncNqg, type SyncResult, type SyncStep } from '@/lib/nqg-sync';
+import { nqgSyncApi, readHoldersAndScores, readSyncStatus } from '@/lib/nqg-sync-chain';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
+
+/** Nothing to bring in: the round that counts is NQG's latest. */
+export const UP_TO_DATE = 'Up to date: NQG’s latest round already counts.';
 
 const wrap = css({ display: 'grid', gap: '2', justifyItems: 'start' });
 /**
@@ -26,7 +29,7 @@ export function syncResultText(result: SyncResult, now = Math.floor(Date.now() /
     case 'activated':
       return 'Scores brought in. Members now have voting power.';
     case 'up-to-date':
-      return 'Scores are up to date.';
+      return UP_TO_DATE;
     case 'waiting':
       return result.activatesAt <= now
         ? 'Scores copied. The network hasn’t reached the end of the wait yet. Try Finish again in a minute.'
@@ -59,13 +62,16 @@ export function NqgScoresAction({
   token,
   adapter,
   nqgSource,
-  onSynced
+  onSynced,
+  mode = 'setup'
 }: {
   config: DaoNetworkConfig;
   token: string;
   adapter: string;
   nqgSource: string;
   onSynced: () => void;
+  /** 'setup' in the launch checklist; 'manage' on Voting rules, for each new NQG round after launch. */
+  mode?: 'setup' | 'manage';
 }) {
   const session = useAuthSessionStore();
   const tx = useTransactionFeedback(config.name);
@@ -73,25 +79,28 @@ export function NqgScoresAction({
   const [progress, setProgress] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const lock = useRef(false);
-  // Where a sync started earlier stands: a staged epoch waiting out the delay is shown on return.
-  const pending = useSWR(['nqg-pending', adapter, config.rpcUrl], async () => {
-    const api = await nqgSyncApi(config, null, adapter);
-    const id = await api.pendingEpoch();
-    if (id === null) return null;
-    const epoch = await api.epoch(id);
-    if (variant(epoch.state) !== 'Staged') return { id, activatesAt: null };
-    return { id, activatesAt: Number(epoch.staged_at) + (await api.activationDelay()) };
+  // Where a sync started earlier stands (a staged epoch waiting out the delay), or that there's nothing new.
+  const status = useSWR(['nqg-sync-status', adapter, config.rpcUrl], () => readSyncStatus(config, adapter), {
+    revalidateOnFocus: true
   });
+  const pending = status.data?.pending ?? null;
 
   const address = session.authStatus === 'authenticated' ? session.address : null;
   const canSign =
     Boolean(address) && !session.walletNetworkIssue && session.walletNetworkPassphrase === config.passphrase;
-  const staged = pending.data?.activatesAt != null;
+  const staged = pending?.activatesAt != null;
   // Re-renders when the delay ends, so Finish turns on without a reload.
-  const finishAt = staged ? pending.data!.activatesAt! + FINISH_GRACE_SECONDS : null;
+  const finishAt = staged ? pending!.activatesAt! + FINISH_GRACE_SECONDS : null;
   const now = useDeadlineClock(finishAt);
-  const label = staged ? 'Finish bringing in scores' : pending.data ? 'Continue copying scores' : 'Bring in scores';
+  const label = staged
+    ? 'Finish bringing in scores'
+    : pending
+      ? 'Continue copying scores'
+      : mode === 'manage'
+        ? 'Bring in new scores'
+        : 'Bring in scores';
   const tooEarly = finishAt !== null && finishAt > now;
+  const upToDate = Boolean(status.data?.upToDate);
 
   async function run() {
     if (!address || lock.current) return;
@@ -99,12 +108,14 @@ export function NqgScoresAction({
     setBusy(true);
     setMessage(null);
     try {
-      if (!pending.data) {
+      if (!pending) {
         // Copying a round that scores no member leaves an epoch that can never count: check first.
-        const { holders, scores, published } = await readHoldersAndScores(config, token, nqgSource);
-        if (published && !anyMemberScored(holders, scores)) {
+        const members = await readHoldersAndScores(config, token, nqgSource);
+        if (members?.published && !anyMemberScored(members.holders, members.scores)) {
           setMessage(
-            'None of your members has an NQG score yet. Mint founder tokens to accounts that NQG has scored, then try again.'
+            mode === 'manage'
+              ? 'None of your members has a score in NQG’s current round, so it would give no one voting power.'
+              : 'None of your members has an NQG score yet. Mint founder tokens to accounts that NQG has scored, then try again.'
           );
           return;
         }
@@ -124,7 +135,7 @@ export function NqgScoresAction({
       if (error instanceof NqgSyncError) setMessage(error.message);
     } finally {
       setProgress(null);
-      void pending.mutate();
+      void status.mutate();
       lock.current = false;
       setBusy(false);
     }
@@ -133,17 +144,27 @@ export function NqgScoresAction({
   return (
     <div className={wrap}>
       <Text color="ink.muted">
-        Copies NQG&apos;s current scores into your tribe&apos;s vote source. Your wallet asks you to approve each step,
-        and you pay only the network fees. Only accounts that hold a membership now get voting power.
+        {mode === 'manage'
+          ? 'When NQG publishes a new round, anyone can bring it in. It counts once the wait has passed, and a proposal always uses the scores that counted when it was made.'
+          : 'Copies NQG’s current scores into your tribe’s vote source.'}{' '}
+        Your wallet asks you to approve each step, and you pay only the network fees. Only accounts that hold a
+        membership at the time get voting power.
       </Text>
       {staged && !message ? (
         <Text color="ink.muted">
           {tooEarly
-            ? `Scores copied. They can count from ${formatClaimDate(pending.data!.activatesAt!) ?? 'later'}. Come back then and select Finish.`
+            ? `Scores copied. They can count from ${formatClaimDate(pending!.activatesAt!) ?? 'later'}. Come back then and select Finish.`
             : 'Scores copied. Select Finish to make them count.'}
         </Text>
       ) : null}
-      <Button variant="primary" size="sm" disabled={!canSign || tooEarly} loading={busy} onClick={() => void run()}>
+      {upToDate && !message ? <Text color="ink.muted">{UP_TO_DATE}</Text> : null}
+      <Button
+        variant={mode === 'manage' ? 'secondary' : 'primary'}
+        size="sm"
+        disabled={!canSign || tooEarly || upToDate}
+        loading={busy}
+        onClick={() => void run()}
+      >
         {label}
       </Button>
       {progress ? <Text color="ink.muted">{progress}</Text> : null}

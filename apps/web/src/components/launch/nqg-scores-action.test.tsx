@@ -2,13 +2,23 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ pending: null as null | { id: number; activatesAt: number | null }, auth: true }));
-vi.mock('swr', () => ({ default: () => ({ data: state.pending, mutate: vi.fn() }) }));
+const state = vi.hoisted(() => ({
+  pending: null as null | { id: number; activatesAt: number | null },
+  upToDate: false,
+  auth: true
+}));
+vi.mock('swr', () => ({
+  default: () => ({ data: { pending: state.pending, upToDate: state.upToDate }, mutate: vi.fn() })
+}));
 vi.mock('@/lib/transaction-feedback', () => ({
   useTransactionFeedback: () => ({ start: vi.fn(), success: vi.fn(), fail: vi.fn() })
 }));
 vi.mock('@/hooks/use-deadline-clock', () => ({ useDeadlineClock: () => 1_000 }));
-vi.mock('@/lib/nqg-sync-chain', () => ({ nqgSyncApi: vi.fn(), readHoldersAndScores: vi.fn() }));
+vi.mock('@/lib/nqg-sync-chain', () => ({
+  nqgSyncApi: vi.fn(),
+  readHoldersAndScores: vi.fn(),
+  readSyncStatus: vi.fn()
+}));
 vi.mock('@/stores/auth-session-store', () => ({
   useAuthSessionStore: () => ({
     authStatus: state.auth ? 'authenticated' : 'anonymous',
@@ -67,5 +77,20 @@ describe('Bring in scores', () => {
     state.auth = false;
     state.pending = null;
     expect(renderToStaticMarkup(<NqgScoresAction {...props} />)).toContain('Connect a wallet');
+    state.auth = true;
+  });
+
+  it('after launch, offers each new round, and nothing when NQG has none', () => {
+    state.pending = null;
+    state.upToDate = false;
+    const fresh = renderToStaticMarkup(<NqgScoresAction {...props} mode="manage" />);
+    expect(fresh).toContain('Bring in new scores');
+    expect(fresh).toContain('When NQG publishes a new round, anyone can bring it in.');
+    expect(fresh).not.toMatch(/<button[^>]*disabled/);
+    state.upToDate = true;
+    const current = renderToStaticMarkup(<NqgScoresAction {...props} mode="manage" />);
+    expect(current).toContain('Up to date: NQG’s latest round already counts.');
+    expect(current).toMatch(/<button[^>]*disabled/);
+    state.upToDate = false;
   });
 });
