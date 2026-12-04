@@ -25,8 +25,8 @@ export type TribeHealth = {
 
 export type TribeRow =
   | { tribe: PlatformTribe; state: 'loading' }
-  | { tribe: PlatformTribe; state: 'error'; error: string }
-  | { tribe: PlatformTribe; state: 'ready'; health: TribeHealth };
+  | { tribe: PlatformTribe; state: 'error'; error: string; checked?: number }
+  | { tribe: PlatformTribe; state: 'ready'; health: TribeHealth; checked?: number };
 
 /** The worst class of a tribe's storage, as the Renewal tab rates each one. */
 export function summarizeTribe(report: Pick<RenewalReport, 'inventory'>): TribeHealth {
@@ -84,6 +84,15 @@ export function sortTribeRows(rows: TribeRow[]): TribeRow[] {
   });
 }
 
+/**
+ * While checks are still running, the rows that have finished in the order they finished, so a new
+ * result only ever adds a row at the end and nothing already on screen moves.
+ */
+export function rowsInCheckOrder(rows: TribeRow[]): TribeRow[] {
+  const order = (row: TribeRow) => (row.state === 'loading' ? 0 : (row.checked ?? 0));
+  return rows.filter((row) => row.state !== 'loading').sort((a, b) => order(a) - order(b));
+}
+
 /** Ready rows at "Renew soon" or worse, plus rows that could not be read. */
 export function needsRenewal(row: TribeRow) {
   return row.state === 'error' || (row.state === 'ready' && row.health.status !== 'healthy');
@@ -132,7 +141,11 @@ async function fetchTribes(): Promise<PlatformTribe[]> {
 export function usePlatformTribes(config: PlatformConfig) {
   const [rows, setRows] = useState<TribeRow[] | null>(null);
   const [listError, setListError] = useState('');
+  // True once a full pass of checks has finished; a single retry afterwards doesn't unset it.
+  const [settled, setSettled] = useState(false);
   const generation = useRef(0);
+  // Counts finished checks, so rows can be shown in the order their results arrived.
+  const finished = useRef(0);
 
   const check = useCallback(
     async (tribe: PlatformTribe, run: number) => {
@@ -142,13 +155,15 @@ export function usePlatformTribes(config: PlatformConfig) {
       };
       update({ tribe, state: 'loading' });
       try {
+        const health = summarizeTribe(await loadRenewalReport(tribeReportConfig(config, tribe)));
+        update({ tribe, state: 'ready', health, checked: ++finished.current });
+      } catch (error) {
         update({
           tribe,
-          state: 'ready',
-          health: summarizeTribe(await loadRenewalReport(tribeReportConfig(config, tribe)))
+          state: 'error',
+          error: error instanceof Error ? error.message : String(error),
+          checked: ++finished.current
         });
-      } catch (error) {
-        update({ tribe, state: 'error', error: error instanceof Error ? error.message : String(error) });
       }
     },
     [config]
@@ -161,13 +176,16 @@ export function usePlatformTribes(config: PlatformConfig) {
         async (tribes) => {
           if (run !== generation.current) return;
           setListError('');
+          setSettled(false);
           setRows(tribes.map((tribe) => ({ tribe, state: 'loading' })));
           await eachLimited(tribes, TRIBE_CHECK_CONCURRENCY, (tribe) => check(tribe, run));
+          if (run === generation.current) setSettled(true);
         },
         (error: unknown) => {
           if (run !== generation.current) return;
           setListError(error instanceof Error ? error.message : String(error));
           setRows((current) => current ?? []);
+          setSettled(true);
         }
       ),
     [check]
@@ -181,5 +199,5 @@ export function usePlatformTribes(config: PlatformConfig) {
 
   const retry = useCallback((tribe: PlatformTribe) => void check(tribe, generation.current), [check]);
   const checked = rows?.filter((row) => row.state !== 'loading').length ?? 0;
-  return { rows, listError, refresh, retry, checked, total: rows?.length ?? 0 };
+  return { rows, listError, refresh, retry, checked, settled, total: rows?.length ?? 0 };
 }

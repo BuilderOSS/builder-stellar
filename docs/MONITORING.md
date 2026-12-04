@@ -67,12 +67,14 @@ The timestamp helper accepts epoch milliseconds, epoch seconds, ISO timestamps, 
 
 ## Platform page
 
-`/platform` is the operator's view, readable by anyone and linked from the You sheet only for the Manager admin:
+`/platform` is the operator's view, readable by anyone and linked from the You sheet only for the Manager admin. It is
+an overview (one status tile per area, what needs attention, and Flag it) with a page per area beside it, under one
+layout that loads the chain data once, so moving between them keeps what is loaded:
 
-- **Shared storage:** shared code, the registry records and the Manager instance, rated against the platform thresholds (renew soon under 60 days, renew now under 14). The admin gets a price and renews from the page; values at or under the contracts' own 4-day code bump are refused.
-- **Tribes:** every tribe of this deployment, checked from chain three at a time and sorted worst first, each linking to its Renewal tab. A renewal (`ExtendFootprintTTL`) emits no event, so when a tribe last renewed is not observable; the earliest expiry is shown instead.
-- **Registry and factory:** registered versions (listed from the index, re-checked on chain), what new tribes get, the factory switch, the upgrade notice and the admin.
-- **Flag it** (admin only, where Flag it is set up): how many flags are new and seen, the newest three, and a link to the inbox at `/platform/feedback`. Unlike the rest of the page, the inbox holds private data, so the server checks the signed-in account against the Manager's admin and shows anyone else a 404. See [Flag it](FLAG_IT.md).
+- **Shared storage** (`/platform/storage`): shared code, the registry records and the Manager instance, rated against the platform thresholds (renew soon under 60 days, renew now under 14). The admin gets a price and renews from the page; values at or under the contracts' own 4-day code bump are refused.
+- **Tribes** (`/platform/tribes`): every tribe of this deployment, checked from chain three at a time, each linking to its Renewal tab. It opens on the ones that need renewal, with a name search. During the first pass, results join the end of the list in the order they arrive, so rows on screen never move; once the pass finishes, the list sorts worst first. A renewal (`ExtendFootprintTTL`) emits no event, so when a tribe last renewed is not observable; the earliest expiry is shown instead.
+- **Registry** (`/platform/registry`) and **Factory and admin** (`/platform/factory`): registered versions by module (listed from the index, re-checked on chain) and what new tribes get; the factory switch, the upgrade notice and the admin.
+- **Flag it** (admin only, where Flag it is set up): on the overview, how many flags are new and seen, the newest three, and a link to the inbox at `/platform/feedback`, which is also in the Platform pages' list. Unlike the other pages, the inbox holds private data, so the server checks the signed-in account against the Manager's admin and shows anyone else a 404. See [Flag it](FLAG_IT.md).
 
 ## Maintenance and investigation
 

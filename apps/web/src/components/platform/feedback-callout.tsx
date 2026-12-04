@@ -2,11 +2,12 @@
 
 import { Flag } from 'lucide-react';
 import type { Route } from 'next';
-import { css } from 'styled-system/css';
 
-import { Chip, ListRow, Section } from '@/components/ui';
+import { Card, Chip, ListRow, Section } from '@/components/ui';
 import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { firstLine, KIND_LABEL, shortAddress } from '@/lib/feedback/rules';
+
+import { listCard } from './styles';
 
 const INBOX = '/platform/feedback';
 
@@ -22,7 +23,7 @@ export function FeedbackCallout({ address }: { address: string | null }) {
   const { counts, newest } = summary;
   return (
     <Section id="flag-it" title="Flag it" description="What testers flagged on this site.">
-      <div className={css({ display: 'grid' })}>
+      <Card className={listCard}>
         <ListRow
           href={INBOX}
           media={<Flag aria-hidden="true" />}
@@ -38,7 +39,7 @@ export function FeedbackCallout({ address }: { address: string | null }) {
             meta={`${KIND_LABEL[f.kind]}, ${f.path}, ${shortAddress(f.reporter)}`}
           />
         ))}
-      </div>
+      </Card>
     </Section>
   );
 }

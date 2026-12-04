@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 
 import { PlatformOverview } from '@/components/platform/platform-overview';
 
-// Public chain data, but an operator page: linked only for the platform admin, kept out of search.
-export const metadata: Metadata = { title: 'Platform', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Platform' };
 
-/** The operator's page: shared storage, every tribe's storage, the registry and the factory. */
+/** The operator's overview: one status per area, what needs attention, and Flag it. */
 export default function PlatformPage() {
   return <PlatformOverview />;
 }
