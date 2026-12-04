@@ -16,5 +16,6 @@ The three showcase sites run on testnet tribes of the builder Manager, one per p
 | `auctions/` | Builder Auctions, with a copper theme that opens in dark, and its own logo and icons | `auctions-public` | `http://auctions.localhost:<port>/` |
 | `club/` | Builder Claims (members-only), with a plum theme that follows the device's setting, and its own logo and icons | `invite-only` | `http://club.localhost:<port>/` |
 
-Their public hosts are `<folder>.showcase.tribes.build`. To start a new site, copy a preset's
+Their public hosts are `<folder>.showcase.tribes.build`. After a testnet reset, `pnpm deploy:showcase` recreates the three tribes and
+rewrites each `daoId` ([docs/WHITE_LABEL_SITES.md](../docs/WHITE_LABEL_SITES.md#after-a-testnet-reset)). To start a new site, copy a preset's
 `site/` folder here rather than one of these.

@@ -31,7 +31,7 @@ import {
 import { feeBpsFromPercent, feePercentText } from '@/lib/marketplace/amount';
 import { marketplaceAsset, marketplaceAssetCodes } from '@/lib/marketplace/readiness';
 
-import { gateCallArg, gateFields, gateFromAction } from './gate-actions';
+import { gateCallArg, gateFields, gateFromAction, marketSaleGatesPrecondition } from './gate-actions';
 import type { ActionHandler, FormContext, ValidationResult } from './types';
 
 type EmptyDraft = Record<string, never>;
@@ -616,7 +616,9 @@ export const openPoolHandler: ActionHandler<OpenPoolDraft> = {
       String(Number(data.periodHours.trim()) * 3600),
       gateCallArg(data.gate ?? OPEN_GATE_DRAFT)
     ]
-  })
+  }),
+  // A market released before private sales has no gate argument: it is upgraded first.
+  checkPreconditions: marketSaleGatesPrecondition
 };
 
 function poolIdHandler(

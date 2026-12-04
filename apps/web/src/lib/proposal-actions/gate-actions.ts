@@ -11,7 +11,7 @@ import {
 import { gateDraftError, OPEN_GATE_DRAFT } from '@/components/sale-gates/sale-gate-fields';
 import { GATE_LABEL, type SaleGateKind } from '@/lib/sale-gates/gate';
 
-import type { ActionHandler, ProposalQueuedAction, ValidationResult } from './types';
+import type { ActionHandler, FormContext, PreconditionResult, ProposalQueuedAction, ValidationResult } from './types';
 
 type GateType = 'set-bid-gate' | 'set-pool-gate' | 'set-resale-gate';
 
@@ -46,6 +46,21 @@ export function gateText(action: ProposalQueuedAction) {
   return gate.kind === 'allowlist'
     ? `${GATE_LABEL.allowlist.toLowerCase()} (${gate.treeUri})`
     : GATE_LABEL[gate.kind].toLowerCase();
+}
+
+/** A Marketplace released before private sales has no sale gates (no `pool_gate`). */
+export const MARKET_NEEDS_SALE_GATES =
+  'This tribe’s market is an earlier release without sale gates, so it cannot take this change. Upgrade it in Manage → Contract upgrades first.';
+
+/**
+ * Opening a pool or changing a market gate needs a market with sale gates: proposals are encoded
+ * for the current release, whose calls carry the gate. Only a known earlier release is refused;
+ * while the read is pending or failed, the form stays open as before.
+ */
+export function marketSaleGatesPrecondition(context: FormContext): PreconditionResult {
+  return context.marketHasSaleGates === false
+    ? { canExecute: false, reason: MARKET_NEEDS_SALE_GATES }
+    : { canExecute: true };
 }
 
 function invalid(field: string, message: string): ValidationResult {
@@ -88,7 +103,8 @@ function gateHandler(type: GateType, label: string, description: string): Action
           args: [Number(String(data.poolId ?? '').trim()), gateCallArg(data)]
         };
       return { target: context.config.marketplaceContractId, function: 'set_resale_gate', args: [gateCallArg(data)] };
-    }
+    },
+    ...(type === 'set-bid-gate' ? {} : { checkPreconditions: marketSaleGatesPrecondition })
   };
 }
 

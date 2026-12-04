@@ -27,7 +27,7 @@ vi.mock('@/lib/minter/open-lists', async (importOriginal) => ({
 vi.mock('@/lib/names/resolve-name', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/names/resolve-name')>()),
   resolveName: work,
-  ownsName: work
+  addressName: work
 }));
 vi.mock('@/lib/goldsky', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/goldsky')>()),
@@ -37,6 +37,7 @@ vi.mock('@/lib/goldsky', async (importOriginal) => ({
 import { API_RATE_LIMITS, limitApiRequest, type LimitedRoute } from '@/lib/api-rate-limit';
 
 import { GET as claimHistory } from './dao/[daoId]/claims/history/route';
+import { GET as claimInvites } from './dao/[daoId]/claims/invites/route';
 import { GET as claimLists } from './dao/[daoId]/claims/lists/route';
 import { POST as claimPrepare } from './dao/[daoId]/claims/prepare/route';
 import { GET as claims } from './dao/[daoId]/claims/route';
@@ -80,6 +81,11 @@ describe.each<[string, LimitedRoute, (ip: string) => Promise<Response>]>([
   ['GET claims', 'claims', (ip) => claims(get(ip), dao)],
   ['GET claims/history', 'claims', (ip) => claimHistory(get(ip), dao)],
   ['GET claims/lists', 'claims', (ip) => claimLists(get(ip), dao)],
+  [
+    'GET claims/invites',
+    'claims',
+    (ip) => claimInvites(get(ip, `/api/x?root=${'ab'.repeat(32)}&treeUri=ipfs://bafytree`), dao)
+  ],
   ['GET /api/goldsky/health', 'health', (ip) => goldskyHealth(get(ip))],
   ['GET /api/names', 'names', (ip) => names(get(ip, '/api/names?q=alice.xlm'))],
   [

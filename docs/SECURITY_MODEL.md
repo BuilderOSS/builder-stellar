@@ -550,7 +550,7 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
-| Name lookups and name ownership (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
+| Name lookups and the connected account's name (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
 Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
@@ -625,12 +625,31 @@ pointed elsewhere after the draft cannot change where a proposal sends anything.
   exchange's shared account would not reach the person.
 
 Results are cached per server instance for 2 minutes; failures are not cached and answer
-`unavailable`. There is no reverse lookup: the app never shows a name in place of an address.
+`unavailable`.
 
-`GET /api/names/owner?address=` reads the name NFT's `balance` (`nameNft` in `config/names.ts`)
-and says only whether the address owns a name, never which one. The You sheet uses it to show
-its "Get a .xlm name" link only to addresses that own none; the link stays hidden while the
-check loads or if it fails. The answer is cached for 10 minutes.
+**Your own name, in place of your address.** `GET /api/names/owner?address=[&token=]` returns
+the `.xlm` name the top bar and the You sheet show for the connected account
+(`apps/web/src/lib/names/owned-names.ts`). The registry has no usable reverse lookup: its
+reverse registrar still reads the retired V1 registry. So the lookup goes through the name NFT
+(`nameNft` in `config/names.ts`), which stores each token's node, and the registry record at that
+node, which holds the name. A name shows for an address only when the address **owns its NFT**
+and the name **points to the address**, has not expired, and its record names that token.
+Pointing alone proves nothing, since anyone can point a name they own at someone else's address.
+
+- The first lookup for an address reads its NFT balance; if it is above zero, the owner of every
+  token is read (a few hundred keys, in batches of 200) and the oldest qualifying name is chosen.
+  The owners are cached for an hour, and read again sooner when an address's live balance
+  disagrees with them (it bought, sold or burned a name), at most every 30 seconds.
+- The browser remembers the name it was shown and sends its token as `token` next time. The
+  server checks only that token (owner, then record) and keeps the name while it still holds;
+  otherwise it falls back to the first lookup. The hint is never trusted: a token the address does
+  not own is ignored.
+- Off mainnet, a contract address (C…) never has a name, as with forward lookups.
+- Answers are cached per server instance for 2 minutes. A failed read returns 503 and is not
+  cached; the app then shows the short address.
+
+The You sheet shows its "Get a .xlm name" link only once the lookup has answered with no name; it
+stays hidden while the lookup loads or if it fails.
 
 `.xlm` always means Soroban Domains. XLM Domains (xlm.domains) keeps a separate list of `.xlm`
 names, some of which point elsewhere, and serves them by federation as `name*xlm.domains`, so

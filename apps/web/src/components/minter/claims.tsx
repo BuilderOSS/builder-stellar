@@ -70,6 +70,7 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import { ClaimListDraftForm } from './allocation-draft';
 import styles from './claims-styles';
+import { DownloadInviteLinks } from './download-invite-links';
 import { FounderSupply } from './founder-supply';
 
 type Entry = { amount: string; proof: string[] };
@@ -838,6 +839,9 @@ function ClaimListCard({
         </div>
       ) : null}
       {inviteLink && phase === 'open' ? <CopyInviteLink path={inviteLink} /> : null}
+      {admin && (phase === 'open' || phase === 'paused') ? (
+        <DownloadInviteLinks root={list.root} treeUri={list.treeUri} />
+      ) : null}
       {drive ? <ReleaseSlug disabled={disabled} /> : null}
       <Disclosure title="List details">
         <p className={styles.address}>Root: {list.root}</p>
