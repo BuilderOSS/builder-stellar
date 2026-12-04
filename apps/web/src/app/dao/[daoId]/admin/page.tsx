@@ -42,7 +42,7 @@ function AccessChip({ access }: { access: ManageAccess }) {
 /** "Required for launch" until the checklist has the step done (BUG-CAP-11); SWR shares the read. */
 function LaunchStepChip({ daoId, config, step }: { daoId: string; config: DaoNetworkConfig; step: string }) {
   const { plan } = useLaunchPlan(daoId, config);
-  const done = plan.required.some((item) => item.id === step && item.status === 'done');
+  const done = plan.live || plan.required.some((item) => item.id === step && item.status === 'done');
   return done ? <Chip tone="success">Done</Chip> : <Chip tone="warning">Required for launch</Chip>;
 }
 
