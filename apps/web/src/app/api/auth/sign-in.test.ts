@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMessage } from '@/lib/auth/message';
 import { assertSignableSep10Challenge } from '@/lib/auth/sep10-proof';
 import type { AuthChallengeResponse, Sep10ChallengeResponse } from '@/lib/auth/types';
+import { sharedStore } from '@/lib/shared-store';
 
 /**
  * Both sign-in paths through the real route handlers, with a real sealed session cookie. Only the
@@ -317,6 +318,26 @@ describe('session lifetime', () => {
     mocks.loadAccount.mockRejectedValue(notFound());
     expect((await signInSep53()).status).toBe(200);
     expect((await logout(post('/api/auth/logout', {}))).status).toBe(200);
+    expect((await session()).authenticated).toBe(false);
+  });
+
+  it('logout revokes the session, so a copy of its cookie taken earlier no longer signs in', async () => {
+    mocks.loadAccount.mockRejectedValue(notFound());
+    expect((await signInSep53()).status).toBe(200);
+    const copy = new Map(mocks.jar);
+    expect((await logout(post('/api/auth/logout', {}))).status).toBe(200);
+    for (const [name, value] of copy) mocks.jar.set(name, value);
+    expect((await session()).authenticated).toBe(false);
+  });
+
+  it('refuses sign-in with 503 when the replay store cannot be reached', async () => {
+    mocks.loadAccount.mockRejectedValue(notFound());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = await sharedStore();
+    vi.spyOn(store, 'claimChallenge').mockRejectedValueOnce(new Error('connection refused'));
+    const response = await signInSep53();
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe('AUTH_STORE_UNAVAILABLE');
     expect((await session()).authenticated).toBe(false);
   });
 });

@@ -99,7 +99,9 @@ SQL
 # app_writer: the web app's only write access, to its own data in appdata.
 # Each table is granted on its own, so a new table stays closed until it is
 # listed here. Flag it reports are updated (triage) but never deleted; testers
-# are added and removed; the audit trail is insert-only. The ledger is the
+# are added and removed; the audit trail is insert-only; the shared-state rows
+# (counters, challenges, revocations) expire, so the app updates and deletes
+# them. The app uses the shared state only once these grants exist. The ledger is the
 # owner's alone. app_server and goldsky_writer get nothing here. Skipped until
 # the appdata track has run.
 # ---------------------------------------------------------------------------
@@ -117,6 +119,13 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA appdata TO app_writer;
 GRANT SELECT, INSERT, UPDATE ON appdata.feedback_reports TO app_writer;
 GRANT SELECT, INSERT ON appdata.feedback_screenshots TO app_writer;
 GRANT SELECT, INSERT, DELETE ON appdata.feedback_testers TO app_writer;
+-- Shared state (0002), when it has been applied
+DO $$ BEGIN
+  IF to_regclass('appdata.rate_counters') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON appdata.rate_counters, appdata.auth_challenges,
+      appdata.session_revocations TO app_writer;
+  END IF;
+END $$;
 SQL
 else
   echo -e "${YELLOW}No appdata schema yet: run ./db/appdata/migrate.sh, then this script again${NC}"

@@ -341,9 +341,14 @@ local development over HTTP. Both are `HttpOnly` and `SameSite=Lax`. A session e
 (`GET /api/auth/session`) re-issues it, at most every 15 minutes, so a session in use
 continues, but every session ends 3 days after sign-in. Only that route re-issues the
 cookie, because a response to a request sent before a logout could otherwise restore
-the session. The server keeps no list of sessions, so one session can't be revoked on
-its own: logout clears the cookie in that browser, and a copy taken earlier stays valid
-until one of those limits. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
+the session. Each sign-in puts a random session id in the cookie, and the server checks
+a list of revoked sessions on every request that reads the session. Logout revokes its
+session before it clears the cookie, and an operator can revoke one session id, or every
+session an account signed in before then (`pnpm sessions`). With the shared store
+([the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)),
+a revoked session stops working on every server instance; with the memory store, only on
+the instance that revoked it, so elsewhere a copy of the cookie taken earlier stays valid
+until one of those limits. If the list can't be read, the session counts as not revoked. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
 as `{"2":"<new>","1":"<old>"}`. New cookies are sealed with the highest number and
 cookies sealed with any listed number still open, so adding a higher number rotates the
 secret without signing anyone out. Removing a number ends every session sealed with it,
@@ -379,14 +384,20 @@ come from the same server response, and time bounds are left to the server, so a
 browser with a wrong clock can still sign in. Every transaction the wallet signs
 passes the fee guard, which also refuses a transaction whose fee it can't read.
 
-Challenge replay bookkeeping and the sign-in rate limits are kept in each server
-instance's memory. There is no shared store: another instance doesn't see a used
-challenge or a client's count, so the limits slow a client down rather than cap the
-deployment. Every in-process store is bounded: the rate limits and upload counts at about
+Challenge replay bookkeeping and the sign-in rate limits are kept in a store with two
+implementations: each server instance's memory, the default, and the appdata database,
+which every instance shares once `APP_WRITER_DATABASE_URL` is set and appdata migration
+0002 and its grants are applied. In memory, another instance doesn't see a used challenge
+or a client's count, so the limits slow a client down rather than cap the deployment;
+shared, a used challenge is known everywhere and a limit holds for the deployment. When
+the shared store can't be reached, the rate limits count in memory, sign-in refuses with
+503 rather than check a challenge it can't record, and uploads refuse with 503. Every
+in-process store is bounded: the rate limits and upload counts at about
 10,000 entries, the read cache at 2,000 entries and an estimated 128 MB, and challenge
 replay by the challenge's 5-minute expiry (see
 [the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). Sign-in deletes the challenge from the cookie it returns, so a replay needs
-the older cookie, within the challenge's 5 minutes, on another instance. The limits
+the older cookie, within the challenge's 5 minutes, on another instance (with the memory
+store). The limits
 count per client address, read from one trusted header: `x-vercel-forwarded-for` on
 Vercel, or the header named in `TRUSTED_CLIENT_IP_HEADER` behind another proxy. The
 app reads the last address in that header, the one the nearest proxy added, so name a
@@ -409,6 +420,10 @@ governance or price change before confirmation makes the call fail (7714, 7712,
 Proposal submission uses target-specific generated specs and explicit registered
 SAC transfer encoding. Unsupported external ABIs, scalar batch-mint shapes, unsafe
 integers, proposal-ID mismatch, or unavailable live state disable submission.
+Voting on, queueing, and executing an indexed proposal re-encode its calls from the
+typed arguments the chain emitted (`app.proposal_detail.args_typed`), whatever the
+callee, and the Governor's `get_proposal_id` must return the proposal's ID before
+anything is signed; a value that can't be read, or a mismatch, disables submission.
 Execution receipt checks bind Treasury, Governor, proposal and ordered calls; a
 missing indexed receipt is not evidence of failed execution.
 
@@ -453,7 +468,9 @@ timed-out lookup refuses, it never passes; an unfunded result is remembered for 
 minute). A key costs nothing; a funded account holds the base reserve on mainnet, but
 on testnet Friendbot funds accounts for free, so there the funded check costs an
 abuser one Friendbot call per key and the limits are per account. There is no
-deployment-wide upload budget, and the checks and counts are per server instance.
+deployment-wide upload budget unless `UPLOAD_BUDGET_PER_HOUR` is set (then
+`generate-jwt` and `pinata-url` together start at most that many uploads an hour), and the
+counts are per server instance until the shared store is set up.
 Upload tokens name the account they were issued to and only that account completes
 them, until they expire (they are not single-use). `complete` and `pin-cid` only read:
 the CID must be a file already in the operator's account (Pinata's file list), and
@@ -541,8 +558,8 @@ their messages. `/api/health` returns how many Goldsky pipeline errors there are
 (`pipeline.error_count`), not their text. This applies to every API route except sign-in
 (`/api/auth/*`) and uploads (`/api/pinata/*`, `/api/uploads/*`).
 
-These routes are limited per client address, per server instance, with the same bookkeeping as
-sign-in (`apps/web/src/lib/api-rate-limit.ts`):
+These routes are limited per client address, per server instance until the shared store is set
+up and then for the deployment, with the same bookkeeping as sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 
 | Routes | Limit |
 | --- | --- |

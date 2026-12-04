@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
+import { sharedStore } from '@/lib/shared-store';
 import { SITE_NAME } from '@/lib/site';
 import { hostNameOf, requestHost, siteForHost } from '@/lib/site-config/registry';
 
@@ -28,12 +29,32 @@ const CLOCK_SKEW_MS = 60 * 1000;
 const SESSION_COOKIE = 'stellar-auth';
 
 /**
- * Challenges being verified or already used, so one challenge signs in once. This is in the memory
- * of one server instance: another instance doesn't see it. Sign-in also deletes the challenge from
- * the session cookie it returns, so replaying a challenge means replaying the older cookie, within
- * the challenge's 5 minutes, to a different instance. There is no shared store.
+ * The challenges being verified or already used, so one challenge signs in once, are kept in the
+ * shared store (lib/shared-store): in this instance's memory by default, where another instance
+ * doesn't see them, or in the appdata database every instance shares once it is set up. Sign-in
+ * also deletes the challenge from the session cookie it returns, so with the memory store a replay
+ * means replaying the older cookie, within the challenge's 5 minutes, to a different instance.
  */
-const challengeClaims = new Map<string, { state: 'pending' | 'consumed'; expiresAt: number }>();
+
+/** The shared store could not be reached, so a challenge cannot be checked for replay. */
+export class AuthStoreUnavailableError extends Error {
+  constructor() {
+    super('The sign-in store is unavailable.');
+    this.name = 'AuthStoreUnavailableError';
+  }
+}
+
+/** The 503 for AuthStoreUnavailableError: sign-in refuses rather than risk a replayed challenge. */
+export function authStoreUnavailableResponse() {
+  return NextResponse.json(
+    { code: 'AUTH_STORE_UNAVAILABLE', message: 'Sign-in is unavailable right now. Try again in a few minutes.' },
+    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }
+  );
+}
+
+function storeFailure(what: string, error: unknown) {
+  console.error(`[auth] ${what}:`, error instanceof Error ? error.message : 'unknown error');
+}
 
 export class AuthError extends Error {
   constructor(
@@ -89,6 +110,7 @@ export function clearSessionAccount(session: AuthSession) {
   delete session.authenticatedAt;
   delete session.refreshedAt;
   delete session.authHost;
+  delete session.sessionId;
 }
 
 /**
@@ -115,14 +137,69 @@ export function withinSessionLifetime(session: AuthSession, now = Date.now()) {
 }
 
 /**
- * The visitor's session. A session past its absolute lifetime reads as signed out here, for every
- * caller, because re-issuing the cookie only ever extends the idle limit.
+ * Whether a signed-in session was revoked: by its id (logout, or an operator), or by its account
+ * (an operator, for every session the account signed in before then). One read of the shared store.
+ *
+ * If the store cannot be read, the session counts as not revoked, as before there was a list. A
+ * session grants no on-chain authority (THREAT_MODEL §1), and the one thing it can spend the
+ * operator's money on, uploads, already refuses while the store is unreachable (lib/upload-access).
+ */
+export async function sessionRevoked(session: AuthSession) {
+  if (!session.address || typeof session.authenticatedAt !== 'number') return false;
+  try {
+    const store = await sharedStore();
+    return await store.isRevoked({
+      sessionId: session.sessionId,
+      address: session.address,
+      authenticatedAt: session.authenticatedAt
+    });
+  } catch (error) {
+    storeFailure('revocation check failed; the session is treated as not revoked', error);
+    return false;
+  }
+}
+
+/** How long a revocation must be kept: until every session it could match has reached its absolute limit. */
+function revocationUntil(signedInAt: number) {
+  return signedInAt + AUTH_SESSION_MAX_AGE_SECONDS * 1000 + CLOCK_SKEW_MS;
+}
+
+/**
+ * Revoke one session by its id, so a copy of its cookie stops working on every instance that shares
+ * the store. Logout calls this; a session from before sessions had ids cannot be revoked this way.
+ */
+export async function revokeSession(session: AuthSession) {
+  if (!session.sessionId) return false;
+  const store = await sharedStore();
+  await store.revoke({
+    kind: 'session',
+    subject: session.sessionId,
+    until: revocationUntil(typeof session.authenticatedAt === 'number' ? session.authenticatedAt : Date.now())
+  });
+  return true;
+}
+
+/**
+ * Revoke every session `address` signed in before now, on every host; signing in again afterwards
+ * works. For operators: `pnpm sessions revoke-account` runs the same write against the database.
+ */
+export async function revokeAccountSessions(address: string, now = Date.now()) {
+  const store = await sharedStore();
+  await store.revoke({ kind: 'account', subject: address, until: revocationUntil(now) });
+}
+
+/**
+ * The visitor's session. A session past its absolute lifetime, signed in on another host, or
+ * revoked reads as signed out here, for every caller, because re-issuing the cookie only ever
+ * extends the idle limit.
  */
 export async function getAuthSession() {
   const session = await getIronSession<AuthSession>(await cookies(), getSessionOptions());
   if (
     session.address &&
-    (!withinSessionLifetime(session) || !sessionMatchesHost(session, (await headers()).get('host')))
+    (!withinSessionLifetime(session) ||
+      !sessionMatchesHost(session, (await headers()).get('host')) ||
+      (await sessionRevoked(session)))
   ) {
     clearSessionAccount(session);
   }
@@ -143,6 +220,8 @@ export function startSessionAccount(
   session.authenticatedAt = now;
   session.refreshedAt = now;
   session.authHost = hostNameOf(requestHost(request));
+  // Names this session alone, so it can be revoked without signing the account out elsewhere.
+  session.sessionId = crypto.randomUUID();
 }
 
 /**
@@ -261,33 +340,39 @@ export function getSep10Domains(request: Request) {
   return { homeDomain, webAuthDomain };
 }
 
-function pruneChallengeClaims(now = Date.now()) {
-  for (const [nonce, claim] of challengeClaims) {
-    if (claim.expiresAt <= now) challengeClaims.delete(nonce);
+/**
+ * Mark a challenge as being checked. Throws AuthStoreUnavailableError when the shared store cannot
+ * be reached: sign-in then refuses (503) rather than check a challenge that might have been used.
+ */
+export async function claimAuthChallenge(nonce: string, expiresAt: number) {
+  try {
+    const store = await sharedStore();
+    return await store.claimChallenge(nonce, expiresAt);
+  } catch (error) {
+    storeFailure('challenge claim failed', error);
+    throw new AuthStoreUnavailableError();
   }
 }
 
-export function claimAuthChallenge(nonce: string, expiresAt: number) {
-  pruneChallengeClaims();
-  const existing = challengeClaims.get(nonce);
-  if (existing) {
-    return {
-      success: false as const,
-      reason: existing.state === 'consumed' ? ('consumed' as const) : ('in-use' as const)
-    };
+/**
+ * Mark a claimed challenge as used. If the write fails the claim stays pending until the challenge
+ * expires, which refuses a replay just the same.
+ */
+export async function consumeAuthChallenge(nonce: string) {
+  try {
+    await (await sharedStore()).consumeChallenge(nonce);
+  } catch (error) {
+    storeFailure('challenge consume failed; the claim stays pending until it expires', error);
   }
-  challengeClaims.set(nonce, { state: 'pending', expiresAt });
-  return { success: true as const };
 }
 
-export function consumeAuthChallenge(nonce: string) {
-  const claim = challengeClaims.get(nonce);
-  if (claim) challengeClaims.set(nonce, { ...claim, state: 'consumed' });
-}
-
-export function releaseAuthChallenge(nonce: string) {
-  const claim = challengeClaims.get(nonce);
-  if (claim?.state === 'pending') challengeClaims.delete(nonce);
+/** Free a claimed challenge whose check failed. If the write fails, that challenge stays unusable. */
+export async function releaseAuthChallenge(nonce: string) {
+  try {
+    await (await sharedStore()).releaseChallenge(nonce);
+  } catch (error) {
+    storeFailure('challenge release failed', error);
+  }
 }
 
 /** The signed-in account, for routes that act for it. Throws UNAUTHENTICATED without a live session. */

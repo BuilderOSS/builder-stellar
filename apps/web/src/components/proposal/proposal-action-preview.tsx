@@ -25,6 +25,11 @@ type ProposalActionPreviewProps = {
   targets: string[];
   functions: string[];
   args: ProposalCallArgs;
+  /**
+   * The page has each call's typed arguments (migration 0019), so it can check and run calls this
+   * app can't describe. Without them, such calls can't be queued or run from here.
+   */
+  typedArgs?: boolean;
   tokenContractId?: string;
   /** Chain state, so the heading can say whether these actions will run, ran, or never will. */
   state?: ProposalState;
@@ -215,6 +220,7 @@ export function ProposalActionPreview({
   targets,
   functions,
   args,
+  typedArgs = false,
   tokenContractId,
   state
 }: ProposalActionPreviewProps) {
@@ -318,8 +324,9 @@ export function ProposalActionPreview({
                 )}
                 {!supported ? (
                   <p className={classes.note}>
-                    This app can't read this call, so it's shown exactly as indexed. Queueing and running it from here
-                    are turned off.
+                    {typedArgs
+                      ? "This app can't describe this call, so it's shown exactly as indexed. Check the contract and its arguments before you vote."
+                      : "This app can't read this call, so it's shown exactly as indexed. Queueing and running it from here are turned off."}
                   </p>
                 ) : null}
               </li>

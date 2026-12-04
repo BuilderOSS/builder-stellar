@@ -15,9 +15,15 @@ import { MAX_BATCH_MINT } from '@/lib/batch-mint-budget';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { keccak256Bytes } from '@/lib/keccak';
-import { buildProposalCallVectors, encodeProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
+import {
+  buildProposalCallVectors,
+  encodeIndexedProposalCallArgs,
+  encodeProposalCallArgs,
+  proposalCallId
+} from '@/lib/proposal-call';
 import type { ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { treasuryPurchaseAuthNodes } from '@/lib/treasury-authorize';
+import { toXdrJson } from '@/lib/xdr-json-scval.fixtures';
 
 import { getActionHandler, getAllActionHandlers } from './registry';
 import type { FormContext, ProposalActionType, ProposalQueuedAction } from './types';
@@ -771,6 +777,12 @@ describe('every registered proposal action encodes to its contract function’s 
       encodingContext(fixture)
     );
     expect(proposalCallId(vectors.targets, vectors.functions, fromIndex, description)).toBe(id);
+    // And from the typed arguments (XDR-JSON, app.proposal_detail.args_typed, migration 0019).
+    const fromTyped = encodeIndexedProposalCallArgs(
+      { ...vectors, args: [], argsTyped: [encoded[0]!.map(toXdrJson)] },
+      encodingContext(fixture)
+    );
+    expect(proposalCallId(vectors.targets, vectors.functions, fromTyped, description)).toBe(id);
   });
 });
 
@@ -808,6 +820,42 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     const fromApi = encodeProposalCallArgs([treasury], ['authorize'], [encoded[0]!.map(decoded)], config);
     return { encoded: xdrs(encoded[0]!), fromApi: xdrs(fromApi[0]!) };
   };
+
+  it('verifies a purchase with argsTyped null (before migration 0019) and with its typed arguments', () => {
+    const { encoded } = encodeQueued({ ...authorizeFixture, draft: { nodes: authNodes } });
+    const base = { targets: [treasury], functions: ['authorize'] };
+    const untyped = encodeIndexedProposalCallArgs(
+      { ...base, args: [encoded[0]!.map(decoded)], argsTyped: null },
+      config
+    );
+    const typed = encodeIndexedProposalCallArgs({ ...base, args: [], argsTyped: [encoded[0]!.map(toXdrJson)] }, config);
+    const description = keccak256Bytes('Treasury purchase');
+    const id = proposalCallId(base.targets, base.functions, encoded, description);
+    expect(proposalCallId(base.targets, base.functions, untyped, description)).toBe(id);
+    expect(proposalCallId(base.targets, base.functions, typed, description)).toBe(id);
+  });
+
+  it('rebuilds a node calling a contract with no known signature from its typed arguments only', () => {
+    const nodes = [
+      {
+        contract: contract(42),
+        fnName: 'pay',
+        args: [
+          { type: 'address', value: treasury },
+          { type: 'u64', value: '18446744073709551615' },
+          { type: 'string', value: 'Ana’s café' }
+        ],
+        sub: []
+      }
+    ];
+    const { encoded } = encodeQueued({ ...authorizeFixture, draft: { nodes } });
+    const base = { targets: [treasury], functions: ['authorize'] };
+    const typed = encodeIndexedProposalCallArgs({ ...base, args: [], argsTyped: [encoded[0]!.map(toXdrJson)] }, config);
+    expect(xdrs(typed[0]!)).toEqual(xdrs(encoded[0]!));
+    expect(() =>
+      encodeIndexedProposalCallArgs({ ...base, args: [encoded[0]!.map(decoded)], argsTyped: null }, config)
+    ).toThrow(/Untyped authorization arguments/);
+  });
 
   it('types each transfer from the asset contract’s transfer(from, to, i128)', () => {
     const { encoded, fromApi } = reencode(authNodes);

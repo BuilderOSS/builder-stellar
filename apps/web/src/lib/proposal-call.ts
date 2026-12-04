@@ -16,6 +16,7 @@ import type {
 } from '@/lib/proposal-actions/types';
 import { encodeSupportedCall, type ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { describeAuthNodes } from '@/lib/treasury-authorize';
+import { typedProposalCallArgs } from '@/lib/xdr-json-scval';
 
 export type ProposalCallArg = string | number | boolean | null | ProposalCallArg[] | { [key: string]: ProposalCallArg };
 
@@ -31,6 +32,8 @@ export type ProposalCallVectors = {
   args: ProposalCallArgs;
 };
 
+// The fallback before migration 0019 (encodeIndexedProposalCallArgs): reads tagged indexed values.
+// Delete with that fallback once 0019 is applied on every environment.
 function unwrapScValLike(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => unwrapScValLike(item));
@@ -117,6 +120,25 @@ export function encodeProposalCallArgs(
   if (!targets.length || targets.length !== functions.length || targets.length !== normalized.length)
     throw new Error('Invalid proposal call vector lengths.');
   return normalized.map((callArgs, i) => encodeSupportedCall(targets[i]!, functions[i]!, callArgs, config));
+}
+
+/**
+ * An indexed proposal's calls as the chain hashed them. With the typed arguments (migration 0019)
+ * every call is rebuilt exactly from them, whatever its callee. Without them (a database not yet
+ * migrated) the previous path runs unchanged: the indexer's untyped values, untagged by
+ * normalizeProposalCallArgs and typed from the callees' signatures (typeAuthNodes,
+ * authorizedCallTypes in proposal-supported-calls.ts). That fallback, the untagging and the type
+ * recovery can be deleted once 0019 is applied on every environment.
+ */
+export function encodeIndexedProposalCallArgs(
+  detail: { targets: string[]; functions: string[]; args: ProposalCallArgs | unknown; argsTyped?: unknown },
+  config: ProposalEncodingContext
+): EncodedProposalCallArgs {
+  if (detail.argsTyped === null || detail.argsTyped === undefined)
+    return encodeProposalCallArgs(detail.targets, detail.functions, detail.args, config);
+  if (!detail.targets.length || detail.targets.length !== detail.functions.length)
+    throw new Error('Invalid proposal call vector lengths.');
+  return typedProposalCallArgs(detail.argsTyped, detail.targets.length);
 }
 
 /** stellar_governance::governor::hash_proposal: three XDR values then raw description hash. */

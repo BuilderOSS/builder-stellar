@@ -199,6 +199,12 @@ const AUTH_ARG_TYPES: Partial<Record<string, AuthArgType>> = {
   scSpecTypeBool: 'bool'
 };
 
+/*
+ * typeAuthNodes and authorizedCallTypes serve only the proposal page's fallback before migration
+ * 0019 (encodeIndexedProposalCallArgs in proposal-call.ts), when the indexer has no typed
+ * arguments. Delete them once 0019 is applied on every environment.
+ */
+
 /**
  * The argument types of the call an AuthNode authorizes, from that callee's own signature: a
  * treasury asset's `transfer(from, to, amount)`, or a function of one of this DAO's contracts.
@@ -405,6 +411,8 @@ export function encodeSupportedCall(
       nativeToScVal(BigInt(integer(args[2])), { type: 'i128' })
     ];
   }
+  // The composer's allowlist, and the fallback before migration 0019. With typed arguments the
+  // proposal page re-encodes any call without this (encodeIndexedProposalCallArgs).
   throw new Error(
     `Unsupported external call ${target}.${fn}. Its original ABI/XDR is unavailable; submission is disabled.`
   );
