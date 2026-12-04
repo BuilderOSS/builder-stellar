@@ -2215,6 +2215,19 @@ fn setup_with_adapter() -> (
     DaoGovernorContractClient<'static>,
     TargetContractClient<'static>,
 ) {
+    setup_with_adapter_at(true)
+}
+
+/// `setup_with_adapter`, launched or left in Setup.
+fn setup_with_adapter_at(
+    launched: bool,
+) -> (
+    Env,
+    VoteAdapterMockClient<'static>,
+    DaoTreasuryContractClient<'static>,
+    DaoGovernorContractClient<'static>,
+    TargetContractClient<'static>,
+) {
     let e = Env::default();
     e.mock_all_auths();
     e.ledger().set_sequence_number(100);
@@ -2253,8 +2266,10 @@ fn setup_with_adapter() -> (
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
     let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
-    governor.launch(&treasury_id);
-    treasury.launch(&treasury_id);
+    if launched {
+        governor.launch(&treasury_id);
+        treasury.launch(&treasury_id);
+    }
     (e, adapter, treasury, governor, target)
 }
 
@@ -2364,12 +2379,10 @@ fn account_without_adapter_weight_cannot_propose_or_vote() {
 }
 
 #[test]
-fn proposal_threshold_is_checked_against_the_adapter_supply() {
-    let (e, adapter, treasury, governor, _target) = setup_with_adapter();
+fn proposal_threshold_is_checked_against_the_adapter_supply_in_setup() {
+    let (e, adapter, _treasury, governor, _target) = setup_with_adapter_at(false);
     let holder = Address::generate(&e);
     adapter.set_votes(&holder, &10);
-    // The admin is the Treasury once live; mock_all_auths covers it.
-    let _ = treasury;
     // The supply is read at the previous ledger, as `propose` reads it:
     // weight added in this ledger does not count yet.
     governor.set_proposal_threshold(&11);
@@ -2385,6 +2398,51 @@ fn proposal_threshold_is_checked_against_the_adapter_supply() {
         Err(Ok(CustomGovernorError::InvalidProposalThreshold.into()))
     );
     governor.set_proposal_threshold(&10);
+}
+
+/// Audit 0.7.0, GOV-01: once Live, a threshold change by proposal is not
+/// compared with the supply at `execute`, so a holder who moves votes away
+/// before each attempt cannot make it fail until it expires. `propose` caps
+/// the threshold at the supply, so a higher one does not lock governance.
+#[test]
+fn a_threshold_change_is_not_blocked_by_shrinking_the_supply() {
+    let (e, adapter, treasury, governor, target) = setup_with_adapter();
+    let alice = Address::generate(&e);
+    let bob = Address::generate(&e);
+    adapter.set_votes(&alice, &30);
+    adapter.set_votes(&bob, &10);
+    next_ledger(&e, 5);
+
+    let targets = vec![&e, governor.address.clone()];
+    let functions = vec![&e, soroban_sdk::Symbol::new(&e, "set_proposal_threshold")];
+    let args: Vec<Vec<Val>> = vec![&e, vec![&e, 40_u128.into_val(&e)]];
+    let description = String::from_str(&e, "Threshold at the whole supply");
+    let id = governor.propose(&targets, &functions, &args, &description, &alice);
+    e.ledger().set_timestamp(e.ledger().timestamp() + 301);
+    next_ledger(&e, 0);
+    governor.cast_vote(&id, &1, &String::from_str(&e, ""), &alice);
+    e.ledger().set_timestamp(e.ledger().timestamp() + 301);
+    next_ledger(&e, 0);
+    let desc_hash = e.crypto().keccak256(&description.to_bytes()).to_bytes();
+    governor.queue(&targets, &functions, &args, &desc_hash, &0, &alice);
+
+    // Bob's votes leave the supply (for a Token: a listing or a transfer to
+    // the Treasury) in the ledger before the execute: supply 30 < 40.
+    adapter.set_votes(&bob, &0);
+    e.ledger().set_timestamp(e.ledger().timestamp() + 301);
+    next_ledger(&e, 0);
+    treasury.execute(&targets, &functions, &args, &desc_hash);
+    assert_eq!(governor.proposal_threshold(), 40);
+
+    // `propose` caps it at the supply: alice, with all 30 votes, can propose.
+    let capped = governor.propose(
+        &vec![&e, target.address.clone()],
+        &vec![&e, symbol_short!("set_value")],
+        &proposal_args(&e),
+        &String::from_str(&e, "Under the cap"),
+        &alice,
+    );
+    assert_eq!(governor.proposal_state(&capped), ProposalState::Pending);
 }
 
 // ============================================================================

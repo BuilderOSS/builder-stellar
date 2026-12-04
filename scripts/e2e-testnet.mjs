@@ -750,7 +750,8 @@ async function governance(ctx) {
   g.poolId = g.nextPoolBefore;
   ctx.save();
   const again = expectFailure(ctx, dao.treasury, 'execute', { ...enc, description_hash: g.descriptionHash }, 'BIDDER_B');
-  ctx.check('second treasury.execute fails (ProposalAlreadyExecuted 5008)', !again.unexpectedSuccess && (again.code === 5008 || /AlreadyExecuted/.test(again.text)), `code ${again.code}`);
+  // ProposalAlreadyExecuted: 4208 from Governor 0.7.0 (OpenZeppelin v0.8.0), 5008 before it.
+  ctx.check('second treasury.execute fails (ProposalAlreadyExecuted 4208, or 5008 before Governor 0.7.0)', !again.unexpectedSuccess && (again.code === 4208 || again.code === 5008 || /AlreadyExecuted/.test(again.text)), `code ${again.code}`);
 }
 
 async function marketplace(ctx) {

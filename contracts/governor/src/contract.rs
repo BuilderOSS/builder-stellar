@@ -306,22 +306,29 @@ impl DaoGovernorContract {
         emit_voting_period_changed(e, &admin, old_value, voting_period);
     }
 
-    /// Sets the votes a proposer needs (nonzero, and not above the voting
-    /// supply at the previous ledger once there is one, the supply `propose`
-    /// reads). Admin only. `propose` caps it at that supply
-    /// (`votes_needed_to_propose`). Emits `ProposalThresholdChanged`.
+    /// Sets the votes a proposer needs (nonzero). Admin only. In Setup it
+    /// may not be above the voting supply at the previous ledger once there
+    /// is one, the supply `propose` reads, as a check on the launch admin's
+    /// input. Once Live it is not compared with the supply: only a proposal
+    /// can call it then, and a holder could move tokens into custody before
+    /// each `execute` to make the check fail until the proposal expires
+    /// (audit 0.7.0, GOV-01). `propose` caps the threshold at the supply
+    /// (`votes_needed_to_propose`), so a higher one cannot lock governance.
+    /// Emits `ProposalThresholdChanged`.
     pub fn set_proposal_threshold(e: &Env, proposal_threshold: u128) {
         Self::require_current_layout(e);
         let admin = common::admin::require_admin(e);
         common::ttl::extend_instance(e);
         Self::check_proposal_threshold(e, proposal_threshold);
 
-        // A threshold above the voting supply would lock governance. Only
-        // checked once votes exist (setup may configure before minting).
-        // The same previous-ledger supply `propose` reads.
-        let total_supply = Self::votes(e).voting_supply_at_previous_ledger();
-        if total_supply > 0 && proposal_threshold > total_supply {
-            panic_with_error!(e, CustomGovernorError::InvalidProposalThreshold);
+        // In Setup, refuse a threshold above the voting supply once votes
+        // exist (setup may configure before minting): the same
+        // previous-ledger supply `propose` reads. Not once Live (GOV-01).
+        if !common::lifecycle::is_live(e) {
+            let total_supply = Self::votes(e).voting_supply_at_previous_ledger();
+            if total_supply > 0 && proposal_threshold > total_supply {
+                panic_with_error!(e, CustomGovernorError::InvalidProposalThreshold);
+            }
         }
 
         let old_value = governor::get_proposal_threshold(e);
@@ -1197,7 +1204,7 @@ impl Governor for DaoGovernorContract {
     /// Emits OpenZeppelin `VoteCast`.
     ///
     /// Gives the tally the proposal's TTL and the voter's `HasVoted` entry
-    /// `HAS_VOTED_TTL` (31 days, longer than the longest voting period), so
+    /// `HAS_VOTED_TTL` (38 days, longer than the longest voting period even at 4-second ledgers), so
     /// neither archives while the vote is open.
     fn cast_vote(
         e: &Env,

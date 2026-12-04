@@ -58,7 +58,7 @@ born at 7 days, under the 60-day instance threshold. The app's fee guard is ther
 | Shared contract code | 4 days | 2 days | `common::ttl::extend_instance` (code bumped separately, D27); the platform prepays 170 days |
 | Persistent entries (`common::ttl::extend_persistent`) | 365 days, clamped to the network maximum | 30 days | Read or written by a contract call |
 | Governor `ProposalTime(id)`, `ProposalId(seq)` | 120 days | 30 days, and always at `propose` and `queue` | The longest lifecycle is 118 days: up to 74 days from `propose` to the end of the queue window, then up to 44 days from `queue` to the end of the execution window. Each stage fits the TTL its first call sets |
-| Governor OZ `HasVoted(id, voter)` | 31 days | Always at `cast_vote` | `HAS_VOTED_TTL`: longer than the longest voting period (30 days), so `has_voted` reads it without a restore while the vote is open |
+| Governor OZ `HasVoted(id, voter)` | 38 days | Always at `cast_vote` | `HAS_VOTED_TTL`: longer than the longest voting period (30 days), so `has_voted` reads it without a restore while the vote is open |
 | Marketplace `Listing(id)` (resales) | 30 days | 7 days | A listing runs at most 180 days. The sweep renews it while it exists, expired or not; once it has expired, anyone can clear it with `expire`, or the seller with `cancel` |
 | OpenZeppelin owners, balances, votes, checkpoints | 30 days | 29 days | The library, when the entry is read or written |
 | Token `Owner(t)` of a token minted to a voting recipient | 30 days | 29 days | `batch_mint` applies OpenZeppelin's owner TTL, as `owner_of` does; `mint` leaves the entry as OpenZeppelin writes it |
@@ -133,7 +133,7 @@ until artwork exists, so the pages up to the minted count always exist and an ar
 | OZ `VotingDelay`, `VotingPeriod`, `ProposalThreshold`, `NumQuorumCheckpoints`, `TokenContract` | instance | Governance settings | | instance |
 | OZ `QuorumCheckpoint(i)` | persistent | Quorum rate history | ~170 B each | Sweep: **the latest only** (D33) |
 | OZ `ProposalVote(id)` | persistent | Vote tallies; a vote renews it to the proposal's 120 days when fewer than 30 remain, so the first vote always does (it is read last at `queue`), the sweep to the full term while live | | Sweep while live, when present |
-| OZ `HasVoted(id, voter)` | persistent | One vote record; `cast_vote` gives it 31 days (`HAS_VOTED_TTL`). An archived record is restored when read, never read as absent, so a second vote stays refused | | Holder |
+| OZ `HasVoted(id, voter)` | persistent | One vote record; `cast_vote` gives it 38 days (`HAS_VOTED_TTL`). An archived record is restored when read, never read as absent, so a second vote stays refused | | Holder |
 
 Each proposal stores its quorum when it is created, from the voting supply at the previous ledger (the snapshot
 ledger, read from the two latest checkpoints only) and the current rate, so `proposal_state`, `queue` and

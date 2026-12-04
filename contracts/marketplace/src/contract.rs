@@ -540,8 +540,10 @@ impl MarketplaceContract {
     }
 
     /// Return up to `MAX_SWEEP` unsold tokens of a closed pool to the
-    /// Treasury, emptying its stock pages from the last. Anyone may call it
-    /// until it returns 0 (pages left); `PoolOpen` before `close_pool`. Both
+    /// Treasury, emptying its stock pages from the last and visiting at most
+    /// `MAX_SWEEP_PAGES` pages, so sold-out pages cost a bounded number of
+    /// calls too. Anyone may call it until it returns 0 (pages left);
+    /// `PoolOpen` before `close_pool`. Both
     /// holders are non-voting, so no votes move. Emits `PoolSwept`.
     pub fn sweep_pool(e: &Env, pool_id: u32) -> u32 {
         Self::require_current_layout(e);
@@ -559,7 +561,9 @@ impl MarketplaceContract {
         let mut slot = slots.get(index).unwrap();
         let this = e.current_contract_address();
         let mut moved = 0u32;
-        while moved < MAX_SWEEP && slot.pages > 0 {
+        let mut visited = 0u32;
+        while moved < MAX_SWEEP && visited < MAX_SWEEP_PAGES && slot.pages > 0 {
+            visited += 1;
             let page = slot.pages - 1;
             let mut ids = storage::get_stock(e, pool_id, page).unwrap_or(Vec::new(e));
             while moved < MAX_SWEEP {

@@ -36,5 +36,5 @@ pub use contract::*;
 pub use error::MarketplaceError;
 pub use storage::{
     Listing, MarketplaceConfig, Pool, PoolSlot, MAX_LISTING_DURATION, MAX_OPEN_POOLS, MAX_SWEEP,
-    POOL_PAGE_SIZE,
+    MAX_SWEEP_PAGES, POOL_PAGE_SIZE,
 };
