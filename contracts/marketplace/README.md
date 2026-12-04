@@ -17,7 +17,7 @@ A proposal grants the Marketplace a mint allowance (`token.increase_mint_allowan
 
 Anyone calls `restock`, which mints up to `common::MAX_RESTOCK` (42) tokens into custody per call and appends the ids to stock pages of up to 64 (`PoolStock(pool, page)`), until the pool has stocked its size (`PoolFullyStocked`). Custody holds no votes. A buyer picks a specific id with `buy_from_pool` (buyer auth, unpaused). It pays the pool price to the Treasury and sends the token. It refuses when the pool is closed or expired (`PoolClosed`), past `max_per_buyer` (`BuyerLimitReached`), past `max_sold_per_period` in the current period (`PoolRateLimited`), above `max_price` (`PriceAboveMax`), or for an id not on that page (`NotInPool`).
 
-`close_pool` needs the Treasury before expiry and anyone after it. It releases the pool's unstocked reservation back to the Token (`release_mint_allowance`). Anyone then calls `sweep_pool` until it returns 0: each call moves up to `MAX_SWEEP` (25) unsold tokens back to the Treasury and empties their pages.
+`close_pool` needs the Treasury before expiry and anyone after it. It releases the pool's unstocked reservation back to the Token (`release_mint_allowance`). Anyone then calls `sweep_pool` until it returns 0: each call moves up to `MAX_SWEEP` (25) unsold tokens back to the Treasury and empties their pages, visiting at most `MAX_SWEEP_PAGES` (25) pages, so a pool sold out on many pages takes a few more calls rather than one that could exceed a transaction's limits.
 
 ## Secondary sales
 

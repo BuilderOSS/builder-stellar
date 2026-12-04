@@ -8,7 +8,7 @@ import type { UpgradeModule } from '@/lib/admin-module-versions';
 export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>>> = {
   governor: {
     '0.7.0':
-      'Built on a newer, audited release of the shared governance library and the Stellar SDK. The shared library’s error codes move from the 5000s to the 4200s; the app shows the same messages for both. Proposals, votes and settings stay as they are, and a proposal made before the upgrade can still be voted on, queued and run.',
+      'Built on a newer, audited release of the shared governance library and the Stellar SDK. The shared library’s error codes move from the 5000s to the 4200s; the app shows the same messages for both. A proposal that changes the proposal threshold can no longer be stopped from running by members moving their tokens to the market or the treasury first. Vote records are kept a week longer, so they last the whole voting period on any network speed. Proposals, votes and settings stay as they are, and a proposal made before the upgrade can still be voted on, queued and run.',
     '0.6.1':
       'A proposal is refused when it is made if the treasury could never run one of its actions, once the treasury is on 0.6.1 too. A proposer can no longer cancel a proposal after anyone has voted on it. The app ends each proposal’s description with its proposer’s address, and a proposal whose description names someone else is refused, so nobody can submit the same proposal first. The treasury can’t propose or vote. Quorum is at most 50%: a tribe with a higher quorum keeps it, but a proposal that changes quorum must set 50% or less. Votes are kept for the whole voting period. Proposals, votes and settings stay as they are.',
     '0.6.0':
@@ -36,7 +36,8 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
       'Bidders can add a short comment to a bid, shown with it on the auction page. The current auction and its bids carry over.'
   },
   marketplace: {
-    '0.7.0': 'Maintenance: built with a newer Stellar SDK. Listings and sales stay as they are.',
+    '0.7.0':
+      'Built with a newer Stellar SDK. Returning a closed pool’s unsold tokens to the treasury always makes progress, however many of the pool’s pages sold out, so a large pool can always be emptied. Listings and sales stay as they are.',
     '0.6.1':
       'A new listing lasts at most 180 days. Listings made before the upgrade keep their end date. A seller the tribe has since added as a module still receives their token back. Listings and sales stay as they are.',
     '0.6.0':
@@ -55,7 +56,7 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
   },
   token: {
     '0.7.0':
-      'Built on a newer, audited release of the shared token library and the Stellar SDK. Minting, transfers and votes work as before. Tokens, votes and owners stay as they are.',
+      'Built on a newer, audited release of the shared token library and the Stellar SDK. Minting, transfers and votes work as before. While a launch drive is open, nobody can change which modules may move members’ tokens, as with adding or removing modules. Tokens, votes and owners stay as they are.',
     '0.6.1':
       'The tribe’s modules can’t be added or removed while a launch drive is open. Nobody can delegate votes to the treasury, or to a module that holds memberships without voting, and the treasury can’t be added as a module. A new name or symbol must be valid text, with no hidden characters that change the direction of text. A token can move from one module to another, so a winner or seller the tribe has added as a module still receives it. Tokens, votes and owners stay as they are.',
     '0.6.0':
