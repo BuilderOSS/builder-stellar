@@ -9,32 +9,36 @@
   },
   "contracts": {
     "auction": {
-      "sha256": "384aff3cca5d9e93c75451a3579299f851f79cc7c437f9c2841235263df4652a",
-      "bytes": 37153
+      "sha256": "47ddb3c6d0f39a3be7ec749371564abd095d529174272b9a945dd8a47d2d5c23",
+      "bytes": 43275
     },
     "governor": {
       "sha256": "4e9764a2b36b31e74b2f7920128c18df1bb66a05e664016c192bf1d4aa907c86",
       "bytes": 49772
     },
     "manager": {
-      "sha256": "bcc037454533557b0fd5ac5addcebfd2f9542087655923d23c7cc66270a05cde",
-      "bytes": 79244
+      "sha256": "76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a",
+      "bytes": 87762
     },
     "marketplace": {
-      "sha256": "4537e188b40ffc18bb857e2bfa0d420f5066da7c974966a43ea5217efb088801",
-      "bytes": 44015
+      "sha256": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c",
+      "bytes": 53490
     },
     "metadata": {
-      "sha256": "0d28fdbd105cdf15a5ac130a20551b70f2a79154dc768cdfc8a080fa472c1eb3",
-      "bytes": 40086
+      "sha256": "a4c31285cb7515eb32eaa3dfe09e5a4f487b963247952639085cf1abb5f0f0be",
+      "bytes": 41108
     },
     "minter": {
-      "sha256": "96e4d55a2998a94c43fd459820c0fa5659c6fb4a64052559fc546ab5ff0241bf",
-      "bytes": 34195
+      "sha256": "fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d",
+      "bytes": 35341
+    },
+    "nqg_votes": {
+      "sha256": "d4c94eef15c537a937aa51427b528f4450509973e38bf0e73291e8df735d077c",
+      "bytes": 23847
     },
     "token": {
-      "sha256": "83b4163135ba20b58f479a38302dddbcd0f742b837bc3fe39bdaedcd87898aca",
-      "bytes": 53514
+      "sha256": "72ac91a5d085eab8d60f572fae6458d6caf982aaa075613b73d473247e230764",
+      "bytes": 56071
     },
     "treasury": {
       "sha256": "82311b3d8ded93da1ab6433fb8fece9a4e986e770c1c5be926abcf6286453330",
