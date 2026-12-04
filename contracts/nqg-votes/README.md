@@ -54,6 +54,13 @@ adapter before `create_dao`, with both from the Manager's `predict_addresses(cre
 behind the same gate. The proposal threshold and quorum are in adapter units: with 9 decimals, `1_000_000_000` is a
 score of 1.0.
 
+## Keeper
+
+[`scripts/nqg-keeper.mjs`](../../scripts/nqg-keeper.mjs) runs the permissionless calls: `sync` (open, stage, wait,
+activate, and abandon and reopen after `SourceChanged`), `extend` (storage for the active and previous epochs, over
+every holder of the membership token), and `status`. [`scripts/nqg-demo.mjs`](../../scripts/nqg-demo.mjs) runs a
+whole tribe on testnet against SCF's own NQG contract; see [docs/DAO_DEPLOYMENT.md](../../docs/DAO_DEPLOYMENT.md).
+
 ## Guarantees and limits
 
 - **Snapshots.** A proposal uses the epoch active at its snapshot ledger. An epoch activated during a vote affects only

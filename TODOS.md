@@ -114,24 +114,22 @@
 
 ## Governance
 
-### NQG: testnet demo, keeper, renewal, and create flow
+### NQG: scheduled keeper, create flow, and approval
 
-**What:** everything around the built `nqg-votes` adapter (`contracts/nqg-votes`) that a tribe needs to vote with NQG scores:
-- **Testnet demo.** Deploy SCF's governance wasm (`main` at `c9db8e8`) and seed it from `examples/data/neurons_output.json`. Deploy an adapter for a predicted tribe, approve it, and create, sync, and launch the tribe (nqg-compatibility.md §2).
-- **Keeper.** A script or job that runs `open_epoch`, `stage` (at most 40, sized by simulation), and `activate`, and abandons an epoch after `SourceChanged`. It is permissionless, so the platform can run one for all NQG tribes.
-- **Renewal.** Call the adapter's permissionless `extend_storage` and `extend_powers(epoch, accounts)` for the active and previous epochs from the DAO sweep (`lib/chain-reads/renewal.ts`) or the keeper (nqg-compatibility.md §4.3). Vote reads already extend what they touch, but members who never vote need this.
+**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`), the keeper (`scripts/nqg-keeper.mjs`), and the testnet demo (`scripts/nqg-demo.mjs`), to choose NQG from the app:
+- **Approval.** Today each tribe's adapter needs its own Manager approval, so nobody can create an NQG tribe without the platform admin. Approve by WASM hash, or add a Manager-deployed adapter factory that also deploys the adapter for the predicted addresses (governance-adapter.md §10).
+- **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
   - Enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`), only on locked tokens.
-  - Deploy the adapter for the predicted addresses before `create_dao`.
+  - Deploy the adapter for the predicted addresses before `create_dao` (or through the factory).
   - Show the epoch's age, "voting starts after the first NQG round is synced", and "re-sync after a membership change" on membership proposals.
   - Map the 7900 error block in `contract-errors.ts`.
-- **Approval.** Per-tribe adapters each need a Manager approval. Consider approval by code hash or an adapter factory (governance-adapter.md §10).
 
-**Why:** this is the rest of the Tranche 2 NQG deliverable. The adapter contract and the Manager's locked-token check are done.
+**Why:** this is the rest of the Tranche 2 NQG deliverable.
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** nothing for the demo, which uses our own deployment of SCF's wasm. Pointing a tribe at SDF's scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+**Depends on:** a contracts release that ships the Manager's locked-token gate (7149, 7150) to the testnet Manager. Pointing a tribe at SDF's own scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 

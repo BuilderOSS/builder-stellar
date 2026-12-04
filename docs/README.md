@@ -66,6 +66,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them
 - [Bug ledger](qa/BUG_LEDGER.md): defects found by the walkthrough suite or while building it
+- [NQG testnet demonstration](qa/NQG_DEMO.md): the record of a run of `scripts/nqg-demo.mjs` against SCF's own NQG contract
 
 ## Authority and maintenance
 
