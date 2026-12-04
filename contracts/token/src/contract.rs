@@ -743,7 +743,7 @@ impl DaoTokenContract {
         if let Some(holder) = holder {
             Self::ensure_self_delegate(e, holder);
         }
-        let token_id = Base::sequential_mint(e, to);
+        let token_id = Base::mint(e, to);
         if holder.is_some() {
             transfer_voting_units(e, None, holder, 1);
         } else {

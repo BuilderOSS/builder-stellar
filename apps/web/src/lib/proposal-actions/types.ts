@@ -59,7 +59,9 @@ export type ProposalActionType =
   | 'create-module'
   | 'register-module'
   | 'unregister-module'
-  | 'open-module';
+  | 'open-module'
+  | 'return-listing'
+  | 'recover-token';
 
 /**
  * Queued action structure (persisted in store)
@@ -116,6 +118,8 @@ export interface FormContext {
   claimsCanCloseLists?: boolean;
   /** The read of `claimsCanCloseLists` failed. */
   claimsCanCloseListsError?: boolean;
+  /** Whether the tribe's Marketplace has sale gates (`pool_gate`); undefined while it is read. */
+  marketHasSaleGates?: boolean;
   // Allow custom extensions per action type
   [key: string]: any;
 }

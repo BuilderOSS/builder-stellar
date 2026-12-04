@@ -44,7 +44,7 @@ pub fn set_stored_layout(e: &Env, contract: &Address, version: u32) {
 }
 
 /// Minimal valid Soroban wasm (env-meta section only). Uploading it yields a
-/// hash that `update_current_contract_wasm` accepts.
+/// hash that `update_current_contract` accepts.
 pub fn empty_wasm(e: &Env) -> BytesN<32> {
     e.deployer().upload_contract_wasm(Bytes::from_slice(
         e,
@@ -217,7 +217,8 @@ pub fn common_key_shapes(e: &Env) -> std::vec::Vec<(std::string::String, u32)> {
 }
 
 /// OpenZeppelin key shapes the crate cannot construct (their enums are not
-/// exported) at stellar-contracts rev fbfde38. Update on an OZ upgrade.
+/// exported) at stellar-contracts `v0.8.0` (unchanged since `fbfde38`). Update on an OZ
+/// upgrade.
 pub const OZ_SEQUENTIAL_SHAPES: &[(&str, u32)] = &[("TokenIdCounter", 1)];
 pub const OZ_PAUSABLE_SHAPES: &[(&str, u32)] = &[("Paused", 1)];
 
@@ -248,7 +249,7 @@ pub fn shapes(list: &[(&str, u32)]) -> std::vec::Vec<(std::string::String, u32)>
 }
 
 /// Every OpenZeppelin key shape a Builder module may write outside the
-/// `builder` namespace, at stellar-contracts rev fbfde38: the
+/// `builder` namespace, at stellar-contracts `v0.8.0` (unchanged since `fbfde38`): the
 /// non-fungible token and its sequential counter, votes, governor and
 /// pausable. Update on an OZ upgrade.
 pub const OZ_KEY_SHAPES: &[(&str, u32)] = &[

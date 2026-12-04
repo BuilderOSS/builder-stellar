@@ -191,6 +191,19 @@ describe('prerequisites and order the contracts enforce', () => {
     }
   });
 
+  it('asks for a pause before recovering a token or returning a listing', () => {
+    const fromAuction = action({ id: 'r', type: 'recover-token', kind: 'auction', address: 'CAUCTION', tokenId: '3' });
+    expect(orders(analyzeProposalAction(fromAuction, [], state))[0]?.message).toContain('Auctions are running');
+    expect(orders(analyzeProposalAction(fromAuction, [action({ type: 'pause-auction' })], state))).toEqual([]);
+    for (const step of [
+      action({ id: 'l', type: 'return-listing', address: MARKET, tokenId: '4' }),
+      action({ id: 'm', type: 'recover-token', kind: 'marketplace', address: MARKET, tokenId: '5' })
+    ]) {
+      expect(orders(analyzeProposalAction(step, [], state))[0]?.message).toContain('Pause the market');
+      expect(orders(analyzeProposalAction(step, [action({ type: 'pause-marketplace' })], state))).toEqual([]);
+    }
+  });
+
   it('asks for a mint allowance before a pool, a claim list or a new auction opens', () => {
     const pool = action({ id: 'pool', type: 'open-pool', size: '5' });
     const list = action({ id: 'list', type: 'open-claim-list', claimsContractId: CLAIMS });

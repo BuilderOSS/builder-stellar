@@ -3,7 +3,7 @@
 import type { Route } from 'next';
 import { css } from 'styled-system/css';
 
-import { Button, ButtonLink, Crest, EmptyState, Spinner } from '@/components/ui';
+import { Button, ButtonLink, Crest, EmptyState, ErrorState, Spinner } from '@/components/ui';
 
 import { useWalletSession } from './wallet-session';
 
@@ -25,6 +25,26 @@ export function MembersOnlyChecking() {
   return (
     <div className={checking}>
       <Spinner label="Checking your membership" />
+    </div>
+  );
+}
+
+/**
+ * Neither the index nor the chain answered whether the connected wallet holds a membership. Saying
+ * so, with Retry, keeps a member from being told they aren't one.
+ */
+export function MembersOnlyUnavailable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className={root}>
+      <ErrorState
+        title="We couldn't check your membership"
+        cause="The membership check didn't respond. Try again in a moment."
+        actions={
+          <Button variant="secondary" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      />
     </div>
   );
 }

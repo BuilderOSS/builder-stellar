@@ -44,7 +44,9 @@
 //! `manager.is_upgrade_approved` and `manager.get_implementation_version`,
 //! both read-only.
 
-use soroban_sdk::{contractevent, contracttype, panic_with_error, Address, BytesN, Env, String};
+use soroban_sdk::{
+    contractevent, contracttype, panic_with_error, Address, BytesN, ContractExecutable, Env, String,
+};
 
 use crate::{clients::ManagerRegistryClient, error::CommonError, ttl};
 
@@ -363,7 +365,8 @@ pub fn apply_checked_by_manager(e: &Env, from: &BytesN<32>, to: &BytesN<32>, ver
         version,
     }
     .publish(e);
-    e.deployer().update_current_contract_wasm(to.clone());
+    e.deployer()
+        .update_current_contract(ContractExecutable::Wasm(to.clone()));
 }
 
 /// Perform an upgrade. The caller must already have authorized the upgrade.
@@ -393,5 +396,6 @@ pub fn apply(e: &Env, manager: &Address, from: &BytesN<32>, to: &BytesN<32>) {
         version: v,
     }
     .publish(e);
-    e.deployer().update_current_contract_wasm(to.clone());
+    e.deployer()
+        .update_current_contract(ContractExecutable::Wasm(to.clone()));
 }
