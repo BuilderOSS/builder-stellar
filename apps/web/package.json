@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit",
     "panda:codegen": "panda codegen && panda cssgen",
     "assert:e2e-wallet": "node scripts/assert-e2e-wallet.mjs",
-    "feedback": "node --env-file-if-exists=.env.local scripts/feedback.mjs"
+    "feedback": "node --env-file-if-exists=.env.local scripts/feedback.mjs",
+    "sessions": "node --env-file-if-exists=.env.local scripts/sessions.mjs"
   },
   "dependencies": {
     "@ark-ui/react": "^5.37.2",

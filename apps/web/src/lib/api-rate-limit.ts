@@ -4,9 +4,10 @@ import { enforceAuthRateLimit, getClientKey } from '@/lib/auth/rate-limit';
 
 /**
  * Per-client limits for public routes that cost the operator RPC calls, IPFS fetches, image
- * work or database reads. Counted per IP address and per server instance, with the same
- * bookkeeping as sign-in (lib/auth/rate-limit.ts), so they stop one client hammering a route,
- * not a distributed flood.
+ * work or database reads. Counted per IP address with the same bookkeeping as sign-in
+ * (lib/auth/rate-limit.ts): per server instance by default, or across every instance once the
+ * shared store is set up (lib/shared-store). They stop one client hammering a route, not a
+ * distributed flood.
  */
 export const API_RATE_LIMITS = {
   /** Artwork composition: a gallery page loads one image per token, and crawlers read token images. CDN hits never count. */

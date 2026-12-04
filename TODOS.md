@@ -226,22 +226,6 @@
 **Priority:** P3
 **Depends on:** members-only sites (presets PR)
 
-## App server
-
-### A shared store for upload budget, rate limits, replay, and session revocation
-
-**What:** Keep the upload limits, a deployment-wide upload budget, the API and sign-in rate limits, the challenge replay set, and a session revocation list in one store that every server instance shares.
-
-**Why:** Today each server instance keeps this state in its own memory, so a limit of N per window is N per instance, a consumed challenge is unknown to other instances until it expires, there is no deployment-wide upload budget, and a single session cannot be revoked ([THREAT_MODEL §2](docs/audit/THREAT_MODEL.md#2-the-cost-of-uploads), [§5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance), and §1 "Lifetime").
-
-**Context:**
-- Trigger: mainnet, or abuse spread across several instances.
-- The stores to move are listed in THREAT_MODEL §5 (`lib/auth/server.ts`, `lib/auth/rate-limit.ts`, `lib/api-rate-limit.ts`, `lib/upload-access.ts`).
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** the trigger above
-
 ## Operations
 
 - Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
@@ -267,6 +251,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### A shared store for upload budget, rate limits, replay, and session revocation (2026-12-04)
+
+The API and sign-in rate limits, the challenge replay set, the upload limits, a new deployment-wide upload budget (`UPLOAD_BUDGET_PER_HOUR`, off by default), and a session revocation list now sit behind one store (`apps/web/src/lib/shared-store`): each instance's memory by default, or three tables in the appdata database that every instance shares. Each check is one statement, and expired rows are reused or swept. Sign-in puts a session id in the cookie, logout revokes it, and `pnpm sessions` revokes a session or every session of an account. When the database fails, rate limits count in memory, sign-in and uploads refuse with 503, and a revocation check counts as not revoked ([THREAT_MODEL §5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). An instance switches to the shared store only once appdata migration 0002 and its grants are applied with `APP_WRITER_DATABASE_URL` set; the migration still has to be applied per environment ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md)).
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

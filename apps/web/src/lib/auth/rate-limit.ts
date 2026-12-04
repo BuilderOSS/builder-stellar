@@ -1,23 +1,26 @@
 import { NextResponse } from 'next/server';
 
-type RateLimitEntry = {
-  count: number;
-  resetAt: number;
-};
+import { memoryStore, sharedStore } from '@/lib/shared-store';
 
 /**
- * Counts per client address, per scope. The counts live in this server instance's memory: each
- * instance counts on its own and starts again from zero when it restarts, so the limits slow a
- * client down rather than set a hard deployment-wide cap. There is no shared store.
+ * Counts per client address, per scope, in the shared store (lib/shared-store): in this server
+ * instance's memory by default, or in the appdata database every instance shares once it is set up.
+ * In memory each instance counts on its own and starts again from zero when it restarts.
+ *
+ * If the shared store cannot be reached, the request is counted in this instance's memory instead:
+ * the limits slow one client down rather than cap the deployment (THREAT_MODEL §5), so a database
+ * outage should not take sign-in or the public routes down with it.
  */
-const entries = new Map<string, RateLimitEntry>();
-
-function pruneExpired(now: number) {
-  for (const [key, entry] of entries) {
-    if (entry.resetAt <= now) entries.delete(key);
-  }
-  if (entries.size > 10_000) {
-    entries.delete(entries.keys().next().value as string);
+async function countRequest(key: string, limit: number, windowMs: number) {
+  const store = await sharedStore();
+  try {
+    return await store.count(key, limit, windowMs);
+  } catch (error) {
+    console.error(
+      '[rate-limit] shared store failed; counting in memory:',
+      error instanceof Error ? error.message : 'unknown error'
+    );
+    return memoryStore().count(key, limit, windowMs);
   }
 }
 
@@ -64,9 +67,7 @@ export function getClientKey(request: Request, env: NodeJS.ProcessEnv = process.
   return null;
 }
 
-export function enforceAuthRateLimit(request: Request, scope: string, limit: number, windowMs = 60_000) {
-  const now = Date.now();
-  pruneExpired(now);
+export async function enforceAuthRateLimit(request: Request, scope: string, limit: number, windowMs = 60_000) {
   const clientKey = getClientKey(request);
   if (!clientKey) {
     return NextResponse.json(
@@ -75,24 +76,10 @@ export function enforceAuthRateLimit(request: Request, scope: string, limit: num
     );
   }
 
-  const key = `${scope}:${clientKey}`;
-  const current = entries.get(key);
-
-  if (!current || current.resetAt <= now) {
-    entries.set(key, { count: 1, resetAt: now + windowMs });
-    return null;
-  }
-
-  if (current.count >= limit) {
-    return NextResponse.json(
-      { code: 'RATE_LIMITED', message: 'Too many sign-in requests. Try again in a few minutes.' },
-      {
-        status: 429,
-        headers: { 'Retry-After': String(Math.ceil((current.resetAt - now) / 1000)) }
-      }
-    );
-  }
-
-  current.count += 1;
-  return null;
+  const result = await countRequest(`${scope}:${clientKey}`, limit, windowMs);
+  if (result.allowed) return null;
+  return NextResponse.json(
+    { code: 'RATE_LIMITED', message: 'Too many sign-in requests. Try again in a few minutes.' },
+    { status: 429, headers: { 'Retry-After': String(result.retryAfterSeconds) } }
+  );
 }
