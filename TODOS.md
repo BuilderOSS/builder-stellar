@@ -42,7 +42,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** the contract release that adds `return_listing` and `recover_token`
+**Depends on:** contracts 0.6.0, which add `return_listing` and `recover_token` (dev.tribes.build first)
 
 ### Opening a pool on a market older than private sales
 
@@ -117,7 +117,7 @@
 ### NQG: release, scheduled keeper, and syncing from the app
 
 **What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), and the create flow's NQG option, to use NQG from the app:
-- **Release.** Ship the Manager's `VoteSource` change with the web app behind a paused factory. Add `nqg-votes` to the release manifests, then `register_implementation("NqgVotes", …)` and `set_current_nqg_votes` (governance-adapter.md §9). The create flow offers NQG once `current_nqg_votes` is set.
+- **Release.** On dev, in contracts 0.6.0 (`docs/plans/release-dev-contracts-0.6.0.md`): the Manager's `VoteSource` change ships with the web app at one cut-over, then `scripts/register-nqg-votes.mjs` registers `NqgVotes` and sets it current. tribes.build follows with the next release promotion.
 - **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
   - Show the epoch's age, and "re-sync after a membership change" on membership proposals.
