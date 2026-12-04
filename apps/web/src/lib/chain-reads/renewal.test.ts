@@ -108,7 +108,13 @@ const renewalKeys: ModuleRenewalRead = async (module, cursor) => {
 };
 
 /** A ledger with one launched DAO: 2 properties (40 + 3 items), 70 minted tokens, 3 proposals. */
-function ledger(omit: string[] = [], withOutside = false, voteSource?: string) {
+function ledger(
+  omit: string[] = [],
+  withOutside = false,
+  voteSource?: string,
+  nqg: { membershipToken?: string; activatedAt?: number } = {}
+) {
+  const { membershipToken: nqgMembershipToken = TOKEN, activatedAt = 5 } = nqg;
   const entries = new Map<string, LedgerEntryInfo>();
   const put = (owner: string, key: xdr.ScVal, val: xdr.ScVal, label: string) => {
     if (omit.includes(label)) return;
@@ -164,17 +170,33 @@ function ledger(omit: string[] = [], withOutside = false, voteSource?: string) {
     'governor'
   );
   if (voteSource === NQG_ADAPTER) {
-    // An NQG adapter with three checkpoints, for epochs 1, 2 and 3.
-    put(voteSource, inst, instance([[ns('CheckpointCount'), u32(3)]]), 'adapter');
+    // An NQG adapter with three checkpoints, for epochs 1, 2 and 3, gated by the DAO's Token.
+    const config = nativeToScVal(
+      { membership_token: nqgMembershipToken },
+      { type: { membership_token: ['symbol', 'address'] } }
+    ) as xdr.ScVal;
+    put(
+      voteSource,
+      inst,
+      instance([
+        [ns('CheckpointCount'), u32(3)],
+        [ns('Config'), config]
+      ]),
+      'adapter'
+    );
+    // Epochs 1 and 2 activated before the live proposals' snapshot (ledger 1); epoch 3 at `activatedAt`.
     const point = (epoch: number) =>
       nativeToScVal(
-        { epoch, ledger: 1, total: 1n },
+        { epoch, ledger: epoch === 3 ? activatedAt : 0, total: 1n },
         { type: { epoch: ['symbol', 'u32'], ledger: ['symbol', 'u32'], total: ['symbol', 'u128'] } }
       ) as xdr.ScVal;
     put(voteSource, ns('Checkpoint', u32(0)), point(1), 'nqgPoint0');
     put(voteSource, ns('Checkpoint', u32(1)), point(2), 'nqgPoint1');
     put(voteSource, ns('Checkpoint', u32(2)), point(3), 'nqgPoint2');
     for (const epoch of [1, 2, 3]) put(voteSource, ns('Epoch', u32(epoch)), xdr.ScVal.scvVoid(), `nqgEpoch${epoch}`);
+    // The member has power in every epoch; the Treasury and the Auction, which hold tokens too, have none.
+    for (const epoch of [1, 2, 3])
+      put(voteSource, ns('Power', u32(epoch), addr(MEMBER)), xdr.ScVal.scvVoid(), `nqgPower${epoch}`);
   } else if (voteSource) put(voteSource, inst, instance([]), 'adapter');
   put(METADATA, ns('PropertyNames'), xdr.ScVal.scvVoid(), 'names');
   for (const [i, pages] of [
@@ -334,6 +356,33 @@ describe('DAO renewal inventory', () => {
     // An archived latest checkpoint is restored first.
     const archived = await buildDaoInventory(ledger(['nqgPoint2'], false, NQG_ADAPTER), scope);
     expect(archived.missing.map((k) => k.label)).toEqual(['Vote source checkpoint(2)']);
+  });
+
+  it('renews every member’s NQG power in the epochs that count, and only theirs', async () => {
+    const scope = { manager: MANAGER, token: TOKEN, nowSeconds: NOW, renewalKeys };
+    const nqgDao = await buildDaoInventory(ledger([], false, NQG_ADAPTER), scope);
+    const power = nqgDao.present.filter((k) => k.cls === 'votingPower');
+    // Live proposals snapshotted (ledger 1) before epoch 3 activated (ledger 5) still read epoch 2:
+    // the member's entries in epochs 3 and 2, not epoch 1. Owners without power (the Treasury and
+    // the Auction hold tokens 3 and 69) have no entry and are simply not renewed.
+    expect(labels(power)).toEqual([`Voting power(2, ${MEMBER})`, `Voting power(3, ${MEMBER})`]);
+    expect(nqgDao.missing).toEqual([]);
+    expect(summarizeInventory(nqgDao).find((s) => s.cls === 'votingPower')?.keys).toBe(2);
+
+    // A member without power in the latest epoch is fine: absent means 0.
+    const partial = await buildDaoInventory(ledger(['nqgPower3'], false, NQG_ADAPTER), scope);
+    expect(labels(partial.present.filter((k) => k.cls === 'votingPower'))).toEqual([`Voting power(2, ${MEMBER})`]);
+    expect(partial.missing).toEqual([]);
+
+    // Once every live proposal snapshotted after the latest activation, only the active epoch is read.
+    const current = await buildDaoInventory(ledger([], false, NQG_ADAPTER, { activatedAt: 0 }), scope);
+    expect(labels(current.present.filter((k) => k.cls === 'votingPower'))).toEqual([`Voting power(3, ${MEMBER})`]);
+    // The checkpoints and epoch records themselves are small and always kept for both.
+    expect(labels(current.present)).toContain('Vote source epoch(2)');
+
+    // An adapter gated by another token is not this DAO's to renew member by member.
+    const foreign = await buildDaoInventory(ledger([], false, NQG_ADAPTER, { membershipToken: OUTSIDE }), scope);
+    expect(foreign.present.some((k) => k.cls === 'votingPower')).toBe(false);
   });
 
   it('decodes a RenewalPage, keeping keys as raw XDR', () => {

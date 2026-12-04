@@ -118,7 +118,7 @@
 
 **What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), the create flow's NQG option, and bringing in scores from the app, to use NQG from the app:
 - **Release.** tribes.build gets `NqgVotes` with release 2 (`docs/plans/release-main-2.md`).
-- **Scheduled keeper.** Run `nqg-keeper.mjs extend` (per-voter powers) on a schedule, or add `extend_powers` to the DAO sweep; the sweep already renews the adapter's instance, latest checkpoints, and epochs (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
+- **Scheduled keeper.** Built (see Completed): the DAO sweep renews members' NQG power, and `nqg-keeper.mjs all` syncs every launched NQG tribe. What's left is installing its cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`), with a funded `testnet-renewer`.
 - **Web.** Done: which NQG round counts and how long ago it was copied, and when a copy in progress can count (tribe page, member profiles, launch checklist, Voting rules); a "bring in scores again" note on membership proposals, linking to the sync on Voting rules; plain messages for the 7900 error block. Left:
   - Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from that note, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
   - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
@@ -269,6 +269,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### NQG tribes stay current without a hand-run keeper (2026-12-04)
+
+The DAO renewal sweep (`lib/chain-reads/renewal.ts`, so Manage → Storage renewal and `renew-dao.mjs`) renews members' NQG power as a **Voting power** class: each Token owner's `Power` entry in the active epoch, and in the previous one while a live proposal snapshotted before the latest activation still reads it. It already renewed the adapter's instance, two latest checkpoints, and their epochs, so `extend` is now only for tribes nobody renews. `nqg-keeper.mjs all` is the scheduled run for new rounds: it lists tribes from the app's public index (or takes `--adapter`), reads each one's vote source from chain, skips tribes in setup, and runs `sync` without waiting, so an epoch is staged and pruned on one run and activated on the first run after its delay. Failures are per tribe and make the run exit 1. The cron lines are in `docs/MONITORING.md`; costs are in `docs/TTL_ECONOMICS.md`.
 
 ### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
 

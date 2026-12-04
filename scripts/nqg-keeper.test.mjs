@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isMissingFunction, isTransient, parseArgs, pruneEpoch, recentCheckpoints, sync, variant } from './nqg-keeper.mjs';
+import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, fetchTribes, isMissingFunction, isTransient, keepAll, nqgAdapters, parseArgs, pruneEpoch, recentCheckpoints, sync, tribesUrl, variant } from './nqg-keeper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = `C${'A'.repeat(55)}`;
@@ -376,4 +376,126 @@ test('pruneEpoch halves a batch too large for one transaction and stops quietly 
   const out = pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet });
   assert.deepEqual(sizes, [0, 20, 20]); // the empty probe that checks the adapter has prune, then two halves
   assert.equal(out.pruned, 20);
+});
+
+// ---------------------------------------------------------------------------
+// The scheduled run (`all`)
+// ---------------------------------------------------------------------------
+
+const contractId = (c) => `C${c.repeat(55)}`;
+
+test('arguments: all takes --tribes or repeated --adapter, and the others take one adapter', () => {
+  const two = parseArgs(['all', '--source', 'k', '--adapter', contractId('A'), '--adapter', contractId('C'), '--extend']);
+  assert.deepEqual(two.adapters, [contractId('A'), contractId('C')]);
+  assert.equal(two.extend, true);
+  const indexed = parseArgs(['all', '--source', 'k', '--tribes', 'https://dev.tribes.build']);
+  assert.equal(indexed.tribesUrl, 'https://dev.tribes.build/api/platform/tribes');
+  assert.throws(() => parseArgs(['all', '--source', 'k']), /--tribes <app origin> or one or more --adapter/);
+  assert.throws(() => parseArgs(['all', '--source', 'k', '--tribes', 'http://tribes.example']), /https/);
+  assert.throws(() => parseArgs(['all', '--source', 'k', '--tribes', 'nope']), /app origin/);
+  assert.throws(() => parseArgs(['all', '--source', 'k', '--adapter', 'nope']), /--adapter/);
+  assert.throws(() => parseArgs(['sync', '--source', 'k', '--adapter', contractId('A'), '--adapter', contractId('C')]), /given once/);
+  assert.throws(() => parseArgs(['extend', '--source', 'k', '--adapter', contractId('A'), '--extend']), /for the all command/);
+});
+
+test('tribesUrl accepts an origin or the full index URL, and local http for a dev server', () => {
+  assert.equal(tribesUrl('https://tribes.build/'), 'https://tribes.build/api/platform/tribes');
+  assert.equal(tribesUrl('https://tribes.build/api/platform/tribes'), 'https://tribes.build/api/platform/tribes');
+  assert.equal(tribesUrl('http://localhost:4242'), 'http://localhost:4242/api/platform/tribes');
+});
+
+test('fetchTribes reads the index and refuses an error or a malformed answer', async () => {
+  const answer = (status, body) => async () => ({ ok: status === 200, status, json: async () => body });
+  assert.deepEqual(await fetchTribes('https://x/api/platform/tribes', answer(200, { tribes: [{ daoId: 'a' }] })), [{ daoId: 'a' }]);
+  await assert.rejects(fetchTribes('https://x/api/platform/tribes', answer(503, {})), /answered 503/);
+  await assert.rejects(fetchTribes('https://x/api/platform/tribes', answer(200, { message: 'x' })), /no tribe list/);
+});
+
+test('nqgAdapters keeps only launched tribes voting through their own NQG adapter, read from chain', () => {
+  const T = (c) => contractId(c);
+  const tribe = (id, status, token, governor) => ({ daoId: id, status, contracts: { token, governor } });
+  const tribes = [
+    tribe('nqg', 'operational', T('D'), T('E')),
+    tribe('setup', 'pending', T('F'), T('G')),
+    tribe('token-votes', 'operational', T('H'), T('I')),
+    tribe('old-governor', 'operational', T('J'), T('K')),
+    tribe('other-adapter', 'operational', T('L'), T('M')),
+    tribe('foreign-nqg', 'operational', T('N'), T('O')),
+    tribe('rpc-down', 'operational', T('P'), T('Q'))
+  ];
+  const sources = { [T('E')]: T('2'), [T('I')]: T('H'), [T('M')]: T('3'), [T('O')]: T('4') };
+  const configs = {
+    [T('2')]: { source: T('5'), membership_token: T('D'), activation_delay: 86_400 },
+    [T('4')]: { source: T('5'), membership_token: T('Z'), activation_delay: 86_400 }
+  };
+  const viewed = [];
+  const call = {
+    view(id, method) {
+      viewed.push(`${method}@${id}`);
+      if (method === 'vote_source') {
+        if (id === T('K')) throw new Error('vote_source failed: error: function vote_source not found');
+        if (id === T('Q')) throw new Error('vote_source failed: client error (SendRequest)');
+        return sources[id];
+      }
+      if (method === 'config') {
+        if (!configs[id]) throw new Error('config failed: Error(WasmVm, MissingValue)');
+        return configs[id];
+      }
+      throw new Error(`unexpected ${method}`);
+    }
+  };
+  const { adapters, skipped } = nqgAdapters({ call, tribes, log: quiet });
+  assert.deepEqual(adapters, [{ tribe: 'nqg', adapter: T('2') }]);
+  assert.deepEqual(
+    skipped.map((s) => [s.tribe, s.failed ? 'failed' : s.why]),
+    [
+      ['setup', 'still in setup'],
+      ['token-votes', 'token-weighted'],
+      ['old-governor', 'token-weighted'],
+      ['other-adapter', 'votes through an adapter that is not NQG'],
+      ['foreign-nqg', "votes through an adapter that is not this tribe's NQG adapter"],
+      ['rpc-down', 'failed']
+    ]
+  );
+  // A tribe in setup is never read: its founder brings in the first scores.
+  assert.ok(!viewed.some((v) => v.endsWith(`@${T('G')}`)));
+});
+
+test('keepAll syncs each adapter without waiting, records failures and goes on', async () => {
+  const [A, B, C] = [contractId('A'), contractId('C'), contractId('D')];
+  const fresh = fakeAdapter({ entries: 50 });
+  const waiting = fakeAdapter({ waits: 1 });
+  const noPrune = (call) => ({
+    ...call,
+    sim: (id, method, p) =>
+      method === 'prune' ? { ok: false, code: null, text: 'error: function prune not found' } : call.sim(id, method, p)
+  });
+  const byId = { [A]: noPrune(fresh.call), [B]: noPrune(waiting.call) };
+  const call = {
+    view: (id, ...rest) => {
+      if (id === C) throw new Error('pending_epoch failed: connection reset');
+      return byId[id].view(id, ...rest);
+    },
+    sim: (id, ...rest) => byId[id].sim(id, ...rest),
+    send: (id, ...rest) => byId[id].send(id, ...rest)
+  };
+  const results = await keepAll({
+    call,
+    adapters: [
+      { tribe: 'one', adapter: A },
+      { tribe: 'broken', adapter: C },
+      { tribe: 'two', adapter: B }
+    ],
+    pollMs: 0,
+    log: quiet
+  });
+  assert.equal(results[0].sync, 'activated');
+  assert.match(results[1].error, /connection reset/);
+  assert.equal(results[2].sync, 'waiting');
+  assert.equal(results[2].activatesAt, 160);
+  // Staged and left for the next run: activate only once the delay has passed.
+  assert.deepEqual(waiting.st.log, ['open_epoch', 'stage']);
+  const next = await keepAll({ call: { ...call, view: (id, ...r) => byId[id].view(id, ...r) }, adapters: [{ tribe: 'two', adapter: B }], pollMs: 0, log: quiet });
+  assert.equal(next[0].sync, 'activated');
+  assert.deepEqual(waiting.st.log, ['open_epoch', 'stage', 'activate']);
 });

@@ -121,7 +121,7 @@ Tests that drive the interface end to end: the `governor` tests `adapter_*`, the
 
 ## 6. Renewal
 
-The DAO sweep (`lib/chain-reads/renewal.ts`) renews the adapter's **instance**, read from the Governor's token-contract slot, together with the DAO's own keys. Code and the `ApprovedVoteSource` record are platform state (`renew-code-ttl.mjs`). An adapter's per-voter and epoch storage is the adapter's own concern. A shared adapter serving many tribes is renewed by whoever runs it, and a per-tribe adapter may expose `renewal_keys(cursor, limit)` like an external module. For NQG this means keeping the active epoch and the previous one alive (`nqg-compatibility.md` §4.3).
+The DAO sweep (`lib/chain-reads/renewal.ts`) renews the adapter's **instance**, read from the Governor's token-contract slot, together with the DAO's own keys. Code and the `ApprovedVoteSource` record are platform state (`renew-code-ttl.mjs`). An adapter's per-voter and epoch storage is the adapter's own concern. A shared adapter serving many tribes is renewed by whoever runs it, and a per-tribe adapter may expose `renewal_keys(cursor, limit)` like an external module. For NQG this means keeping the active epoch and the previous one alive (`nqg-compatibility.md` §4.3). A tribe's own NQG adapter is the exception: the sweep reads its checkpoint count and renews its two latest checkpoints, their epochs, and members' power ([TTL economics](../TTL_ECONOMICS.md#nqg-vote-adapter)).
 
 ## 7. Flow
 
@@ -165,5 +165,5 @@ The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR,
 
 ## 10. Follow-ups
 
-- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9). A scheduled keeper, which renews per-voter powers, is tracked in TODOS.md (the DAO sweep already renews the adapter's epochs).
+- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and `nqg-keeper.mjs all` brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
 - **Approval by code hash** is done for NQG: the Manager deploys each tribe's adapter from the current `NqgVotes` implementation (§4a). Other adapter kinds still need an address approval.

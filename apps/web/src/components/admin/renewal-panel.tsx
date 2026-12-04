@@ -50,7 +50,8 @@ const CLASS_HINTS: Record<RenewalClass, string> = {
   holdings: 'Tokens and funds the treasury and modules hold',
   slug: 'Your /dao link and launch records',
   claims: 'Who has claimed, and payments held for a launch drive',
-  modules: 'Records kept by modules added to the tribe'
+  modules: 'Records kept by modules added to the tribe',
+  votingPower: 'Each member’s NQG score in the rounds that count'
 };
 const STATUS_TEXT: Record<TtlStatus, { label: string; tone: 'success' | 'warning' | 'danger' }> = {
   healthy: { label: 'Healthy', tone: 'success' },

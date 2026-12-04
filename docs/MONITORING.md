@@ -96,7 +96,26 @@ Renewal tab's "Shared contract code" row shows the same status to every DAO. A c
 0 9 * * 1  cd /path/to/repo && node scripts/renew-code-ttl.mjs deploys/builder-testnet-manager.json --dry-run || mail -s "code TTL check failed" ops@example.com
 ```
 
-Use [storage and TTL](TTL_ECONOMICS.md) for renewal. The platform renews shared code and the Manager registry with `scripts/renew-code-ttl.mjs`; each DAO renews everything it owns (slug, modules and their records included) with one sweep from Manage → Storage renewal or `scripts/renew-dao.mjs`, which also restores archived keys. Watch for a module the sweep reports as not covered (registered from outside the Manager without `renewal_keys`): only its instance is renewed. Watch the Renewal tab's expiry dates or run `renew-dao.mjs --dry-run` per DAO; per-holder entries (owners, balances, refunds, claim records, pool purchase counts) renew on use. No renewal scheduler is installed.
+Use [storage and TTL](TTL_ECONOMICS.md) for renewal. The platform renews shared code and the Manager registry with `scripts/renew-code-ttl.mjs`; each DAO renews everything it owns (slug, modules and their records included) with one sweep from Manage → Storage renewal or `scripts/renew-dao.mjs`, which also restores archived keys. Watch for a module the sweep reports as not covered (registered from outside the Manager without `renewal_keys`): only its instance is renewed. Watch the Renewal tab's expiry dates or run `renew-dao.mjs --dry-run` per DAO; per-holder entries (owners, balances, refunds, claim records, pool purchase counts) renew on use. Members' NQG scores are in the sweep (the active epoch's, and the previous one's while a live proposal reads it). No renewal scheduler is installed.
+
+**New NQG rounds need a keeper on a schedule.** NQG has no events, so nothing tells a tribe that a new round is out,
+and an epoch counts only after its activation delay. `nqg-keeper.mjs all` finds every launched tribe that votes
+through an NQG adapter and runs `sync` on each without waiting: it opens and stages a new round, prunes accounts that
+no longer hold a membership, and activates an epoch whose delay has passed. Tribes are listed from the app's public
+index (`--tribes`), and each one's vote source is read from chain; `--adapter` (repeatable) names adapters directly,
+with no index. Tribes still in setup are skipped, since their founder brings in the first scores. Every call is
+permissionless, so the renewal payer pays the fees. Every 6 hours is enough: the delay is at least a day, so a round
+counts at most 6 hours late, and each run prunes again during the delay. One tribe's failure doesn't stop the others,
+and the run exits 1 if any failed:
+
+```cron
+0 */6 * * *  cd /path/to/repo && node scripts/nqg-keeper.mjs all --network testnet --source testnet-renewer --tribes https://tribes.build || mail -s "NQG keeper failed" ops@example.com
+30 */6 * * * cd /path/to/repo && node scripts/nqg-keeper.mjs all --network testnet --source testnet-renewer --tribes https://dev.tribes.build || mail -s "NQG keeper (dev) failed" ops@example.com
+```
+
+Add `--extend` to also renew every adapter's storage and members' scores from the payer, for tribes nobody renews
+from Manage → Storage renewal. Anyone can run the same keeper for their own tribe with `--adapter`. The keeper
+refuses mainnet until the adapter is audited.
 
 For missing indexed data, first compare artifact/network/start ledger and scoped contract IDs; then inspect pipeline processing/transform errors with the configured Goldsky CLI. The wrapper and CLI prerequisite caveat are in [the package README](../packages/goldsky/README.md). Do not print secrets to diagnose configuration.
 
@@ -120,6 +139,7 @@ incident.
 | A view stopped reading | A page or `/api/health` fails with a database error while the pipeline is current | Once | [Malformed indexer event](INCIDENT_RUNBOOK.md#a-malformed-indexer-event) |
 | Pinata spend | Pinata usage and billing (storage, bandwidth, requests); upload route error rates in the Vercel logs | Usage passes half, then 80% of the monthly budget; uploads rise far above their usual daily count | Check upload logs per account; [leaked `PINATA_JWT`](INCIDENT_RUNBOOK.md#leaked-secrets) if the uploads aren't the app's |
 | Shared code expiring | `renew-code-ttl.mjs --dry-run` (the weekly cron above) | Any hash under 60 days, or the dry run fails | Renew; under 14 days is urgent |
+| NQG keeper failing | `nqg-keeper.mjs all` (the 6-hourly cron above) exits 1 | Two runs in a row | Read the failing tribe's line; `nqg-keeper.mjs status --adapter C...` shows its epochs. `MembershipUnlocked` means the tribe unlocked transfers and needs a proposal; a low payer balance means topping up the renewal payer |
 
 **How to collect them.** Three small pieces cover every row:
 
