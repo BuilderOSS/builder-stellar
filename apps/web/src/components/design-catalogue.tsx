@@ -8,6 +8,7 @@ import { BrandLockup, BrandMark, BuilderDaoCredit } from '@/components/shell/bra
 import {
   ActionBar,
   Address,
+  AddressInput,
   Amount,
   Avatar,
   AvatarStack,
@@ -102,6 +103,7 @@ export function DesignCatalogue() {
   const [appearance, setAppearance] = useState('dark');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [recipient, setRecipient] = useState('');
   const [switchOn, setSwitchOn] = useState(true);
   const [checked, setChecked] = useState(false);
   const [query, setQuery] = useState('');
@@ -270,6 +272,16 @@ export function DesignCatalogue() {
               </Select>
             </Field>
           </div>
+          <Field>
+            <FieldLabel htmlFor="demo-recipient">Recipient</FieldLabel>
+            <AddressInput
+              id="demo-recipient"
+              value={recipient}
+              onChange={setRecipient}
+              placeholder="G… or C…, or a name such as alice.xlm"
+            />
+            <FieldHelperText>Form value: {recipient || 'empty'}</FieldHelperText>
+          </Field>
           <SearchInput label="Search tribes" value={query} onValueChange={setQuery} placeholder="Search" />
         </Section>
 

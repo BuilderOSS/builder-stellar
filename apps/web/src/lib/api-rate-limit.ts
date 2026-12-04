@@ -15,6 +15,8 @@ export const API_RATE_LIMITS = {
   prepare: { limit: 60, windowMs: 60_000 },
   /** Claim state, history and open lists: chain reads, the claim list from IPFS, and read-model queries. */
   claims: { limit: 120, windowMs: 60_000 },
+  /** Name lookups (`.xlm`, federation): a mainnet simulation or two HTTPS fetches; typed names are debounced. */
+  names: { limit: 60, windowMs: 60_000 },
   /** Health checks; the result is also cached for a few seconds. */
   health: { limit: 30, windowMs: 60_000 },
   /** Content-Security-Policy violation reports. */

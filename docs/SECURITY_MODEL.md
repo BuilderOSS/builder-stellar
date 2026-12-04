@@ -520,6 +520,7 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
+| Name lookups and name ownership (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
 Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
@@ -564,9 +565,43 @@ writes, and go to the `appdata` schema as `app_writer`, a role with no access to
 
 ### Server-side fetches
 
-The server fetches remote content in two places: artwork layers (`/api/render` and share
-cards) and claim lists. Both use `fetchPublicUrl` (`apps/web/src/lib/safe-remote-fetch.ts`).
+The server fetches remote content in three places: artwork layers (`/api/render` and share
+cards), claim lists, and federation name lookups (`/api/names`, below). All use `fetchPublicUrl`
+(`apps/web/src/lib/safe-remote-fetch.ts`).
 Each hop, redirects included, must use HTTPS and resolve only to public addresses, and the
 connection is pinned to the address that was checked, so a second DNS answer can't swap in an
 internal one. At most three redirects are followed, each checked before it is requested, and
 the body is capped in size.
+
+### Name lookups
+
+Address fields that take a recipient, delegate, or holder also accept a name
+(`apps/web/src/lib/names`, `GET /api/names`). The lookup runs on the server and returns an
+address; the form keeps only that address, and shows it in full beside the name so the user can
+check it before signing. A name is never stored or re-resolved later, so a name that lapses or is
+pointed elsewhere after the draft cannot change where a proposal sends anything.
+
+- **`.xlm` names (Soroban Domains).** A read-only simulation of `record` on the Soroban Domains
+  registry. The registry exists on mainnet only, so every deployment reads names there, testnet
+  included. `apps/web/src/config/names.ts` is the one place that says so: it holds the registry
+  ID and takes the RPC and passphrase from the mainnet entry of `config/networks.ts`. Off
+  mainnet, a name that points to a contract (C…) is refused, since a mainnet contract ID means
+  nothing on another network; an account (G…) is the same key everywhere. Expired and
+  unregistered names return no address.
+- **Federation (`name*domain`, SEP-0002).** The domain is user input, so both requests
+  (`/.well-known/stellar.toml`, then its `FEDERATION_SERVER`) go through `fetchPublicUrl`, time
+  out after 6 seconds, and are capped at 100 KB and 16 KB. Only a G… account is accepted. A
+  record that carries a memo is refused: a contract call has no memo, so a payment to an
+  exchange's shared account would not reach the person.
+
+Results are cached per server instance for 2 minutes; failures are not cached and answer
+`unavailable`. There is no reverse lookup: the app never shows a name in place of an address.
+
+`GET /api/names/owner?address=` reads the name NFT's `balance` (`nameNft` in `config/names.ts`)
+and says only whether the address owns a name, never which one. The You sheet uses it to show
+its "Get a .xlm name" link only to addresses that own none; the link stays hidden while the
+check loads or if it fails. The answer is cached for 10 minutes.
+
+`.xlm` always means Soroban Domains. XLM Domains (xlm.domains) keeps a separate list of `.xlm`
+names, some of which point elsewhere, and serves them by federation as `name*xlm.domains`, so
+the app reaches them only in that form.

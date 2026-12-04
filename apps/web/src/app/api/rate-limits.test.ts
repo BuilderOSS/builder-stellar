@@ -24,6 +24,11 @@ vi.mock('@/lib/minter/open-lists', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/minter/open-lists')>()),
   openClaimLists: work
 }));
+vi.mock('@/lib/names/resolve-name', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/names/resolve-name')>()),
+  resolveName: work,
+  ownsName: work
+}));
 vi.mock('@/lib/goldsky', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/goldsky')>()),
   getGoldskyHealth: work
@@ -39,6 +44,8 @@ import { POST as marketplacePrepare } from './dao/[daoId]/marketplace/prepare/ro
 import { POST as tokensPrepare } from './dao/[daoId]/tokens/prepare/route';
 import { POST as treasuryPrepare } from './dao/[daoId]/treasury/prepare/route';
 import { GET as goldskyHealth } from './goldsky/health/route';
+import { GET as nameOwner } from './names/owner/route';
+import { GET as names } from './names/route';
 import { GET as renderToken } from './render/[daoId]/[tokenId]/route';
 import { GET as renderQuery } from './render/route';
 
@@ -73,7 +80,13 @@ describe.each<[string, LimitedRoute, (ip: string) => Promise<Response>]>([
   ['GET claims', 'claims', (ip) => claims(get(ip), dao)],
   ['GET claims/history', 'claims', (ip) => claimHistory(get(ip), dao)],
   ['GET claims/lists', 'claims', (ip) => claimLists(get(ip), dao)],
-  ['GET /api/goldsky/health', 'health', (ip) => goldskyHealth(get(ip))]
+  ['GET /api/goldsky/health', 'health', (ip) => goldskyHealth(get(ip))],
+  ['GET /api/names', 'names', (ip) => names(get(ip, '/api/names?q=alice.xlm'))],
+  [
+    'GET /api/names/owner',
+    'names',
+    (ip) => nameOwner(get(ip, '/api/names/owner?address=GBGFEZ5QZFLQJTTCQUYWTJBGZN6QEVFF57F3LVD2MF7MRYWUNKFBJWIV'))
+  ]
 ])('%s', (_name, route, call) => {
   beforeEach(() => vi.stubEnv('VERCEL', '1'));
   afterEach(() => vi.unstubAllEnvs());

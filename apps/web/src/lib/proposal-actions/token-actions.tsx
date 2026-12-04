@@ -2,7 +2,7 @@
 
 import { css } from 'styled-system/css';
 
-import { Field, FieldHelperText, FieldLabel, Input } from '@/components/ui';
+import { AddressInput, Field, FieldHelperText, FieldLabel, Input } from '@/components/ui';
 import { isSafeContractText, SAFE_TEXT_MESSAGE } from '@/lib/contract-text';
 import {
   isValidStellarAddress,
@@ -124,13 +124,12 @@ function DaoTokenTransferForm({ value, onChange, disabled, validationErrors }: A
       </Field>
       <Field>
         <FieldLabel htmlFor="dao-token-recipient">Give it to</FieldLabel>
-        <Input
+        <AddressInput
           id="dao-token-recipient"
           value={value.recipient}
-          spellCheck={false}
           disabled={disabled}
           aria-invalid={Boolean(fieldError(validationErrors, 'recipient')) || undefined}
-          onChange={(event) => onChange({ ...value, recipient: event.target.value.trim() })}
+          onChange={(recipient) => onChange({ ...value, recipient: recipient.trim() })}
         />
         {fieldError(validationErrors, 'recipient') ? (
           <FieldHelperText tone="error">{fieldError(validationErrors, 'recipient')}</FieldHelperText>
