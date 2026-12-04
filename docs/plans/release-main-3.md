@@ -45,6 +45,9 @@ version and 0.7.0, so tribes on 0.4.0 read the 0.6.0, 0.6.1, and 0.7.0 notes.
    freeze tag waits until one is. OpenZeppelin v0.8.0 and soroban-sdk 28 stay out of scope as libraries.
 2. **The NQG showcase waits for 0.7.0** on the production Manager, because NQG-01 is fixed only in adapters
    created on 0.7.0 (phase 7).
+3. **The NQG showcase tribe is created in this release**, in phase 5 after NqgVotes 0.7.0 is registered and
+   before the web promotion, so `sites/nqg` ships in the same promotion (the user, via the template session).
+   The site shows the tribe in setup for about a day, until its scores count and it launches.
 
 ## Decisions needed before phase 3
 
@@ -52,10 +55,7 @@ version and 0.7.0, so tribes on 0.4.0 read the 0.6.0, 0.6.1, and 0.7.0 notes.
    the factory stays open.
 2. **Migrations 0019 and appdata 0002 and 0003 on the production database** (phase 4). All three are safe
    before the new app: the current app doesn't read them.
-3. **The NQG showcase tribe in this release or after.** Creating it in phase 5, right after NqgVotes 0.7.0
-   is registered, lets `sites/nqg` ship in the same promotion: the site then shows the tribe in setup for
-   about a day, until its scores count and it launches. Otherwise the site ships with the next promotion.
-4. **`builder-auctions`.** Upgrade it from 0.6.1 to 0.7.0 by proposal, as the first proof, as in release 2.
+3. **`builder-auctions`.** Upgrade it from 0.6.1 to 0.7.0 by proposal, as the first proof, as in release 2.
 
 ## Phase 1: ready on `dev`
 
@@ -108,7 +108,8 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 5. Verify read-only: `version`, `wasm_hash`, the latest pointers, `current_implementations`,
    `current_nqg_votes`, and `get_dao_by_slug` for a few tribes. Simulate `create_dao`, token-weighted and NQG
    (not sent). Record `deploys/release-3/post-release-state.json`.
-6. If decision 3 says so: phase 7, steps 1 to 3, now, and add `sites/nqg` to `dev` before phase 6.
+6. Phase 7, steps 1 to 3, now (decision 3), each with the user's go-ahead. Send the tribe's token address to
+   the template session as soon as `create_dao` confirms, so its `sites/nqg` PR merges into `dev` before phase 6.
 
 ## Phase 6: promote the web app
 
@@ -162,7 +163,7 @@ the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps th
 5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
    `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, add `nqg` to the showcase list in
    `apps/web/src/lib/site-config/theme.test.ts`, and add walkthrough W21 like W18 to W20. One pull request
-   into `dev` (the template session), then a promotion: this release's if decision 3 says so, or the next one.
+   into `dev` (the template session), then this release's promotion (decision 3).
 6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
    (the user).
 7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
