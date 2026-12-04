@@ -1,7 +1,7 @@
 # Release plan: contracts 0.6.1 on dev.tribes.build
 
 Status: **phase 1 in progress.** Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
-(`fix/audit-0.6.0`, `docs/audit/README.md` "Audit 0.6.0 fixes"). dev.tribes.build runs 0.6.0 since 2026-12-04
+(#168, merged into `dev` on 2026-12-04; `docs/audit/README.md` "Audit 0.6.0 fixes"). dev.tribes.build runs 0.6.0 since 2026-12-04
 (`docs/plans/release-dev-contracts-0.6.0.md`). tribes.build gets 0.6.1 with release 2
 (`docs/plans/release-main-2.md`), straight from 0.5.0, so 0.6.0 is never registered there. Every step marked
 **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs.
@@ -30,6 +30,12 @@ absent. **No Manager argument change:** `create_dao` takes the same arguments as
 as they are; a proposal that changes one must fit the new bounds. Listings made before the upgrade keep their
 end date.
 
+**The app is already on `dev`** (#168) and works with 0.6.0 contracts and with tribes that stay on 0.6.0 modules:
+it detects the new NQG functions and skips them on a 0.6.0 adapter, and applies the stricter limits in its
+forms. Two differences: Manage hides "Cancel proposal" once anyone has voted, even on a 0.6.0 Governor; and the
+platform page's "Withdraw approval" (`revoke_upgrade`) fails until the Manager runs 0.6.1 (dev after phase 5,
+production after release 2).
+
 **NQG tribes already created** keep their 0.6.0 adapter, which can't be upgraded. New NQG tribes get 0.6.1.
 
 ## Decisions
@@ -39,7 +45,7 @@ end date.
 2. **Announce every module as latest and set all seven current**, and NqgVotes current for new NQG tribes.
 3. **Proof tribe:** upgrade a launched dev tribe already on 0.6.0, by proposal.
 
-## Phase 1: prepare (this PR, stacked on the audit fixes PR)
+## Phase 1: prepare (this PR)
 
 1. All nine contracts set to 0.6.1 in `releases/contracts.json`. Members' release notes in
    `apps/web/src/lib/release-notes.ts`, and the changelog.
@@ -74,8 +80,8 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 1. Manager 0.6.1, first run: uploads, registers, approves and announces, and prints the ledger the notice
    ends (720 ledgers, the 0.6.0 Manager's notice):
    `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
-2. After the notice, merge the audit PR and this PR into `dev`. Once the dev build is live, the second run
-   (the same command) upgrades the Manager. Tribe creation keeps working throughout.
+2. After the notice, the second run (the same command) upgrades the Manager. This PR merges into `dev`
+   before or after; it adds only release notes, docs and the rehearsal. Tribe creation keeps working throughout.
 3. Each module from its 0.6.0 hash, with a launched dev tribe's config. The script uploads, registers and
    approves, and writes a proposal payload, but sends nothing to the tribe.
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
