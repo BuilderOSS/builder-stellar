@@ -120,6 +120,9 @@ const current = tryView(manager, 'current_implementations');
 if (current && typeof current === 'object') {
   for (const [module, hash] of Object.entries(current)) add(hash, `${module} (current)`);
 }
+// The NQG adapter code new NQG tribes get (Manager 0.6.0+; an older Manager has no such view).
+const nqgVotes = tryView(manager, 'current_nqg_votes');
+if (typeof nqgVotes === 'string') add(nqgVotes, 'NqgVotes (current)');
 const latest = collectLatest((method, name) => tryView(manager, method, ['--name', name]), MODULE_NAMES);
 for (const { hash, label } of latest.hashes) add(hash, label);
 

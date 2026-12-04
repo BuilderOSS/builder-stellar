@@ -197,6 +197,14 @@ then each DAO.
         set_current_implementations --current '{"token":"<h>","metadata":"<h>","auction":"<h>","governor":"<h>","treasury":"<h>","marketplace":"<h>","claims":"<h>"}'
       ```
    4. Every other existing DAO also needs the path from **its** current hash approved (usually the same `from`).
+   5. NQG tribes (Manager 0.6.0+): register the NQG vote adapter code and make it the code `create_dao` deploys
+      for a tribe that chooses NQG. Run from the same release tag and `WASM_DIR`; it makes the same provenance
+      checks, and every step is skipped when already done:
+      ```sh
+      node scripts/register-nqg-votes.mjs configs/<network>-manager.json
+      ```
+      The create flow offers NQG once `current_nqg_votes` is set. Each NQG tribe's adapter is deployed with it
+      and can't be upgraded: a later NqgVotes release reaches new NQG tribes only.
 4. **Each DAO**: once steps 3.1–3.2 are done, communities see the upgrade by themselves: Manage →
    Contract upgrades, a notice on the Manage overview and (for members of launched communities) on Home,
    and in setup the launch checklist. A withdrawn version becomes a required step that blocks launch.

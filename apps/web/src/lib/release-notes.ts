@@ -20,29 +20,30 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
   },
   auction: {
     '0.6.0':
-      'The auction’s payment asset must be a Stellar asset (a Stellar Asset Contract). If the auction can no longer mint tokens, it settles the current auction and pauses instead of starting a new one. While the auction is paused, the tribe can return a token sent to it by mistake to the treasury, by proposal. The current auction and its bids carry over.',
+      'The auction’s payment asset must be a Stellar asset (a Stellar Asset Contract). If the auction can no longer mint tokens, it settles the current auction and pauses instead of starting a new one. While the auction is paused, the tribe can return a token sent to it by mistake to the treasury, by proposal. The tribe can choose who may bid: anyone, members only, or wallets on an approved list. If a later release changes how this contract stores its data, it refuses changes until that change is complete. The current auction and its bids carry over.',
     '0.2.0':
       'Bidders can add a short comment to a bid, shown with it on the auction page. The current auction and its bids carry over.'
   },
   marketplace: {
     '0.6.0':
-      'Listings and pools must be priced in a Stellar asset (a Stellar Asset Contract). While the market is paused, the tribe can return a listed token to its seller, and return a token sent to the market by mistake to the treasury, by proposal. Listings and sales stay as they are.',
+      'Listings and pools must be priced in a Stellar asset (a Stellar Asset Contract). While the market is paused, the tribe can return a listed token to its seller, and return a token sent to the market by mistake to the treasury, by proposal. The tribe can choose who may buy from each pool and who may buy resales: anyone, members only, or wallets on an approved list. If a later release changes how this contract stores its data, it refuses changes until that change is complete. Listings and sales stay as they are.',
     '0.2.0':
       'Anyone can comment on a listing. A resale token keeps its comments across listings. Listings and sales stay as they are.'
   },
   metadata: {
-    '0.6.0': 'Maintenance only. Artwork, the profile and every token image stay as they are.',
+    '0.6.0':
+      'If a later release changes how this contract stores its data, it refuses changes until that change is complete. Artwork, the profile and every token image stay as they are.',
     '0.5.0': 'Maintenance only. Artwork, the profile and every token image stay exactly as they are.'
   },
   token: {
     '0.6.0':
-      'A module that holds membership tokens, such as the auction or the market, can’t be removed until those tokens are returned. Tokens, votes and owners stay as they are.',
+      'A module that holds membership tokens, such as the auction or the market, can’t be removed until those tokens are returned. If a later release changes how this contract stores its data, it refuses changes until that change is complete. Tokens, votes and owners stay as they are.',
     '0.2.0':
       'Renaming the tribe (name or symbol) now appears everywhere in the app. Nothing else changes: tokens, votes and owners stay as they are.'
   },
   claims: {
     '0.6.0':
-      'The tribe can close a claim list early by proposal, so its unclaimed tokens can no longer be claimed. Before launch, the launch admin can close a free list directly. A launch drive can’t need more people than its list has tokens. Lists and claims stay as they are.'
+      'The tribe can close a claim list early by proposal, so its unclaimed tokens can no longer be claimed. Before launch, the launch admin can close a free list directly. A launch drive can’t need more people than its list has tokens. If a later release changes how this contract stores its data, it refuses changes until that change is complete. Anyone can complete that change, so refunds never wait for a proposal. Lists and claims stay as they are.'
   }
 };
 
