@@ -99,6 +99,14 @@ export const useLocalPreferencesStore = create<{
   )
 );
 
+/**
+ * The launch saved for `key` on this browser, including a signed launch's receipt. Reads storage, so it
+ * is right before the store has rehydrated (it skips hydration until a launch page loads it).
+ */
+export function savedLaunch(key: string): LocalLaunch | undefined {
+  return readPreferences(useLocalPreferencesStore.getState()).launches[key];
+}
+
 function readPreferences(fallback: { launches: Record<string, LocalLaunch> }) {
   if (typeof window === 'undefined' || readFailed) return fallback;
   try {
