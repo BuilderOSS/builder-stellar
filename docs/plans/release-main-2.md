@@ -80,7 +80,8 @@ they first work on tribes.build with this release. Flag it goes live on tribes.b
 1. Apply 0012 to 0018 and refresh grants on `production` **(approval)**:
    `./db/migrate.sh` and `./db/grant-permissions.sh` with the production owner URL (direct host).
 2. Apply the pipeline in place **(approval)**, from `packages/goldsky`:
-   `GOLDSKY_ENV_FILE=prod.env pnpm generate && GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`. No replay
+   `GOLDSKY_ENV_FILE=prod.env pnpm generate && GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`, then
+   `goldsky turbo restart builder-stellar-testnet` if the logs show no fresh start (see the record). No replay
    on production: the new `dao_vote_adapters` allowlist and events have nothing to rebuild there (phase 2), and
    it must be live before the first NQG tribe is created, which phase 6, step 3 allows. The full-replay redeploy
    in `packages/goldsky/README.md` applies to dev, which already has NQG adapters.
@@ -89,9 +90,13 @@ they first work on tribes.build with this release. Flag it goes live on tribes.b
 ### Phase 4 record (2026-12-04)
 
 Applied before #180 merged: 0012 to 0017 and grants (after the snapshot `snapshot-release-2-2026-12-04`), and
-the pipeline from `dev` at that time (Running, updated 09:58 UTC); `/api/health` stayed healthy. Still to do,
-before `unpause_factory` **(approval)**: 0018 with grants, then the pipeline again from `dev` after #180, in
-place.
+the pipeline from `dev` at that time (Running, updated 09:58 UTC); `/api/health` stayed healthy. After #180:
+0018 and grants at 11:55 UTC, then the pipeline from `dev` in place at 11:56. `goldsky turbo apply` stored the
+new definition but didn't restart the running job, so `streamling.dao_vote_adapters` wasn't created until
+`goldsky turbo restart builder-stellar-testnet` (state kept, no replay) at 12:01. Its log reads "Successfully
+created table: streamling.dao_vote_adapters". Afterwards raw, decoded, and feed rows are equal (928), no row has
+role `unknown`, and `/api/health` is healthy. After an in-place apply that adds a dynamic table, check its
+log for a fresh start, and restart if there is none.
 
 ## Phase 5: contracts on the production Manager (testnet-admin, each **approval**)
 
