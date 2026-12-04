@@ -180,8 +180,8 @@ Boards and committees are elected, and the Governor only does yes/no. There are 
 Recommendation: A, with ballots public but tied only to pseudonymous addresses. A secret ballot is out of scope; say
 so to the pilot Sacco.
 
-Secret ballots: [`../research/tansu-secret-ballots.md`](../research/tansu-secret-ballots.md) studies Tansu's anonymous
-votes on Soroban as a later option (an advisory secret poll first).
+Secret ballots: [`../research/tansu-secret-ballots.md`](../research/tansu-secret-ballots.md) compares Tansu, whose anonymous
+votes run on Soroban, and suggests an advisory secret poll as the first step.
 
 ### Membership flow
 
