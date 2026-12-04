@@ -114,7 +114,7 @@
 
 ### NQG showcase site
 
-**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
+**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-3.md`.
 
 **Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site must name a real tribe on the production Manager, which can create NQG tribes since release 2 (`docs/plans/release-main-2.md`).
 
@@ -127,7 +127,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** release 2 live on tribes.build: the factory reopens once the new web app is deployed (phase 6)
+**Depends on:** NqgVotes 0.7.0 on the production Manager (release 3, `docs/plans/release-main-3.md` phase 5). The user chose to wait for it (2026-12-05): the internal audit's NQG-01 fix reaches only adapters created on 0.7.0, and adapters can't be upgraded. The steps are release 3's phase 7
 
 ### Custom-domain origins: images on other hosts, and the WalletConnect allowlist
 
