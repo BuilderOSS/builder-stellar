@@ -103,6 +103,23 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 6. Verify read-only: `version`, `wasm_hash`, the latest pointers, `current_implementations`,
    `current_nqg_votes`, and `get_dao_by_slug` for a few tribes. Record `deploys/release-2/post-release-state.json`.
 
+### Phase 5 record (2026-12-04)
+
+| Step | Result |
+|---|---|
+| Pause | `pause_factory` at about 10:00 UTC; `FactoryPaused` reads `true` |
+| Manager | First run: 0.6.1 registered, approved at ledger 6070940, latest set at 6070942. Second run at 11:40 UTC (ledger 6072140): `version` `0.6.1`, `wasm_hash` `13fa94e6…`, storage version 1 |
+| Module paths | Nine approved: Token, Auction, Treasury, Marketplace, and ClaimMinter from 0.4.0; Governor and Metadata from both 0.5.0 and 0.4.0 |
+| Pointers | `latest_pointer` for the seven modules and `current_implementations` are the 0.6.1 hashes |
+| NqgVotes | 0.6.1 `51183a4e…` registered and current |
+| Check | `builder-auctions`, `builder-market`, `test`, and `fast-dao` resolve by slug. Every tribe still runs its own code (48 modules on 0.4.0, 2 on 0.5.0) until it votes to upgrade |
+
+The payloads are in `deploys/release-2/`. `builder-auctions` has no ClaimMinter and runs the 0.5.0 Governor
+and Metadata, so three paths were approved with `MODULE_ADDRESS` set to the `test` tribe's module: ClaimMinter
+`CCE7TJOF…`, Governor `CCY5XUNN…`, and Metadata `CCOAJ7IN…`. Those three files record the approval only: their
+`governor` and `treasury` fields are `builder-auctions`' and don't match their `target`, so don't propose from
+them. The factory stays paused until phase 6, step 3.
+
 ## Phase 6: promote the web app, then reopen
 
 1. Open the `dev` → `main` PR (a release promotion) **(approval to merge)**. `main` needs one review, so it is
