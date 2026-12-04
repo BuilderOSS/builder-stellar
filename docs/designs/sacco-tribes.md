@@ -82,8 +82,8 @@ the savings they already have starts with a trust answer.
 | Sacco need | Tribe Builder today | Fit |
 |---|---|---|
 | One member, one vote | Token: one NFT per member; locked transfers; members-only delegation (`locked-tokens.md`) | good |
-| Admitting only registered members | ClaimMinter free merkle lists; Circle intake rounds (S3-1) | good: the Sacco's register becomes the list |
-| Members who lose phones | `dao_recovery` + `dao_transfer`, Circle `recover_membership` | good, with smart wallet guardians (below) |
+| Admitting only registered members | ClaimMinter free merkle lists; Invited-wallets sale gates; Circle intake rounds (planned, S3-1) | good: the Sacco's register becomes the list |
+| Members who lose phones | `dao_recovery` + `dao_transfer`, Circle `recover_membership` (planned) | good, with smart wallet guardians (below) |
 | AGM resolutions | Governor proposals with quorum and delays | good for yes/no resolutions |
 | Delegates | members-only delegation to an elected delegate | good, and optional, so a Sacco can keep direct votes |
 | Board and committee elections | none: Governor proposals are yes/no | **gap** |
@@ -144,7 +144,7 @@ Phase 1 needs written answers to these:
 ### New contract: the `ledger` module
 
 A per-DAO module of a new built-in kind `ledger`. It is `non_voting`, holds no assets, and mints nothing (allowance 0).
-Attaching it takes one proposal, following `module-attach-ui.md`.
+Attaching it takes one proposal, as for any module added after launch (see [proposal actions](../PROPOSAL_ACTIONS.md)).
 
 ```text
 set_attesters(signers: Vec<Address>, threshold: u32)     Treasury; the officers who sign (e.g. CEO, treasurer, supervisory committee chair)
@@ -152,7 +152,7 @@ post(kind, period, root, uri, figures, signers)          threshold of attesters;
                                                          kind: Passbook | Accounts | Prudential | AuditedAccounts | Minutes
                                                          figures: up to 16 named i128 values (deposits, shares, loans, par30, liquidity_bps, ...)
 latest(kind) / get(kind, period)                         reads
-verify(kind, period, leaf, proof) -> bool                read: the same merkle check as ClaimMinter (common::merkle, savings-circle T3)
+verify(kind, period, leaf, proof) -> bool                read: the same merkle check as ClaimMinter (common::merkle)
 launch / handoff / renewal_keys / upgrade                DaoModule, as every module
 ```
 
@@ -448,13 +448,13 @@ code goes into `credit` from the start. *Open question 4.*
 | Fees | OZ Channels, then a self-hosted relayer | same | same |
 | Ramps | none | Kotani v3 (provider interface, SEP-24 adapter) | licensed partner; omnibus conversion for check-off |
 | Off-chain services | Sacco connector (export → tree → post), SMS | ramp webhooks | core banking sync both ways |
-| Indexer and DB | Ledger and election events, `0011_ledger_views.sql` | Circle views (savings-circle Wave 3) | Sacco views, portfolio at risk |
+| Indexer and DB | Ledger and election events, a new `ledger_views` migration after the latest | Circle views (savings-circle Wave 3) | Sacco views, portfolio at risk |
 | Web | Sacco tab, officer console, AGM view, passbook check, regulator export | Circle tab, ramp flows | loan products, committee queue, dividends |
 | Security | audit of `ledger` and `election`; officer multisig | audit of Circle | audit of `sacco`; prudential guards tested against real returns |
 
 ## Costs
 
-At about $0.19 per XLM (REVENUE's rate). Soroban fees are estimated at about 0.025 XLM per transaction, an older
+At about $0.20 per XLM (REVENUE's rate). Soroban fees are estimated at about 0.025 XLM per transaction, an older
 measurement (*unconfirmed*). Smart-wallet deployment and storage rent are not yet measured.
 
 | Item | 1,000 members | 10,000 members |
@@ -463,7 +463,7 @@ measurement (*unconfirmed*). Smart-wallet deployment and storage rent are not ye
 | AGM: 2 votes per member per year | ~50 XLM | ~500 XLM |
 | Ledger posts (24 a year) | < 1 XLM | < 1 XLM |
 | Rent for badges and member records | ~67 XLM a year (REVENUE, Circle-sized records) | ~670 XLM a year |
-| Phase 1 total, first year | ~150 XLM (~$30) | ~1,500 XLM (~$290) |
+| Phase 1 total, first year | ~150 XLM (~$30) | ~1,500 XLM (~$300) |
 
 Ramp fees are not published. Kotani's is about 1% (*unconfirmed*), and Safaricom's charges come on top. Under
 [REVENUE](../REVENUE.md), a Sacco tribe pays the creation fee and managed renewal, and RV-2 (no fee on savings, loans,
@@ -473,7 +473,7 @@ or interest) extends to the `sacco` kind. Managed relaying for a Sacco's members
 
 1. **Trust.** After July 2026, any talk of "moving savings" alarms members. Phase 1 must say plainly that no money
    moves.
-2. **Regulation can change under us.** The Amendment Bill, the Cooperatives Bill, and the National Payment System Bill
+2. **Regulation may change.** The Amendment Bill, the Cooperatives Bill, and the National Payment System Bill
    are all pending. The Ledger is the least exposed piece, and Phase 3 waits for them.
 3. **Exports.** Core banking systems differ from Sacco to Sacco, and a monthly export that needs manual cleaning will
    stall Phase 1. Measure this in the pilot.
@@ -519,10 +519,9 @@ or interest) extends to the `sacco` kind. Managed relaying for a Sacco's members
    - send Kotani the five questions;
    - get the pilot Sacco's written credit policy and check the loan table against it;
    - decide open questions 1 and 4, and confirm the approval paths in question 2.
-2. **Ledger module design pass.** Settle the merkle leaf format, the `figures` names, and the correction rule, then hand
-   the Ledger contract to `/plan-eng-review`.
+2. **Ledger module design pass.** Settle the merkle leaf format, the `figures` names, and the correction rule, then give
+   the Ledger contract an engineering review.
 3. **Contracts (one PR per item):**
-   - `common::merkle` (shared with savings-circle T3);
    - the `ledger` module;
    - the `election` module;
    - the Sacco preset in the Manager.

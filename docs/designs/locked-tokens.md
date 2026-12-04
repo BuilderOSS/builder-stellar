@@ -8,6 +8,20 @@ were made.
 Related: the savings-circle design, [savings-circle](savings-circle.md), plugs in as
 a transfer agent (see "How the Circle plugs in later").
 
+## Changed in contracts 0.6.1
+
+Deliberate changes made after the build. The sections below keep the design as written.
+
+- **Nobody delegates to DAO custody, whatever the switches.** `delegate` refuses the Treasury and every non-voting
+  module as a delegatee with members-only delegation off as well as on (`DelegateNotMember`, 7221). Switch 2 now
+  adds only the rule that the delegatee holds at least one token.
+- **The Auction and Marketplace may hand a token to another non-voting module** with `transfer`, so a settlement or
+  a returned listing completes when the winner or seller has since become custody. Every other movement into a
+  non-voting module still needs that module to make the call (`ModuleCustodyClosed`, 7224).
+- **The Treasury is never a module** (`TreasuryIsNotAModule`, 7226), so it can never be a transfer agent.
+
+Error codes are listed in [SECURITY_MODEL](../SECURITY_MODEL.md#error-codes).
+
 ## Problem Statement
 
 Some DAOs want membership that is fixed: a member cannot sell or give away their token, and membership changes hands only when the DAO approves. In the owner's words: "Someone shouldn't be able to sell their tokens unless DAO approves it ... this is part of dao creation config." Members must still be able to change wallets, and the DAO must be able to rescue a member who lost their keys.
@@ -24,7 +38,7 @@ Locking transfers alone leaves a gap: voting power also moves by delegation, and
 ## Premises (agreed 2026-10-13)
 
 1. Three independent on/off Token settings chosen at creation: `transfers_locked`, `members_only_delegation`, and `dao_recovery` (D1, D3, D6: "lets keep it only three on/off switches. we dont need `nobody can delegate` option").
-2. With `members_only_delegation` on, a holder may delegate only to themselves or to an address that holds at least one token and votes at the moment of delegating. Whatever the switch, nobody can delegate to the Treasury or a non-voting module (`DelegateNotMember`, audit 0.6.0).
+2. With `members_only_delegation` on, a holder may delegate only to themselves or to an address that holds at least one token and votes at the moment of delegating. Whatever the switch, nobody can delegate to the Treasury or a non-voting module (`DelegateNotMember`, since contracts 0.6.1).
 3. No per-delegate proxy cap. Concentration stays visible: votes are public, and the web shows how many delegations each delegate carries.
 4. Defaults: all three off, so existing DAOs behave exactly as today.
 5. Every switch can be flipped by proposal in either direction (D2/D3). The proposal's own voting period is the notice; there is no extra delay (owner: "Voting is already a long process that everyone agrees upon, why additional delay"). Before launch the launch admin may still change them: a creation mistake should not need a new DAO, and an assurance drive's early handoff freezes them like every other Setup setting.
