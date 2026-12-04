@@ -1,7 +1,8 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **waits for contracts 0.6.1 on dev.tribes.build** (`docs/plans/release-dev-contracts-0.6.1.md`, phases
-1 to 6). Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
+Status: **in progress since 2026-12-04.** Contracts 0.6.1 are proven on dev.tribes.build
+(`docs/plans/release-dev-contracts-0.6.1.md`, phases 1 to 6; the dev NQG tribe's launch follows on 2026-12-05 and
+doesn't block this release). Phase 2's checks are in `deploys/release-2/phase-2-checks.md`. Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
 fixes (#168, `docs/audit/README.md` "Audit 0.6.0 fixes"); 0.6.0 is never registered there. Every step marked
 **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs; the `testnet-admin`
 key signs only those.
@@ -37,16 +38,17 @@ a module's running version and the target, so production tribes read the 0.6.0 n
 
 **The web app** brings everything merged into `dev` since release 1: private sales, NQG, the audit fixes,
 white-label sites (#155, #160, #157), and Flag it. White-label showcase sites point at production tribes, so
-they first work on tribes.build with this release. Flag it stays off on production until
-`APP_WRITER_DATABASE_URL` is set there (`docs/FLAG_IT.md`); it isn't part of this release.
+they first work on tribes.build with this release. Flag it goes live on tribes.build with this release:
+`APP_WRITER_DATABASE_URL` and the appdata migration are already on production (phase 2; `docs/FLAG_IT.md`).
 
-## Decisions needed before phase 3
+## Decisions (2026-12-04)
 
-1. **When.** A window of about 1.5 hours with the factory paused (the Manager's 720-ledger notice plus the
-   deploy). Existing tribes keep working throughout.
-2. **Migrations 0012 to 0017 on the production database.** Confirm they may be applied (phase 4).
-3. **Existing production tribes** upgrade each module by their own vote, whenever they choose. Recommended:
-   upgrade `builder-auctions` ourselves as the first proof, as in release 1.
+1. **When.** Today, 2026-12-04: a window of about 1.5 hours with the factory paused (the Manager's
+   720-ledger notice plus the deploy). Existing tribes keep working throughout.
+2. **Migrations 0012 to 0017 on the production database.** Applied in phase 4, after a snapshot.
+3. **Existing production tribes** upgrade each module by their own vote, whenever they choose. We upgrade
+   `builder-auctions` ourselves as the first proof, as in release 1.
+4. **Flag it** goes live with this release.
 
 ## Phase 1: ready on `dev`
 
@@ -92,7 +94,10 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
    Check: `version` is `0.6.1`, and tribes and slugs still resolve.
 3. Each of the seven modules, with a launched tribe's config (`configs/testnet-builder-dao-1.json`,
    `builder-auctions`), from its current hash. The script uploads, registers, approves, and writes a proposal
-   payload, but sends nothing to the tribe. Approve any other `from` hash found in phase 2.
+   payload, but sends nothing to the tribe. `builder-auctions` runs the 0.5.0 Governor and Metadata; the other
+   eight tribes run their 0.4.0 code, so also approve, with `MODULE_ADDRESS` set to one of those tribes' modules
+   or a direct `approve_upgrade`, Governor `41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd`
+   and Metadata `44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb` to 0.6.1 (phase 2).
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-manager.json`.
 6. Verify read-only: `version`, `wasm_hash`, the latest pointers, `current_implementations`,
@@ -172,4 +177,3 @@ this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which
 ## Not in this release
 
 - Mainnet. This release stays on Stellar testnet.
-- Flag it on production (needs `APP_WRITER_DATABASE_URL` and the appdata migrations there).
