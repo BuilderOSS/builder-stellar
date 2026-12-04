@@ -143,21 +143,6 @@
 
 ## White-label sites
 
-### Recreate the showcase tribes after a testnet reset
-
-**What:** A script that recreates the three showcase tribes (Builder Market, Builder Auctions, and Builder Claims) from `presets/*/dao.json` after a testnet reset, and rewrites `daoId` in `sites/market`, `sites/auctions`, and `sites/club` to the new Token addresses.
-
-**Why:** A testnet reset removes every contract, so the showcase sites (`*.showcase.tribes.build`) would point at Token addresses that no longer exist, and the W18 to W20 walkthroughs would fail. Today recreating them is three manual `pnpm deploy:dao` runs (create, checklist, launch) and three hand edits.
-
-**Context:**
-- `scripts/deploy-dao.mjs` creates and launches a tribe from a config and writes `deploys/<network>-dao-<n>.json`; the script reads the new Token address from that file.
-- The configs need a fresh `nonce` and the builder testnet Manager (`deploys/builder-testnet-manager.json`), which itself may need redeploying first (`docs/MANAGER_DEPLOYMENT.md`).
-- After rewriting the sites, run `pnpm --dir apps/web codegen` and the sites walkthroughs (`docs/qa/WALKTHROUGHS.md`).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** the showcase sites (presets PR)
-
 ### NQG showcase site
 
 **What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
@@ -189,30 +174,6 @@
 **Effort:** M
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain
-
-### Rebuild invitation links for an open list
-
-**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
-
-**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
-
-**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** invitation links (presets PR)
-
-### Members-only check when the indexer is behind or the tribe votes through an adapter
-
-**What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
-
-**Why:** `siteAccess()` (`apps/web/src/lib/site-config/access.ts`) uses `useDaoMembership().isMember`, which reads the indexed token count and voting power. A lookup error or lag shows a member the landing page ("The connected wallet doesn't hold a membership") until it refreshes, and a tribe with a custom vote source counts token holders only. It is a landing page, not data protection, so nothing leaks; the cost is a confusing page for a real member.
-
-**Context:** Options: show a retry on a lookup error, refresh the member query after a claim confirms, or read the token balance on chain for the check.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** members-only sites (presets PR)
 
 ## App server
 
@@ -255,6 +216,18 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Recreate the showcase tribes after a testnet reset (2026-12-04)
+
+`pnpm deploy:showcase` (`scripts/recreate-showcase.mjs`) recreates Builder Market, Builder Auctions, and Builder Claims from their presets on the Manager that the network config names, and sets `daoId` in `sites/market`, `sites/auctions`, and `sites/club` (and in any preset site template that named an old tribe). It writes each config with a fresh nonce, runs `deploy-dao.mjs` create, checklist, and launch, reads the Token address from the `deploys/` artifact, resumes a tribe already on the current Manager, and never deploys the Manager itself. `--dry-run` prints the plan and validates the configs without a network call. The steps are in `docs/WHITE_LABEL_SITES.md` (After a testnet reset); a fourth showcase, such as NQG, is one more entry in `SHOWCASES`.
+
+### Members-only check when the indexer is behind or the tribe votes through an adapter (2026-12-04)
+
+A members-only site no longer shows a real member the landing page because the index is behind or failed. When the index doesn't count the signed-in wallet, the tribe shell reads the Token's `balance` on chain (`useChainMembership`), and shows the landing page only when the wallet holds no token. Holding a token is the membership, so this also covers tribes that vote through an adapter such as NQG. If the chain can't be read either, the shell says it couldn't check the membership and offers **Try again**. A confirmed claim refreshes both the member lookup and the on-chain check (`lib/minter/refresh.ts`). The decision is `siteAccess()` and `chainCheckNeeded()` in `apps/web/src/lib/site-config/access.ts`, with tests.
+
+### Download invitation links again for an open or proposed list (2026-12-04)
+
+**Download invitation links** is no longer offered only once, from the tree in the browser's memory. Each open or paused list's card in Manage → Claim lists has it, and so does the proposal page under an **Open a claim list** action, unless the proposal was defeated, cancelled, or expired. The button asks `GET /api/dao/[daoId]/claims/invites` with the list's root and published tree (from the list on chain, or the proposal's `open_list` call). The server loads and checks the tree as the claims page does (`claimListInvites` in `lib/minter/claim-list.ts`: this tribe's token and network, and the root), and `inviteLinksCsv` builds the file.
 
 ### Opening a pool on a market older than private sales (2026-12-04)
 

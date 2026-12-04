@@ -1,13 +1,15 @@
 import { keccak_256 } from '@noble/hashes/sha3.js';
-import { Account, Address, Contract, rpc, scValToNative, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Contract, rpc, scValToNative, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { SOROBAN_DOMAINS } from '@/config/names';
 
 import type { NameLookup } from './name-input';
 
 // Soroban Domains: `.xlm` names kept in a registry contract. Where it lives (mainnet, for every
-// deployment) is set once, in `config/names.ts`. Forward lookup only: the reverse registrar still
-// points at the retired V1 registry and returns nothing for V2 names.
+// deployment) is set once, in `config/names.ts`. This file is the name → address lookup; the
+// address → name lookup is `owned-names.ts`, because the reverse registrar
+// (CCAU556HKCUXF4LBPUV2KROU5FYGC6227G2LD3SVQ6GR6654IVTO2GBO) still reads the retired V1 registry
+// and returns nothing for V2 names.
 //
 // This reads the contracts directly instead of using `@creit-tech/sorobandomains-sdk`, which pins
 // an older `@stellar/stellar-sdk` and hashes with WASM. The node hashing below matches the SDK's
@@ -88,23 +90,4 @@ export async function lookupSorobanDomain(name: string, server?: Simulator): Pro
   const address = isSubDomain ? subDomain?.address : domain?.address;
   if (typeof address !== 'string') throw new Error('Soroban Domains record has no address');
   return { status: 'found', name, address, source: 'soroban-domains' };
-}
-
-/**
- * Whether `address` owns at least one name (its name NFT balance). Owning a name is not the same
- * as a name pointing here: an owner can point their name at another address.
- */
-export async function ownsSorobanDomain(address: string, server?: Simulator): Promise<boolean> {
-  const tx = new TransactionBuilder(new Account(SIMULATION_ACCOUNT, '0'), {
-    fee: '0',
-    networkPassphrase: SOROBAN_DOMAINS.network.networkPassphrase
-  })
-    .setTimeout(0)
-    .addOperation(new Contract(SOROBAN_DOMAINS.nameNft).call('balance', new Address(address).toScVal()))
-    .build();
-  const simulation = await (server ?? new rpc.Server(SOROBAN_DOMAINS.network.rpcUrl)).simulateTransaction(tx);
-  if (!rpc.Api.isSimulationSuccess(simulation) || !simulation.result) {
-    throw new Error('Soroban Domains ownership check failed');
-  }
-  return Number(scValToNative(simulation.result.retval)) > 0;
 }

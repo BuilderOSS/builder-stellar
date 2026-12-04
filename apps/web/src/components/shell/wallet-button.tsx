@@ -4,10 +4,12 @@ import { Wallet } from 'lucide-react';
 import { css } from 'styled-system/css';
 
 import { Avatar, Button, shortenId } from '@/components/ui';
+import { useAddressName } from '@/lib/names/use-name-lookup';
 
 import { useWalletSession } from './wallet-session';
 
-// A 44px avatar on phones; from md a pill with the short address, paired with the community switcher.
+// A 44px avatar on phones; from md a pill with your .xlm name or the short address, paired with the
+// community switcher.
 const trigger = css({
   display: 'inline-flex',
   alignItems: 'center',
@@ -45,12 +47,22 @@ const connectTrigger = css({
   }
 });
 const avatarSlot = css({ position: 'relative', display: 'inline-grid', placeItems: 'center', flexShrink: '0' });
-// Always 4…4, so the pill never changes width and nothing in the bar shifts.
+// The address is always 4…4, so the pill keeps its width. A name replaces it once found (and at once
+// on later visits, when this browser remembers it), cut short past 8rem so the bar never crowds.
 const shortAddress = css({
   display: { base: 'none', md: 'inline' },
   textStyle: 'mono',
   fontSize: '0.8125rem',
   fontVariantNumeric: 'tabular-nums'
+});
+const nameLabel = css({
+  display: { base: 'none', md: 'inline' },
+  maxW: '32',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: '0.8125rem',
+  fontWeight: '600'
 });
 const status = css({
   position: 'absolute',
@@ -66,28 +78,31 @@ const status = css({
 
 /**
  * Top-bar wallet entry: "Connect" when signed out; when signed in, your avatar (with a network
- * dot) and, from md, the short address so you can tell which account is about to sign.
+ * dot) and, from md, your `.xlm` name or the short address, so you can tell which account is about
+ * to sign. The label always carries the short address too.
  * Opens the You sheet.
  */
 export function WalletButton({ onOpenYou }: { onOpenYou: () => void }) {
   const wallet = useWalletSession();
+  const { name } = useAddressName(wallet.isAuthenticated ? wallet.address : null);
 
   if (wallet.isAuthenticated) {
     const short = shortenId(wallet.address, 4, 4);
+    const who = name ? `${name} (${short})` : short;
     return (
       <button
         type="button"
         className={trigger}
         onClick={onOpenYou}
         aria-haspopup="dialog"
-        aria-label={`You, connected as ${short}${wallet.networkIssue ? ', wallet on the wrong network' : ''}`}
+        aria-label={`You, connected as ${who}${wallet.networkIssue ? ', wallet on the wrong network' : ''}`}
       >
         <span className={avatarSlot}>
           <Avatar address={wallet.address} size="md" />
           <span className={status} data-issue={wallet.networkIssue ? '' : undefined} aria-hidden="true" />
         </span>
-        <span className={shortAddress} aria-hidden="true">
-          {short}
+        <span className={name ? nameLabel : shortAddress} aria-hidden="true">
+          {name ?? short}
         </span>
       </button>
     );
