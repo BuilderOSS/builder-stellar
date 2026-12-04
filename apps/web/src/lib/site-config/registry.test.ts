@@ -130,6 +130,13 @@ describe('every site in sites/', () => {
   it('is valid', () => {
     expect(() => registeredSites()).not.toThrow();
   });
+
+  // A site copied from a preset keeps the template's daoId (a real tribe) until it is changed, and would
+  // then show that tribe under its own name.
+  it('gives every site its own tribe', () => {
+    const daoIds = registeredSites().map((site) => site.daoId);
+    expect(new Set(daoIds).size, daoIds.join(', ')).toBe(daoIds.length);
+  });
 });
 
 describe('every preset in presets/', () => {

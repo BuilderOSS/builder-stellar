@@ -116,23 +116,27 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
 (`TODOS.md`, NQG showcase site). It needs NqgVotes 0.6.1 on the production Manager (phase 5, step 5).
-Rehearse it first with phase 6 of the 0.6.1 dev plan, which creates an NQG tribe on the dev Manager.
+Phase 6 of the 0.6.1 dev plan rehearses these steps on the dev Manager (`release-061-nqg`, same NQG source);
+finish it, including the launch, before this phase.
 
 1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
    showcase founders (`presets/nqg/dao.json`) **(approval)**. `NQG_ADMIN` uploads the neuron results and
-   runs `calculate_voting_powers`, as `scripts/nqg-demo.mjs` does for its rounds. Check: `get_voting_powers`
-   lists each founder with a score above zero.
+   runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only for its own demo accounts, so
+   scoring these addresses needs its own invocations. Check: `get_voting_powers` gives each founder a score
+   of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
+   doesn't check this for an NQG tribe, and below it nobody can propose. The contract is a shared testnet
+   demo, so every later round on it must keep scoring the founders, or a copied round drops their votes.
 2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
    and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
    `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
-   Founders are minted at creation, before the first copy. Then run `admin_checklist` with the same
-   arguments.
+   Then run `admin_checklist` with the same arguments: it adds the artwork and mints the founders, which
+   must happen before the first copy in step 3.
 3. Bring in the scores **(approval)**: `node scripts/nqg-keeper.mjs sync --adapter <addresses.voteAdapter>
    --source testnet-admin --no-wait` opens and stages the round. The keeper stages only members scored in
-   NQG's current round, so without step 1 the epoch is empty and launch fails (7915). Run `sync` again
+   NQG's current round, so without step 1 (or step 2's mint) the epoch has no voting power: `activate`
+   fails with `EmptyEpoch` (7915), the keeper abandons it, and the tribe can't launch. Run `sync` again
    after the activation delay (87,300 seconds, about a day) to make it count.
 4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
-   Phase 6 of the 0.6.1 dev plan ran these steps on `release-061-nqg`, with the same NQG source.
 5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
    `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, and add walkthrough W21 like W18 to
    W20. One pull request into `dev`, then the next release promotion.
