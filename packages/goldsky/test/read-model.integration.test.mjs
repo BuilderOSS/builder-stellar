@@ -230,6 +230,13 @@ function buildScenario() {
   createDao(3, 208, { deployer: 'GDEPLOYER3', launch: 'GLAUNCH3', slug: 'dao-three', kinds: [] });
   emit('manager', 'CMANAGER', 'module_created', { topics: [addr('CTOK3'), sym('claims')], data: { n: u32(1), address: addr('CCLM3') }, ledger: 209 });
   emit('token', 'CTOK3', 'module_registered', { topics: [sym('claims')], data: { address: addr('CCLM3'), non_voting: bool(false) }, ledger: 209, evt: 1 });
+  // DAO 3 votes with NQG scores: create_dao names its vote adapter in NqgVotesDeployed (the pipeline's
+  // dao_vote_adapters, role nqg_votes), and the adapter copies a round. Then the Manager recovers its
+  // ClaimMinter. All of it is DAO 3's news (app.activity_feed, 0018).
+  emit('manager', 'CMANAGER', 'nqg_votes_deployed', { topics: [addr('CTOK3')], data: { adapter: addr('CNQGV3'), source: addr('CNQG'), wasm_hash: bytes('ad3') }, ledger: 208, evt: 11 });
+  emit('nqg_votes', 'CNQGV3', 'epoch_opened', { topics: [u32(1)], data: { nqg_round: u32(7), entries: u32(2) }, ledger: 210 });
+  emit('nqg_votes', 'CNQGV3', 'epoch_staged', { topics: [u32(1)], data: { total: u128(5), members: u32(2), activates_at: u64(1791475282) }, ledger: 210, evt: 1 });
+  emit('manager', 'CMANAGER', 'claims_recovered', { topics: [addr('CTOK3')], data: { claim_minter: addr('CCLM3'), from_hash: bytes('c63'), to_hash: bytes('c73') }, ledger: 211 });
   // A fourth DAO launched with the auction started (the auction's own `unpaused`
   // lands in the launch transaction, before DaoLaunched), then paused by vote;
   // its marketplace closed and reopened by vote.
@@ -944,7 +951,7 @@ test('module versions: the code each module runs, mirroring version()', { skip }
 
 test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, () => {
   const feed = (where) => rows(`SELECT * FROM app.activity_feed WHERE ${where} ORDER BY ledger_sequence, event_index`);
-  const perDao = ['dao_created', 'dao_launched', 'slug_claimed', 'pending_slug_updated', 'slug_changed', 'slug_released', 'module_created', 'assurance_opened'];
+  const perDao = ['dao_created', 'dao_launched', 'slug_claimed', 'pending_slug_updated', 'slug_changed', 'slug_released', 'module_created', 'assurance_opened', 'claims_recovered', 'nqg_votes_deployed'];
   const platform = ['upgrade_delay_changed', 'manager_upgraded', 'implementation_revoked'];
   assert.ok(
     feed(`contract_role = 'manager'`).every((r) => (perDao.includes(r.event_name) || platform.includes(r.event_name) ? r.dao_id !== null : r.dao_id === null)),
@@ -956,6 +963,17 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
     [['assurance_opened', 'CTOK2'], ['module_created', 'CTOK3'], ['slug_released', 'CTOK2']]
   );
   assert.equal(one(`SELECT dao_id FROM app.activity_feed WHERE event_name = 'admin_changed' AND contract_role = 'manager'`).dao_id, null, 'deployment-wide Manager events have no DAO');
+  assert.deepEqual(
+    rows(`SELECT event_name, dao_id, contract_role, kind FROM app.activity_feed WHERE event_name IN ('nqg_votes_deployed', 'claims_recovered') OR contract_role = 'nqg_votes' ORDER BY ledger_sequence, event_index`)
+      .map((r) => [r.event_name, r.dao_id, r.contract_role, r.kind]),
+    [
+      ['nqg_votes_deployed', 'CTOK3', 'manager', 'manager.nqg_votes_deployed'],
+      ['epoch_opened', 'CTOK3', 'nqg_votes', 'nqg-votes.epoch_opened'],
+      ['epoch_staged', 'CTOK3', 'nqg_votes', 'nqg-votes.epoch_staged'],
+      ['claims_recovered', 'CTOK3', 'manager', 'manager.claims_recovered']
+    ],
+    'an NQG tribe\'s adapter rows and its claim recovery reach its feed, once each'
+  );
   assert.ok(feed(`contract_role = 'governor'`).every((r) => r.dao_id === 'CTOK1'));
   // ClaimMinter rows resolve through the registry, each to its own DAO (DAO 2's while still pending).
   assert.deepEqual(

@@ -80,7 +80,7 @@ The state key is the name in `fixtures/showcase/state.json`.
 | # | Key | Title | Actions | End state | Guides |
 |---|---|---|---|---|---|
 | 1 | `workshop` | Fund the first lantern workshop | Pay 150 XLM to the workshop lead | Executed | proposals/write, vote, queue-and-execute |
-| 2 | `auction` | Lower the auction starting price | Pause, set 10 XLM, resume | Executed | manage/auction, auctions/settings |
+| 2 | `auction` | Raise the auction starting price | Pause, set 10 XLM, resume | Executed | manage/auction, auctions/settings |
 | 3 | `mint` | Mint two lanterns for the workshop helpers | Mint 1 to the workshop lead and 1 to the new member | Executed | manage/token |
 | 4 | `fee` | Set the resale fee to 2% | Change the fee | Executed | manage/marketplace |
 | 5 | `rules` | Raise the quorum to 15% | Quorum 15%, safety delay 6 minutes | Executed | manage/governance |
@@ -94,6 +94,11 @@ The action-picker tour in proposals/actions is a draft that is never submitted. 
 during the first run, and both times the walk's ten-minute vote closed unseen, so it was proposed
 again with one more sentence of reason (identical text makes the same proposal id). Spec 08 does that
 by itself. The home shot shows whichever one is open.
+
+Proposal 2 was first proposed as "Lower the auction starting price", though it raises the price from
+1 XLM to 10 XLM. Spec 06 now proposes it as "Raise the auction starting price". The title is on chain,
+so a tribe that already holds proposal 2 keeps the old title, and spec 06 skips it. Screenshots that
+show the title, such as proposal lists, change when the showcase tribe is rebuilt and captured again.
 
 Each proposal's reason is two or three plain sentences. For example, proposal 1: "We would like to run a
 first workshop where members make their own lanterns. This pays the workshop lead for paper, frames

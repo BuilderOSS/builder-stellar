@@ -20,9 +20,11 @@ transforms:
   #   - modules the Manager deployed come from DaoCreated and ModuleCreated, one table per kind;
   #   - any other module a DAO Token registers (ModuleRegistered, gated by
   #     dynamic_table_check('dao_tokens') inside the table's own SQL) goes to the catch-all
-  #     `dao_modules`. Goldsky's validator refuses a dynamic table that reads an intermediate
-  #     SQL transform, so the tables read the source directly (docs/designs/membership-models.md
-  #     § 7, review 2 B8).
+  #     `dao_modules`;
+  #   - an NQG tribe's vote adapter, which is no registry module, comes from the Manager's
+  #     NqgVotesDeployed into `dao_vote_adapters` (role `nqg_votes`).
+  # Goldsky's validator refuses a dynamic table that reads an intermediate SQL transform, so
+  # the tables read the source directly (docs/designs/membership-models.md § 7, review 2 B8).
   # The role drives every Manager view, app.activity_feed's DAO assignment and the kinds of the
   # common events. Tables are append-only, so an unregistered module stays allowlisted: the
   # views drop its later events by registration window (manager.module_events). The tables
@@ -199,6 +201,27 @@ transforms:
         AND dynamic_table_check('dao_tokens', contract_id)
         AND regexp_extract(data, '"key"\s*:\s*\{"symbol"\s*:\s*"address"\}\s*,\s*"val"\s*:\s*\{"address"\s*:\s*"([^"]+)"', 1) <> ''
 
+  # NQG vote adapters (contracts/nqg-votes), one per NQG tribe. create_dao deploys the adapter
+  # as the tribe's vote source and names it in the Manager's NqgVotesDeployed (topic
+  # token_address, data { adapter, source, wasm_hash }). The adapter is not a registry module,
+  # so no ModuleCreated or ModuleRegistered ever names it; this table is its only way in, and
+  # role `nqg_votes` means the Manager deployed it.
+  dao_vote_adapters:
+    type: dynamic_table
+    backend_type: Postgres
+    backend_entity_name: dao_vote_adapters
+    secret_name: {{POSTGRES_SECRET_NAME}}
+    schema: streamling
+    column: contract_id
+    sql: |
+      SELECT regexp_extract(data, '"key"\s*:\s*\{"symbol"\s*:\s*"adapter"\}\s*,\s*"val"\s*:\s*\{"address"\s*:\s*"([^"]+)"', 1) AS contract_id
+      FROM stellar_events
+      WHERE contract_id = '{{MANAGER_CONTRACT_ID}}'
+        AND type = 'contract'
+        AND in_successful_contract_call
+        AND topics LIKE '%nqg_votes_deployed%'
+        AND regexp_extract(data, '"key"\s*:\s*\{"symbol"\s*:\s*"adapter"\}\s*,\s*"val"\s*:\s*\{"address"\s*:\s*"([^"]+)"', 1) <> ''
+
   dao_events:
     type: sql
     primary_key: event_id
@@ -217,6 +240,7 @@ transforms:
           WHEN dynamic_table_check('dao_marketplaces', contract_id) THEN 'marketplace'
           WHEN dynamic_table_check('dao_claims', contract_id) THEN 'claims'
           WHEN dynamic_table_check('dao_circles', contract_id) THEN 'circle'
+          WHEN dynamic_table_check('dao_vote_adapters', contract_id) THEN 'nqg_votes'
           WHEN dynamic_table_check('dao_modules', contract_id) THEN 'module'
           ELSE 'unknown'
         END AS contract_role,
@@ -254,6 +278,7 @@ transforms:
            OR dynamic_table_check('dao_marketplaces', contract_id)
            OR dynamic_table_check('dao_claims', contract_id)
            OR dynamic_table_check('dao_circles', contract_id)
+           OR dynamic_table_check('dao_vote_adapters', contract_id)
            OR dynamic_table_check('dao_modules', contract_id)
          )
 

@@ -1,6 +1,9 @@
 import { UPLOAD_POLICIES, validateFileSize, validateImageDimensions, validateMimeType } from '@/lib/pinata-upload';
 import { uploadImage } from '@/lib/upload-image';
 
+/** The image types `prepareDaoImage` accepts, for a file picker's `accept`. */
+export const DAO_IMAGE_ACCEPT = UPLOAD_POLICIES['dao-image'].allowedMimes.join(',');
+
 export async function prepareDaoImage(file: File): Promise<{ preview: string; filename: string }> {
   const mime = validateMimeType(file.type, 'dao-image');
   const size = validateFileSize(file.size, 'dao-image');

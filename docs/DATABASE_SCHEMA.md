@@ -200,7 +200,7 @@ Not projected: `claim_minter_launched` (`manager.module_launches`).
 
 | View | Notes |
 | --- | --- |
-| `activity_feed` **Prisma** | activity rows with `dao_id` resolved, one `UNION ALL` branch per source so a per-DAO filter pushes down: DAO contract events by contract inside its window (`manager.event_identity`: the core four and every registered module, external ones included); per-DAO Manager events (`dao_created`, `dao_launched`, `slug_claimed`, `pending_slug_updated`, `slug_changed`, `slug_released`, `module_created`, `assurance_opened`) by their `token_address` topic; platform events (`upgrade_delay_changed`, `manager_upgraded`) fanned out to every DAO that existed at the time, and `implementation_revoked` to every DAO with a registered contract running that hash, with `activity_id` suffixed by the DAO; other Manager events with no DAO |
+| `activity_feed` **Prisma** | activity rows with `dao_id` resolved, one `UNION ALL` branch per source so a per-DAO filter pushes down: DAO contract events by contract inside its window (`manager.event_identity`: the core four and every registered module, external ones included); per-DAO Manager events (`dao_created`, `dao_launched`, `slug_claimed`, `pending_slug_updated`, `slug_changed`, `slug_released`, `module_created`, `assurance_opened`, `claims_recovered`, `nqg_votes_deployed`) by their `token_address` topic; an NQG tribe's vote adapter's events (role `nqg_votes`) by the `nqg_votes_deployed` that created the adapter (0018); platform events (`upgrade_delay_changed`, `manager_upgraded`) fanned out to every DAO that existed at the time, and `implementation_revoked` to every DAO with a registered contract running that hash, with `activity_id` suffixed by the DAO; other Manager events with no DAO |
 | `proposal_list` **Prisma** | `governance.proposals` with `proposal_number` |
 | `proposal_detail` **Prisma** | `proposal_list` plus `actions` (`[{action_index, target, function, args}]` from `proposal_created`); votes come from `governance.proposal_votes` |
 | `feed_status` **Prisma** | per deployment: `latest_ledger` of the feed and `last_hour_count` (feed rows in the last 720 ledgers), from the `(deployment_id, ledger_sequence)` index; the health endpoint reads this instead of the whole feed |
@@ -221,7 +221,7 @@ marketplace listings (opened, sold, cancelled, expired) and comments, quick-buy
 pools (opened, each sale, closed), claim lists and claims, launch drives, modules
 joining or leaving, the membership switches and DAO transfers, profile updates
 (`seq` > 0), and upgrades (DAO contracts and the Manager, the upgrade notice, a revoked
-implementation, a recovered ClaimMinter, which is not yet routed to a tribe's feed). Their side effects are **admin/system**: per-token `mint` /
+implementation, a recovered ClaimMinter). Their side effects are **admin/system**: per-token `mint` /
 `mint_with_minter` / `mint_batch_with_minter` (the module's own row is the public
 one), restocks, sweeps, claim refunds, transfers, `delegate_votes_changed`, seeds,
 slug claims, setup and launch internals, refunds, migrations, and the automatic
