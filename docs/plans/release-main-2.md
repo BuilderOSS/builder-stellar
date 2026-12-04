@@ -1,7 +1,9 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **waits for contracts 0.6.1 on dev.tribes.build** (`docs/plans/release-dev-contracts-0.6.1.md`, phases
-1 to 6). Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
+Status: **in progress since 2026-12-04.** Phases 1 to 5 are done (records below); phase 6 waits for the `dev` →
+`main` PR. Contracts 0.6.1 are proven on dev.tribes.build
+(`docs/plans/release-dev-contracts-0.6.1.md`, phases 1 to 6; the dev NQG tribe's launch follows on 2026-12-05 and
+doesn't block this release). Phase 2's checks are in `deploys/release-2/phase-2-checks.md`. Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
 fixes (#168, `docs/audit/README.md` "Audit 0.6.0 fixes"); 0.6.0 is never registered there. Every step marked
 **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs; the `testnet-admin`
 key signs only those.
@@ -37,16 +39,17 @@ a module's running version and the target, so production tribes read the 0.6.0 n
 
 **The web app** brings everything merged into `dev` since release 1: private sales, NQG, the audit fixes,
 white-label sites (#155, #160, #157), and Flag it. White-label showcase sites point at production tribes, so
-they first work on tribes.build with this release. Flag it stays off on production until
-`APP_WRITER_DATABASE_URL` is set there (`docs/FLAG_IT.md`); it isn't part of this release.
+they first work on tribes.build with this release. Flag it goes live on tribes.build with this release:
+`APP_WRITER_DATABASE_URL` and the appdata migration are already on production (phase 2; `docs/FLAG_IT.md`).
 
-## Decisions needed before phase 3
+## Decisions (2026-12-04)
 
-1. **When.** A window of about 1.5 hours with the factory paused (the Manager's 720-ledger notice plus the
-   deploy). Existing tribes keep working throughout.
-2. **Migrations 0012 to 0017 on the production database.** Confirm they may be applied (phase 4).
-3. **Existing production tribes** upgrade each module by their own vote, whenever they choose. Recommended:
-   upgrade `builder-auctions` ourselves as the first proof, as in release 1.
+1. **When.** Today, 2026-12-04: a window of about 1.5 hours with the factory paused (the Manager's
+   720-ledger notice plus the deploy). Existing tribes keep working throughout.
+2. **Migrations 0012 to 0017 on the production database.** Applied in phase 4, after a snapshot.
+3. **Existing production tribes** upgrade each module by their own vote, whenever they choose. We upgrade
+   `builder-auctions` ourselves as the first proof, as in release 1.
+4. **Flag it** goes live with this release.
 
 ## Phase 1: ready on `dev`
 
@@ -54,15 +57,17 @@ they first work on tribes.build with this release. Flag it stays off on producti
 2. `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` is still set on `builder-stellar-web`
    (Production), from release 1. It's sensitive and can't be read back: phase 6 checks the build log instead.
 3. Docs on `dev`: the changelog's "On dev.tribes.build, next for tribes.build" section becomes this release's
-   entry, and `TODOS.md`.
+   entry, and `TODOS.md`. Done with the phase 5 record: the changelog's "December 2026", Contract addresses for
+   tribes.build on 0.6.1, and the release 2 dependencies in `TODOS.md`. The placeholder check
+   (`docs/AGENT_WORKFLOW.md`) found only intended examples.
 
 ## Phase 2: production checks (read-only)
 
 | Piece     | Check                                                                                                                                                                                                                      |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contracts | The production Manager's `wasm_hash` is `ab1d0d17…` and `current_implementations` matches `post-release-state.json`. Every tribe's module versions (each module's `version()`), for the `approve_upgrade` paths in phase 5 |
-| Database  | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files                                                                                                                                             |
-| Goldsky   | The pipeline generated from `prod.env` on `dev` differs from the running one only by added events, so no replay                                                                                                            |
+| Database  | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files. The release adds 0012 to 0018 (0018, `app.activity_feed` with NQG and claim recovery rows, came with #180) |
+| Goldsky   | The pipeline generated from `prod.env` on `dev` differs from the running one by added events and, since #180, the `dao_vote_adapters` allowlist. A replay only rebuilds rows from past events: production has no `nqg_votes_deployed` or `claims_recovered` event and no `unknown`-role row (checked 2026-12-04, 9 `dao_created` only), so an in-place apply is enough there. Dev has NQG adapters, so dev replays |
 | Vercel    | Any variable `dev` reads that `builder-stellar-web` lacks (compare with `docs/DEV_DEPLOYMENT.md`)                                                                                                                          |
 
 ## Phase 3: freeze window opens
@@ -75,11 +80,26 @@ they first work on tribes.build with this release. Flag it stays off on producti
 
 ## Phase 4: database and indexer (indexer first, so the first new event is decoded)
 
-1. Apply 0012 to 0017 and refresh grants on `production` **(approval)**:
+1. Apply 0012 to 0018 and refresh grants on `production` **(approval)**:
    `./db/migrate.sh` and `./db/grant-permissions.sh` with the production owner URL (direct host).
 2. Apply the pipeline in place **(approval)**, from `packages/goldsky`:
-   `GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`. It only adds events, so no replay.
+   `GOLDSKY_ENV_FILE=prod.env pnpm generate && GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`, then
+   `goldsky turbo restart builder-stellar-testnet` if the logs show no fresh start (see the record). No replay
+   on production: the new `dao_vote_adapters` allowlist and events have nothing to rebuild there (phase 2), and
+   it must be live before the first NQG tribe is created, which phase 6, step 3 allows. The full-replay redeploy
+   in `packages/goldsky/README.md` applies to dev, which already has NQG adapters.
 3. Check `/api/health` on www.tribes.build stays healthy (the current app ignores the new views).
+
+### Phase 4 record (2026-12-04)
+
+Applied before #180 merged: 0012 to 0017 and grants (after the snapshot `snapshot-release-2-2026-12-04`), and
+the pipeline from `dev` at that time (Running, updated 09:58 UTC); `/api/health` stayed healthy. After #180:
+0018 and grants at 11:55 UTC, then the pipeline from `dev` in place at 11:56. `goldsky turbo apply` stored the
+new definition but didn't restart the running job, so `streamling.dao_vote_adapters` wasn't created until
+`goldsky turbo restart builder-stellar-testnet` (state kept, no replay) at 12:01. Its log reads "Successfully
+created table: streamling.dao_vote_adapters". Afterwards raw, decoded, and feed rows are equal (928), no row has
+role `unknown`, and `/api/health` is healthy. After an in-place apply that adds a dynamic table, check its
+log for a fresh start, and restart if there is none.
 
 ## Phase 5: contracts on the production Manager (testnet-admin, each **approval**)
 
@@ -92,11 +112,31 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
    Check: `version` is `0.6.1`, and tribes and slugs still resolve.
 3. Each of the seven modules, with a launched tribe's config (`configs/testnet-builder-dao-1.json`,
    `builder-auctions`), from its current hash. The script uploads, registers, approves, and writes a proposal
-   payload, but sends nothing to the tribe. Approve any other `from` hash found in phase 2.
+   payload, but sends nothing to the tribe. `builder-auctions` runs the 0.5.0 Governor and Metadata; the other
+   eight tribes run their 0.4.0 code, so also approve, with `MODULE_ADDRESS` set to one of those tribes' modules
+   or a direct `approve_upgrade`, Governor `41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd`
+   and Metadata `44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb` to 0.6.1 (phase 2).
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-manager.json`.
 6. Verify read-only: `version`, `wasm_hash`, the latest pointers, `current_implementations`,
    `current_nqg_votes`, and `get_dao_by_slug` for a few tribes. Record `deploys/release-2/post-release-state.json`.
+
+### Phase 5 record (2026-12-04)
+
+| Step | Result |
+|---|---|
+| Pause | `pause_factory` at about 10:00 UTC; `FactoryPaused` reads `true` |
+| Manager | First run: 0.6.1 registered, approved at ledger 6070940, latest set at 6070942. Second run at 11:40 UTC (ledger 6072140): `version` `0.6.1`, `wasm_hash` `13fa94e6…`, storage version 1 |
+| Module paths | Nine approved: Token, Auction, Treasury, Marketplace, and ClaimMinter from 0.4.0; Governor and Metadata from both 0.5.0 and 0.4.0 |
+| Pointers | `latest_pointer` for the seven modules and `current_implementations` are the 0.6.1 hashes |
+| NqgVotes | 0.6.1 `51183a4e…` registered and current |
+| Check | `builder-auctions`, `builder-market`, `test`, and `fast-dao` resolve by slug. Every tribe still runs its own code (48 modules on 0.4.0, 2 on 0.5.0) until it votes to upgrade |
+
+The payloads are in `deploys/release-2/`. `builder-auctions` has no ClaimMinter and runs the 0.5.0 Governor
+and Metadata, so three paths were approved with `MODULE_ADDRESS` set to the `test` tribe's module: ClaimMinter
+`CCE7TJOF…`, Governor `CCY5XUNN…`, and Metadata `CCOAJ7IN…`. Those three files record the approval only: their
+`governor` and `treasury` fields are `builder-auctions`' and don't match their `target`, so don't propose from
+them. The factory stays paused until phase 6, step 3.
 
 ## Phase 6: promote the web app, then reopen
 
@@ -155,7 +195,7 @@ this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which
 7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
    members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
    ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
-   NQG: scheduled keeper and remaining web details), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
+   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
    for each new round by hand.
 
 ## Rollback
@@ -172,4 +212,3 @@ this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which
 ## Not in this release
 
 - Mainnet. This release stays on Stellar testnet.
-- Flag it on production (needs `APP_WRITER_DATABASE_URL` and the appdata migrations there).

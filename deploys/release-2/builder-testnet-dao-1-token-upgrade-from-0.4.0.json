@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "module": "token",
+  "target": "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3",
+  "sourceCommit": "30cf5fc384de1738c89826ce5a7016c80cd853ae",
+  "releaseTag": "contracts-0.6.1",
+  "fromHash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d",
+  "toHash": "ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709",
+  "version": "0.6.1",
+  "managerApproval": "submitted",
+  "governor": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+  "treasury": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+  "proposal": {
+    "targets": [
+      "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        {
+          "bytes": "ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709"
+        }
+      ]
+    ],
+    "description": "Upgrade token to 0.6.1 (ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709)",
+    "description_hash": "491e5f40ff3cb9e317c6d30742e197f4718b2558ee7758bfbc09c776c1146951"
+  }
+}

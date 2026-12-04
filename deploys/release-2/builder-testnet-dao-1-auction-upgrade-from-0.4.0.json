@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "module": "auction",
+  "target": "CC7FVQ2N4NJL7BJRM2CZ4URUYNDAB6CB6VWANVQYP3DQQHFBAVQEJG4L",
+  "sourceCommit": "30cf5fc384de1738c89826ce5a7016c80cd853ae",
+  "releaseTag": "contracts-0.6.1",
+  "fromHash": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff",
+  "toHash": "548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af",
+  "version": "0.6.1",
+  "managerApproval": "submitted",
+  "governor": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+  "treasury": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+  "proposal": {
+    "targets": [
+      "CC7FVQ2N4NJL7BJRM2CZ4URUYNDAB6CB6VWANVQYP3DQQHFBAVQEJG4L"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff"
+        },
+        {
+          "bytes": "548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af"
+        }
+      ]
+    ],
+    "description": "Upgrade auction to 0.6.1 (548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af)",
+    "description_hash": "a2d49a8944cebe155b65eb9145f72eae71fcc505d44d780e978a03e7c706791a"
+  }
+}

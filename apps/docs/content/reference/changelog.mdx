@@ -1,10 +1,10 @@
-Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 21 November 2026.
+Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 4 December 2026.
 
-## On dev.tribes.build, next for tribes.build
+## December 2026
 
-Everything in this section runs on dev.tribes.build. It all reaches tribes.build with the next release.
+- **Release 2 on tribes.build (contracts 0.6.1).** Everything in this section reaches tribes.build with release 2, on 4 December 2026. The Manager was upgraded in place to 0.6.1, so every tribe keeps its address, history, and link, and new tribes start on 0.6.1, including tribes that vote with NQG scores. Existing tribes keep working as they are. They can upgrade each contract straight to 0.6.1 by vote from Manage → Contract upgrades, which shows the notes of every release in between: upgrade the treasury first, as its own proposal. See [Contract addresses](/reference/contract-addresses).
+- **Contracts 0.6.1: the security audit's fixes.** Every contract has a new release, 0.6.1, with the fixes from the security audit of 0.6.0, and new tribes start on it. Existing tribes can upgrade each of their contracts by vote from Manage → Contract upgrades, as with 0.6.0. No data moves and no migration is needed. Some limits are now stricter: a setting a tribe already has stays as it is, but a proposal that changes it must fit the new limit. The main changes:
 
-- **Contracts 0.6.1, on dev.tribes.build since 4 December 2026: the security audit's fixes.** Every contract has a new release, 0.6.1, with the fixes from the security audit of 0.6.0, and new tribes start on it. Existing tribes can upgrade each of their contracts by vote from Manage → Contract upgrades, as with 0.6.0. No data moves and no migration is needed. Some limits are now stricter: a setting a tribe already has stays as it is, but a proposal that changes it must fit the new limit. The main changes:
   - a launch drive's payments can't be moved by a platform upgrade while the drive is open or has met its goal, and the claims contract releases them only to a drive that met its goal;
   - while a drive is open, the tribe's modules can't be added or removed and free claim lists are paused, and a drive can't open with settings that would stop it launching later;
   - a proposal the treasury could never run is refused when it is made, a proposer can't cancel once anyone has voted, and quorum is at most 50%;
@@ -17,7 +17,8 @@ Everything in this section runs on dev.tribes.build. It all reaches tribes.build
 
   See [Upgrades](/concepts/upgrades) and [Limits and timings](/reference/limits-and-timings).
 
-- **Contracts 0.6.0, on dev.tribes.build since 4 December 2026.** All eight contracts have a new release, 0.6.0, and new tribes start on it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings, and funds stay as they are. The main changes:
+- **Contracts 0.6.0.** All eight contracts have a new release, 0.6.0. It ran on dev.tribes.build only, and tribes.build goes from 0.5.0 straight to 0.6.1, which includes it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings, and funds stay as they are. The main changes:
+
   - a proposal needs at most the votes members hold, so a proposal threshold set higher than that no longer stops new proposals;
   - the payment asset of an auction, a market, or a market pool, and of a claims module when it is created, must be a Stellar asset (a Stellar Asset Contract);
   - a module that holds membership tokens, such as the auction or the market, can't be removed until those tokens are returned;
@@ -28,6 +29,8 @@ Everything in this section runs on dev.tribes.build. It all reaches tribes.build
 
 - **Choose who can join.** A tribe can let anyone bid and buy, only members, or only wallets on an approved list. It is set for the auction, for each market pool, and for resales, when the tribe is created or later by proposal. Needs contracts 0.6.0.
 - **Neural Quorum Governance (NQG).** A new tribe can count votes with NQG scores instead of one vote per membership. Each new NQG round is brought in from the app, and it counts after a wait the tribe chooses. See [Vote sources](/concepts/vote-sources). Needs contracts 0.6.0.
+- **Which NQG round counts.** In a tribe that votes with NQG scores, the home page, member profiles, the launch checklist, and Manage → Voting rules say which NQG round counts and how long ago it was copied in. A proposal that changes who holds a membership says that the scores need bringing in again once it runs. The launch checklist now offers **Copy scores again** for founders added after the first scores counted. See [NQG scores](/guides/setup/nqg-scores).
+- **NQG scores in storage renewal.** Renewing a tribe's storage, from Manage → Storage renewal, now also renews each member's stored NQG score, so members who haven't voted for a while keep their voting power. See [Storage and renewal](/concepts/storage-and-renewal).
 - **White-label sites.** A tribe can have its own website at its own address. The site shows only that tribe, in its own colours, with its own name and icon, and only the sections it uses. A site can also be members-only: visitors who aren't members see a welcome page and can still claim an invitation. The first sites are three showcases at `*.showcase.tribes.build`, each in its own colours. Members sign in on each site separately. See [White-label sites](/concepts/white-label-sites).
 - **Flag it, for testers.** Testers added by the platform team see a **Flag it** tab on every page. They can point at the part of the page they mean, add screenshots, and follow what happens to each report. See [Flag it](/guides/platform/flag-it).
 - **The claims code, before you pay.** During a launch drive, the drive card and the payment review show which release of the claims contract holds the payments, with its code hash. A drive can open only on the claims code the platform deploys now, or on a release it announced at least one upgrade notice earlier. See [Assurance drives](/guides/setup/assurance-drives).

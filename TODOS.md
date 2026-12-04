@@ -42,7 +42,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** nothing on dev (contracts 0.6.0 added `return_listing` and `recover_token`); tribes.build gets them with release 2
+**Depends on:** nothing. Contracts 0.6.0 added `return_listing` and `recover_token`; tribes.build has them since release 2 (4 December 2026), for tribes that upgrade the module
 
 ### Opening a pool on a market older than private sales
 
@@ -114,20 +114,18 @@
 
 ## Governance
 
-### NQG: scheduled keeper and remaining web details
+### NQG: proposals to the adapter, and the keeper's cron
 
-**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), the create flow's NQG option, and bringing in scores from the app, to use NQG from the app:
-- **Release.** tribes.build gets `NqgVotes` with release 2 (`docs/plans/release-main-2.md`).
-- **Scheduled keeper.** Built (see Completed): the DAO sweep renews members' NQG power, and `nqg-keeper.mjs all` syncs every launched NQG tribe. What's left is installing its cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`), with a funded `testnet-renewer`.
-- **Web.** Done: which NQG round counts and how long ago it was copied, and when a copy in progress can count (tribe page, member profiles, launch checklist, Voting rules); a "bring in scores again" note on membership proposals, linking to the sync on Voting rules; plain messages for the 7900 error block. Left:
-  - Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from that note, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
-  - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
+**What:** what's left for NQG tribes after release 2:
+- Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from the note on membership proposals, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
+- Show the NQG contract's admin before signing. SCF's contract has no admin view; show it if NQG adds one.
+- Install the scheduled keeper's cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`). It pays with `testnet-renewer`, which doesn't exist yet (Operations). Until then, run `nqg-keeper.mjs sync` by hand for each new round.
 
 **Why:** this is the rest of the Tranche 2 NQG deliverable.
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** release 2 for tribes.build. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+**Depends on:** nothing. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -176,7 +174,7 @@
 
 **What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
 
-**Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site and its tribe can't be built yet: the site must name a real tribe, and the showcase tribes live on the production Manager, which gets the NqgVotes adapter only in release 2 (`docs/plans/release-main-2.md`).
+**Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site must name a real tribe on the production Manager, which can create NQG tribes since release 2 (`docs/plans/release-main-2.md`).
 
 **Context:**
 - The NQG contract that supplies scores comes from `scripts/nqg-demo.mjs` (SCF's governance contract, seeded with SCF's example scores). It is one testnet contract, usable by tribes on either Manager.
@@ -187,7 +185,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** release 2 (NqgVotes on the production Manager)
+**Depends on:** release 2 live on tribes.build: the factory reopens once the new web app is deployed (phase 6)
 
 ### Custom-domain origins from the site registry
 
@@ -248,7 +246,7 @@
 
 - Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
 - Make the production Manager admin a multisig ([KEY_CUSTODY](docs/KEY_CUSTODY.md#a-multisig-admin)).
-- Create and fund a renewal payer key (`<network>-renewer`) for each network ([KEY_CUSTODY](docs/KEY_CUSTODY.md#renewal-payer)).
+- Create and fund a renewal payer key (`<network>-renewer`) for each network ([KEY_CUSTODY](docs/KEY_CUSTODY.md#renewal-payer)). The NQG keeper's cron pays with it too.
 - Give dev its own Pinata key and gateway ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md#pinata-keys)).
 - Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
 
@@ -274,9 +272,9 @@
 
 The DAO renewal sweep (`lib/chain-reads/renewal.ts`, so Manage → Storage renewal and `renew-dao.mjs`) renews members' NQG power as a **Voting power** class: each Token owner's `Power` entry in the active epoch, and in the previous one while a live proposal snapshotted before the latest activation still reads it. It already renewed the adapter's instance, two latest checkpoints, and their epochs, so `extend` is now only for tribes nobody renews. `nqg-keeper.mjs all` is the scheduled run for new rounds: it lists tribes from the app's public index (or takes `--adapter`), reads each one's vote source from chain, skips tribes in setup, and runs `sync` without waiting, so an epoch is staged and pruned on one run and activated on the first run after its delay. Failures are per tribe and make the run exit 1. The cron lines are in `docs/MONITORING.md`; costs are in `docs/TTL_ECONOMICS.md`.
 
-### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
+### NQG on tribes.build, and which round counts (2026-12-04)
 
-`apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
+Release 2 registered `NqgVotes` 0.6.1 on the production Manager, so new tribes on tribes.build can vote with NQG scores (`docs/plans/release-main-2.md`). The app says which NQG round counts, how long ago it was copied in, and when a copy in progress can count, on the tribe page, member profiles, the launch checklist, and Voting rules. Membership proposals in NQG tribes carry a note to bring the scores in again, and the 7900 error block has plain messages.
 
 ### Bringing in new NQG rounds after launch (2026-12-03)
 
@@ -297,6 +295,10 @@ The Voting step offers Neural Quorum Governance when the Manager has a current `
 ### NQG vote adapter contract (2026-12-02)
 
 `contracts/nqg-votes` implements the vote source over an NQG governance contract, as in nqg-compatibility.md §4. It copies each NQG round into a ledger-keyed epoch (`open_epoch`, `stage`, `activate`), clamps and scales scores, keeps only holders of the tribe's locked Token, and re-checks NQG's round and hash at every step. The Manager requires a source that gates by membership to name the tribe's own Token with locked transfers, at create and at launch (7149, 7150). Unit, Manager, and e2e tests cover it; the differences from the design are in nqg-compatibility.md §10.
+
+### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
+
+`apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
 
 ### Governance adapter: vote source interface and configuration (2026-11-18)
 

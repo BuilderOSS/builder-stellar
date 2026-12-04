@@ -1,0 +1,323 @@
+{
+ "recordedAt": "2026-12-04T09:49:50.669Z",
+ "note": "Production before release 2 (phase 3), the rollback reference. Code hashes per module are in production-state-before.json (phase 2).",
+ "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+ "version": "0.5.0",
+ "wasm_hash": "ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853",
+ "storage_version": {
+  "error": "failed"
+ },
+ "upgrade_delay": 720,
+ "current_implementations": {
+  "auction": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff",
+  "claims": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa",
+  "governor": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+  "marketplace": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4",
+  "metadata": "a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da",
+  "token": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d",
+  "treasury": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+ },
+ "current_nqg_votes": {
+  "error": "failed"
+ },
+ "latest": {
+  "Manager": {
+   "set_ledger": 5847845,
+   "wasm_hash": "ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853"
+  },
+  "Token": {
+   "set_ledger": 5174247,
+   "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+  },
+  "Metadata": {
+   "set_ledger": 5849091,
+   "wasm_hash": "a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da"
+  },
+  "Auction": {
+   "set_ledger": 5174255,
+   "wasm_hash": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff"
+  },
+  "Governor": {
+   "set_ledger": 5848597,
+   "wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807"
+  },
+  "Treasury": {
+   "set_ledger": 5174263,
+   "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+  },
+  "Marketplace": {
+   "set_ledger": 5174267,
+   "wasm_hash": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4"
+  },
+  "ClaimMinter": {
+   "set_ledger": 5174271,
+   "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+  },
+  "NqgVotes": null
+ },
+ "tribes": {
+  "CDVE4P6YH3ERIDBNODNSYM52KAJZE2HUKENEE543TLDOBA334X6Z6HJK": {
+   "token": "CDVE4P6YH3ERIDBNODNSYM52KAJZE2HUKENEE543TLDOBA334X6Z6HJK",
+   "name": "kdkkdkdkd",
+   "status": "pending",
+   "modules": {
+    "token": {
+     "address": "CDVE4P6YH3ERIDBNODNSYM52KAJZE2HUKENEE543TLDOBA334X6Z6HJK",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CCHLKQQ5ITDPMTVOK2X4FMP43H7QJQDBO3VSCCM5Q6RGRGONFHLX6YTH",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CBNNDK4P2DPV6FKKF5ANPKKE6JJTEQD5E2PEPFXBIB6M7XZT5YSGEWWR",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CCNQ3IUSFWOSJRLKW5JYL3M3A2L7WZXJBIYJMMWNBW2QMDZEAP6DVNSQ",
+     "version": "0.4.0"
+    },
+    "auction": {
+     "address": "CD5YOFPQUSOETEXDPC6NI6DOWHPIDN6RLZAUBWNVOPPSOFTD7QAU2DTF",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "test": {
+   "token": "CBDBJXN3PDCBD7G5QUMPAELW72DLW7X4S4QMDU42OHYWE5VJJONVXGBR",
+   "name": "TEST",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CBDBJXN3PDCBD7G5QUMPAELW72DLW7X4S4QMDU42OHYWE5VJJONVXGBR",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CCOAJ7INXKF4K22GNHALPGMA4WTJQRIGFRM72SNJT6XU2JCEGLE4STSY",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CCY5XUNNXZTZKXHS5BTRMKMZOVTZ2MQYQNC27AVYI3BYK42EXA5M2BSR",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CDFGP32375F7P5ELJPS3E7WKNFQFKRI3742B7BIE7Z33YQOS523PMUPV",
+     "version": "0.4.0"
+    },
+    "marketplace": {
+     "address": "CA7H2RAWRI57XOBXQDHX2ARWFB7JPLNP6BCVL6DCFVBOL7577MDPAMKN",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CCE7TJOFRHVEPPNW73KZ2YTPMENXGY3P243DS2G7456XDRXX7JKB3MKU",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "audit-market": {
+   "token": "CBKFDLO4MR7I2UBOK7FI3HRQG2ROOCI3LQOKT6MQCXM253VP3QE7SJL7",
+   "name": "Audit Market",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CBKFDLO4MR7I2UBOK7FI3HRQG2ROOCI3LQOKT6MQCXM253VP3QE7SJL7",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CDXPYNPL4PLSN7TEYSXSV5J2R7422HO4JBZU34RVIFYLDFCUJUDQOPIY",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CAW6V3DECB7VKOD3QSBW7N7IMERNYSIAT2NKD5H6JLIP6FCEUFKZVPB5",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CCPCSDH67GEOX3B7XOLZZPYJCHOH4IFM3JUPKGCIX3OTBAYFG5NK4L3Q",
+     "version": "0.4.0"
+    },
+    "auction": {
+     "address": "CALEH6WC7ZJ6NVHO2F4SCXEIEZHQIZCZ3HV7C5FKJ7KDRNE5QIX2F3XZ",
+     "version": "0.4.0"
+    },
+    "marketplace": {
+     "address": "CDN3EUWQBKQMSKDMDM3YMCZ6UMJNNXBJ7NMUHBZZ5QZFKYQ6BVFNZREX",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CCETWLIKKQHB7FCGSZBY534ILINTVIO4DGHAH42I5DZXPI6C7ANUTCKS",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "drive-launch": {
+   "token": "CBP24LR5ZHD7KVSECNZCEVENBOYWSKIQFDWQZVT3ZA76GMRNQL4THAXM",
+   "name": "Drive Launch",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CBP24LR5ZHD7KVSECNZCEVENBOYWSKIQFDWQZVT3ZA76GMRNQL4THAXM",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CATI5ITVBTJZQJYUB6C4TZH6SIE4JNY24APDUS7CFVLIX4HN7CJ634EP",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CC2KVOLLLU75E6QNSXTAL74AQMAM32MGCUEF3FAEJPBG5T4OTXJOLF27",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CBYQM45FSIVC4I46RGYOCPHEVBJ2AWTC6WQ2UWJLMGOLS7JLXLKDD7BY",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CBFWWOJD66JIX2AXHIYTOF6PMF3LUBM3M72U5PAP35Z44DVKKIQJPZOV",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "CBJ7YXNNV7HLLV7W7NYQCLJXKLZMP3CGUK7STC6L7BGBAOEQLO2TCCOK": {
+   "token": "CBJ7YXNNV7HLLV7W7NYQCLJXKLZMP3CGUK7STC6L7BGBAOEQLO2TCCOK",
+   "name": "Drive Refund",
+   "status": "pending",
+   "modules": {
+    "token": {
+     "address": "CBJ7YXNNV7HLLV7W7NYQCLJXKLZMP3CGUK7STC6L7BGBAOEQLO2TCCOK",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CBR7JTEIYLSSHDBAW2EI7FYHZ32J34CPNINPBPNYO3HXF3PS4D4X3CBR",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CC3VM5SBX2A72F4I42MUOVMY46ZDVIUX6VHH5UTRTM424TSEZPMYF76T",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CAR5TECLLTDQDJ2PRWM6R7NNH5QT22FTBN5SPK2FSI5TPVISA4WEQDDX",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CBDD7KC6ZXWJ35PFZIWGBWTF64A7HFEJYBDFKI4PDJEFR66PX4EDD5FR",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "fast-dao": {
+   "token": "CDLT62P2GXR5SV5DAY5NOUEOUPEVXQUHPWM5UPM2JZRQYUGTW5QZKWOU",
+   "name": "Fast DAO",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CDLT62P2GXR5SV5DAY5NOUEOUPEVXQUHPWM5UPM2JZRQYUGTW5QZKWOU",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CDX7DYWRX5QQJUUON7N6X5BXEGRMP2RJBHL5O66LMRBCOP3P3QGZANKT",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CD2H3HSETYAABTWZBL6AU67ACLHKJA5VJDKURKR733JEDGQMKB7K6635",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CCRS5SYGZCRJK2VYOSVOVV27BVQ3CTCRBCEMCEKIZH5MTSIJO27GZJRI",
+     "version": "0.4.0"
+    },
+    "auction": {
+     "address": "CBY6O5QSBNCQFQMY7DSIEXPUVOUR7DFRSOE6TI5LPFZDPRYX3MFQXLZ3",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "builder-market": {
+   "token": "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2",
+   "name": "Builder Market",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CBMYJUC5WIWE2B2V4IIQB2Y5DVIPEK2JAAK7GNCOQBHA5WHKLOXML3I6",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CCEZZQXDZN7LHKLNZIM4EZM34MRM5VNRFRFVWNDX73QJMF64HFRPGPJY",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CDSUNO2NTCJTLNLEFPYAYDM3ELJDOFE6A4AO4AT6SHOLXVDLRQ6PYPLL",
+     "version": "0.4.0"
+    },
+    "marketplace": {
+     "address": "CAQUS32ZMB4WVBVKO3FHDA65UY4B5G4W4GX6S6SW2N5IVA54YBQAIVIA",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CDNVUHXVUOOSZ2NQCSDMPTIEIUXXP4PUQH4ZX7OU2GLRSIKEGHLUXAR4",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "builder-claims": {
+   "token": "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW",
+   "name": "Builder Claims",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CCFR2ACIPIH5KDTKCKZLUCKY3YC6MPIM5FJTQWS2REAGO34NL4H2T7PA",
+     "version": "0.4.0"
+    },
+    "governor": {
+     "address": "CA7G2572D4MTUY3OC72FCSEGU7JNPKVDQAPPGKXXXAHKYYZR72LLOBZY",
+     "version": "0.4.0"
+    },
+    "treasury": {
+     "address": "CAJN3O6TI6TYLV5V4ZL2UHI3T23NFRF7OWY64OBILUKQQ7FHFYASQOJF",
+     "version": "0.4.0"
+    },
+    "claims": {
+     "address": "CDLZRRGXZMYSHP4WE4VNI2A7DDBXVFHSK6FZMD5U3DXHKSXZK2PKHEOU",
+     "version": "0.4.0"
+    }
+   }
+  },
+  "builder-auctions": {
+   "token": "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3",
+   "name": "Builder Auctions",
+   "status": "operational",
+   "modules": {
+    "token": {
+     "address": "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3",
+     "version": "0.4.0"
+    },
+    "metadata": {
+     "address": "CBYI7PMX72IV7YPFLXN7AVFWVD7IR7VQRIG7WSI5L5X6VG6VDQLVTLUR",
+     "version": "0.5.0"
+    },
+    "governor": {
+     "address": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+     "version": "0.5.0"
+    },
+    "treasury": {
+     "address": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+     "version": "0.4.0"
+    },
+    "auction": {
+     "address": "CC7FVQ2N4NJL7BJRM2CZ4URUYNDAB6CB6VWANVQYP3DQQHFBAVQEJG4L",
+     "version": "0.4.0"
+    },
+    "marketplace": {
+     "address": "CCAJM6FBBFWSVSQSINVTIYRTO42FTW3A3XEY5SBYCHZQ55YMRJCQ2NEI",
+     "version": "0.4.0"
+    }
+   }
+  }
+ }
+}
