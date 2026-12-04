@@ -3,8 +3,8 @@
 use core::convert::TryInto;
 
 use soroban_sdk::{
-    contract, contractimpl, panic_with_error, Address, BytesN, Env, String, Symbol, TryFromVal,
-    Val, Vec,
+    contract, contractimpl, panic_with_error, xdr::ScErrorType, Address, Bytes, BytesN, Env,
+    IntoVal, String, Symbol, TryFromVal, Val, Vec,
 };
 use stellar_governance::governor::{
     self as governor, emit_proposal_cancelled, emit_proposal_created, emit_proposal_executed,
@@ -69,9 +69,11 @@ impl DaoGovernorContract {
 
     /// Initializes the governor contract with governance parameters.
     ///
-    /// Sets up all governance parameters including voting periods, quorum requirements,
-    /// and associated contracts. All parameters are configurable post-deployment by
-    /// authorized addresses.
+    /// Sets the voting settings and wires the vote source, Treasury and
+    /// Manager. The voting settings (delays, period, threshold and quorum)
+    /// can be changed later by the admin: the launch admin during setup, a
+    /// passed proposal once live. The vote source, Treasury and Manager are
+    /// fixed for the Governor's life.
     ///
     /// # Arguments
     ///
@@ -83,11 +85,21 @@ impl DaoGovernorContract {
     /// * `voting_period` - Duration in seconds that voting remains open
     /// * `queue_delay` - Delay in seconds between approval and execution (minimum 5 minutes)
     /// * `proposal_threshold` - Minimum voting power required to create proposals
-    /// * `quorum_bps` - Minimum participation in basis points (e.g., 2500 = 25%)
+    /// * `quorum_bps` - Minimum participation in basis points, 1 to 5,000
+    ///   (e.g., 2500 = 25%)
     ///
     /// # Panics
     ///
-    /// Panics if `quorum_bps` exceeds `BPS_DENOMINATOR` (10,000).
+    /// Panics (see `validate_params`) with:
+    /// - `InvalidVotingDelay` / `VotingDelayTooLong` if `voting_delay` is
+    ///   outside `MIN_VOTING_DELAY..=MAX_VOTING_DELAY`;
+    /// - `InvalidVotingPeriod` / `VotingPeriodTooLong` if `voting_period` is
+    ///   outside `MIN_VOTING_PERIOD..=MAX_VOTING_PERIOD`;
+    /// - `InvalidQueueDelay` / `QueueDelayTooLong` if `queue_delay` is
+    ///   outside `MIN_QUEUE_DELAY..=MAX_QUEUE_DELAY`;
+    /// - `InvalidProposalThreshold` if `proposal_threshold` is zero;
+    /// - `InvalidQuorumBps` if `quorum_bps` is outside
+    ///   `1..=common::MAX_QUORUM_BPS` (5,000).
     ///
     /// # Events
     ///
@@ -295,8 +307,9 @@ impl DaoGovernorContract {
     }
 
     /// Sets the votes a proposer needs (nonzero, and not above the voting
-    /// supply once there is one). Admin only. `propose` caps it at the voting
-    /// supply (`votes_needed_to_propose`). Emits `ProposalThresholdChanged`.
+    /// supply at the previous ledger once there is one, the supply `propose`
+    /// reads). Admin only. `propose` caps it at that supply
+    /// (`votes_needed_to_propose`). Emits `ProposalThresholdChanged`.
     pub fn set_proposal_threshold(e: &Env, proposal_threshold: u128) {
         Self::require_current_layout(e);
         let admin = common::admin::require_admin(e);
@@ -305,7 +318,8 @@ impl DaoGovernorContract {
 
         // A threshold above the voting supply would lock governance. Only
         // checked once votes exist (setup may configure before minting).
-        let total_supply = Self::votes(e).get_total_supply();
+        // The same previous-ledger supply `propose` reads.
+        let total_supply = Self::votes(e).voting_supply_at_previous_ledger();
         if total_supply > 0 && proposal_threshold > total_supply {
             panic_with_error!(e, CustomGovernorError::InvalidProposalThreshold);
         }
@@ -316,9 +330,14 @@ impl DaoGovernorContract {
         emit_proposal_threshold_changed(e, &admin, old_value, proposal_threshold);
     }
 
-    /// Sets the quorum as basis points of the voting supply (1..=10,000).
-    /// Admin only. Each proposal keeps the quorum fixed when it was made.
-    /// Emits `QuorumBpsChanged`.
+    /// Sets the quorum as basis points of the voting supply
+    /// (`1..=common::MAX_QUORUM_BPS`, 1 to 5,000; `InvalidQuorumBps`). Admin
+    /// only. Each proposal keeps the quorum fixed when it was made. A quorum
+    /// above 5,000 stored by an earlier release is kept until changed.
+    ///
+    /// Emits `QuorumBpsChanged` and, from OpenZeppelin's `set_quorum`, its
+    /// `QuorumChanged { old_quorum, new_quorum }` with the same values as
+    /// `u128`: two events for one change. Indexers should read one of them.
     pub fn set_quorum_bps(e: &Env, quorum_bps: u32) {
         Self::require_current_layout(e);
         let admin = common::admin::require_admin(e);
@@ -344,8 +363,10 @@ impl DaoGovernorContract {
     /// the Treasury refuses to dispatch or authorize one, so `ProposalExecuted`
     /// is emitted only by the `treasury.execute` that runs the actions.
     ///
-    /// Storage: one persistent proposal write (TTL re-extended). Emits the
-    /// existing `ProposalExecuted` event.
+    /// Storage: one persistent proposal write. Its TTL is renewed only when
+    /// fewer than `PROPOSAL_TTL_THRESHOLD` ledgers remain (the TTL `queue`
+    /// set already covers the execution window). Emits the existing
+    /// `ProposalExecuted` event.
     pub fn consume(
         e: &Env,
         targets: Vec<Address>,
@@ -454,10 +475,10 @@ impl DaoGovernorContract {
 
     /// Panics `StorageVersionMismatch` unless the stored data layout is the
     /// one this code expects. The state-changing entry points that a recovery
-    /// proposal does not need (`launch`, `handoff`, the setters, `comment`,
-    /// `cancel`) call it first, so this code never writes data in a layout it
-    /// does not know (after an upgrade whose `migrate` has not run yet, or an
-    /// upgrade to older code). `propose`, `queue` and `consume` use
+    /// proposal does not need (`launch`, `handoff`, the setters, `comment`)
+    /// call it first, so this code never writes data in a layout it does not
+    /// know (after an upgrade whose `migrate` has not run yet, or an upgrade
+    /// to older code). `propose`, `queue`, `consume` and `cancel` use
     /// `require_current_layout_or_recovery`, and `cast_vote` accepts only
     /// recovery proposals while a migration is due. `upgrade`, `migrate`, and
     /// the views stay outside the gate.
@@ -467,7 +488,7 @@ impl DaoGovernorContract {
         }
     }
 
-    /// The gate for `propose`, `queue` and `consume`: passes when the layout
+    /// The gate for `propose`, `queue`, `consume` and `cancel`: passes when the layout
     /// is current, and otherwise only for a recovery proposal (see
     /// `is_recovery`), so that a DAO whose migration fails can still upgrade
     /// to fixed code. Returns whether a migration is due.
@@ -525,7 +546,15 @@ impl DaoGovernorContract {
     ///   recognised by name and argument shape (`mint(Address, Address)`,
     ///   `batch_mint(Address, Vec<Address>, Vec<u128>)`) on any target;
     ///   every other action is counted at `common::OTHER_ACTION_EVENT_BYTES`
-    ///   (see `common::EXECUTION_EVENT_BUDGET`).
+    ///   (see `common::EXECUTION_EVENT_BUDGET`);
+    /// - actions the Treasury would always refuse to execute. The Treasury's
+    ///   read-only `check_actions` applies the structural rules of its
+    ///   `execute` (the order of `authorize` actions, each authorization
+    ///   tree, the self-call allowlist and argument shapes, no `consume`),
+    ///   and `propose` fails with the Treasury's own error code
+    ///   (`InvalidAuthorization` 7605, `UnknownSelfCall` 7602, ...). A
+    ///   Treasury released before `check_actions` lacks the function and is
+    ///   skipped.
     fn check_actions(
         e: &Env,
         targets: &Vec<Address>,
@@ -567,6 +596,37 @@ impl DaoGovernorContract {
         }
         if common::execution_event_bytes(targets.len(), mint_actions, mint_bytes) > budget {
             panic_with_error!(e, CustomGovernorError::MintsTooLarge);
+        }
+        Self::check_treasury_rules(e, targets, functions, args);
+    }
+
+    /// `treasury.check_actions(targets, functions, args)`, so a proposal the
+    /// Treasury would always refuse is refused at `propose` instead of passing
+    /// the vote and then failing every `execute`. A Treasury error is passed
+    /// through unchanged. Any other failure of the call, which is how a
+    /// Treasury without the function (released before it) answers, is
+    /// skipped: that Treasury's `execute` still refuses such a proposal, as
+    /// before.
+    fn check_treasury_rules(
+        e: &Env,
+        targets: &Vec<Address>,
+        functions: &Vec<Symbol>,
+        args: &Vec<Vec<Val>>,
+    ) {
+        let call_args: Vec<Val> = (targets.clone(), functions.clone(), args.clone()).into_val(e);
+        let result = e.try_invoke_contract::<Val, soroban_sdk::Error>(
+            &Self::treasury(e),
+            &Symbol::new(e, "check_actions"),
+            call_args,
+        );
+        // Only a contract error is a refusal. A Treasury without the function
+        // fails with a host error instead (`(WasmVm, MissingValue)` on chain);
+        // the budget and storage-limit errors that cannot be recovered from
+        // never reach here, they abort the whole transaction.
+        if let Err(Ok(error)) = result {
+            if error.is_type(ScErrorType::Contract) {
+                e.panic_with_error(error);
+            }
         }
     }
 
@@ -675,9 +735,13 @@ impl DaoGovernorContract {
         }
     }
 
-    /// 1..=10000 basis points; zero quorum would let a single vote pass.
+    /// `1..=common::MAX_QUORUM_BPS` (1 to 5,000) basis points. Zero would
+    /// let a single vote pass; a quorum near 100% would let members who never
+    /// vote block every proposal, including the one that would lower it.
+    /// Checked when the quorum is set (constructor and `set_quorum_bps`); a
+    /// higher value stored by an earlier release is kept.
     fn check_quorum_bps(e: &Env, v: u32) {
-        if v == 0 || v > BPS_DENOMINATOR as u32 {
+        if v == 0 || v > common::MAX_QUORUM_BPS {
             panic_with_error!(e, CustomGovernorError::InvalidQuorumBps);
         }
     }
@@ -685,6 +749,26 @@ impl DaoGovernorContract {
     fn check_comment_length(e: &Env, body: &String) {
         if body.len() > common::MAX_PROPOSAL_COMMENT_LENGTH {
             panic_with_error!(e, CustomGovernorError::CommentTooLong);
+        }
+    }
+
+    /// Opt-in proposer binding: a description whose last
+    /// `PROPOSER_SUFFIX_LEN` bytes are `#proposer=` and a 56-character strkey
+    /// must name `proposer` (`ProposerMismatch`). Any other description is
+    /// accepted unchanged.
+    fn check_proposer_suffix(e: &Env, description: &String, proposer: &Address) {
+        let len = description.len();
+        if len < PROPOSER_SUFFIX_LEN {
+            return;
+        }
+        let bytes = description.to_bytes();
+        let start = len - PROPOSER_SUFFIX_LEN;
+        let marker_end = start + PROPOSER_SUFFIX_MARKER.len() as u32;
+        if bytes.slice(start..marker_end) != Bytes::from_slice(e, PROPOSER_SUFFIX_MARKER) {
+            return;
+        }
+        if bytes.slice(marker_end..len) != proposer.to_string().to_bytes() {
+            panic_with_error!(e, CustomGovernorError::ProposerMismatch);
         }
     }
 
@@ -866,7 +950,11 @@ impl Governor for DaoGovernorContract {
     /// Renews the proposal's TTL to `PROPOSAL_TTL_EXTEND_TO` unconditionally,
     /// so it lives through the rest of its lifecycle (at most the 30-day
     /// queue delay plus the 14-day execution window) without another touch.
-    /// Emits `ProposalQueued`.
+    ///
+    /// Emits this crate's `ProposalQueued { proposal_id, eta: u64 }`. It has
+    /// the same name as OpenZeppelin's event but its `eta` is a `u64` unix
+    /// timestamp in seconds, not OpenZeppelin's `u32` ledger number: decode it
+    /// with this contract's spec.
     fn queue(
         e: &Env,
         targets: Vec<Address>,
@@ -886,7 +974,6 @@ impl Governor for DaoGovernorContract {
         match Self::proposal_state_internal(e, &proposal_id, &proposal) {
             ProposalState::Succeeded => {}
             ProposalState::Executed => panic_with_error!(e, GovernorError::ProposalAlreadyExecuted),
-            ProposalState::Queued => panic_with_error!(e, GovernorError::ProposalNotSuccessful),
             _ => panic_with_error!(e, GovernorError::ProposalNotSuccessful),
         }
 
@@ -939,15 +1026,26 @@ impl Governor for DaoGovernorContract {
     /// Creates a proposal and returns its id (the hash of its actions and
     /// description). Needs `proposer`'s auth and at least
     /// `votes_needed_to_propose` votes at the previous ledger
-    /// (`InsufficientProposerVotes`). Only once launched (`NotLive`).
+    /// (`InsufficientProposerVotes`). The Treasury may not propose
+    /// (`InsufficientProposerVotes`): votes delegated to it are not its to
+    /// use. Only once launched (`NotLive`).
     ///
     /// The proposal has 1 to `MAX_PROPOSAL_ACTIONS` actions
     /// (`EmptyProposal`, `TooManyActions`), matching lengths
     /// (`InvalidProposalLength`), a description up to OpenZeppelin's limit
     /// (`DescriptionTooLong`), and an id not used before
     /// (`ProposalAlreadyExists`). Its actions may not call `consume`
-    /// (`CannotConsume`) or mint more than one execution can publish
-    /// (`MintsTooLarge`); see `check_actions`.
+    /// (`CannotConsume`), mint more than one execution can publish
+    /// (`MintsTooLarge`), or break a rule the Treasury's `execute` applies
+    /// (the Treasury's own error, such as `InvalidAuthorization` 7605); see
+    /// `check_actions`.
+    ///
+    /// A description that ends with `#proposer=<address>` (the 56-character
+    /// strkey) binds the proposal to that proposer: `propose` fails
+    /// `ProposerMismatch` unless it is `proposer`. The id excludes the
+    /// proposer, so this stops someone else from making the same proposal
+    /// first and then cancelling it. The suffix is part of the description,
+    /// and so of its hash.
     ///
     /// Votes, the quorum supply and the threshold cap are all read at the
     /// previous ledger, so tokens minted in the proposing ledger count toward
@@ -968,6 +1066,10 @@ impl Governor for DaoGovernorContract {
         common::ttl::extend_instance(e);
         common::lifecycle::require_live(e);
         proposer.require_auth();
+        // Votes delegated to the Treasury are not the Treasury's to use.
+        if proposer == Self::treasury(e) {
+            panic_with_error!(e, GovernorError::InsufficientProposerVotes);
+        }
 
         // Votes and the voting supply are both read at the previous ledger
         // (the snapshot). Using this ledger's supply instead would let a
@@ -1000,6 +1102,7 @@ impl Governor for DaoGovernorContract {
         if description.len() > governor::MAX_DESCRIPTION_LENGTH {
             panic_with_error!(e, GovernorError::DescriptionTooLong);
         }
+        Self::check_proposer_suffix(e, &description, &proposer);
         Self::check_actions(e, &targets, &functions, &args);
 
         let description_hash = e.crypto().keccak256(&description.to_bytes()).to_bytes();
@@ -1089,7 +1192,13 @@ impl Governor for DaoGovernorContract {
     /// Active proposal (`ProposalNotActive`), nonzero weight at the
     /// proposal's snapshot (`ZeroVotingWeight`), a reason up to
     /// `MAX_PROPOSAL_COMMENT_LENGTH` (`CommentTooLong`), and no earlier vote
-    /// by `voter` on it (`AlreadyVoted`). Emits OpenZeppelin `VoteCast`.
+    /// by `voter` on it (`AlreadyVoted`). The Treasury may not vote
+    /// (`ZeroVotingWeight`): votes delegated to it are not its to use.
+    /// Emits OpenZeppelin `VoteCast`.
+    ///
+    /// Gives the tally the proposal's TTL and the voter's `HasVoted` entry
+    /// `HAS_VOTED_TTL` (31 days, longer than the longest voting period), so
+    /// neither archives while the vote is open.
     fn cast_vote(
         e: &Env,
         proposal_id: BytesN<32>,
@@ -1117,6 +1226,10 @@ impl Governor for DaoGovernorContract {
             panic_with_error!(e, GovernorError::ProposalNotActive);
         }
 
+        // Votes delegated to the Treasury are not the Treasury's to use.
+        if voter == Self::treasury(e) {
+            panic_with_error!(e, CustomGovernorError::ZeroVotingWeight);
+        }
         let voter_weight = Self::votes(e).get_votes_at_checkpoint(&voter, &proposal.vote_snapshot);
 
         // Prevent voting with zero weight (spam/griefing protection)
@@ -1128,12 +1241,18 @@ impl Governor for DaoGovernorContract {
         // OpenZeppelin writes the tally with only the network's minimum TTL,
         // so a long voting period could let it archive before `queue` reads
         // it. Give it the proposal's own lifetime (review S6). The entry
-        // exists here: `count_vote` just wrote it. `HasVoted` stays the
-        // voter's.
+        // exists here: `count_vote` just wrote it.
         e.storage().persistent().extend_ttl(
             &governor::storage::GovernorStorageKey::ProposalVote(proposal_id.clone()),
             PROPOSAL_TTL_THRESHOLD,
             PROPOSAL_TTL_EXTEND_TO,
+        );
+        // The voter's `HasVoted` record, also written with the minimum TTL,
+        // must outlive the vote so `has_voted` reads it without a restore.
+        e.storage().persistent().extend_ttl(
+            &governor::storage::GovernorStorageKey::HasVoted(proposal_id.clone(), voter.clone()),
+            HAS_VOTED_TTL,
+            HAS_VOTED_TTL,
         );
         emit_vote_cast(e, &voter, &proposal_id, vote_type, voter_weight, &reason);
 
@@ -1154,9 +1273,13 @@ impl Governor for DaoGovernorContract {
         panic_with_error!(e, CustomGovernorError::UseTreasuryExecute)
     }
 
-    /// Cancels a Pending or Active proposal and returns its id. Only its
-    /// proposer, as `operator` with auth; anyone else, or any later state,
-    /// fails `ProposalNotCancellable`. Emits OpenZeppelin `ProposalCancelled`.
+    /// Cancels a Pending or Active proposal on which no vote (For, Against or
+    /// Abstain) has been cast, and returns its id. Only its proposer, as
+    /// `operator` with auth; anyone else, any later state, or a proposal
+    /// with a vote fails `ProposalNotCancellable`. Once members have voted,
+    /// the proposer cannot withdraw the proposal. While a migration is due,
+    /// only a recovery proposal can be cancelled (`StorageVersionMismatch`).
+    /// Emits OpenZeppelin `ProposalCancelled`.
     fn cancel(
         e: &Env,
         targets: Vec<Address>,
@@ -1165,7 +1288,7 @@ impl Governor for DaoGovernorContract {
         description_hash: BytesN<32>,
         operator: Address,
     ) -> BytesN<32> {
-        Self::require_current_layout(e);
+        Self::require_current_layout_or_recovery(e, &targets, &functions);
         common::ttl::extend_instance(e);
         let proposal_id =
             governor::hash_proposal(e, &targets, &functions, &args, &description_hash);
@@ -1179,6 +1302,12 @@ impl Governor for DaoGovernorContract {
         match Self::proposal_state_internal(e, &proposal_id, &proposal) {
             ProposalState::Pending | ProposalState::Active => {}
             _ => panic_with_error!(e, GovernorError::ProposalNotCancellable),
+        }
+        // Once anyone has voted, the proposer may not withdraw it: otherwise
+        // a copy made first could be cancelled at the end of the vote.
+        let counts = governor::get_proposal_vote_counts(e, &proposal_id);
+        if counts.for_votes > 0 || counts.against_votes > 0 || counts.abstain_votes > 0 {
+            panic_with_error!(e, GovernorError::ProposalNotCancellable);
         }
 
         proposal.state = ProposalState::Canceled;

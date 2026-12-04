@@ -11,11 +11,12 @@ export const CustomGovernorError = {
    */
   7501 : { message: "InvalidQueueDelay" },
   /**
-   * Proposal threshold is zero or exceeds the voting supply
+   * Proposal threshold is zero or exceeds the voting supply at the
+   * previous ledger
    */
   7502 : { message: "InvalidProposalThreshold" },
   /**
-   * Quorum basis points outside 1..=10000
+   * Quorum basis points outside `1..=common::MAX_QUORUM_BPS` (1 to 5,000)
    */
   7503 : { message: "InvalidQuorumBps" },
   /**
@@ -83,12 +84,23 @@ export const CustomGovernorError = {
    * migration is due (anyone may call `migrate`), or the code is older
    * than the data
    */
-  7518 : { message: "StorageVersionMismatch" }
+  7518 : { message: "StorageVersionMismatch" },
+  /**
+   * The description ends with `#proposer=<address>` naming an address
+   * other than the proposer
+   */
+  7519 : { message: "ProposerMismatch" }
 }
 
 /**
  * Emitted by `queue`. `eta` is the unix time (seconds) from which
  * `treasury.execute` can run the proposal, until 14 days after it.
+ *
+ * The name is OpenZeppelin's (`ProposalQueued { proposal_id, eta: u32 }`,
+ * a ledger number), but this event's `eta` is a `u64` timestamp in
+ * seconds. OpenZeppelin's event is never emitted by this contract; decode
+ * this one with this contract's spec. Kept rather than renamed, as indexers
+ * already read it.
  */
 export interface ProposalQueuedEvent {
   name: "ProposalQueued";
@@ -110,6 +122,10 @@ export interface GovernorLaunchedEvent {
 
 /**
  * Emitted by `set_quorum_bps` (basis points). `changed_by` is the admin.
+ *
+ * OpenZeppelin's `set_quorum`, which the setter calls, also emits its own
+ * `QuorumChanged { old_quorum, new_quorum }` with the same values as `u128`,
+ * so one change produces both events. Indexers should read one of them.
  */
 export interface QuorumBpsChangedEvent {
   name: "QuorumBpsChanged";
@@ -335,7 +351,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

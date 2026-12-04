@@ -1,15 +1,16 @@
 //! Storage for the ClaimMinter module (docs/designs/membership-models.md §3).
 //!
-//! One ClaimMinter per DAO. Its instance holds the wiring (`Config`), the
-//! list counter, the assurance list id, and the common admin, lifecycle and
-//! upgrade keys. Each list is one persistent entry, `List(id)`, DAO-owned and
+//! One ClaimMinter per DAO. Its instance holds the wiring (`Config`, and the
+//! Manager again under its own key), the list counter, the assurance list id
+//! and deadline, the expiries of the lists still open (for the renewal
+//! sweep), and the common admin, lifecycle and upgrade keys. Each list is one persistent entry, `List(id)`, DAO-owned and
 //! listed by `renewal_keys`. Each claimer's progress on a list is one
 //! persistent entry, `Claim(id, claimer)`: it belongs to the claimer (holder
 //! class), so the DAO's renewal sweep leaves it out and the claimer's next
 //! claim or refund restores it if it archived. Both use the shared long-lived
 //! persistent TTL policy (`common::ttl`) and are renewed on every touch.
 
-use soroban_sdk::{contracttype, Address, BytesN, Env, String};
+use soroban_sdk::{contracttype, Address, BytesN, Env, Map, String};
 
 /// Layout version of the ClaimMinter's storage (`common::upgrade`).
 pub const STORAGE_VERSION: u32 = 1;
@@ -26,8 +27,12 @@ pub struct ClaimsConfig {
     /// Receives every payment once the DAO is Live, and the assurance escrow
     /// at launch. Fixed here, so nobody can redirect the escrow.
     pub treasury: Address,
-    /// Registry for `version()` and upgrade approvals; the only caller of
-    /// `launch`, `handoff` and `recovery_upgrade`.
+    /// The Manager: the only caller of `launch`, `handoff` and
+    /// `recovery_upgrade`, and the authorizer of a list opened in Setup with
+    /// a price or assurance terms. The registry for `version()` and upgrade
+    /// approvals is read from the `Manager` key (the same address, written
+    /// at construction), falling back to this field for a ClaimMinter built
+    /// before that key existed.
     pub manager: Address,
     /// The asset every list opened in Setup is priced in (`ClaimsConfig` at
     /// `create_dao` / `create_module`). Lists opened after launch may use any
@@ -107,6 +112,25 @@ pub enum ClaimsKey {
     List(u32),
     /// Persistent: (list id, claimer) -> [`ClaimRecord`] (holder class).
     Claim(u32, Address),
+    /// Instance: Address, the Manager, written at construction. Upgrades and
+    /// `version` read it rather than decoding the whole [`ClaimsConfig`], so
+    /// a later release that changes the config layout can still upgrade.
+    /// Absent on a ClaimMinter built before it existed (falls back to the
+    /// config).
+    Manager,
+    /// Instance: u64, the assurance list's deadline, written by `open_list`
+    /// with the list. `recovery_upgrade` reads it without decoding the list
+    /// record, so code with a broken list decoder cannot block a recovery.
+    /// Absent for a drive opened before it existed (falls back to the list).
+    AssuranceDeadline,
+    /// Instance: u32, the first list id whose expiry `OpenListExpiries`
+    /// tracks (the id of the first list opened by code that tracks them).
+    /// Lists below it, opened by older code, are always swept.
+    ExpiryTrackedFrom,
+    /// Instance: list id -> `expires_at` for tracked lists that may still be
+    /// open. `open_list` drops the lists that have expired and `close_list`
+    /// drops the one it closes, so it holds only open lists.
+    OpenListExpiries,
 }
 
 fn get<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, key: &ClaimsKey) -> Option<V> {
@@ -124,7 +148,9 @@ fn set<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &ClaimsKe
     common::ttl::extend_persistent(env, &key);
 }
 
-/// The wiring set by the constructor.
+/// The wiring set by the constructor. A ClaimMinter always has it; a call
+/// on a contract without it fails with `CommonError::ManagerNotSet` (7003),
+/// since the config is where the Manager was recorded.
 pub fn get_config(env: &Env) -> ClaimsConfig {
     env.storage()
         .instance()
@@ -137,6 +163,87 @@ pub fn set_config(env: &Env, config: &ClaimsConfig) {
     env.storage()
         .instance()
         .set(&common::ns(env, ClaimsKey::Config), config);
+}
+
+/// Record the Manager under its own key (constructor only).
+pub fn set_manager(env: &Env, manager: &Address) {
+    env.storage()
+        .instance()
+        .set(&common::ns(env, ClaimsKey::Manager), manager);
+}
+
+/// The Manager: the `Manager` key, or the config's field on a ClaimMinter
+/// built before that key existed.
+pub fn manager(env: &Env) -> Address {
+    env.storage()
+        .instance()
+        .get(&common::ns(env, ClaimsKey::Manager))
+        .unwrap_or_else(|| get_config(env).manager)
+}
+
+/// The assurance list's deadline, if this ClaimMinter has an assurance list:
+/// the `AssuranceDeadline` key, or the list record for a drive opened before
+/// that key existed.
+pub fn assurance_deadline(env: &Env) -> Option<u64> {
+    let list_id = assurance_list(env)?;
+    env.storage()
+        .instance()
+        .get(&common::ns(env, ClaimsKey::AssuranceDeadline))
+        .or_else(|| get_list(env, list_id).map(|list| list.deadline))
+}
+
+/// Record the assurance list's deadline (`open_list`, with the list).
+pub fn set_assurance_deadline(env: &Env, deadline: u64) {
+    env.storage()
+        .instance()
+        .set(&common::ns(env, ClaimsKey::AssuranceDeadline), &deadline);
+}
+
+/// The first list id whose expiry is tracked, once a list has been opened
+/// by code that tracks expiries.
+pub fn expiry_tracked_from(env: &Env) -> Option<u32> {
+    env.storage()
+        .instance()
+        .get(&common::ns(env, ClaimsKey::ExpiryTrackedFrom))
+}
+
+/// Expiries of the tracked lists that may still be open (empty when none).
+pub fn open_list_expiries(env: &Env) -> Map<u32, u64> {
+    env.storage()
+        .instance()
+        .get(&common::ns(env, ClaimsKey::OpenListExpiries))
+        .unwrap_or_else(|| Map::new(env))
+}
+
+/// Track a new list's expiry (`open_list`): starts tracking at this id if
+/// nothing is tracked yet, and drops the lists that expired by `now`, so the
+/// map holds only lists that are still open.
+pub fn track_list_expiry(env: &Env, list_id: u32, expires_at: u64, now: u64) {
+    if expiry_tracked_from(env).is_none() {
+        env.storage()
+            .instance()
+            .set(&common::ns(env, ClaimsKey::ExpiryTrackedFrom), &list_id);
+    }
+    let mut open = Map::new(env);
+    for (id, expiry) in open_list_expiries(env).iter() {
+        if expiry > now {
+            open.set(id, expiry);
+        }
+    }
+    open.set(list_id, expires_at);
+    env.storage()
+        .instance()
+        .set(&common::ns(env, ClaimsKey::OpenListExpiries), &open);
+}
+
+/// Stop tracking a closed list (`close_list`).
+pub fn untrack_list_expiry(env: &Env, list_id: u32) {
+    let mut open = open_list_expiries(env);
+    if open.remove(list_id).is_some() {
+        env.storage()
+            .instance()
+            .set(&common::ns(env, ClaimsKey::OpenListExpiries), &open);
+    }
 }
 
 /// The id the next list receives (0 before the first list).
@@ -181,7 +288,9 @@ pub fn set_list(env: &Env, list_id: u32, list: &ClaimList) {
 }
 
 /// A claimer's record on a list (zero when absent), renewing its TTL when
-/// present.
+/// present. On protocol 23 or later an archived record is restored by the
+/// transaction that reads it, never read as absent, so a claim or refund
+/// always sees the claimer's real progress and escrow.
 pub fn get_claim(env: &Env, list_id: u32, claimer: &Address) -> ClaimRecord {
     get(env, &ClaimsKey::Claim(list_id, claimer.clone())).unwrap_or_default()
 }
@@ -202,7 +311,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 5;
+    pub const VARIANTS: usize = 9;
 
     pub fn index(key: &ClaimsKey) -> usize {
         match key {
@@ -211,6 +320,10 @@ pub(crate) mod key_samples {
             ClaimsKey::AssuranceList => 2,
             ClaimsKey::List(_) => 3,
             ClaimsKey::Claim(..) => 4,
+            ClaimsKey::Manager => 5,
+            ClaimsKey::AssuranceDeadline => 6,
+            ClaimsKey::ExpiryTrackedFrom => 7,
+            ClaimsKey::OpenListExpiries => 8,
         }
     }
 
@@ -222,6 +335,10 @@ pub(crate) mod key_samples {
             ClaimsKey::AssuranceList,
             ClaimsKey::List(0),
             ClaimsKey::Claim(0, a.clone()),
+            ClaimsKey::Manager,
+            ClaimsKey::AssuranceDeadline,
+            ClaimsKey::ExpiryTrackedFrom,
+            ClaimsKey::OpenListExpiries,
         ];
         common::testutils::assert_every_variant_sampled(
             "ClaimsKey",

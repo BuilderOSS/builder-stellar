@@ -27,6 +27,25 @@ pub const PROPOSAL_TTL_EXTEND_TO: u32 = 120 * common::ttl::DAY_IN_LEDGERS;
 /// re-pay rent on every touch.
 pub const PROPOSAL_TTL_THRESHOLD: u32 = 30 * common::ttl::DAY_IN_LEDGERS;
 
+/// TTL `cast_vote` gives the voter's OpenZeppelin `HasVoted(proposal_id,
+/// voter)` record (31 days of ledgers). OpenZeppelin writes it with only the
+/// network's minimum TTL; 31 days covers the longest voting period
+/// ([`MAX_VOTING_PERIOD`], 30 days) with a day to spare, so the record stays
+/// live, and `has_voted` reads it without a restore, for as long as the
+/// proposal can take votes.
+pub const HAS_VOTED_TTL: u32 = 31 * common::ttl::DAY_IN_LEDGERS;
+const _: () = assert!(HAS_VOTED_TTL as u64 * 5 > MAX_VOTING_PERIOD as u64);
+
+/// `#proposer=`: the marker that starts the optional proposer suffix of a
+/// proposal description (see [`PROPOSER_SUFFIX_LEN`]).
+pub const PROPOSER_SUFFIX_MARKER: &[u8] = b"#proposer=";
+
+/// Bytes of the optional `#proposer=<strkey>` suffix at the end of a proposal
+/// description: the 10-byte marker and a 56-character account or contract
+/// strkey (66). When present, `propose` requires it to name the proposer.
+pub const PROPOSER_SUFFIX_LEN: u32 = 66;
+const _: () = assert!(PROPOSER_SUFFIX_MARKER.len() as u32 + 56 == PROPOSER_SUFFIX_LEN);
+
 /// Longest time, in seconds, from `propose` to the last moment `queue` can
 /// run: the longest voting delay and voting period, then the 14-day window in
 /// which a Succeeded proposal can still be queued (74 days).
@@ -192,10 +211,12 @@ pub struct ProposalInfo {
 pub struct ProposalCoreTime {
     /// Address that created the proposal.
     pub proposer: Address,
-    /// Ledger sequence used for vote power snapshot.
+    /// Ledger sequence used for vote power snapshot (the ledger before
+    /// `propose`).
     ///
-    /// Voting power is determined by token holdings at this snapshot, preventing
-    /// vote manipulation via token transfers during voting.
+    /// Voting power is each account's votes (delegated voting power, from
+    /// the vote source's checkpoints) at this snapshot, so transfers and
+    /// delegation changes during voting do not change this proposal's votes.
     pub vote_snapshot: u32,
     /// Unix timestamp when voting begins.
     ///
@@ -204,7 +225,8 @@ pub struct ProposalCoreTime {
     pub vote_start: u64,
     /// Unix timestamp when voting ends.
     ///
-    /// Equals vote_start + voting period. Votes cast after this time are rejected.
+    /// Equals vote_start + voting period. Voting is open while the time is
+    /// before this; a vote at or after it is rejected.
     pub vote_end: u64,
     /// Estimated Time of Arrival - when proposal becomes executable.
     ///

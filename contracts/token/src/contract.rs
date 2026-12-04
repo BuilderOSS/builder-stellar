@@ -10,7 +10,7 @@ use stellar_governance::votes::{
 use stellar_tokens::non_fungible::{
     emit_mint, emit_transfer,
     sequential::{increment_token_id, next_token_id},
-    Base, NFTStorageKey,
+    Base, NFTStorageKey, OWNER_EXTEND_AMOUNT, OWNER_TTL_THRESHOLD,
 };
 
 use common::clients::{MetadataHookClient, TokenUriClient};
@@ -21,7 +21,7 @@ use crate::events::{
     emit_launched, emit_metadata_updated, emit_mint_allowance_changed, emit_module_registered,
     emit_module_unregistered, emit_token_batch_mint, emit_token_initialized, emit_token_mint,
     AgentTransfer, DaoRecoveryChanged, DaoTransfer, MembersOnlyDelegationChanged,
-    TransferAgentChanged, TransfersLockChanged,
+    MetadataHookFailed, TransferAgentChanged, TransfersLockChanged,
 };
 use crate::storage::*;
 
@@ -41,6 +41,9 @@ use crate::storage::*;
 /// so balances and voting units can never drift apart
 /// (docs/designs/membership-models.md §1).
 ///
+/// The votes `TotalSupply`, and so `total_supply()`, is this voting supply,
+/// not the number of tokens minted (`minted()`).
+///
 /// # Module custody
 ///
 /// Only a non-voting module brings tokens into its own custody: a transfer
@@ -48,17 +51,24 @@ use crate::storage::*;
 /// the minter, the spender or the transfer agent of the call. The Auction
 /// mints each lot to itself, and the Marketplace pulls a listed token with
 /// `transfer_from` and mints pool stock to itself, so both pass; a token
-/// sent to either by anyone else is refused. A non-voting module therefore
-/// gains tokens only through its own entry points, and a proposal that
-/// pauses it and empties it can unregister it. The Treasury is not a module
-/// and takes tokens from anyone.
+/// sent to either by anyone else is refused. One exception: a non-voting
+/// module may `transfer` a token straight into another non-voting module's
+/// custody, so an auction settles, and a listing is cancelled, expires or is
+/// returned, when the winner or the seller is itself a custody module
+/// registered after it won or listed. The token stays in DAO custody, so no
+/// vote moves. A non-voting module therefore gains tokens only through its
+/// own entry points or from another custody module, and a proposal that
+/// pauses it and empties it can unregister it. The Treasury is not a module and takes tokens from
+/// anyone, but it cannot send one into a module's custody (the module pulls
+/// it in).
 ///
 /// # Minting
 ///
 /// The admin (the launch admin in Setup, the Treasury once live) mints without
 /// limit. A registered module mints against its `MintAllowance`; an allowance
 /// of `u32::MAX` is unlimited and never spent. Before launch only the `claims`
-/// module may use its allowance.
+/// module may use its allowance. Spending allowance on a mint emits no event
+/// (no `MintAllowanceChanged`); read what is left with `mint_allowance`.
 ///
 /// # Storage layout
 ///
@@ -79,8 +89,9 @@ impl DaoTokenContract {
     /// * `admin` - setup-phase admin (the launch admin); becomes the Treasury at launch
     /// * `treasury` - DAO Treasury; `launch` must be called with exactly this address
     /// * `name`, `symbol` - collection name and symbol (OpenZeppelin caps them
-    ///   at 40 and 10 bytes; the name may not contain `"`, `\` or control
-    ///   characters because the on-chain token JSON copies it verbatim)
+    ///   at 40 and 10 bytes; both must be safe text, `common::is_safe_text`,
+    ///   because the on-chain token JSON copies the name verbatim and wallets
+    ///   show both, `InvalidName`)
     /// * `metadata` - metadata contract called on every mint to seed artwork
     /// * `manager` - Manager contract (upgrade approvals, launch)
     /// * `current_hash` - this implementation's WASM hash (the release version is
@@ -351,6 +362,8 @@ impl DaoTokenContract {
     }
 
     /// How many more tokens `module` may mint (0 for unregistered addresses).
+    /// A mint spends it without an event; only the changes listed under
+    /// `MintAllowanceChanged` emit one.
     pub fn mint_allowance(e: &Env, module: Address) -> u32 {
         let key = common::ns(e, TokenKey::MintAllowance(module));
         let allowance: Option<u32> = e.storage().persistent().get(&key);
@@ -425,11 +438,15 @@ impl DaoTokenContract {
 
     /// Registers `address` as a module of `kind`. In Setup only the Manager
     /// may register (during `create_dao` / `create_module`); once live only
-    /// the admin (the Treasury, by proposal).
+    /// the admin (the Treasury, by proposal). While the token is frozen
+    /// (Setup after the Manager's `open_assurance` handed the admin to the
+    /// Treasury) nobody may (`Frozen`): the registry stays as the assurance
+    /// list opened with until launch.
     ///
     /// `address` must be a deployed Wasm contract (`NotAContract`): account
     /// (`G...`) wallets, Stellar Asset Contracts, and predicted addresses are
-    /// refused, as is the Treasury. A smart-contract wallet is a Wasm
+    /// refused. The Treasury is refused too (`TreasuryIsNotAModule`): it is
+    /// core DAO custody, never a module. A smart-contract wallet is a Wasm
     /// contract, so a proposal can register a member's contract wallet. As a
     /// `non_voting` module it becomes DAO custody: its tokens carry no votes
     /// (its own or its delegate's), it may move them out and approve anyone
@@ -438,13 +455,18 @@ impl DaoTokenContract {
     /// module to consent, so voters check the address a proposal registers.
     ///
     /// `kind` is a built-in kind or `custom_<name>` (`InvalidKind`) and
-    /// unique (`KindTaken`). If the module is `non_voting` and already holds
-    /// tokens, their votes leave the supply now. Emits `ModuleRegistered`.
+    /// unique (`KindTaken`). The built-in custody kinds, `auction` and
+    /// `marketplace`, must be registered `non_voting` (`InvalidKind`
+    /// otherwise; `common::modules::builtin_non_voting`). If the module is
+    /// `non_voting` and already holds tokens, their votes leave the supply
+    /// now. Emits `ModuleRegistered`.
     pub fn register_module(e: &Env, kind: Symbol, address: Address, non_voting: bool) {
         Self::require_current_layout(e);
-        Self::require_registrar(e);
+        Self::require_registry_open(e);
         common::ttl::extend_instance(e);
-        if !modules::is_valid_kind(e, &kind) {
+        if !modules::is_valid_kind(e, &kind)
+            || (modules::builtin_non_voting(e, &kind) && !non_voting)
+        {
             panic_with_error!(e, TokenError::InvalidKind);
         }
         if !matches!(address.executable(), Some(Executable::Wasm(_))) {
@@ -452,7 +474,7 @@ impl DaoTokenContract {
         }
         // The Treasury is core, never a module (it is non-voting already).
         if address == Self::treasury(e) {
-            panic_with_error!(e, TokenError::ModuleAlreadyRegistered);
+            panic_with_error!(e, TokenError::TreasuryIsNotAModule);
         }
         let mut entries = Self::read_modules(e);
         if entries.len() >= modules::MAX_MODULES {
@@ -484,8 +506,9 @@ impl DaoTokenContract {
     }
 
     /// Removes `address` from the registry (same authority as
-    /// `register_module`; `NotAModule` if absent). Its allowance drops to 0
-    /// and it stops being a transfer agent. Emits `ModuleUnregistered`.
+    /// `register_module`, and likewise refused while the token is frozen,
+    /// `Frozen`; `NotAModule` if absent). Its allowance drops to 0 and it
+    /// stops being a transfer agent. Emits `ModuleUnregistered`.
     ///
     /// A `non_voting` module must hold no tokens (`ModuleHoldsTokens`): settle
     /// or cancel the auction, return the Marketplace's listings, sweep its
@@ -495,7 +518,7 @@ impl DaoTokenContract {
     /// do after it leaves, so it may be unregistered while holding them.
     pub fn unregister_module(e: &Env, address: Address) {
         Self::require_current_layout(e);
-        let changed_by = Self::require_registrar(e);
+        let changed_by = Self::require_registry_open(e);
         common::ttl::extend_instance(e);
         let mut entries = Self::read_modules(e);
         let Some(index) = entries.iter().position(|m| m.address == address) else {
@@ -653,9 +676,11 @@ impl DaoTokenContract {
         Self::module(e, Symbol::new(e, modules::KIND_MARKETPLACE))
     }
 
-    /// Voting-capable supply: every minted token except those held by the
-    /// Treasury and non-voting modules. The Manager requires it to be
-    /// positive at launch, so a DAO can never launch without a single vote.
+    /// The voting supply, not the number of tokens minted (that is
+    /// `minted`): every minted token except those held by the Treasury and
+    /// non-voting modules (`# Voting supply`). It equals the votes
+    /// `get_total_supply`. The Manager requires it to be positive at launch,
+    /// so a DAO can never launch without a single vote.
     pub fn total_supply(e: &Env) -> i128 {
         <Self as Votes>::get_total_supply(e) as i128
     }
@@ -696,8 +721,15 @@ impl DaoTokenContract {
     /// be the admin or a registered module with allowance, see `# Minting`). A recipient without a
     /// delegate is self-delegated so it can vote immediately. A non-voting
     /// module receives a mint only from itself (`ModuleCustodyClosed`, see
-    /// `# Module custody`). Emits OpenZeppelin `Mint` plus `MintWithMinter`.
-    /// Returns the token id.
+    /// `# Module custody`). Emits OpenZeppelin `Mint` plus `MintWithMinter`,
+    /// and `MetadataHookFailed` if the metadata hook fails. Returns the token
+    /// id.
+    ///
+    /// A token minted into DAO custody (an auction lot, pool stock, a
+    /// Treasury mint) gets the long persistent TTL on its `Owner` entry
+    /// (`common::ttl::extend_persistent`), since custody may hold it for
+    /// months; a voting recipient's entry is left as OpenZeppelin writes it
+    /// and is renewed whenever it is read or by the storage sweep.
     pub fn mint(e: &Env, minter: &Address, to: &Address) -> u32 {
         Self::require_current_layout(e);
         minter.require_auth();
@@ -711,6 +743,8 @@ impl DaoTokenContract {
         let token_id = Base::sequential_mint(e, to);
         if holder.is_some() {
             transfer_voting_units(e, None, holder, 1);
+        } else {
+            common::ttl::extend_persistent(e, &NFTStorageKey::Owner(token_id));
         }
         Self::call_metadata_hook(e, token_id);
         emit_token_mint(e, minter, to, token_id);
@@ -723,7 +757,15 @@ impl DaoTokenContract {
     /// `common::MAX_BATCH_MINT` tokens to one recipient, or
     /// `common::MAX_BATCH_RECIPIENTS` recipients of one token each. Each new
     /// recipient adds delegation events on top of the per-token cost. The cap
-    /// also bounds the metadata hook.
+    /// also bounds the metadata hook. A failed hook publishes
+    /// `MetadataHookFailed` (about 100 bytes) instead of the hook's own
+    /// `SeedsGenerated`, which the budget already counts, so the cap holds.
+    ///
+    /// Each new `Owner` entry is extended with OpenZeppelin's own owner TTL
+    /// (`OWNER_TTL_THRESHOLD`, 29 days, to `OWNER_EXTEND_AMOUNT`, 30 days)
+    /// for a voting recipient, as `owner_of` renews it, and with the long
+    /// persistent policy (`common::ttl::extend_persistent`) when the
+    /// recipient is DAO custody (the Treasury or a non-voting module).
     ///
     /// Delegation, balance and vote checkpoints are touched once per recipient
     /// entry rather than once per token, which keeps the footprint small.
@@ -787,7 +829,15 @@ impl DaoTokenContract {
             for _ in 0..amount {
                 let key = NFTStorageKey::Owner(next_id);
                 e.storage().persistent().set(&key, &recipient);
-                common::ttl::extend_persistent(e, &key);
+                if holder.is_some() {
+                    e.storage().persistent().extend_ttl(
+                        &key,
+                        OWNER_TTL_THRESHOLD,
+                        OWNER_EXTEND_AMOUNT,
+                    );
+                } else {
+                    common::ttl::extend_persistent(e, &key);
+                }
                 emit_mint(e, &recipient, next_id);
                 token_ids.push_back(next_id);
                 next_id += 1;
@@ -818,8 +868,12 @@ impl DaoTokenContract {
     /// self-delegated. On a locked token only a DAO-controlled path passes
     /// (`TransfersLocked`, see `check_locked_path`). Nobody but a non-voting
     /// module puts a token in its custody, so `to` may not be one unless it
-    /// is `from` (`ModuleCustodyClosed`, see `# Module custody`). Emits
-    /// OpenZeppelin `Transfer`.
+    /// is `from` (`ModuleCustodyClosed`, see `# Module custody`). The
+    /// exception is a `from` that is itself a non-voting module (not the
+    /// Treasury): it may hand the token to another, so an auction settles and
+    /// a listing is cancelled, expires or is returned to a winner or seller
+    /// registered as a custody module after it bid or listed. The token
+    /// stays in DAO custody and no vote moves. Emits OpenZeppelin `Transfer`.
     pub fn transfer(e: &Env, from: &Address, to: &Address, token_id: u32) {
         Self::require_current_layout(e);
         common::ttl::extend_instance(e);
@@ -827,7 +881,9 @@ impl DaoTokenContract {
         if Self::settings(e).transfers_locked {
             Self::check_locked_path(e, from, to, None);
         }
-        Self::require_custody_entry(e, to, &[from]);
+        if !Self::is_custody_module(e, from) {
+            Self::require_custody_entry(e, to, &[from]);
+        }
         Self::move_token(e, from, to, token_id);
     }
 
@@ -862,6 +918,7 @@ impl DaoTokenContract {
         expiration_ledger: u32,
     ) {
         Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
         if expiration_ledger != 0 && Self::settings(e).transfers_locked {
             let token_owner = Base::owner_of(e, token_id);
             Self::check_locked_approval(e, &token_owner, spender);
@@ -877,6 +934,7 @@ impl DaoTokenContract {
     /// `ApproveForAll`.
     pub fn approve_for_all(e: &Env, owner: &Address, operator: &Address, live_until_ledger: u32) {
         Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
         if live_until_ledger != 0 && Self::settings(e).transfers_locked {
             Self::check_locked_approval(e, owner, operator);
         }
@@ -913,22 +971,28 @@ impl DaoTokenContract {
         }
     }
 
-    /// The name is copied verbatim into the on-chain token JSON, so it may not
-    /// contain `"`, `\` or control characters (`InvalidName`). OpenZeppelin
-    /// enforces the 40- and 10-byte caps.
+    /// The name is copied verbatim into the on-chain token JSON and wallets
+    /// show both, so each must be safe text (`common::is_safe_text`: valid
+    /// UTF-8, no `"` or `\`, no C0, DEL or C1 control, no bidirectional
+    /// override or isolate), or `InvalidName`. OpenZeppelin enforces the
+    /// 40- and 10-byte caps.
     fn set_name_and_symbol(e: &Env, name: &String, symbol: &String) {
-        let len = name.len() as usize;
-        let mut buf = [0u8; stellar_tokens::non_fungible::MAX_NAME_LEN];
-        if len <= buf.len() {
-            name.copy_into_slice(&mut buf[..len]);
-            if buf[..len]
-                .iter()
-                .any(|b| *b == b'"' || *b == b'\\' || *b < 0x20)
-            {
-                panic_with_error!(e, TokenError::InvalidName);
-            }
+        if !Self::is_safe(name) || !Self::is_safe(symbol) {
+            panic_with_error!(e, TokenError::InvalidName);
         }
         Base::set_metadata(e, String::from_str(e, ""), name.clone(), symbol.clone());
+    }
+
+    /// `common::is_safe_text` for a name or symbol. Text longer than
+    /// OpenZeppelin's name cap passes here and is refused by its length check.
+    fn is_safe(text: &String) -> bool {
+        let len = text.len() as usize;
+        let mut buf = [0u8; stellar_tokens::non_fungible::MAX_NAME_LEN];
+        if len > buf.len() {
+            return true;
+        }
+        text.copy_into_slice(&mut buf[..len]);
+        common::is_safe_text(&buf[..len])
     }
 
     fn write_settings(e: &Env, settings: &TokenSettings) {
@@ -948,20 +1012,27 @@ impl DaoTokenContract {
         Self::voting_holder(e, account).is_none()
     }
 
+    /// A registered non-voting module (custody other than the Treasury).
+    fn is_custody_module(e: &Env, account: &Address) -> bool {
+        Self::read_modules(e)
+            .iter()
+            .any(|m| m.non_voting && m.address == *account)
+    }
+
     /// Fails `ModuleCustodyClosed` when `to` is a non-voting module that is
     /// not among `by`: the call's minter, spender or agent, which authorized
     /// it, and for a transfer the owner `from`, since a token the module
     /// already holds is not entering its custody. Only the module itself
     /// brings a token into its custody (`# Module custody`). The Treasury,
-    /// voting modules and members still take tokens from anyone.
+    /// voting modules and members still take tokens from anyone. `transfer`
+    /// skips this check when `from` is itself a non-voting module (custody to
+    /// custody); `mint`, `batch_mint`, `transfer_from` and `agent_transfer`
+    /// always apply it.
     fn require_custody_entry(e: &Env, to: &Address, by: &[&Address]) {
         if by.contains(&to) {
             return;
         }
-        if Self::read_modules(e)
-            .iter()
-            .any(|m| m.non_voting && m.address == *to)
-        {
+        if Self::is_custody_module(e, to) {
             panic_with_error!(e, TokenError::ModuleCustodyClosed);
         }
     }
@@ -989,14 +1060,19 @@ impl DaoTokenContract {
         }
     }
 
-    /// Members-only delegation: `delegatee` is the account itself, or holds
-    /// at least one token and votes (not the Treasury, not a non-voting
-    /// module). Tokens escrowed on the Marketplace do not count.
+    /// `delegate`'s rule (`DelegateNotMember`). Delegating to oneself always
+    /// passes. Otherwise DAO custody (the Treasury or a non-voting module)
+    /// is never a delegatee, whatever the switches: votes it held would
+    /// count toward quorum but could be cast only by proposal, or never.
+    /// With members-only delegation on, the delegatee must also hold at
+    /// least one token; tokens escrowed on the Marketplace do not count.
     fn check_delegate(e: &Env, account: &Address, delegatee: &Address) {
-        if !Self::settings(e).members_only_delegation || delegatee == account {
+        if delegatee == account {
             return;
         }
-        if Base::balance(e, delegatee) == 0 || Self::is_custody(e, delegatee) {
+        if Self::is_custody(e, delegatee)
+            || (Self::settings(e).members_only_delegation && Base::balance(e, delegatee) == 0)
+        {
             panic_with_error!(e, TokenError::DelegateNotMember);
         }
     }
@@ -1048,6 +1124,18 @@ impl DaoTokenContract {
         Self::read_modules(e).iter().find(|m| m.address == *address)
     }
 
+    /// `register_module` / `unregister_module`: `require_registrar`, but
+    /// refused (`Frozen`) in Setup once the admin is the Treasury, i.e. after
+    /// the Manager's `open_assurance` handoff. Nothing legitimate changes the
+    /// registry then: the Manager's `create_module` needs the admin's auth,
+    /// now the Treasury's, which signs only executed proposals.
+    fn require_registry_open(e: &Env) -> Address {
+        if !common::lifecycle::is_live(e) && common::admin::admin(e) == Self::treasury(e) {
+            panic_with_error!(e, TokenError::Frozen);
+        }
+        Self::require_registrar(e)
+    }
+
     /// In Setup the Manager registers modules; once live the admin does.
     /// Returns the authorizer (for `changed_by`).
     fn require_registrar(e: &Env) -> Address {
@@ -1081,19 +1169,36 @@ impl DaoTokenContract {
         }
     }
 
-    /// Calls the metadata `on_minted` hook. Failures are ignored so a broken
-    /// metadata contract cannot block minting; `regenerate` re-seeds later.
+    /// Calls the metadata `on_minted` hook. A failed call (its writes roll
+    /// back, so the token has no attributes page) does not block the mint (a
+    /// broken metadata contract cannot stop minting); it publishes
+    /// `MetadataHookFailed` so the sweep and indexers can find the token
+    /// without attributes, and `regenerate` seeds it later.
     fn call_metadata_hook(e: &Env, token_id: u32) {
         if let Some(metadata) = Self::metadata(e) {
-            let _ = MetadataHookClient::new(e, &metadata).try_on_minted(&token_id);
+            let result = MetadataHookClient::new(e, &metadata).try_on_minted(&token_id);
+            if result.is_err() {
+                MetadataHookFailed {
+                    first_token_id: token_id,
+                    count: 1,
+                }
+                .publish(e);
+            }
         }
     }
 
     /// Batch variant of `call_metadata_hook` for a contiguous id range.
     fn call_metadata_batch_hook(e: &Env, first_token_id: u32, count: u32) {
         if let Some(metadata) = Self::metadata(e) {
-            let _ =
+            let result =
                 MetadataHookClient::new(e, &metadata).try_on_minted_batch(&first_token_id, &count);
+            if result.is_err() {
+                MetadataHookFailed {
+                    first_token_id,
+                    count,
+                }
+                .publish(e);
+            }
         }
     }
 
@@ -1153,10 +1258,13 @@ impl DaoTokenContract {
 #[contractimpl(contracttrait)]
 impl Votes for DaoTokenContract {
     /// OpenZeppelin `delegate`, refused (`DelegateNotMember`) when
-    /// members-only delegation is on and `delegatee` is neither the account
-    /// itself nor a voting member (docs/designs/locked-tokens.md "Switch 2").
+    /// `delegatee` is DAO custody (the Treasury or a non-voting module),
+    /// whatever the switches, or, with members-only delegation on, holds no
+    /// token (docs/designs/locked-tokens.md "Switch 2"). Delegating to
+    /// oneself always passes. Delegations made before either rule stay.
     fn delegate(e: &Env, account: Address, delegatee: Address) {
         Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
         Self::check_delegate(e, &account, &delegatee);
         stellar_governance::votes::delegate(e, &account, &delegatee);
     }

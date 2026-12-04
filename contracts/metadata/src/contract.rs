@@ -11,6 +11,12 @@ use crate::storage::*;
 pub const MAX_ITEMS_PER_CALL: u32 = 30;
 /// Max page size for `get_items`.
 pub const MAX_PAGE: u32 = 50;
+/// Schemes a `renderer_base` may start with. `http://` is allowed for local
+/// development deployments; a public collection uses `https://`.
+pub const RENDERER_SCHEMES: [&[u8]; 2] = [b"https://", b"http://"];
+/// Scheme every IPFS group `base_uri` starts with (the web writes
+/// `ipfs://<cid>/`).
+pub const IPFS_SCHEME: &[u8] = b"ipfs://";
 
 /// Metadata Contract
 ///
@@ -98,7 +104,9 @@ impl MetadataContract {
     /// * `profile` - DAO profile JSON (description, links, image; 1 to
     ///   `common::MAX_PROFILE_LENGTH` bytes). Emitted in `ProfileUpdated`
     ///   (seq 0); only its hash is stored.
-    /// * `renderer_base` - Base URL of the image compositor used by `token_uri`
+    /// * `renderer_base` - Base URL of the image compositor used by `token_uri`:
+    ///   starts with `https://` or `http://` and passes the text rule of
+    ///   `update_renderer_base`
     /// * `manager` - The Manager: the only caller of `launch` and `handoff`,
     ///   and the registry `upgrade` and `version` read
     /// * `current_hash` - The WASM hash this contract was deployed from
@@ -125,7 +133,7 @@ impl MetadataContract {
         ipfs_group: IpfsGroup,
     ) {
         // The renderer base is copied verbatim into every token's JSON.
-        if let Err(err) = Self::check_text(&renderer_base, common::MAX_STRING_LENGTH) {
+        if let Err(err) = Self::check_renderer_base(&renderer_base) {
             soroban_sdk::panic_with_error!(&env, err);
         }
         set_settings(
@@ -249,8 +257,12 @@ impl MetadataContract {
     ///   `ipfs_group` share one group)
     /// * `PropertyFull` - a property would exceed `MAX_ITEMS_PER_PROPERTY`
     /// * `TooManyIpfsGroups` - a new group beyond `MAX_IPFS_GROUPS`
-    /// * `StringTooLong` / `InvalidName` - a name or the group's strings
-    ///   break the caps or contain `"`, `\` or a control character
+    /// * `StringTooLong` - a name, the group's `base_uri` or its `extension`
+    ///   is longer than its cap
+    /// * `InvalidName` - a name, the group's `base_uri` or its `extension` is
+    ///   not safe text (invalid UTF-8, `"`, `\`, a control character or a
+    ///   bidirectional control; see `common::is_safe_text`), or `base_uri`
+    ///   does not start with `ipfs://`
     pub fn add_properties(
         env: Env,
         names: Vec<String>,
@@ -514,18 +526,28 @@ impl MetadataContract {
     }
 
     /// The generated item selections for a token, as
-    /// `[num_properties, item_index..]`.
+    /// `[num_properties, item_index..]`. Renews the TTL of the token's
+    /// attributes page.
     ///
     /// # Errors
     ///
-    /// * `TokenNotMinted` - the token has no selections: it does not exist,
-    ///   or it was minted before any artwork
+    /// * `NotSeeded` - the token exists but has no selections: it was minted
+    ///   before any artwork, or its mint hook failed (`regenerate` seeds it).
+    ///   `token_uri` reports such a token the same way.
+    /// * `TokenNotMinted` - the token has no selections and was never minted
+    ///   (`token_id` is not below the Token's `minted()` count)
     pub fn get_attributes(env: Env, token_id: u32) -> Result<Vec<u32>, Error> {
         let attributes = get_attributes(&env, token_id);
-        if attributes.is_empty() {
+        if !attributes.is_empty() {
+            return Ok(attributes);
+        }
+        // Only an empty answer asks the Token, so a seeded read stays one
+        // storage read. Existence by the id counter, as in `regenerate`.
+        let settings = get_settings(&env)?;
+        if token_id >= common::clients::NftClient::new(&env, &settings.token).minted() {
             return Err(Error::TokenNotMinted);
         }
-        Ok(attributes)
+        Err(Error::NotSeeded)
     }
 
     /// Get IPFS groups used by artwork items. O(#groups): prefer `get_ipfs_group`.
@@ -552,15 +574,17 @@ impl MetadataContract {
     ///
     /// # Errors
     ///
-    /// * `StringTooLong` / `InvalidName` - longer than
-    ///   `common::MAX_STRING_LENGTH`, or contains `"`, `\` or a control character
+    /// * `StringTooLong` - longer than `common::MAX_STRING_LENGTH`
+    /// * `InvalidName` - does not start with `https://` or `http://` (lower
+    ///   case), or is not safe text (invalid UTF-8, `"`, `\`, a control
+    ///   character or a bidirectional control; see `common::is_safe_text`)
     pub fn update_renderer_base(env: Env, new_renderer_base: String) -> Result<(), Error> {
         Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
         // Where every token's image points is the admin's setting.
         Self::require_admin(&env);
         // Copied verbatim into every token's JSON.
-        Self::check_text(&new_renderer_base, common::MAX_STRING_LENGTH)?;
+        Self::check_renderer_base(&new_renderer_base)?;
 
         let mut settings = get_settings(&env)?;
         let old_base = settings.renderer_base.clone();
@@ -615,12 +639,17 @@ impl MetadataContract {
     /// `get_ipfs_group`. Traits whose property or item no longer exists (after
     /// a reset) are left out.
     ///
-    /// Anyone may call it; it only reads.
+    /// Anyone may call it. It changes no data, but renews the TTL of the
+    /// storage entries it reads (the token's attributes page and the artwork
+    /// entries).
     ///
     /// # Errors
     ///
-    /// * `NotSeeded` - the token has no attributes yet (minted before
-    ///   artwork, or not minted: existence is not checked here)
+    /// * `NotSeeded` - the token has no selections: it was minted before any
+    ///   artwork or its mint hook failed (as `get_attributes` reports it), or
+    ///   it was never minted. Existence is not checked here: the Token calls
+    ///   this from its own `token_uri`, after refusing an id it never minted
+    ///   (`NonExistentToken`), and Soroban forbids calling back into it
     /// * `StringTooLong` / `InvalidName` - `token_name` is longer than
     ///   `common::MAX_STRING_LENGTH` or contains `"`, `\` or a control character
     /// * `TokenUriTooLong` - the document would not fit its buffer
@@ -713,10 +742,15 @@ impl MetadataContract {
             return Err(Error::TooManyProperties);
         }
 
-        // Names are copied verbatim into the token JSON; the group's
-        // strings are capped to keep their entry small.
-        Self::check_length_max(&ipfs_group.base_uri, common::MAX_STRING_LENGTH)?;
-        Self::check_length_max(&ipfs_group.extension, common::MAX_EXTENSION_LENGTH)?;
+        // Names are copied verbatim into the token JSON. The group's strings
+        // are capped to keep their entry small, and are held to the same
+        // text rule because a compositor builds layer URLs from them.
+        Self::check_prefixed_text(
+            &ipfs_group.base_uri,
+            common::MAX_STRING_LENGTH,
+            &[IPFS_SCHEME],
+        )?;
+        Self::check_text(&ipfs_group.extension, common::MAX_EXTENSION_LENGTH)?;
         for name in names.iter() {
             Self::check_name(&name)?;
         }
@@ -837,6 +871,13 @@ impl MetadataContract {
 
             // Use a distinct two-byte chunk for each property. The 32-byte
             // hash supports the contract's maximum of 16 properties.
+            //
+            // Modulo bias: a 16-bit value reduced by `% num_items` favours
+            // the lowest `65_536 % num_items` indexes, each by one part in
+            // `65_536 / num_items` (floor). At the 1,024-item maximum it is
+            // exact (1,024 divides 65,536); below 1,000 items no index is
+            // more than about 1.5% more likely than another, which is
+            // negligible next to the grinding limit in `generate_seed`.
             let offset = i * 2;
             let low = seed.get(offset).unwrap_or(0) as u64;
             let high = seed.get(offset + 1).unwrap_or(0) as u64;
@@ -850,11 +891,22 @@ impl MetadataContract {
     /// Derive the 32-byte artwork seed for `token_id`.
     ///
     /// LIMITATION (documented, no mitigation): the seed is
-    /// `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`.
-    /// Every input is ledger data or the host PRNG, so whoever chooses when the
-    /// mint happens (which ledger/transaction, or whether to submit at all after
-    /// simulating the result) can grind for preferred traits. Treat trait
-    /// outcomes as pseudo-random, not manipulation-resistant.
+    /// `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`
+    /// and is drawn in the same transaction as the mint. A caller can grind
+    /// for preferred traits in two ways:
+    ///
+    /// * by choosing when to submit the mint (which ledger), since the ledger
+    ///   inputs are public;
+    /// * by atomic revert: a wrapper contract calls the minting entry point
+    ///   (for example `claim`, or `settle_and_create_new` for the next lot),
+    ///   reads the new token's traits, and panics if it dislikes them, so the
+    ///   whole transaction (mint and payment) is undone. Each try costs only
+    ///   the transaction fee.
+    ///
+    /// Simulation does not reveal the outcome: the host PRNG seed differs
+    /// between simulation and execution, so the revert route is the real one.
+    /// Treat trait outcomes as pseudo-random, not manipulation-resistant; a
+    /// real fix needs the seed drawn in a later transaction than the mint.
     fn generate_seed(env: &Env, token_id: u32) -> Bytes {
         // Gather entropy sources
         let sequence = env.ledger().sequence();
@@ -916,20 +968,39 @@ impl MetadataContract {
         Self::check_text(value, common::MAX_ARTWORK_NAME_LENGTH)
     }
 
-    /// A string copied verbatim into the token JSON: at most `max` bytes
-    /// (`max` <= `MAX_STRING_LENGTH`), no `"`, `\` or control characters.
+    /// A string copied verbatim into the token JSON (or into a layer URL):
+    /// at most `max` bytes (`max` <= `MAX_STRING_LENGTH`, else
+    /// `StringTooLong`) and safe text (`common::is_safe_text`: valid UTF-8,
+    /// no `"` or `\`, no C0, DEL or C1 control, no bidirectional control;
+    /// else `InvalidName`).
     fn check_text(value: &String, max: u32) -> Result<(), Error> {
+        Self::check_prefixed_text(value, max, &[])
+    }
+
+    /// `check_text`, and the string must also start with one of `prefixes`
+    /// (byte for byte, so case-sensitive) unless `prefixes` is empty, else
+    /// `InvalidName`.
+    fn check_prefixed_text(value: &String, max: u32, prefixes: &[&[u8]]) -> Result<(), Error> {
         Self::check_length_max(value, max)?;
         let len = value.len() as usize;
         let mut buf = [0u8; common::MAX_STRING_LENGTH as usize];
-        value.copy_into_slice(&mut buf[..len]);
-        if buf[..len]
-            .iter()
-            .any(|b| *b == b'"' || *b == b'\\' || *b < 0x20)
-        {
+        let bytes = &mut buf[..len];
+        value.copy_into_slice(bytes);
+        if !common::is_safe_text(bytes) {
+            return Err(Error::InvalidName);
+        }
+        if !prefixes.is_empty() && !prefixes.iter().any(|p| bytes.starts_with(p)) {
             return Err(Error::InvalidName);
         }
         Ok(())
+    }
+
+    /// The renderer base is copied into every token's `image` URL: safe
+    /// text, at most `MAX_STRING_LENGTH` bytes, and an `https://` or
+    /// `http://` URL (`RENDERER_SCHEMES`), so it can never be a
+    /// `javascript:` or `data:` URL.
+    fn check_renderer_base(value: &String) -> Result<(), Error> {
+        Self::check_prefixed_text(value, common::MAX_STRING_LENGTH, &RENDERER_SCHEMES)
     }
 
     /// Store the profile fingerprint at `seq` and emit the profile text.

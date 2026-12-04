@@ -13,16 +13,20 @@
 //!   quorum is computed from
 //! - **Auto-Delegation**: New token holders are automatically self-delegated for better UX
 //! - **Checkpoint System**: Voting power is tracked via historical checkpoints for proposals
-//! - **Mint Authority**: The admin grants/revokes minting permissions once live
+//! - **Mint Authority**: The admin mints without limit; registered modules mint
+//!   against a mint allowance the admin raises and lowers
 //! - **Batch Minting**: Up to `common::MAX_BATCH_MINT` (43) tokens per call, fewer
 //!   when spread over several recipients (`common::batch_mint_fits`)
 //!
 //! ## Usage
 //!
-//! The Manager deploys the token with the launch admin as admin. During setup
-//! only the admin mints (founder allocation). `launch` hands the admin to the
-//! Treasury and grants mint authority to the Treasury, Marketplace and,
-//! optionally, the Auction and the platform Minter.
+//! The Manager deploys the token with the launch admin as admin and registers
+//! the DAO's modules (Auction, Marketplace, ClaimMinter). During setup the
+//! admin mints (founder allocation) and only the ClaimMinter may use its
+//! allowance. `launch` hands the admin to the Treasury, which as admin mints
+//! without an allowance, and grants the Auction an unlimited allowance when it
+//! opens. Other modules mint against allowances the admin raises: the launch
+//! admin in Setup, a proposal once live. There is no platform Minter.
 
 #![no_std]
 

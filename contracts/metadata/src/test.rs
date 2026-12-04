@@ -911,7 +911,28 @@ fn m7_regenerate_seeds_token_minted_before_artwork() {
     let holder = Address::generate(&env);
     let token_client = token::DaoTokenContractClient::new(&env, &token);
     let token_id = token_client.mint(&owner, &holder);
-    assert!(client.try_get_attributes(&token_id).is_err());
+    // Minted but unseeded: `get_attributes` and `token_uri` agree.
+    assert_eq!(
+        client.try_get_attributes(&token_id).err().unwrap().unwrap(),
+        crate::Error::NotSeeded
+    );
+    assert_eq!(
+        client
+            .try_token_uri(&token_id, &String::from_str(&env, "T"))
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::Error::NotSeeded
+    );
+    // Never minted.
+    assert_eq!(
+        client
+            .try_get_attributes(&(token_id + 1))
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::Error::TokenNotMinted
+    );
 
     // No properties yet.
     assert_eq!(
@@ -1242,8 +1263,8 @@ fn state_changing_entrypoint_extends_instance_ttl() {
 fn settings_strings_are_capped() {
     let (env, client, _o, _t) = setup();
     let max = common::MAX_STRING_LENGTH as usize;
-    let ok = String::from_str(&env, &"a".repeat(max));
-    let long = String::from_str(&env, &"a".repeat(max + 1));
+    let ok = String::from_str(&env, &std::format!("https://{}", "a".repeat(max - 8)));
+    let long = String::from_str(&env, &std::format!("https://{}", "a".repeat(max - 7)));
     client.update_renderer_base(&ok);
     assert_eq!(
         client
@@ -1541,7 +1562,7 @@ fn worst_case_add_properties_fits_the_write_limit() {
             name: long_name(&env, 'i'),
             is_new_property: false,
         });
-        let uri = std::format!("{g:0>256}");
+        let uri = std::format!("ipfs://{g:0>249}");
         client.add_properties(
             &Vec::new(&env),
             &items,
@@ -1565,7 +1586,7 @@ fn worst_case_add_properties_fits_the_write_limit() {
         &Vec::new(&env),
         &items,
         &IpfsGroup {
-            base_uri: String::from_str(&env, &"z".repeat(256)),
+            base_uri: String::from_str(&env, &std::format!("ipfs://{}", "z".repeat(249))),
             extension: String::from_str(&env, ".abcdefghijklmno"),
         },
     );
@@ -1787,7 +1808,10 @@ fn token_uri_worst_case_fits_the_limits() {
     );
     let client = create_contract(&env);
     initialize_metadata(&env, &client, &token, &owner);
-    client.update_renderer_base(&String::from_str(&env, &"r".repeat(max)));
+    client.update_renderer_base(&String::from_str(
+        &env,
+        &std::format!("https://{}", "r".repeat(max - 8)),
+    ));
     let mut names = Vec::new(&env);
     let mut items = Vec::new(&env);
     for i in 0..16 {
@@ -2134,7 +2158,10 @@ fn a_skipped_migration_halts_every_state_change_until_migrate() {
     let alice = Address::generate(&env);
     let token_id = nft.mint(&owner, &alice);
     assert_eq!(nft.owner_of(&token_id), alice);
-    assert!(client.try_get_attributes(&token_id).is_err());
+    assert_eq!(
+        client.try_get_attributes(&token_id).err().unwrap().unwrap(),
+        crate::Error::NotSeeded
+    );
 
     // The views stay open.
     assert_eq!(client.storage_version(), stored);
@@ -2146,4 +2173,235 @@ fn a_skipped_migration_halts_every_state_change_until_migrate() {
     assert_eq!(client.storage_version(), crate::storage::STORAGE_VERSION);
     client.regenerate(&token_id);
     assert!(!client.get_attributes(&token_id).is_empty());
+}
+
+// ---- Audit 0.6.0: META-2, META-3 and the unseeded-token report ----
+
+/// Strings that `common::is_safe_text` refuses: invalid UTF-8, DEL, a C1
+/// control, a bidirectional override and isolate, a quote and a backslash.
+fn unsafe_texts(env: &Env, prefix: &str) -> std::vec::Vec<String> {
+    let mut out = std::vec::Vec::new();
+    let mut invalid = std::vec::Vec::from(prefix.as_bytes());
+    invalid.extend_from_slice(&[0xff, b'a']);
+    out.push(String::from_bytes(env, &invalid));
+    // An overlong encoding of '/'.
+    let mut overlong = std::vec::Vec::from(prefix.as_bytes());
+    overlong.extend_from_slice(&[0xc0, 0xaf]);
+    out.push(String::from_bytes(env, &overlong));
+    for bad in [
+        "del\u{7f}",
+        "c1\u{85}",
+        "bidi\u{202e}gpj.exe",
+        "iso\u{2066}",
+        "q\"",
+        "b\\",
+    ] {
+        out.push(String::from_str(env, &std::format!("{prefix}{bad}")));
+    }
+    out
+}
+
+#[test]
+fn artwork_names_must_be_safe_text() {
+    let (env, client, _o, _t) = setup();
+    add_new_property(&env, &client, "A", 1, "ipfs://a");
+    let try_item = |name: String| {
+        let mut items = Vec::new(&env);
+        items.push_back(ItemParam {
+            property_id: 0,
+            name,
+            is_new_property: false,
+        });
+        client
+            .try_add_properties(&Vec::new(&env), &items, &group(&env, "ipfs://a"))
+            .err()
+            .map(|e| e.unwrap())
+    };
+    assert_eq!(
+        try_item(String::from_str(&env, "Caf\u{e9} \u{1f3a9}")),
+        None
+    );
+    for bad in unsafe_texts(&env, "") {
+        assert_eq!(try_item(bad), Some(crate::Error::InvalidName));
+    }
+    // Property names follow the same rule.
+    let mut names = Vec::new(&env);
+    names.push_back(String::from_str(&env, "B\u{202e}"));
+    let mut items = Vec::new(&env);
+    items.push_back(ItemParam {
+        property_id: 0,
+        name: String::from_str(&env, "ok"),
+        is_new_property: true,
+    });
+    assert_eq!(
+        client
+            .try_add_properties(&names, &items, &group(&env, "ipfs://a"))
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::Error::InvalidName
+    );
+    // So does the name `token_uri` is given.
+    assert!(client.on_minted(&0));
+    for bad in unsafe_texts(&env, "T") {
+        assert_eq!(
+            client.try_token_uri(&0, &bad).err().unwrap().unwrap(),
+            crate::Error::InvalidName
+        );
+    }
+}
+
+#[test]
+fn renderer_base_must_be_an_http_url_of_safe_text() {
+    let (env, client, _o, _t) = setup();
+    for ok in [
+        "https://renderer.example.com/render",
+        "http://localhost:3000/api/render",
+        "https://",
+    ] {
+        client.update_renderer_base(&String::from_str(&env, ok));
+        assert_eq!(client.renderer_base(), String::from_str(&env, ok));
+    }
+    let mut bad: std::vec::Vec<String> = [
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "ipfs://renderer",
+        "ftp://renderer.example.com",
+        "HTTPS://renderer.example.com",
+        "renderer.example.com/render",
+        " https://renderer.example.com",
+        "",
+    ]
+    .iter()
+    .map(|b| String::from_str(&env, b))
+    .collect();
+    bad.extend(unsafe_texts(&env, "https://r.example/"));
+    for b in bad {
+        assert_eq!(
+            client.try_update_renderer_base(&b).err().unwrap().unwrap(),
+            crate::Error::InvalidName
+        );
+    }
+    assert_eq!(client.renderer_base(), String::from_str(&env, "https://"));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7313)")]
+fn constructor_refuses_a_javascript_renderer_base() {
+    let env = Env::default();
+    env.register(
+        MetadataContract,
+        (
+            Address::generate(&env),
+            String::from_str(&env, PROFILE),
+            String::from_str(&env, "javascript:alert(1)"),
+            Address::generate(&env),
+            BytesN::from_array(&env, &[0u8; 32]),
+            Address::generate(&env),
+            Address::generate(&env),
+            Vec::<String>::new(&env),
+            Vec::<ItemParam>::new(&env),
+            group(&env, ""),
+        ),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7313)")]
+fn constructor_refuses_a_renderer_base_with_a_bidi_override() {
+    let env = Env::default();
+    env.register(
+        MetadataContract,
+        (
+            Address::generate(&env),
+            String::from_str(&env, PROFILE),
+            String::from_str(&env, "https://r.example/\u{202e}"),
+            Address::generate(&env),
+            BytesN::from_array(&env, &[0u8; 32]),
+            Address::generate(&env),
+            Address::generate(&env),
+            Vec::<String>::new(&env),
+            Vec::<ItemParam>::new(&env),
+            group(&env, ""),
+        ),
+    );
+}
+
+#[test]
+fn ipfs_group_strings_must_be_safe_and_base_uri_ipfs() {
+    let (env, client, _o, _t) = setup();
+    add_new_property(&env, &client, "A", 1, "ipfs://a");
+    let try_group = |base_uri: String, extension: String| {
+        let mut items = Vec::new(&env);
+        items.push_back(ItemParam {
+            property_id: 0,
+            name: String::from_str(&env, "ok"),
+            is_new_property: false,
+        });
+        client
+            .try_add_properties(
+                &Vec::new(&env),
+                &items,
+                &IpfsGroup {
+                    base_uri,
+                    extension,
+                },
+            )
+            .err()
+            .map(|e| e.unwrap())
+    };
+    let png = || String::from_str(&env, ".png");
+    assert_eq!(
+        try_group(String::from_str(&env, "ipfs://bafyok/"), png()),
+        None
+    );
+    let mut bad_uris: std::vec::Vec<String> = [
+        "https://gateway.example/ipfs/bafy/",
+        "javascript:alert(1)",
+        "IPFS://bafy/",
+        "bafy/",
+        "",
+    ]
+    .iter()
+    .map(|b| String::from_str(&env, b))
+    .collect();
+    bad_uris.extend(unsafe_texts(&env, "ipfs://bafy/"));
+    for uri in bad_uris {
+        assert_eq!(try_group(uri, png()), Some(crate::Error::InvalidName));
+    }
+    for ext in unsafe_texts(&env, ".") {
+        assert_eq!(
+            try_group(String::from_str(&env, "ipfs://bafyok/"), ext),
+            Some(crate::Error::InvalidName)
+        );
+    }
+    // Replacing the artwork is held to the same rule.
+    let reset = |uri: &str| {
+        let mut names = Vec::new(&env);
+        names.push_back(String::from_str(&env, "N"));
+        let mut items = Vec::new(&env);
+        items.push_back(ItemParam {
+            property_id: 0,
+            name: String::from_str(&env, "ok"),
+            is_new_property: true,
+        });
+        client
+            .try_delete_and_recreate_properties(&names, &items, &group(&env, uri))
+            .err()
+            .map(|e| e.unwrap())
+    };
+    assert_eq!(reset("https://x/"), Some(crate::Error::InvalidName));
+    assert_eq!(reset("ipfs://bafynew/"), None);
+}
+
+#[test]
+fn get_ipfs_data_tolerates_a_missing_entry() {
+    let (env, client, _o, _t) = setup();
+    // A count without its entry (an archived or never-written vector) reads
+    // as no groups instead of trapping on the TTL extension.
+    env.as_contract(&client.address, || {
+        crate::storage::set_ipfs_group_count(&env, 1);
+    });
+    assert_eq!(client.get_ipfs_data().len(), 0);
+    assert!(client.get_ipfs_group(&0).is_none());
 }

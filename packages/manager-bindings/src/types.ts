@@ -37,7 +37,9 @@ export const ManagerError = {
    */
   7109 : { message: "ImplementationAlreadyRegistered" },
   /**
-   * Factory is paused (no `create_dao` or `launch_dao`)
+   * Factory is paused: `create_dao`, `create_module`, `open_assurance`,
+   * `launch_dao`, `launch_when_ready` and `change_slug` refuse until the
+   * admin unpauses it
    */
   7111 : { message: "FactoryPaused" },
   /**
@@ -45,7 +47,7 @@ export const ManagerError = {
    */
   7112 : { message: "InvalidParamBounds" },
   /**
-   * Quorum basis points outside 1..=10000
+   * Quorum basis points outside 1..=`common::MAX_QUORUM_BPS` (5000, 50%)
    */
   7113 : { message: "InvalidQuorumBps" },
   /**
@@ -53,7 +55,8 @@ export const ManagerError = {
    */
   7114 : { message: "InvalidDuration" },
   /**
-   * Auction time buffer outside 1..=86400 seconds
+   * Auction time buffer outside `common::MIN_AUCTION_TIME_BUFFER` ..=
+   * `common::MAX_AUCTION_TIME_BUFFER` (60 ..= 86400 seconds)
    */
   7115 : { message: "InvalidTimeBuffer" },
   /**
@@ -74,8 +77,9 @@ export const ManagerError = {
    */
   7119 : { message: "InvalidProposalThreshold" },
   /**
-   * No voting-capable token exists; mint at least one token to a holder
-   * other than the Treasury, Auction or Marketplace before launch
+   * Nothing can vote at launch: no voting-capable token exists (mint at
+   * least one token to a holder other than the Treasury or a non-voting
+   * module), or the DAO's vote source reports a total supply of zero
    */
   7120 : { message: "LaunchSupplyZero" },
   /**
@@ -90,7 +94,8 @@ export const ManagerError = {
    */
   7122 : { message: "InvalidSlug" },
   /**
-   * Slug is already claimed by a launched DAO
+   * Slug is already held by another DAO: a launched DAO, or a pending
+   * DAO whose assurance drive reserved it
    */
   7123 : { message: "SlugTaken" },
   /**
@@ -110,7 +115,9 @@ export const ManagerError = {
    */
   7127 : { message: "DaoNotFound" },
   /**
-   * No launched DAO is registered under this slug
+   * No DAO holds this slug (`get_dao_by_slug`), no slug is recorded for
+   * this DAO (`change_slug`), or a failed drive's slug was already
+   * released (`release_slug`)
    */
   7128 : { message: "SlugNotFound" },
   /**
@@ -221,10 +228,22 @@ export const ManagerError = {
    */
   7150 : { message: "VoteSourceNeedsLockedToken" },
   /**
-   * `VoteSource::Nqg` with `decimals` above 18 or an `activation_delay`
-   * above 30 days, or a `source` that does not answer `get_current_round`
+   * `VoteSource::Nqg` with `decimals` above 18, an `activation_delay`
+   * above 30 days, below `common::MIN_NQG_ACTIVATION_DELAY` (one day), or
+   * below the Governor's voting delay, voting period and queue delay plus
+   * that day, or a `source` that does not answer `get_current_round`
    */
-  7151 : { message: "InvalidNqgConfig" }
+  7151 : { message: "InvalidNqgConfig" },
+  /**
+   * The upgrade notice is outside `common::upgrade::is_valid_delay`: 0 to
+   * 30 days of ledgers on a test network, 7 to 30 days on the public
+   * network (constructor and `set_upgrade_delay`)
+   */
+  7152 : { message: "InvalidUpgradeDelay" },
+  /**
+   * `revoke_upgrade` for a path that is not approved
+   */
+  7153 : { message: "UpgradeApprovalNotFound" }
 }
 
 export type ManagerError = typeof ManagerError[keyof typeof ManagerError];
@@ -373,6 +392,20 @@ export interface AssuranceOpenedEvent {
 }
 
 /**
+ * Emitted by `recover_claims`, before the failed drive's ClaimMinter moves
+ * from `from_hash` to `to_hash` (the ClaimMinter's own `Upgraded` follows).
+ */
+export interface ClaimsRecoveredEvent {
+  name: "ClaimsRecovered";
+  data: {
+    token_address: string;
+    claim_minter?: string;
+    from_hash?: Uint8Array;
+    to_hash?: Uint8Array;
+  };
+}
+
+/**
  * Emitted by `unpause_factory`.
  */
 export interface FactoryUnpausedEvent {
@@ -488,6 +521,22 @@ export interface CurrentNqgVotesUpdatedEvent {
   name: "CurrentNqgVotesUpdated";
   data: {
     wasm_hash?: Uint8Array;
+  };
+}
+
+/**
+ * Emitted by `revoke_upgrade`: the path is no longer approved. Approving
+ * it again records a new approval ledger, so its notice starts over.
+ */
+export interface UpgradeApprovalRevokedEvent {
+  name: "UpgradeApprovalRevoked";
+  data: {
+    from_hash: Uint8Array;
+    to_hash: Uint8Array;
+    /**
+     * The ledger the approval was removed at.
+     */
+    ledger?: bigint;
   };
 }
 
@@ -667,8 +716,9 @@ export interface AuctionConfig {
    */
   reserve_price: bigint;
   /**
-   * Seconds a late bid extends the auction to (1 ..=
-   * `common::MAX_AUCTION_TIME_BUFFER`).
+   * Seconds a late bid extends the auction to
+   * (`common::MIN_AUCTION_TIME_BUFFER ..= common::MAX_AUCTION_TIME_BUFFER`,
+   * one minute to one day).
    */
   time_buffer: bigint;
 }
@@ -693,7 +743,10 @@ export interface DaoWasmHashes {
 export interface NqgVoteConfig {
   /**
    * Seconds between the end of staging and the earliest activation, at
-   * most `common::MAX_NQG_ACTIVATION_DELAY`.
+   * most `common::MAX_NQG_ACTIVATION_DELAY` (30 days) and at least
+   * `common::MIN_NQG_ACTIVATION_DELAY` (one day) plus the Governor's
+   * voting delay, voting period and queue delay, so a proposal to
+   * abandon a bad staged epoch can pass before it takes effect.
    */
   activation_delay: bigint;
   /**
@@ -722,7 +775,8 @@ export interface GovernanceConfig {
    */
   queue_delay: number;
   /**
-   * Quorum in basis points of the voting supply, 1 ..= 10,000.
+   * Quorum in basis points of the voting supply, 1 ..=
+   * `common::MAX_QUORUM_BPS` (5,000, 50%).
    */
   quorum_bps: number;
   /**
@@ -944,7 +998,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**
@@ -1005,11 +1064,11 @@ export interface MigratedEvent {
 
 /**
  * What the Manager's `LatestImplementation(name)` holds: the hash announced
- * as latest and the ledger it was announced at. A platform contract (the
- * Manager itself, the shared Minter) upgrades only to this hash, and its
- * notice counts from the later of the approval and this announcement, so
- * every possible platform upgrade is visible as "running → latest" for the
- * whole notice (D42).
+ * as latest and the ledger it was announced at. The Manager upgrades itself
+ * only to this hash (and recovers a failed drive's ClaimMinter only to it),
+ * and its notice counts from the later of the approval and this
+ * announcement, so every possible platform upgrade is visible as
+ * "running → latest" for the whole notice (D42).
  */
 export interface LatestPointer {
   /**
@@ -1045,5 +1104,5 @@ export interface UpgradeDelayChangedEvent {
     effective_ledger?: number;
   };
 }
-    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | NqgVotesDeployedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | CurrentNqgVotesUpdatedEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | MigratedEvent | UpgradeDelayChangedEvent;
+    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | ClaimsRecoveredEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | NqgVotesDeployedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | CurrentNqgVotesUpdatedEvent | UpgradeApprovalRevokedEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | MigratedEvent | UpgradeDelayChangedEvent;
     

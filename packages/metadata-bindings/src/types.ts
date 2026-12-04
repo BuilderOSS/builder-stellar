@@ -44,8 +44,8 @@ export const Error = {
    */
   7309 : { message: "LimitTooHigh" },
   /**
-   * `regenerate`: the token does not exist. `get_attributes`: the token
-   * has no selections (it does not exist, or was minted before artwork)
+   * `regenerate` or `get_attributes`: the token was never minted (its id
+   * is not below the Token's `minted()` count)
    */
   7310 : { message: "TokenNotMinted" },
   /**
@@ -58,8 +58,12 @@ export const Error = {
    */
   7312 : { message: "StringTooLong" },
   /**
-   * A string copied into the token JSON (an artwork name, the renderer
-   * base or the `token_uri` name) contains `"`, `\` or a control character
+   * A string copied into the token JSON or a layer URL (an artwork name,
+   * the renderer base, an IPFS group's base URI or extension, or the
+   * `token_uri` name) is not safe text (`common::is_safe_text`: invalid
+   * UTF-8, `"`, `\`, a control character or a bidirectional control), or
+   * the renderer base does not start with `https://` or `http://`, or an
+   * IPFS group's base URI does not start with `ipfs://`
    */
   7313 : { message: "InvalidName" },
   /**
@@ -83,9 +87,10 @@ export const Error = {
    */
   7318 : { message: "TokenUriTooLong" },
   /**
-   * `token_uri`: the token has no selections, because it was minted before
-   * any artwork (`regenerate` seeds it) or was never minted (`token_uri`
-   * does not check existence)
+   * The token has no selections. `get_attributes`: it was minted before
+   * any artwork or its mint hook failed (`regenerate` seeds it).
+   * `token_uri`: the same, or it was never minted (`token_uri` does not
+   * check existence; the Token checks it first)
    */
   7319 : { message: "NotSeeded" },
   /**
@@ -359,7 +364,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

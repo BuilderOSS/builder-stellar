@@ -22,7 +22,9 @@ export const TokenError = {
    */
   7205 : { message: "BatchTooLarge" },
   /**
-   * The collection name contains `"`, `\` or a control character
+   * The collection name or symbol is not safe text (`common::is_safe_text`):
+   * it contains `"`, `\`, a control character (C0, DEL or C1) or a
+   * bidirectional override or isolate
    */
   7207 : { message: "InvalidName" },
   /**
@@ -39,7 +41,8 @@ export const TokenError = {
    */
   7210 : { message: "NotAContract" },
   /**
-   * The kind is not a built-in kind or `custom_<name>`
+   * The kind is not a built-in kind or `custom_<name>`, or a built-in
+   * custody kind (`auction`, `marketplace`) was registered as voting
    */
   7211 : { message: "InvalidKind" },
   /**
@@ -102,10 +105,23 @@ export const TokenError = {
   /**
    * A transfer or mint into a non-voting module that the module did not
    * make itself. Only the module, as the minter, the spender or the
-   * transfer agent of the call, brings tokens into its own custody, so a
-   * token sent to it cannot keep it registered (`ModuleHoldsTokens`)
+   * transfer agent of the call, or another non-voting module handing it a
+   * token with `transfer`, brings tokens into its custody, so a token sent
+   * to it cannot keep it registered (`ModuleHoldsTokens`)
    */
-  7224 : { message: "ModuleCustodyClosed" }
+  7224 : { message: "ModuleCustodyClosed" },
+  /**
+   * `register_module` or `unregister_module` while the token is frozen:
+   * still in Setup after the Manager's `open_assurance` handed the admin
+   * to the Treasury. The registry stays as the assurance list opened with
+   * until launch
+   */
+  7225 : { message: "Frozen" },
+  /**
+   * `register_module` with the DAO's Treasury: the Treasury is core DAO
+   * custody, never a module
+   */
+  7226 : { message: "TreasuryIsNotAModule" }
 }
 
 /**
@@ -213,6 +229,25 @@ export interface DaoRecoveryChangedEvent {
   data: {
     enabled?: boolean;
     changed_by?: string;
+  };
+}
+
+/**
+ * Emitted by `mint` and `batch_mint` when the metadata contract's
+ * `on_minted` / `on_minted_batch` hook fails for the range
+ * `[first_token_id, first_token_id + count)`. The mint itself stands (a
+ * broken metadata contract never blocks minting), but those tokens have no
+ * attributes page until the metadata contract's `regenerate` seeds them, so
+ * the storage sweep and indexers can find them from this event. About 100
+ * bytes, and published only in place of the hook's own `SeedsGenerated`
+ * (whose events a failed call discards), so it never raises a mint's event
+ * cost above `common::BATCH_MINT_EVENT_BUDGET`.
+ */
+export interface MetadataHookFailedEvent {
+  name: "MetadataHookFailed";
+  data: {
+    first_token_id?: number;
+    count?: number;
   };
 }
 
@@ -368,7 +403,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**
@@ -646,5 +686,5 @@ export const NonFungibleTokenError = {
    */
   214 : { message: "SymbolMaxLenExceeded" }
 }
-    export type ContractEvent = DaoTransferEvent | AgentTransferEvent | TokenLaunchedEvent | MintWithMinterEvent | MetadataUpdatedEvent | ModuleRegisteredEvent | TokenInitializedEvent | DaoRecoveryChangedEvent | ModuleUnregisteredEvent | MintBatchWithMinterEvent | MintAllowanceChangedEvent | TransferAgentChangedEvent | TransfersLockChangedEvent | MembersOnlyDelegationChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | DelegateChangedEvent | DelegateVotesChangedEvent | MintEvent | ApproveEvent | TransferEvent | ApproveForAllEvent;
+    export type ContractEvent = DaoTransferEvent | AgentTransferEvent | TokenLaunchedEvent | MintWithMinterEvent | MetadataUpdatedEvent | ModuleRegisteredEvent | TokenInitializedEvent | DaoRecoveryChangedEvent | MetadataHookFailedEvent | ModuleUnregisteredEvent | MintBatchWithMinterEvent | MintAllowanceChangedEvent | TransferAgentChangedEvent | TransfersLockChangedEvent | MembersOnlyDelegationChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | DelegateChangedEvent | DelegateVotesChangedEvent | MintEvent | ApproveEvent | TransferEvent | ApproveForAllEvent;
     

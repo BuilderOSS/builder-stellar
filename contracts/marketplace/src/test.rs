@@ -1765,8 +1765,8 @@ mod return_listing {
     fn the_admin_returns_a_listing_to_its_seller_while_paused() {
         let fixture = fixture();
         let mp = &fixture.marketplace;
-        // A listing that would otherwise stay in escrow for good.
-        let token_id = listed(&fixture, u64::MAX);
+        // The longest listing there can be: months in escrow otherwise.
+        let token_id = listed(&fixture, 1_000 + crate::MAX_LISTING_DURATION);
         assert_eq!(fixture.token.owner_of(&token_id), mp.address);
 
         assert_eq!(
@@ -1800,8 +1800,9 @@ mod return_listing {
         let fixture = fixture();
         let env = &fixture.env;
         let mp = &fixture.marketplace;
-        let kept = listed(&fixture, u64::MAX);
-        let cancelled = listed(&fixture, u64::MAX);
+        let far = 1_000 + crate::MAX_LISTING_DURATION;
+        let kept = listed(&fixture, far);
+        let cancelled = listed(&fixture, far);
         let expired = listed(&fixture, 2_000);
         // Proposal 1 paused the market; the removal is drafted now.
         mp.pause();
@@ -2374,5 +2375,194 @@ mod gates {
             .storage()
             .persistent()
             .has(&common::ns(&fixture.env, DataKey::PoolGate(pool)))));
+    }
+}
+
+/// S-05: a listing runs at most `MAX_LISTING_DURATION`, and the renewal
+/// sweep stops keeping a listing alive once it has expired.
+mod listing_duration {
+    use super::*;
+    use crate::MAX_LISTING_DURATION;
+
+    fn try_list(fixture: &Fixture, expires_at: u64) -> Result<u32, soroban_sdk::Error> {
+        let token_id = fixture.token.mint(&fixture.seller, &fixture.seller);
+        match fixture.marketplace.try_list(
+            &token_id,
+            &fixture.seller,
+            &100,
+            &expires_at,
+            &crate::storage::MAX_FEE_BPS,
+            &fixture.payment.address,
+        ) {
+            Ok(_) => Ok(token_id),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+
+    #[test]
+    fn a_listing_runs_at_most_180_days() {
+        let fixture = fixture();
+        assert_eq!(MAX_LISTING_DURATION, 180 * 86_400);
+        let now = fixture.env.ledger().timestamp();
+        for bad in [now, now + MAX_LISTING_DURATION + 1, u64::MAX] {
+            assert_eq!(
+                try_list(&fixture, bad).err().unwrap(),
+                MarketplaceError::InvalidExpiry.into()
+            );
+        }
+        let token_id = try_list(&fixture, now + MAX_LISTING_DURATION).unwrap();
+        assert_eq!(
+            fixture
+                .marketplace
+                .get_listing(&token_id)
+                .unwrap()
+                .expires_at,
+            now + MAX_LISTING_DURATION
+        );
+    }
+
+    #[test]
+    fn renewal_keys_skip_expired_listings() {
+        let fixture = fixture();
+        let env = &fixture.env;
+        let mp = &fixture.marketplace;
+        let short = try_list(&fixture, 2_000).unwrap();
+        let long = try_list(&fixture, 50_000).unwrap();
+        let listed = |page: &common::modules::RenewalPage, id: u32| {
+            let key: Val = common::ns(env, DataKey::Listing(id)).into_val(env);
+            page.keys
+                .iter()
+                .any(|(k, _)| k.to_xdr(env) == key.to_xdr(env))
+        };
+        let page = mp.renewal_keys(&0, &50);
+        assert!(listed(&page, short) && listed(&page, long));
+
+        // Past the short listing's expiry: only the live one is renewed.
+        env.ledger().set_timestamp(2_000);
+        let page = mp.renewal_keys(&0, &50);
+        assert!(!listed(&page, short));
+        assert!(listed(&page, long));
+        // An empty slot is still listed (it may be an archived listing).
+        let empty = fixture.token.mint(&fixture.seller, &fixture.seller);
+        assert!(listed(&mp.renewal_keys(&0, &50), empty));
+        // The expired listing can still be returned to its seller.
+        mp.expire(&short);
+        assert_eq!(fixture.token.owner_of(&short), fixture.seller);
+    }
+}
+
+/// Pausing a paused market, or unpausing an open one, does nothing.
+mod pause_is_idempotent {
+    use super::*;
+    use soroban_sdk::testutils::Events as _;
+
+    #[test]
+    fn a_repeated_pause_or_unpause_is_a_quiet_no_op() {
+        let fixture = fixture();
+        let mp = &fixture.marketplace;
+        mp.unpause();
+        assert!(fixture.env.events().all().events().is_empty());
+        assert!(!mp.get_config().paused);
+        mp.pause();
+        assert_eq!(fixture.env.events().all().events().len(), 1);
+        assert!(mp.get_config().paused);
+        mp.pause();
+        assert!(fixture.env.events().all().events().is_empty());
+        assert!(mp.get_config().paused);
+        mp.unpause();
+        assert_eq!(fixture.env.events().all().events().len(), 1);
+        assert!(!mp.get_config().paused);
+        // Still the admin's alone.
+        fixture.env.set_auths(&[]);
+        assert!(mp.try_pause().is_err());
+        assert!(mp.try_unpause().is_err());
+    }
+}
+
+/// UPG-04: the upgrade path reads the Manager and the admin from their own
+/// keys, so a config it cannot decode (a later layout) cannot lock it.
+mod manager_key {
+    use super::*;
+    use common::testutils::{empty_wasm, MockManager, MockManagerClient};
+
+    fn deploy(env: &Env, mgr: &Address, hash: &BytesN<32>) -> Address {
+        env.register(
+            MarketplaceContract,
+            (
+                Address::generate(env),
+                Address::generate(env),
+                Address::generate(env),
+                Payment::new(env).address,
+                mgr.clone(),
+                hash.clone(),
+                250u32,
+            ),
+        )
+    }
+
+    #[test]
+    fn upgrade_migrate_and_version_survive_an_undecodable_config() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let mgr = MockManagerClient::new(&env, &env.register(MockManager, ()));
+        let from = BytesN::from_array(&env, &[1u8; 32]);
+        let to = empty_wasm(&env);
+        let id = deploy(&env, &mgr.address, &from);
+        let client = crate::contract::MarketplaceContractClient::new(&env, &id);
+        mgr.register(&from, &String::from_str(&env, "0.1.1"));
+        mgr.register(&to, &String::from_str(&env, "0.2.0"));
+
+        env.as_contract(&id, || {
+            env.storage()
+                .instance()
+                .set(&common::ns(&env, DataKey::Config), &42u32);
+        });
+        // The config no longer decodes...
+        assert!(client.try_get_config().is_err());
+        // ...but the version, the migration's admin check and the upgrade's
+        // Manager all still resolve.
+        assert_eq!(client.version(), String::from_str(&env, "0.1.1"));
+        assert_eq!(
+            client.try_migrate().err().unwrap().unwrap(),
+            common::CommonError::NothingToMigrate.into()
+        );
+        assert_eq!(
+            client.try_upgrade(&from, &to).err().unwrap().unwrap(),
+            common::CommonError::UpgradeNotApproved.into()
+        );
+        mgr.approve(&from, &to);
+        client.upgrade(&from, &to);
+        env.as_contract(&id, || {
+            assert_eq!(common::upgrade::current_hash(&env), to);
+        });
+    }
+
+    /// A Marketplace deployed before the `Manager` key finds its Manager in
+    /// the config.
+    #[test]
+    fn a_contract_without_the_key_falls_back_to_the_config() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let mgr = MockManagerClient::new(&env, &env.register(MockManager, ()));
+        let from = BytesN::from_array(&env, &[1u8; 32]);
+        let id = deploy(&env, &mgr.address, &from);
+        let client = crate::contract::MarketplaceContractClient::new(&env, &id);
+        mgr.register(&from, &String::from_str(&env, "0.1.1"));
+        env.as_contract(&id, || {
+            let key = common::ns(&env, DataKey::Manager);
+            assert_eq!(
+                env.storage().instance().get::<_, Address>(&key),
+                Some(mgr.address.clone())
+            );
+            env.storage().instance().remove(&key);
+        });
+        assert_eq!(client.version(), String::from_str(&env, "0.1.1"));
+        let to = empty_wasm(&env);
+        mgr.register(&to, &String::from_str(&env, "0.2.0"));
+        mgr.approve(&from, &to);
+        client.upgrade(&from, &to);
+        env.as_contract(&id, || {
+            assert_eq!(common::upgrade::current_hash(&env), to);
+        });
     }
 }

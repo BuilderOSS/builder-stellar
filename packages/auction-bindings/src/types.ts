@@ -50,7 +50,8 @@ export const AuctionError = {
    */
   7411 : { message: "ArithmeticOverflow" },
   /**
-   * Bid amount not positive, or reserve price below `common::MIN_RESERVE_PRICE`
+   * Bid amount not positive, or a reserve price (constructor or
+   * `set_reserve_price`) below `common::MIN_RESERVE_PRICE`
    */
   7412 : { message: "InvalidBid" },
   /**
@@ -66,7 +67,9 @@ export const AuctionError = {
    */
   7416 : { message: "NoPendingRefund" },
   /**
-   * `time_buffer` outside 1..=86400 seconds
+   * `time_buffer` outside 60..=86400 seconds (one minute to one day,
+   * `common::MIN_AUCTION_TIME_BUFFER` to `common::MAX_AUCTION_TIME_BUFFER`),
+   * in the constructor or `set_time_buffer`
    */
   7417 : { message: "InvalidTimeBuffer" },
   /**
@@ -306,27 +309,31 @@ export interface MinBidIncrementUpdatedEvent {
 /**
  * Current state of an active auction.
  *
- * Tracks all dynamic auction data including bids, timing, and payment type.
- * Updated on every bid and reset on settlement.
+ * Tracks all dynamic auction data: the lot, the leader, and the timing.
+ * Updated on every bid; settlement or cancellation marks it `settled`, and
+ * the next auction replaces it.
  */
 export interface AuctionState {
   /**
    * Unix timestamp when auction ends.
    *
-   * Can be extended if bids arrive within the time buffer (max 10 times).
+   * Moves to `now + time_buffer` whenever a bid arrives with less than the
+   * time buffer left. A pause does not move it.
    */
   end_time: bigint;
   /**
-   * Number of time extensions applied to this auction.
+   * Number of times a late bid extended this auction (informational).
    *
-   * Increments when bids extend the end time. Capped at [`MAX_AUCTION_EXTENSIONS`]
-   * to prevent DoS attacks.
+   * Increments (saturating) each time a bid extends the end time. There is
+   * no cap: every bid with less than the time buffer left extends the
+   * auction, so a last-moment bid can always be answered.
    */
   extension_count: number;
   /**
    * Current highest bid amount.
    *
-   * Initialized to 0 (no bids). Must exceed reserve price on first bid.
+   * Initialized to 0 (no bids). The first bid must be at least the reserve
+   * price.
    */
   highest_bid: bigint;
   /**
@@ -363,8 +370,12 @@ export interface AuctionState {
  * Auction configuration parameters.
  *
  * These settings control the behavior of all auctions. The admin can modify
- * them when the contract is paused, but changes only apply to future auctions,
- * not the currently active one.
+ * them only while the contract is paused, and a change reaches the running
+ * auction too: the reserve price applies from its next first bid (so only
+ * while nobody has bid), the increment and the time buffer from its next
+ * bid, the duration from the next auction, and the payment token only
+ * before any bid was ever placed. A pause that spans the end time gives the
+ * admin the same reach, so the terms are not snapshotted per auction.
  */
 export interface AuctionConfig {
   /**
@@ -386,16 +397,18 @@ export interface AuctionConfig {
    */
   payment_token: string;
   /**
-   * Minimum first bid amount.
+   * Minimum first bid amount: the first bid must be at least this.
    *
-   * Must be >= [`MIN_RESERVE_PRICE`]. Protects against dust auctions.
+   * Must be >= [`MIN_RESERVE_PRICE`] (`InvalidBid` otherwise). Protects
+   * against dust auctions.
    */
   reserve_price: bigint;
   /**
-   * Time buffer in seconds.
+   * Time buffer in seconds, [`MIN_TIME_BUFFER`] to [`MAX_TIME_BUFFER`].
    *
-   * If a bid arrives within this window of the auction end, the end time extends
-   * by the buffer amount (up to [`MAX_AUCTION_EXTENSIONS`] times).
+   * If a bid arrives with less than this left before the auction end, the
+   * end time moves to the time of the bid plus the buffer, as many times as
+   * late bids keep coming.
    */
   time_buffer: bigint;
   /**
@@ -513,7 +526,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

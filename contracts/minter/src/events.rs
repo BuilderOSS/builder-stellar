@@ -37,7 +37,7 @@ pub struct Claimed {
     /// Paid for this claim, in the list's asset.
     pub paid: i128,
     /// Whether the payment went to escrow (assurance list before launch)
-    /// rather than the Treasury.
+    /// rather than the Treasury. False when the claim paid nothing.
     pub escrowed: bool,
     /// The claimer's total on this list after this claim.
     pub claimed: u32,

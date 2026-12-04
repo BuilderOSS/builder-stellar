@@ -1,8 +1,10 @@
 //! Custody and payment-asset rules end to end on the built WASMs: payment
 //! assets must be Stellar Asset Contracts, the Token refuses to unregister a
-//! non-voting module while it holds tokens, and an auction whose allowance is
-//! cut mid-auction still settles. Treasury calls stand in for passed
-//! proposals (its authorization is mocked).
+//! non-voting module while it holds tokens, an auction whose allowance is
+//! cut mid-auction still settles, and an auction or a listing still pays out
+//! to a winner or seller that became a custody module after it bid or
+//! listed. Treasury calls stand in for passed proposals (its authorization
+//! is mocked).
 
 use super::*;
 
@@ -17,6 +19,16 @@ impl HostileAsset {
         i128::MAX
     }
     pub fn transfer(_e: Env, _from: Address, _to: Address, _amount: i128) {}
+}
+
+/// A contract that bids, lists, and is later registered as a non-voting
+/// (custody) module, as a DAO vault might be.
+#[contract]
+pub struct CustodyVault;
+
+#[contractimpl]
+impl CustodyVault {
+    pub fn ping() {}
 }
 
 /// A factory DAO ("custody-dao") with all three modules, paid in a Stellar
@@ -146,7 +158,7 @@ fn unregistering_the_marketplace_while_it_holds_escrow_under_a_lock_is_refused()
         &listed,
         &seller,
         &50_000_000,
-        &u64::MAX,
+        &(e.ledger().timestamp() + marketplace::MAX_LISTING_DURATION),
         &250,
         &f.payment.address(),
     );
@@ -238,7 +250,7 @@ fn a_listing_cancelled_during_the_removal_vote_does_not_block_it() {
             &id,
             seller,
             &50_000_000,
-            &u64::MAX,
+            &(e.ledger().timestamp() + marketplace::MAX_LISTING_DURATION),
             &250,
             &f.payment.address(),
         );
@@ -386,4 +398,74 @@ fn cutting_the_auction_allowance_mid_auction_still_settles_it() {
     assert_eq!(token.balance(&auction.address), 0);
     token.unregister_module(&auction.address);
     assert_eq!(token.auction(), None);
+}
+
+/// AUC-03: a vault contract wins an auction and lists a token, and then a
+/// proposal registers it as a custody (non-voting) module. The Auction still
+/// settles to it and the Marketplace still returns its listing: one custody
+/// module hands the token straight to another, under the lock too, and no
+/// vote moves.
+#[test]
+fn a_winner_or_seller_registered_as_custody_later_still_receives_its_token() {
+    let f = factory();
+    let e = &f.e;
+    let token = DaoTokenContractClient::new(e, &f.dao.token);
+    let auction = DaoAuctionContractClient::new(e, &f.auction());
+    let market = MarketplaceContractClient::new(e, &f.marketplace());
+    let sac = StellarAssetClient::new(e, &f.payment.address());
+    let vault = e.register(CustodyVault, ());
+    let listed = token.mint(&f.deployer, &vault);
+    let cancelled = token.mint(&f.deployer, &vault);
+    launch_all(&f);
+
+    // The vault bids on the running lot and lists two tokens.
+    sac.mint(&vault, &1_000_000_000);
+    let lot = auction.get_auction();
+    let lot_id = u32::try_from(lot.token_id).unwrap();
+    auction.create_bid(
+        &vault,
+        &lot.token_id,
+        &20_000_000,
+        &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
+    );
+    for id in [listed, cancelled] {
+        token.approve(
+            &vault,
+            &market.address,
+            &id,
+            &(e.ledger().sequence() + 10_000),
+        );
+        market.list(
+            &id,
+            &vault,
+            &50_000_000,
+            &(e.ledger().timestamp() + marketplace::MAX_LISTING_DURATION),
+            &250,
+            &f.payment.address(),
+        );
+    }
+
+    // A proposal makes the vault DAO custody, and the DAO locks transfers.
+    token.register_module(&Symbol::new(e, "custom_vault"), &vault, &true);
+    token.set_transfers_locked(&true);
+    let supply = token.total_supply();
+
+    // The auction settles to the vault.
+    e.ledger().with_mut(|l| {
+        l.timestamp = lot.end_time;
+        l.sequence_number += 10;
+    });
+    auction.settle_and_create_new();
+    assert_eq!(token.owner_of(&lot_id), vault);
+    // The seller cancels one listing; the DAO returns the other.
+    market.cancel(&cancelled, &vault);
+    assert_eq!(token.owner_of(&cancelled), vault);
+    market.pause();
+    market.return_listing(&listed);
+    assert_eq!(token.owner_of(&listed), vault);
+
+    assert_eq!(token.balance(&vault), 3);
+    assert_eq!(token.get_votes(&vault), 0);
+    assert_eq!(token.total_supply(), supply);
 }

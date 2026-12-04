@@ -60,7 +60,8 @@ export const ClaimMinterError = {
    */
   7819 : { message: "AssuranceFailed" },
   /**
-   * `assurance_state` or `refund` on a list with no assurance terms
+   * `assurance_state` or `refund` on a list with no assurance terms, or
+   * `recovery_upgrade` on a ClaimMinter that has no assurance list
    */
   7820 : { message: "NotAssurance" },
   /**
@@ -74,7 +75,9 @@ export const ClaimMinterError = {
    */
   7822 : { message: "AssuranceExists" },
   /**
-   * `refund` on a list that has not failed
+   * `refund` on a list that has not failed, or `recovery_upgrade` while
+   * the drive has not failed (its deadline has not passed, or the Token
+   * is Live)
    */
   7823 : { message: "NotFailed" },
   /**
@@ -113,7 +116,33 @@ export const ClaimMinterError = {
    * `refund` included, refuses until `migrate` (anyone may call it) or,
    * for an older layout, another upgrade brings the two back in step
    */
-  7831 : { message: "StorageVersionMismatch" }
+  7831 : { message: "StorageVersionMismatch" },
+  /**
+   * `recovery_upgrade` on a failed drive before
+   * `MIN_RECOVERY_REFUND_WINDOW` (7 days) has passed since its deadline:
+   * members still have time to refund with the code in place
+   */
+  7832 : { message: "RecoveryTooEarly" },
+  /**
+   * `launch` while the assurance list has fewer distinct claimers than
+   * its threshold, or after its deadline: only a Met drive releases escrow
+   */
+  7833 : { message: "AssuranceNotMet" },
+  /**
+   * `claim` on a list without assurance terms during an assurance drive
+   * (in Setup, once the admin is the Treasury). Free lists open again at
+   * launch; founders claim theirs before opening a drive
+   */
+  7834 : { message: "ListsFrozen" },
+  /**
+   * `open_list` with an all-zero root, which no proof can reach
+   */
+  7835 : { message: "InvalidRoot" },
+  /**
+   * `open_list` after launch with a price, in an asset that is not a
+   * Stellar Asset Contract
+   */
+  7836 : { message: "NotStellarAsset" }
 }
 
 /**
@@ -133,7 +162,7 @@ export interface ClaimedEvent {
     paid?: bigint;
     /**
      * Whether the payment went to escrow (assurance list before launch)
-     * rather than the Treasury.
+     * rather than the Treasury. False when the claim paid nothing.
      */
     escrowed?: boolean;
     /**
@@ -290,8 +319,12 @@ export interface ClaimRecord {
  */
 export interface ClaimsConfig {
   /**
-   * Registry for `version()` and upgrade approvals; the only caller of
-   * `launch`, `handoff` and `recovery_upgrade`.
+   * The Manager: the only caller of `launch`, `handoff` and
+   * `recovery_upgrade`, and the authorizer of a list opened in Setup with
+   * a price or assurance terms. The registry for `version()` and upgrade
+   * approvals is read from the `Manager` key (the same address, written
+   * at construction), falling back to this field for a ClaimMinter built
+   * before that key existed.
    */
   manager: string;
   /**
@@ -386,7 +419,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

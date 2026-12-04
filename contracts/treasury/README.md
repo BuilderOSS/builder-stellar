@@ -8,6 +8,7 @@ Treasury holds DAO assets, is the admin of every contract of its DAO (core and m
 execute(targets: Vec<Address>, functions: Vec<Symbol>,
         args: Vec<Vec<Val>>, description_hash: BytesN<32>) -> BytesN<32>
 check_authorization(nodes: Vec<AuthNode>) -> u32   // read-only, simulate before proposing
+check_actions(targets, functions, args)             // read-only; the Governor calls it from propose
 governor() -> Address
 admin() -> Address
 launch(treasury: Address)                           // Manager only, one shot
@@ -32,6 +33,10 @@ No action, and no node of an `authorize` tree, may call the Governor's `consume`
 
 - `upgrade(from_hash, to_hash)`, `migrate()`: internal dispatch (no re-entry). Anything else fails with `UnknownSelfCall` (7602); bad arguments with `InvalidSelfCallArgs` (7603).
 - `authorize(nodes: Vec<AuthNode>)`: adds authorisation trees to the **next** action. Use it when the next call needs the Treasury's authorisation deeper than the Treasury's own call, for example `marketplace.buy(token_id, treasury, max_price)` (the marketplace pulls the payment from the Treasury) or a router swap. `AuthNode { contract, fn_name, args, sub }` describes one exact invocation and the invocations below it. Trees are part of the proposal, so voters approve them. A dangling, repeated, empty, or malformed `authorize`, or one followed by a self call, fails with `InvalidAuthorization` (7605). Bounds: depth 4 and 16 nodes (`MAX_AUTH_DEPTH`, `MAX_AUTH_NODES`). `check_authorization` decodes the trees, applies the depth, node, and `consume` checks without executing anything, and returns the node count.
+
+`check_actions(targets, functions, args)` applies every structural rule above without running anything: the `authorize` order, each tree, the self-call allowlist and its argument shapes, and no `consume` action. Vectors of different lengths fail with `InvalidProposalLength` (7604). `execute` and `check_actions` share one walk over the actions, so the two cannot disagree. The Governor calls it from `propose`, so a proposal the Treasury would always refuse is refused before the vote, with the Treasury's own error code. It does not check what the actions would do when run, such as whether the Manager approved an upgrade.
+
+The Treasury's own call to each target needs no authorisation entry: Soroban treats the direct invoker as authorised. Only the deeper invocations of an `authorize` action are added with `authorize_as_current_contract`.
 
 Example: buy listing `nft` at price 1,000 with a 2.5% fee:
 

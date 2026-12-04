@@ -423,10 +423,11 @@ fn a_skipped_governor_migration_is_completed_by_anyone() {
 }
 
 /// No proposal can mark another Executed without running its actions: an
-/// action aimed at `consume` is refused at `propose`, and a contract the
-/// proposal calls cannot reach `consume` through an `authorize` tree, which
-/// the Treasury refuses (and `check_authorization` reports before proposing).
-/// The victim proposal stays Queued and then runs its own actions.
+/// action aimed at `consume` is refused at `propose`, and so is a contract
+/// the proposal calls reaching `consume` through an `authorize` tree: the
+/// Governor asks the Treasury's `check_actions`, which refuses it with
+/// `CannotConsume` (as `check_authorization` and `execute` do). The victim
+/// proposal is queued and then runs its own actions.
 #[test]
 fn a_proposal_cannot_consume_another() {
     let f = launched_with_artwork();
@@ -485,13 +486,11 @@ fn a_proposal_cannot_consume_another() {
     let indirect = Draft::new(e, "consume through a contract")
         .call(&f.dao.treasury, "authorize", vec![e, tree.into_val(e)])
         .call(&attacker, "attack", attack_args);
+    // The Governor asks the Treasury (`check_actions`) and refuses it at
+    // `propose` with the Treasury's own error, before any vote.
+    assert_eq!(indirect.try_propose(&governor, &f.deployer), Err(cannot));
 
     let victim_id = victim.pass(&governor, &f.deployer);
-    let indirect_id = indirect.pass(&governor, &f.deployer);
-    e.set_auths(&[]);
-    assert_eq!(indirect.try_execute(&treasury), Err(cannot));
-    e.mock_all_auths();
-    assert_eq!(governor.proposal_state(&indirect_id), ProposalState::Queued);
     assert_eq!(governor.proposal_state(&victim_id), ProposalState::Queued);
 
     victim.execute_within_limits(&treasury, "execute (the victim)");

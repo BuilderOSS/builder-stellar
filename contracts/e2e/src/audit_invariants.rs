@@ -472,6 +472,60 @@ fn after_handoff_the_launch_admin_cannot_change_an_allowance_or_upgrade() {
     }
 }
 
+/// The drive freezes minting too (MED-2): a free list the launch admin
+/// opened in Setup takes claims before the drive opens, none during it
+/// (`ListsFrozen`, 7834), so it cannot spend the drive's allowance, and claims
+/// again once the DAO is Live.
+#[test]
+fn a_free_list_is_paused_during_a_drive_and_reopens_at_launch() {
+    let f = factory_dao();
+    let e = &f.e;
+    add_artwork(&f);
+    let token = DaoTokenContractClient::new(e, &f.dao.token);
+    let claims = ClaimMinterClient::new(e, &f.claims());
+    let founder = f.deployer.clone();
+    let now = e.ledger().timestamp();
+
+    // Founders claim their free list before opening the drive.
+    token.increase_mint_allowance(&f.claims(), &1);
+    let free = claims.open_list(
+        &merkle_leaf(e, &founder, 3),
+        &String::from_str(e, "ipfs://bafyauditfree"),
+        &f.payment.address(),
+        &0,
+        &(now + 60 * DAY),
+        &3,
+        &None,
+    );
+    claims.claim(&free, &founder, &3, &1, &Vec::new(e), &0);
+
+    let member = Address::generate(e);
+    StellarAssetClient::new(e, &f.payment.address()).mint(&member, &(2 * PRICE));
+    let drive = f.manager.open_assurance(
+        &f.dao.token,
+        &drive_params(e, &member),
+        &f.no_launch_modules(),
+    );
+    let granted = token.mint_allowance(&f.claims());
+    assert_eq!(
+        claims
+            .try_claim(&free, &founder, &3, &1, &Vec::new(e), &0)
+            .err()
+            .unwrap(),
+        Ok(ClaimMinterError::ListsFrozen)
+    );
+    assert_eq!(token.mint_allowance(&f.claims()), granted);
+
+    // The drive's allowance is the drive's: the member claims all of it.
+    claims.claim(&drive, &member, &2, &2, &Vec::new(e), &PRICE);
+    f.manager.launch_when_ready(&f.dao.token);
+
+    // Live: the free list claims again, within what the DAO grants it.
+    token.increase_mint_allowance(&f.claims(), &2);
+    claims.claim(&free, &founder, &3, &2, &Vec::new(e), &0);
+    assert_eq!(claims.get_claim(&free, &founder).claimed, 3);
+}
+
 // ============================================================================
 // INV-14: the factory pause
 // ============================================================================

@@ -47,6 +47,12 @@ pub struct ProposalScheduled {
 
 /// Emitted by `queue`. `eta` is the unix time (seconds) from which
 /// `treasury.execute` can run the proposal, until 14 days after it.
+///
+/// The name is OpenZeppelin's (`ProposalQueued { proposal_id, eta: u32 }`,
+/// a ledger number), but this event's `eta` is a `u64` timestamp in
+/// seconds. OpenZeppelin's event is never emitted by this contract; decode
+/// this one with this contract's spec. Kept rather than renamed, as indexers
+/// already read it.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProposalQueued {
@@ -96,6 +102,10 @@ pub struct ProposalThresholdChanged {
 }
 
 /// Emitted by `set_quorum_bps` (basis points). `changed_by` is the admin.
+///
+/// OpenZeppelin's `set_quorum`, which the setter calls, also emits its own
+/// `QuorumChanged { old_quorum, new_quorum }` with the same values as `u128`,
+/// so one change produces both events. Indexers should read one of them.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QuorumBpsChanged {

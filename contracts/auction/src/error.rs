@@ -28,7 +28,8 @@ pub enum AuctionError {
     Unauthorized = 7410,
     /// Arithmetic overflow in bid or time calculations
     ArithmeticOverflow = 7411,
-    /// Bid amount not positive, or reserve price below `common::MIN_RESERVE_PRICE`
+    /// Bid amount not positive, or a reserve price (constructor or
+    /// `set_reserve_price`) below `common::MIN_RESERVE_PRICE`
     InvalidBid = 7412,
     /// Contract configuration missing
     NotInitialized = 7413,
@@ -38,7 +39,9 @@ pub enum AuctionError {
     // payment token with the one recorded at create_dao before launch.
     /// `withdraw_refund` called with no pending refund balance
     NoPendingRefund = 7416,
-    /// `time_buffer` outside 1..=86400 seconds
+    /// `time_buffer` outside 60..=86400 seconds (one minute to one day,
+    /// `common::MIN_AUCTION_TIME_BUFFER` to `common::MAX_AUCTION_TIME_BUFFER`),
+    /// in the constructor or `set_time_buffer`
     InvalidTimeBuffer = 7417,
     /// Bid comment exceeds `MAX_COMMENT_LENGTH`
     CommentTooLong = 7418,
