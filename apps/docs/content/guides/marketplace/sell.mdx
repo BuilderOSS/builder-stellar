@@ -17,15 +17,24 @@ Members can sell a membership token they hold on the tribe's market. You choose 
 
 2. **Choose the token and the price.** Choose a token in **Your token**. If you hold many, **More tokens** shows the next page. Enter the **Price** in the market's asset, with up to 7 decimal places. The line under the form shows the **Resale fee** and how much you receive if the token sells.
 
-   <Shot id="marketplace/sell/02" alt="Your token set to Token #3, a price of 50 XLM, and the resale fee line showing what the seller receives" />
+   <Shot
+     id="marketplace/sell/02"
+     alt="Your token set to Token #3, a price of 50 XLM, and the resale fee line showing what the seller receives"
+   />
 
 3. **Choose when the listing ends.** Under **Listing ends**, choose **1 day**, **7 days**, or **30 days** from now, or **Custom** to pick a date and time up to 180 days from now. **7 days** is chosen by default. To sell for longer, list the token again when the listing ends. The line beneath shows the exact end in your time zone, for example "Ends Wednesday 26 November 2026 at 14:05, your time."
 
-   <Shot id="marketplace/sell/03" alt="The Listing ends control with 7 days chosen and the exact end date shown beneath" />
+   <Shot
+     id="marketplace/sell/03"
+     alt="The Listing ends control with 7 days chosen and the exact end date shown beneath"
+   />
 
 4. **Read the vote warning.** While the market holds your token, its vote pauses. The form says so before you list: **Its vote pauses while it is listed**, or **This is your last token in this tribe** if it is your only one. The vote comes back to you, or to your delegate, if you cancel or the listing ends. It goes to the buyer if the token sells. Tribes whose votes come from another source don't show this warning.
 
-   <Shot id="marketplace/sell/04" alt="The warning This is your last token in this tribe, explaining that the token's vote pauses while it is listed" />
+   <Shot
+     id="marketplace/sell/04"
+     alt="The warning This is your last token in this tribe, explaining that the token's vote pauses while it is listed"
+   />
 
 5. **Choose List for sale.** A dialog called **List your token for sale** opens. It shows two steps: **Allow the market to hold your token**, then **List for sale**. Choose **Check**. The app first checks whether the market already has your permission for this token. If you allowed it in about the last hour, the first step is marked **(already allowed)** and the dialog moves to the List step.
 
@@ -33,7 +42,10 @@ Members can sell a membership token they hold on the tribe's market. You choose 
 
 6. **Sign the Allow step.** The dialog shows what the transaction does and its network fee. This permission covers only this token, lasts about 1 hour, and doesn't list or move anything. Choose **Sign and send**, then review and sign in your wallet. When it is confirmed, the dialog says "Step 1 is confirmed. Next: list for sale." and checks the next step.
 
-   <Shot id="marketplace/sell/06" alt="The Allow step prepared, with its summary, the network fee and the Sign and send button" />
+   <Shot
+     id="marketplace/sell/06"
+     alt="The Allow step prepared, with its summary, the network fee and the Sign and send button"
+   />
 
 7. **Sign the List step.** The summary states the price, the resale fee, what you receive, and that the token's vote pauses while it is listed. Choose **Sign and send** and sign in your wallet. When it is confirmed, the dialog says "All steps are confirmed." Choose **Done**.
 
@@ -49,11 +61,17 @@ A listing's price can't be edited. To change it, the app cancels the listing and
 
 1. **Choose Change price.** Under **Your listings**, choose **Change price** on the listing. Enter the **New price**, choose when the new listing ends, then choose **Continue**.
 
-   <Shot id="marketplace/sell/09" alt="The Change the price dialog with the current price, the New price field and the Listing ends control" />
+   <Shot
+     id="marketplace/sell/09"
+     alt="The Change the price dialog with the current price, the New price field and the Listing ends control"
+   />
 
 2. **Sign each step.** The **Change the price** dialog has up to three steps: **Cancel the current listing**, **Allow the market to hold your token**, then **List for sale**. The token comes back to you first, because a token can have only one listing at a time. Moving the token ends the earlier permission, so the Allow step is usually needed again.
 
-   <Shot id="marketplace/sell/10" alt="The Change the price dialog showing three steps, with the cancel step in progress" />
+   <Shot
+     id="marketplace/sell/10"
+     alt="The Change the price dialog showing three steps, with the cancel step in progress"
+   />
 
 If you choose **Stop here** after the cancel step, the token stays in your wallet and is not listed. List it again from the sell form when you are ready. **Change price** is not available while the market is paused, but **Cancel listing** is.
 
@@ -66,17 +84,18 @@ If you allowed the market and then decide not to list, choose **Remove the marke
 <Disclosure title="Contracts, fees, and waits">
   **Allow** calls `approve` on the tribe's Token contract. It names the Marketplace contract as the spender for this one token, with an expiry about 720 ledgers ahead (about 1 hour, at one ledger every 5 seconds). Before each step, the app reads `get_approved` and `is_approved_for_all` to see whether a permission is still live, and skips Allow when it is.
 
-  **List** calls `list` on the tribe's Marketplace contract with the token, the price, the end time, and the resale fee and payment asset you reviewed. The contract refuses the listing if the market hasn't launched or is paused, the price isn't above zero, the end time has passed or is more than 180 days away, the token already has a listing, or you no longer hold the token. It also refuses it if the tribe raised the fee or changed the asset after you reviewed them, so a change can't apply to you without your consent. The contract then moves the token into its own care with `transfer_from`.
+**List** calls `list` on the tribe's Marketplace contract with the token, the price, the end time, and the resale fee and payment asset you reviewed. The contract refuses the listing if the market hasn't launched or is paused, the price isn't above zero, the end time has passed or is more than 180 days away, the token already has a listing, or you no longer hold the token. It also refuses it if the tribe raised the fee or changed the asset after you reviewed them, so a change can't apply to you without your consent. The contract then moves the token into its own care with `transfer_from`.
 
-  The fee and asset in force are stored with the listing. A later change by the tribe doesn't affect a listing that is already open.
+The fee and asset in force are stored with the listing. A later change by the tribe doesn't affect a listing that is already open.
 
-  While the Marketplace contract holds the token, it carries no vote and doesn't count towards [quorum](/reference/glossary#quorum). The vote comes back when the token returns to you.
+While the Marketplace contract holds the token, it carries no vote and doesn't count towards [quorum](/reference/glossary#quorum). The vote comes back when the token returns to you.
 
-  When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset, so on a very small price it can be zero. The tribe sets it by vote. You are paid in the listing's asset when it sells, so keep your trustline for that asset: if your wallet can't receive it, no one can buy the listing until you add the trustline again or cancel.
+When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset, so on a very small price it can be zero. The tribe sets it by vote. You are paid in the listing's asset when it sells, so keep your trustline for that asset: if your wallet can't receive it, no one can buy the listing until you add the trustline again or cancel.
 
-  The tribe's storage renewal keeps an open listing alive until it ends, and not after. A listing that ended without a sale can still be cancelled or returned to you at any time, even after the network has archived it.
+The tribe's storage renewal keeps an open listing alive until it ends, and not after. A listing that ended without a sale can still be cancelled or returned to you at any time, even after the network has archived it.
 
-  Each signature pays a Stellar network fee in XLM. Tribe Builder takes no fee. Listings, prices, and sales are public on chain as soon as they are confirmed. The app's lists read from an index, which can be a few moments behind.
+Each signature pays a Stellar network fee in XLM. Tribe Builder takes no fee. Listings, prices, and sales are public on chain as soon as they are confirmed. The app's lists read from an index, which can be a few moments behind.
+
 </Disclosure>
 
 ## If something goes wrong

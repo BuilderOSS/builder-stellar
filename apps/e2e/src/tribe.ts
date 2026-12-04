@@ -101,7 +101,9 @@ export async function fillCreateForm(page: Page, form: TribeForm) {
 
 /** The Review section's summary row for a label. */
 export function reviewRow(page: Page, label: string) {
-  return page.locator('dl dt', { hasText: new RegExp(`^${escapeRegExp(label)}$`) }).locator('xpath=following-sibling::dd[1]');
+  return page
+    .locator('dl dt', { hasText: new RegExp(`^${escapeRegExp(label)}$`) })
+    .locator('xpath=following-sibling::dd[1]');
 }
 
 const CONTRACT_ID = /C[A-Z2-7]{55}/;
@@ -177,7 +179,9 @@ export async function openSetup(page: Page, daoId: string) {
 
 /** A required step's row on the setup page. */
 export function setupStep(page: Page, title: string) {
-  return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: new RegExp(`^${escapeRegExp(title)} :`) }) });
+  return page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: new RegExp(`^${escapeRegExp(title)} :`) }) });
 }
 
 /** Artwork from the starter collection: one batch, signed by the launch admin (no upload). */
@@ -205,7 +209,9 @@ export async function mintFounders(page: Page, daoId: string, founders: { addres
   await waitForVisible(page.getByRole('heading', { name: 'Check before you sign' }), 'founder review');
   const total = founders.reduce((sum, founder) => sum + founder.tokens, 0);
   await page.getByRole('button', { name: `Sign and mint ${total} ${total === 1 ? 'token' : 'tokens'}` }).click();
-  await waitForVisible(page.getByRole('main').getByText('Founder tokens minted'), 'founder mint confirmed', { governingS: 60 });
+  await waitForVisible(page.getByRole('main').getByText('Founder tokens minted'), 'founder mint confirmed', {
+    governingS: 60
+  });
 }
 
 /** Launch from the setup page's Launch card and wait for the directory to show it live. */
@@ -220,7 +226,11 @@ export async function launchFromSetup(page: Page, daoId: string, name: string) {
   await waitForVisible(page.getByRole('heading', { name: `${name} is live` }), 'launch confirmed', { governingS: 60 });
   await waitForIndexed<{ status: string }>(
     page.request,
-    { label: 'tribe live in the directory', path: `/api/dao/${daoId}`, predicate: (body) => body.status === 'operational' },
+    {
+      label: 'tribe live in the directory',
+      path: `/api/dao/${daoId}`,
+      predicate: (body) => body.status === 'operational'
+    },
     { governingS: 0 }
   );
 }
@@ -228,14 +238,19 @@ export async function launchFromSetup(page: Page, daoId: string, name: string) {
 /** Click an Ark checkbox by its visible label (its hidden input can't take a click) and check the result. */
 export async function setCheckbox(scope: Locator, name: RegExp, checked: boolean) {
   const box = scope.getByRole('checkbox', { name });
-  if ((await box.isChecked()) !== checked) await scope.locator('label', { has: scope.page().getByRole('checkbox', { name }) }).click();
+  if ((await box.isChecked()) !== checked)
+    await scope.locator('label', { has: scope.page().getByRole('checkbox', { name }) }).click();
   if (checked) await expect(box).toBeChecked();
   else await expect(box).not.toBeChecked();
 }
 
 /** Sign out from the You sheet, switch the wallet's account, and sign in again as that account. */
 export async function switchAccount(page: Page, wallet: E2ESigner, role: string, path = '/') {
-  if (await youButton(page).isVisible().catch(() => false)) {
+  if (
+    await youButton(page)
+      .isVisible()
+      .catch(() => false)
+  ) {
     await youButton(page).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
     await waitForVisible(connectButton(page), 'signed out');

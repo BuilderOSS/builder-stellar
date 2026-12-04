@@ -12,11 +12,17 @@
 
 1. **Open Market.** Choose **Manage** in the tribe's navigation, then **Market**. The page is headed **Market settings**. The notice at the top says whether the market is open or paused, the asset prices are in, and the resale fee.
 
-   <Shot id="manage/marketplace/01" alt="The Manage the marketplace page with the notice showing the market is open, prices in XLM and the resale fee" />
+   <Shot
+     id="manage/marketplace/01"
+     alt="The Manage the marketplace page with the notice showing the market is open, prices in XLM and the resale fee"
+   />
 
 2. **Change the payment asset or the resale fee.** Under **Payment, fee and pause changes**, the last section on the page, use **Change the market payment asset** to choose the asset buyers pay in: XLM or USDC. Use **Change the resale fee** to set the fee on each resale, from 0% to 25%. The seller pays the fee, and it goes to the tribe's [Treasury](/reference/glossary#treasury). Choose **Add to proposal** on the setting you changed. Listings already open keep their asset and fee.
 
-   <Shot id="manage/marketplace/02" alt="The Change the resale fee setting with a new percentage and its Add to proposal button" />
+   <Shot
+     id="manage/marketplace/02"
+     alt="The Change the resale fee setting with a new percentage and its Add to proposal button"
+   />
 
 3. **Pause or reopen the market.** The same section shows the one that applies now. While the market is open, **Pause the market** stops sales until a vote reopens it. While it is paused, **Reopen the market** lets sales start again. Choose **Add to proposal** on it.
 
@@ -24,17 +30,29 @@
 
 4. **Propose a quick-buy pool.** A pool sells new tokens at a fixed price. Under **Propose a quick-buy pool**, fill in **Price per token**, **Tokens in the pool**, **Maximum per wallet**, **Maximum sales per period**, **Period (hours)**, and **Closes at (local time)**. Choose a closing time that leaves enough time for the vote and execution. Then choose **Add the pool to proposal**. It joins your draft as one item with two steps: raising the market's mint allowance, then opening the pool.
 
-   <Shot id="manage/marketplace/04" alt="The Propose a quick-buy pool form filled in, with the Each token sold adds a vote warning beneath it" />
+   <Shot
+     id="manage/marketplace/04"
+     alt="The Propose a quick-buy pool form filled in, with the Each token sold adds a vote warning beneath it"
+   />
 
 5. **Close or sweep a pool.** Under **Propose closing or sweeping a pool**, choose a pool from the list or enter its number in **Pool**. **Add closing to proposal** stops the pool's sales and returns the tokens it never minted to the market's mint allowance. **Add sweeping to proposal** moves a closed pool's unsold tokens to the Treasury. A pool must be closed before it can be swept.
 
-   <Shot id="manage/marketplace/05" alt="The Propose closing or sweeping a pool section with a pool selected and its two buttons" />
+   <Shot
+     id="manage/marketplace/05"
+     alt="The Propose closing or sweeping a pool section with a pool selected and its two buttons"
+   />
 
 6. **Submit the proposal.** Open your draft from **Review proposal** at the top of the page, add a title and a reason, then submit it. See [Write a proposal](/guides/proposals/write/).
 
-   <Shot id="manage/marketplace/06" alt="The proposal draft bar showing actions waiting for a vote and the Review proposal button" />
+   <Shot
+     id="manage/marketplace/06"
+     alt="The proposal draft bar showing actions waiting for a vote and the Review proposal button"
+   />
 
-<Callout title="Each token sold adds a vote" description="A pool larger than the current voting supply could let buyers outvote today's members. The pool form shows the largest share one wallet could buy. Keep pools small and the per-wallet limit low." />
+<Callout
+  title="Each token sold adds a vote"
+  description="A pool larger than the current voting supply could let buyers outvote today's members. The pool form shows the largest share one wallet could buy. Keep pools small and the per-wallet limit low."
+/>
 
 The same page also has a section for the Treasury to buy a listed token. See [Treasury purchases](/guides/marketplace/treasury-purchases/).
 
@@ -43,13 +61,14 @@ The same page also has a section for the Treasury to buy a listed token. See [Tr
 <Disclosure title="Contracts, fees, and waits">
   These actions call the tribe's Marketplace contract: `set_payment_asset`, `set_secondary_fee_bps`, `pause`, `unpause`, `open_pool`, `close_pool`, and `sweep_pool`. After launch the Treasury is the market's admin, so each call runs only as part of a proposal that passes and is executed.
 
-  The resale fee is stored in basis points, at most 2,500 (25%). A new fee or payment asset applies to listings made afterwards.
+The resale fee is stored in basis points, at most 2,500 (25%). A new fee or payment asset applies to listings made afterwards.
 
-  While the market is paused, nobody can list a token, buy a listing, open a pool, or buy from a pool. Sellers can still cancel their listings.
+While the market is paused, nobody can list a token, buy a listing, open a pool, or buy from a pool. Sellers can still cancel their listings.
 
-  A pool mints new tokens against the market's mint allowance, so the proposal raises that allowance by the pool's size before opening it. Proceeds from pool sales go to the Treasury.
+A pool mints new tokens against the market's mint allowance, so the proposal raises that allowance by the pool's size before opening it. Proceeds from pool sales go to the Treasury.
 
-  The wallet that submits each proposal step pays the Stellar network fee in XLM. Tribe Builder takes no fee. Settings, pools, and sales are public on chain.
+The wallet that submits each proposal step pays the Stellar network fee in XLM. Tribe Builder takes no fee. Settings, pools, and sales are public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

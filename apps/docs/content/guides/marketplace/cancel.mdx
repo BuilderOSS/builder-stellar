@@ -43,11 +43,12 @@ To sell at a different price, you don't need to cancel first. Use **Change price
 <Disclosure title="Contracts, fees, and waits">
   Cancelling calls `cancel` on the tribe's Marketplace contract with the token and your address. The contract checks that you are the seller, removes the listing, and moves the token back to you. No payment is made, and no resale fee is charged.
 
-  Returning a token from an ended listing calls `expire`. It works only once the end time has passed, and anyone can call it. The contract removes the listing and moves the token to the seller.
+Returning a token from an ended listing calls `expire`. It works only once the end time has passed, and anyone can call it. The contract removes the listing and moves the token to the seller.
 
-  Both calls work while the market is paused. Once the token is back in your wallet, its vote counts for you again (or for your delegate, if you have delegated). Moving the token also ends any permission you gave the market, so listing it again needs a new Allow step.
+Both calls work while the market is paused. Once the token is back in your wallet, its vote counts for you again (or for your delegate, if you have delegated). Moving the token also ends any permission you gave the market, so listing it again needs a new Allow step.
 
-  You pay the Stellar network fee in XLM. Tribe Builder takes no fee. Cancellations and returns are public on chain once confirmed. The app's lists read from an index, which can be a few moments behind.
+You pay the Stellar network fee in XLM. Tribe Builder takes no fee. Cancellations and returns are public on chain once confirmed. The app's lists read from an index, which can be a few moments behind.
+
 </Disclosure>
 
 ## If something goes wrong

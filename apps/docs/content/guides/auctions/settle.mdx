@@ -12,7 +12,10 @@ An auction doesn't finish on its own when the time runs out. Someone has to sett
 
 1. **Open the Auction page.** When the time is up, the page shows **Auction ended**, the **Winning bid**, and the time it ended. If you won, the bidder row says **You won**.
 
-   <Shot id="auctions/settle/01" alt="The Auction page after the end time, labelled Auction ended, with the winning bid and the winner" />
+   <Shot
+     id="auctions/settle/01"
+     alt="The Auction page after the end time, labelled Auction ended, with the winning bid and the winner"
+   />
 
 2. **Choose the settle button.** It reads **Settle and start the next auction**. If the tribe has paused auctions, it reads **Settle (no new auction)** instead. The help icon beside it explains what settling will do for this auction.
 
@@ -41,11 +44,12 @@ Until someone settles an ended auction, the tribe can also cancel it by proposal
 <Disclosure title="Contracts, fees, and waits">
   The button calls `settle_and_create_new` on the tribe's Auction contract, or `settle_auction` while auctions are paused. Both are open to any account, and both fail with `AuctionActive` before the end time.
 
-  Settling marks the auction as settled first, then transfers the token from the Auction contract to the winner and the winning bid to the Treasury. With no bids, the token goes to the Treasury. `settle_and_create_new` then mints the next token to the Auction contract and starts a new auction, whose end time is the current time plus the tribe's auction duration.
+Settling marks the auction as settled first, then transfers the token from the Auction contract to the winner and the winning bid to the Treasury. With no bids, the token goes to the Treasury. `settle_and_create_new` then mints the next token to the Auction contract and starts a new auction, whose end time is the current time plus the tribe's auction duration.
 
-  The app checks the live auction again before you sign. If auctions were paused or resumed since you opened the page, it stops and asks you to review, so a settle-only action never turns into one that starts a new auction.
+The app checks the live auction again before you sign. If auctions were paused or resumed since you opened the page, it stops and asks you to review, so a settle-only action never turns into one that starts a new auction.
 
-  The person who settles pays the Stellar network fee in XLM. The winner doesn't need to sign anything to receive the token. The result is public on chain once confirmed. **Past auctions** reads from an index and can be a few moments behind.
+The person who settles pays the Stellar network fee in XLM. The winner doesn't need to sign anything to receive the token. The result is public on chain once confirmed. **Past auctions** reads from an index and can be a few moments behind.
+
 </Disclosure>
 
 ## If something goes wrong

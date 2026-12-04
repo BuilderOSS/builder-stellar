@@ -35,11 +35,12 @@ A tribe's membership token is an NFT on Stellar: each token is one membership wi
 <Disclosure title="Contracts, fees, and waits">
   Minting calls `batch_mint` on the tribe's Token contract. Only the token's admin can mint this way: the launch admin during setup, and the tribe's Treasury after launch. After launch the mint runs when the proposal is executed, with the Treasury as the minter.
 
-  Each new token held by a member adds one vote to the voting supply. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count. Quorum is a share of that supply, so minting raises the votes needed for proposals made afterwards. Proposals already made keep the quorum they were created with.
+Each new token held by a member adds one vote to the voting supply. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count. Quorum is a share of that supply, so minting raises the votes needed for proposals made afterwards. Proposals already made keep the quorum they were created with.
 
-  Each transaction has a limit on the contract events it can write, which is why one mint fits up to 43 tokens to one recipient, or 18 recipients with one token each.
+Each transaction has a limit on the contract events it can write, which is why one mint fits up to 43 tokens to one recipient, or 18 recipients with one token each.
 
-  Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. Minted tokens and their owners are public on chain once confirmed.
+Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. Minted tokens and their owners are public on chain once confirmed.
+
 </Disclosure>
 
 ## If something goes wrong

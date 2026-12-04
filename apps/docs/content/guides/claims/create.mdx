@@ -14,7 +14,10 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 1. **Open Manage, then Claim lists.** The page shows the tribe's existing lists, then **Open a claim list**. Before launch, choose **Free list** under **List type**.
 
-   <Shot id="claims/create/01" alt="The Claim lists page in Manage with the Open a claim list form and Free list selected" />
+   <Shot
+     id="claims/create/01"
+     alt="The Claim lists page in Manage with the Open a claim list form and Free list selected"
+   />
 
 2. **Add who can claim.** Under **Who can claim**, drop a CSV on the box or choose **Choose a file**. To type the list instead, choose **Paste addresses instead** and enter one wallet per line, for example `GABC…,5`. A sample file is linked beside the box.
 
@@ -22,7 +25,10 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 3. **Check the preview.** The preview counts **Wallets** and **Tokens** and shows the first rows. Rows that can't be read are listed with their line numbers: fix them in the file and upload it again. If a wallet appears more than once, choose **Combine their amounts** to add them up, or fix the file.
 
-   <Shot id="claims/create/03" alt="The list preview with wallet and token totals and a notice about a wallet listed twice" />
+   <Shot
+     id="claims/create/03"
+     alt="The list preview with wallet and token totals and a notice about a wallet listed twice"
+   />
 
 4. **Set the terms.** Enter **Claims stay open for (days)**, from 1 to 365. After launch, also enter **Price per token** in the tribe's payment asset, with up to 7 decimal places. 0 makes the list free.
 
@@ -34,7 +40,10 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 6. **Sign, or finish the proposal.** Before launch, you sign twice: first to let the claims module mint the list's total, then to open the list. After launch, the list is added to your proposal draft. Finish and submit the proposal, and the list opens if members vote for it. See [Write a proposal](/guides/proposals/write/).
 
-   <Shot id="claims/create/06" alt="The new claim list card marked Open, showing it is free, its total and its closing date" />
+   <Shot
+     id="claims/create/06"
+     alt="The new claim list card marked Open, showing it is free, its total and its closing date"
+   />
 
 ## Send invitation links
 
@@ -65,21 +74,22 @@ Closing needs a claims module release that has `close_list`. Earlier releases do
 <Disclosure title="Contracts, fees, and waits">
   The app builds a merkle tree from the list in your browser. Each entry is a wallet and an amount. The full tree is published to IPFS, and only its root and IPFS link are stored on chain.
 
-  Before launch, the launch admin signs two transactions. The first is `increase_mint_allowance` on the Token, which lets the tribe's ClaimMinter mint up to the list's total. The second is `open_list` on the ClaimMinter, with the root, the IPFS link, the payment asset, a price of 0, the expiry, and the total. Lists opened before launch need the tribe's artwork to be uploaded first.
+Before launch, the launch admin signs two transactions. The first is `increase_mint_allowance` on the Token, which lets the tribe's ClaimMinter mint up to the list's total. The second is `open_list` on the ClaimMinter, with the root, the IPFS link, the payment asset, a price of 0, the expiry, and the total. Lists opened before launch need the tribe's artwork to be uploaded first.
 
-  After launch, the same two calls go into one proposal and run from the Treasury once the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
+After launch, the same two calls go into one proposal and run from the Treasury once the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
 
-  Payments for claims on a list opened after launch go to the Treasury, and a list with a price must use a Stellar Asset Contract. A launch drive is the only list whose payments are held until launch.
+Payments for claims on a list opened after launch go to the Treasury, and a list with a price must use a Stellar Asset Contract. A launch drive is the only list whose payments are held until launch.
 
-  Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches. A drive opened on ClaimMinter 0.6.0 code, which the drive keeps until launch, has no such pause.
+Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches. A drive opened on ClaimMinter 0.6.0 code, which the drive keeps until launch, has no such pause.
 
-  The tribe's storage renewal stops renewing a list once it has closed or passed its closing date. The launch drive's list is always renewed, because refunds after a failed drive need it.
+The tribe's storage renewal stops renewing a list once it has closed or passed its closing date. The launch drive's list is always renewed, because refunds after a failed drive need it.
 
-  The launch admin pays the network fees in XLM for the direct transactions. The list, its root, and every claim are public.
+The launch admin pays the network fees in XLM for the direct transactions. The list, its root, and every claim are public.
 
-  Closing a list calls `close_list` on the ClaimMinter with the list's ID. It moves the list's closing time to the current ledger time and records a `ListClosed` event with how many of the list's tokens were claimed. After launch, the Treasury makes the call when the proposal runs. Before launch, the launch admin signs it and pays the network fee. The app checks that the claims module has `close_list` by simulating the call, which signs and sends nothing.
+Closing a list calls `close_list` on the ClaimMinter with the list's ID. It moves the list's closing time to the current ledger time and records a `ListClosed` event with how many of the list's tokens were claimed. After launch, the Treasury makes the call when the proposal runs. Before launch, the launch admin signs it and pays the network fee. The app checks that the claims module has `close_list` by simulating the call, which signs and sends nothing.
 
-  Founder supply is read from the tribe's index. It counts the unclaimed tokens on open lists opened before the claims module launched, other than the launch drive, and at most the claims module's remaining mint allowance.
+Founder supply is read from the tribe's index. It counts the unclaimed tokens on open lists opened before the claims module launched, other than the launch drive, and at most the claims module's remaining mint allowance.
+
 </Disclosure>
 
 ## If something goes wrong

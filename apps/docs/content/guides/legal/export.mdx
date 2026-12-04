@@ -48,7 +48,10 @@ Tribe Builder isn't a law firm, a registered agent, or a party to any registrati
    - **More for the provider** takes an estimate of the treasury plus funding in US dollars, which both providers use to price a DAO LLC. It also takes other initial contributions, such as a domain or a social account, one per line.
    - **For DAObox's formation checklist**, for DAObox only, asks what the entity is for, what happens in an emergency, and who the entity will deal with.
 
-   <Shot id="legal/export/02" alt="The Entity step with the provider, proposed legal name, entity type and purpose filled in" />
+   <Shot
+     id="legal/export/02"
+     alt="The Entity step with the provider, proposed legal name, entity type and purpose filled in"
+   />
 
 3. **Name the people.** Under **People**:
    - Enter a **Contact name**. It is required. The email and role are optional.
@@ -60,7 +63,10 @@ Tribe Builder isn't a law firm, a registered agent, or a party to any registrati
 
 4. **Review.** The first section shows who the provider would ask to complete identity checks, under that provider's rule. **From the chain** lists what goes into the files as it is now: the membership, voting rules, treasury balances, and smart contracts. Nothing there needs filling in.
 
-   <Shot id="legal/export/04" alt="The Review step showing who the provider would verify and the facts read from the chain" />
+   <Shot
+     id="legal/export/04"
+     alt="The Review step showing who the provider would verify and the facts read from the chain"
+   />
 
 5. **Export.** Check the summary preview, then download the files:
    - **Download bundle (JSON)** is for the provider's systems.
@@ -74,15 +80,15 @@ Tribe Builder isn't a law firm, a registered agent, or a party to any registrati
 
 Every export has the same core: the tribe, its membership, its voting rules, its smart contracts, its treasury, and who would complete identity checks. The rest depends on the provider and the legal form.
 
-| Part of the files | What it is for | Included for |
-|---|---|---|
-| Entity, contact, and people | Your answers from the first two steps | Every export |
-| Tribe, membership, voting rules, contracts, and treasury | The facts read from the chain, with each contract's blockchain and address | Every export |
-| Beneficial ownership | Who would complete identity checks, and why | Every export |
-| Certificate of Formation, Exhibit A | Each contract's type, blockchain, and address. The yearly filing asks for the same list. | A Marshall Islands DAO LLC |
-| Operating agreement | The management type, official online venues, membership token, voting contract, voting weight, voting process, and initial contributions | A Marshall Islands DAO LLC |
-| Beneficial owner report and Form 1 | Which parts the export fills in, and what each person or the Representative Agent gives the provider directly | A Marshall Islands DAO LLC |
-| DAObox's formation checklist | Where decisions are made and run, the treasury and its controls, the emergency path, who the entity will deal with, and how records and storage are kept | DAObox |
+| Part of the files                                        | What it is for                                                                                                                                           | Included for               |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Entity, contact, and people                              | Your answers from the first two steps                                                                                                                    | Every export               |
+| Tribe, membership, voting rules, contracts, and treasury | The facts read from the chain, with each contract's blockchain and address                                                                               | Every export               |
+| Beneficial ownership                                     | Who would complete identity checks, and why                                                                                                              | Every export               |
+| Certificate of Formation, Exhibit A                      | Each contract's type, blockchain, and address. The yearly filing asks for the same list.                                                                 | A Marshall Islands DAO LLC |
+| Operating agreement                                      | The management type, official online venues, membership token, voting contract, voting weight, voting process, and initial contributions                 | A Marshall Islands DAO LLC |
+| Beneficial owner report and Form 1                       | Which parts the export fills in, and what each person or the Representative Agent gives the provider directly                                            | A Marshall Islands DAO LLC |
+| DAObox's formation checklist                             | Where decisions are made and run, the treasury and its controls, the emergency path, who the entity will deal with, and how records and storage are kept | DAObox                     |
 
 The export never asks for anyone's date of birth, home address, or passport. Each person gives those to the provider during the identity checks.
 
@@ -118,18 +124,19 @@ A few rules apply to both:
 <Disclosure title="Contracts, fees, and waits">
   Nothing is written on chain, and there is no fee. The page only reads.
 
-  The files include:
+The files include:
 
-  - the tribe's name, link, status (setup or live), and profile links;
-  - the token's name and symbol, minted and voting supply, member count, and token settings;
-  - the voting rules: voting delay, voting period, proposal threshold, quorum, and safety delay;
-  - every contract address with its type and blockchain, marked live or not yet live;
-  - the Treasury address and its balances, read live;
-  - the top 25 holders by tokens and by votes.
+- the tribe's name, link, status (setup or live), and profile links;
+- the token's name and symbol, minted and voting supply, member count, and token settings;
+- the voting rules: voting delay, voting period, proposal threshold, quorum, and safety delay;
+- every contract address with its type and blockchain, marked live or not yet live;
+- the Treasury address and its balances, read live;
+- the top 25 holders by tokens and by votes.
 
-  If a part fails to load, the files mark it as unknown instead of leaving it out.
+If a part fails to load, the files mark it as unknown instead of leaving it out.
 
-  The JSON follows the schema at `https://tribes.build/schemas/legal-export/v3`. Both files repeat that the export is not legal advice.
+The JSON follows the schema at `https://tribes.build/schemas/legal-export/v3`. Both files repeat that the export is not legal advice.
+
 </Disclosure>
 
 ## If something goes wrong

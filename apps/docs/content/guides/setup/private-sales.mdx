@@ -26,7 +26,10 @@ Members don't need to do anything. When you bid or buy, the app finds your walle
 - Connect the [launch admin](/reference/glossary#launch-admin) wallet and use the tribe's network.
 - For an invite list, collect the Stellar addresses to invite, one per line.
 
-<Callout title="A private tribe locks its memberships" description="If memberships could be transferred freely, an approved member could pass one to anyone. Approved wallets only turns on locked transfers, so memberships change hands only through the tribe's own sales." />
+<Callout
+  title="A private tribe locks its memberships"
+  description="If memberships could be transferred freely, an approved member could pass one to anyone. Approved wallets only turns on locked transfers, so memberships change hands only through the tribe's own sales."
+/>
 
 ## Steps
 
@@ -49,11 +52,12 @@ To add or remove wallets, publish a new list in the same form. The new list repl
 <Disclosure title="Contracts, proofs, and resales">
   The auction and the market each store a gate. A gate is Open, Members only, or an allowlist: the root of the published list, in the same format as claim lists, with an amount of 1 for every wallet. The amount marks the wallet as invited; it doesn't limit how often the wallet bids or buys. When you bid or buy, the app reads the gate, finds your wallet in the published list, checks the list against the root on chain, and sends your proof with the call. The contract checks the proof again.
 
-  The gate is checked only when you bid or buy. If the setting changes during an auction, the current top bidder keeps their place. If the tribe needs to remove them, it cancels the auction, which refunds the bid.
+The gate is checked only when you bid or buy. If the setting changes during an auction, the current top bidder keeps their place. If the tribe needs to remove them, it cancels the auction, which refunds the bid.
 
-  In a private tribe with a market, the market is the membership token's transfer agent. A member lists a membership with one signature and no separate approval, and only approved wallets can buy it. Without a gate, a locked tribe's market takes no resale listings.
+In a private tribe with a market, the market is the membership token's transfer agent. A member lists a membership with one signature and no separate approval, and only approved wallets can buy it. Without a gate, a locked tribe's market takes no resale listings.
 
-  A tribe created before private sales upgrades its auction and market by a vote first. Until then, anyone can bid and buy there.
+A tribe created before private sales upgrades its auction and market by a vote first. Until then, anyone can bid and buy there.
+
 </Disclosure>
 
 ## If something goes wrong

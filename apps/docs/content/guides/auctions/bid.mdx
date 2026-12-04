@@ -13,7 +13,10 @@ A tribe with an auction sells one membership token at a time. The highest bid wh
 
 1. **Open the Auction page.** Choose **Auction** in the tribe's navigation. The page shows the token being sold, its artwork, a **Live** label, the **Top bid** (or **Starting at** if no one has bid yet), and the time left under **Ends in**.
 
-   <Shot id="auctions/bid/01" alt="The Auction page with a live auction, the token artwork, the starting price and the time left" />
+   <Shot
+     id="auctions/bid/01"
+     alt="The Auction page with a live auction, the token artwork, the starting price and the time left"
+   />
 
 2. **Enter your bid.** Type an amount in **Your bid**. It must be at least the amount in the field's placeholder: the starting price for the first bid, or the top bid plus the tribe's minimum increase after that. Amounts can have up to 7 decimal places. **Bid the minimum** fills in the lowest amount the auction accepts.
 
@@ -27,7 +30,10 @@ A tribe with an auction sells one membership token at a time. The highest bid wh
 
 5. **Follow the auction.** While you lead, the bidder row says **You're winning**. Your bid also appears under **Bids**. New bids can take a moment to show up there.
 
-   <Shot id="auctions/bid/05" alt="The Auction page after a bid, with You're winning in the highest bidder row and the bid in the Bids list" />
+   <Shot
+     id="auctions/bid/05"
+     alt="The Auction page after a bid, with You're winning in the highest bidder row and the bid in the Bids list"
+   />
 
 ### If you're outbid
 
@@ -44,13 +50,14 @@ If the tribe paused auctions near or past the end, resuming them gives the aucti
 <Disclosure title="Contracts, fees, and waits">
   Placing a bid calls `create_bid` on the tribe's Auction contract. The call checks the amount before any payment moves: the first bid must meet the starting price (the reserve price), and each later bid must be at least the top bid plus the minimum increase. Your bid then moves from your wallet to the Auction contract, which holds it while you lead.
 
-  In the same transaction, the Auction contract sends the previous top bid back to that bidder. If that transfer fails, the amount is recorded as a pending refund for them instead, so one bidder can never block the auction.
+In the same transaction, the Auction contract sends the previous top bid back to that bidder. If that transfer fails, the amount is recorded as a pending refund for them instead, so one bidder can never block the auction.
 
-  If less time is left than the tribe's late-bid extension, the end time moves to the time of the bid plus that extension. This happens for every such bid; the contract counts the extensions but does not limit them.
+If less time is left than the tribe's late-bid extension, the end time moves to the time of the bid plus that extension. This happens for every such bid; the contract counts the extensions but does not limit them.
 
-  The payment asset is fixed once the first bid is placed. A comment can be up to 1,024 bytes.
+The payment asset is fixed once the first bid is placed. A comment can be up to 1,024 bytes.
 
-  You pay the Stellar network fee in XLM. Tribe Builder takes no fee on bids. Bids, amounts, bidders, and comments are public on chain as soon as the transaction is confirmed. The app's list of bids reads from an index, which can be a few moments behind.
+You pay the Stellar network fee in XLM. Tribe Builder takes no fee on bids. Bids, amounts, bidders, and comments are public on chain as soon as the transaction is confirmed. The app's list of bids reads from an index, which can be a few moments behind.
+
 </Disclosure>
 
 ## If something goes wrong

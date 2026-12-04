@@ -13,7 +13,10 @@ Founder tokens are the first memberships, minted to the people starting the trib
 
 1. In the launch checklist, find step 2, **Mint founder tokens**: "At least one token held by a member (not the treasury), so someone can vote once you launch." Select **Mint founder tokens** to open **Founder tokens** in **Manage**.
 
-   <Shot id="setup/founders/01" alt="The launch checklist with artwork done and the Mint founder tokens button on step 2" />
+   <Shot
+     id="setup/founders/01"
+     alt="The launch checklist with artwork done and the Mint founder tokens button on step 2"
+   />
 
 2. Under **Who gets founder tokens**, enter a **Wallet address** and the number of **Tokens** for each founder. Select **Add a founder** for another row. To fill the table from a file, select **Import a CSV**. **Download a sample** shows the format.
 
@@ -27,11 +30,17 @@ Founder tokens are the first memberships, minted to the people starting the trib
 
    <Shot id="setup/founders/04" alt="The Check before you sign list with each wallet and its number of tokens" />
 
-   <Callout title="Minting can't be undone" description="Once minted, founder tokens belong to those wallets and carry votes. Check every address and amount before you sign." />
+   <Callout
+     title="Minting can't be undone"
+     description="Once minted, founder tokens belong to those wallets and carry votes. Check every address and amount before you sign."
+   />
 
 5. Select **Sign and mint**, which shows the number of tokens, and approve it in your wallet. When it confirms, the page shows **Founder tokens minted** with the transaction. To add more founders, select **Mint for more founders**.
 
-   <Shot id="setup/founders/05" alt="The Founder tokens minted message with the transaction and the Mint for more founders button" />
+   <Shot
+     id="setup/founders/05"
+     alt="The Founder tokens minted message with the transaction and the Mint for more founders button"
+   />
 
 6. Return to the checklist. **Mint founder tokens** is marked done and shows how many tokens are minted. Its button changes to **Mint more**.
 
@@ -42,11 +51,12 @@ Founder tokens are the first memberships, minted to the people starting the trib
 <Disclosure title="Contracts, fees, and waits">
   **Sign and mint** sends one transaction to the tribe's membership token contract. It mints the tokens to each wallet in one batch. As each token is minted, the artwork and profile contract picks its traits from the layers.
 
-  The limit per transaction comes from the network's limit on event data in one transaction. Each token and each wallet adds to it, which is why one transaction holds up to 43 tokens for one wallet or 18 wallets with one token each.
+The limit per transaction comes from the network's limit on event data in one transaction. Each token and each wallet adds to it, which is why one transaction holds up to 43 tokens for one wallet or 18 wallets with one token each.
 
-  You pay the Stellar network fee, which your wallet shows before you sign. Once confirmed, anyone can see who holds each token.
+You pay the Stellar network fee, which your wallet shows before you sign. Once confirmed, anyone can see who holds each token.
 
-  At launch, the factory contract (the Manager) checks that the tribe has at least one vote. Tokens held by the treasury or by a module do not count. After launch, new tokens come from the tribe's modules or from a proposal.
+At launch, the factory contract (the Manager) checks that the tribe has at least one vote. Tokens held by the treasury or by a module do not count. After launch, new tokens come from the tribe's modules or from a proposal.
+
 </Disclosure>
 
 ## If something goes wrong
