@@ -1,4 +1,6 @@
 import { securityHeaderRules } from './security-headers.mjs';
+// Written by codegen from sites/*/site.json (scripts/generate-site-registry.mjs).
+import { SITE_DOMAIN_ORIGINS, SITE_IMAGE_ORIGINS } from './src/config/site-origins.generated.mjs';
 
 // The public site (see src/lib/site.ts). NEXT_PUBLIC_SITE_URL overrides it per deployment.
 const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://tribes.build');
@@ -32,7 +34,17 @@ const nextConfig = {
       { protocol: 'https', hostname: SITE_URL.hostname, pathname: '/images/**' },
       { protocol: 'https', hostname: SITE_URL.hostname, pathname: '/api/render/**' },
       { protocol: 'https', hostname: LEGACY_HOST, pathname: '/images/**' },
-      { protocol: 'https', hostname: LEGACY_HOST, pathname: '/api/render/**' }
+      { protocol: 'https', hostname: LEGACY_HOST, pathname: '/api/render/**' },
+      // Sites' custom domains serve the same files as the site; image hosts a site lists serve any
+      // path (docs/WHITE_LABEL_SITES.md).
+      ...SITE_DOMAIN_ORIGINS.flatMap((origin) =>
+        ['/images/**', '/api/render/**'].map((pathname) => ({
+          protocol: 'https',
+          hostname: new URL(origin).hostname,
+          pathname
+        }))
+      ),
+      ...SITE_IMAGE_ORIGINS.map((origin) => ({ protocol: 'https', hostname: new URL(origin).hostname }))
     ]
   },
   // Baseline security headers on every response (security-headers.mjs); pages also get a

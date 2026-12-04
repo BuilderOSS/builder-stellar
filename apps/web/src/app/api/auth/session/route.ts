@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * on load); a session past its absolute limit reads as signed out.
  */
 export async function GET(request: Request) {
-  const rateLimitResponse = enforceAuthRateLimit(request, 'session', 120);
+  const rateLimitResponse = await enforceAuthRateLimit(request, 'session', 120);
   if (rateLimitResponse) return rateLimitResponse;
 
   const session = await getAuthSession();

@@ -11,6 +11,8 @@ import { matchesSep10Transaction } from '@/lib/auth/sep10-proof';
 import {
   AuthError,
   authErrorResponse,
+  AuthStoreUnavailableError,
+  authStoreUnavailableResponse,
   claimAuthChallenge,
   consumeAuthChallenge,
   getAuthSession,
@@ -33,7 +35,7 @@ const verifySchema = z.object({ signedTxXdr: z.string().min(1) });
 export async function POST(request: Request) {
   const crossSite = rejectCrossSiteRequest(request);
   if (crossSite) return crossSite;
-  const rateLimitResponse = enforceAuthRateLimit(request, 'sep10-verify', 10);
+  const rateLimitResponse = await enforceAuthRateLimit(request, 'sep10-verify', 10);
   if (rateLimitResponse) return rateLimitResponse;
 
   let claimedChallenge: string | undefined;
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
     }
 
     const challengeId = createHash('sha256').update(challenge.xdr).digest('hex');
-    const claim = claimAuthChallenge(challengeId, expiresAt);
+    const claim = await claimAuthChallenge(challengeId, expiresAt);
     if (!claim.success) {
       throw new AuthError(
         'NO_CHALLENGE',
@@ -105,14 +107,14 @@ export async function POST(request: Request) {
       request
     );
     await session.save();
-    consumeAuthChallenge(claimedChallenge);
+    await consumeAuthChallenge(claimedChallenge);
 
     return NextResponse.json(
       { authenticated: true, address: parsed.clientAccountID, authMethod: 'sep10' },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
-    if (claimedChallenge) releaseAuthChallenge(claimedChallenge);
+    if (claimedChallenge) await releaseAuthChallenge(claimedChallenge);
     if (error instanceof AccountLookupError)
       return NextResponse.json(
         { code: 'ACCOUNT_LOOKUP_UNAVAILABLE', message: error.message },
@@ -124,6 +126,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    if (error instanceof AuthStoreUnavailableError) return authStoreUnavailableResponse();
     if (error instanceof AuthError) return authErrorResponse(error);
     console.error('SEP-10 verification failed:', error instanceof Error ? error.message : 'unknown error');
     return NextResponse.json({ message: 'Unable to verify SEP-10 wallet authentication.' }, { status: 422 });

@@ -59,7 +59,7 @@ pub struct BidPlaced {
 
 /// An auction settled: the token went to `winner` and `amount` to the
 /// Treasury, or the token went to the Treasury when `winner` is `None`.
-#[contractevent]
+#[contractevent(sparse = false)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuctionSettled {
     #[topic]

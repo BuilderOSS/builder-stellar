@@ -103,7 +103,7 @@ A launch admin can open the DAO's launch as an assurance drive: `manager.open_as
 Tokens held by the DAO's Treasury and its non-voting modules (Auction, Marketplace) carry no votes. The token reads custody from its registry (`non_voting`) and maps them to "no holder" in OpenZeppelin's `transfer_voting_units`: moving a token into one of them burns its voting unit and removes it from the `TotalSupply` checkpoint; moving it out mints the unit again for the receiver's delegate. Consequences:
 
 - The Governor's quorum (`ceil(voting_supply_at_snapshot * quorum_bps / 10_000)`) and the proposal-threshold check use the voting-capable supply. `propose` caps the threshold at that supply (never below 1), so a supply below the threshold never blocks proposals: the proposer then needs every vote. `votes_needed_to_propose()` returns that requirement; a Governor without the view (0.5.0 and earlier) has no cap. Unsold auction tokens piling up in the Treasury, the token on auction and escrowed listings never raise the quorum, so governance cannot drift into a permanent quorum lock. The quorum is at most 5,000 basis points (`common::MAX_QUORUM_BPS`, 50%): only For and Abstain votes count toward it, so at a higher quorum members who never vote could block every proposal, including one that lowers it. A higher quorum stored by an earlier release is kept until changed.
-- System holders are never auto-delegated. The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 5002), and a non-voting module's own tokens carry no votes. A system holder calling `delegate` moves no votes, because it holds no voting units.
+- System holders are never auto-delegated. The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), and a non-voting module's own tokens carry no votes. A system holder calling `delegate` moves no votes, because it holds no voting units.
 - A holder whose token is escrowed in the Marketplace loses that vote until the token returns (cancel/expire) or is bought (the buyer's delegate gains it). The holder's delegation itself is unchanged.
 - Nobody can delegate *to* DAO custody (the Treasury or a non-voting module): `delegate` fails `DelegateNotMember` (7221), whatever the membership switches. Votes delegated there would count toward quorum but could be cast only by proposal, or never. A delegation made before its delegatee became custody stays until the holder changes it; those units belong to a voting-capable holder and stay in the voting supply.
 - Votes are read at the ledger before `propose`, and the quorum is fixed when the proposal is created from the voting supply and rate at that moment (stored on the proposal; [STORAGE_DIET.md](STORAGE_DIET.md), D33), so later transfers, listings, mints or rate changes never change a proposal's weights or quorum. Votes, the quorum supply and the threshold cap are all read at the previous ledger, so tokens minted in the proposing ledger count toward none of them.
@@ -112,7 +112,7 @@ These behaviours are covered by `contracts/token` (`delegation_security`, `nobod
 
 ## Governance execution path
 
-1. Proposal functions (`propose`, `cast_vote`, `queue`) run on the Governor. `propose` emits OpenZeppelin `ProposalCreated` and `ProposalScheduled { vote_start, vote_end, snapshot_ledger, quorum_votes }`. It refuses a proposal from the Treasury, an action aimed at the Governor's own `consume` (`CannotConsume`, 7516), and mints that could not all execute together (`MintsTooLarge`, 7517; see [Batch minting](#batch-minting)). It then calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` without running anything (the order of `authorize` actions, each tree, the self-call allowlist and argument shapes, no `consume`), and fails with the Treasury's own error, so a proposal the Treasury would always refuse never reaches a vote. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519); the web app adds the suffix to every proposal. The proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 5009).
+1. Proposal functions (`propose`, `cast_vote`, `queue`) run on the Governor. `propose` emits OpenZeppelin `ProposalCreated` and `ProposalScheduled { vote_start, vote_end, snapshot_ledger, quorum_votes }`. It refuses a proposal from the Treasury, an action aimed at the Governor's own `consume` (`CannotConsume`, 7516), and mints that could not all execute together (`MintsTooLarge`, 7517; see [Batch minting](#batch-minting)). It then calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` without running anything (the order of `authorize` actions, each tree, the self-call allowlist and argument shapes, no `consume`), and fails with the Treasury's own error, so a proposal the Treasury would always refuse never reaches a vote. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519); the web app adds the suffix to every proposal. The proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 4209).
 2. Anyone calls `treasury.execute(targets, functions, args, description_hash)`. Authority comes from the proposal.
 3. The Treasury calls `governor.consume(...)`, which requires the Treasury's auth, checks the proposal is Queued, past its ETA (`ProposalNotReady`, 7513) and unexpired, marks it Executed and emits `ProposalExecuted`.
 4. The Treasury dispatches each action in order and emits one `Execute` event per action:
@@ -263,7 +263,7 @@ Every project error code is unique across contracts. Each crate owns a block of 
 | 7200 | token |
 | 7300 | metadata |
 | 7400 | auction |
-| 7500 | governor (custom; OpenZeppelin governor lifecycle errors keep their 5000s codes) |
+| 7500 | governor (custom; OpenZeppelin governor lifecycle errors keep their own codes: 4200s from 0.7.0, 5000s before) |
 | 7600 | treasury |
 | 7700 | marketplace |
 | 7800 | minter |
@@ -341,9 +341,14 @@ local development over HTTP. Both are `HttpOnly` and `SameSite=Lax`. A session e
 (`GET /api/auth/session`) re-issues it, at most every 15 minutes, so a session in use
 continues, but every session ends 3 days after sign-in. Only that route re-issues the
 cookie, because a response to a request sent before a logout could otherwise restore
-the session. The server keeps no list of sessions, so one session can't be revoked on
-its own: logout clears the cookie in that browser, and a copy taken earlier stays valid
-until one of those limits. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
+the session. Each sign-in puts a random session id in the cookie, and the server checks
+a list of revoked sessions on every request that reads the session. Logout revokes its
+session before it clears the cookie, and an operator can revoke one session id, or every
+session an account signed in before then (`pnpm sessions`). With the shared store
+([the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)),
+a revoked session stops working on every server instance; with the memory store, only on
+the instance that revoked it, so elsewhere a copy of the cookie taken earlier stays valid
+until one of those limits. If the list can't be read, the session counts as not revoked. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
 as `{"2":"<new>","1":"<old>"}`. New cookies are sealed with the highest number and
 cookies sealed with any listed number still open, so adding a higher number rotates the
 secret without signing anyone out. Removing a number ends every session sealed with it,
@@ -379,14 +384,20 @@ come from the same server response, and time bounds are left to the server, so a
 browser with a wrong clock can still sign in. Every transaction the wallet signs
 passes the fee guard, which also refuses a transaction whose fee it can't read.
 
-Challenge replay bookkeeping and the sign-in rate limits are kept in each server
-instance's memory. There is no shared store: another instance doesn't see a used
-challenge or a client's count, so the limits slow a client down rather than cap the
-deployment. Every in-process store is bounded: the rate limits and upload counts at about
+Challenge replay bookkeeping and the sign-in rate limits are kept in a store with two
+implementations: each server instance's memory, the default, and the appdata database,
+which every instance shares once `APP_WRITER_DATABASE_URL` is set and appdata migration
+0002 and its grants are applied. In memory, another instance doesn't see a used challenge
+or a client's count, so the limits slow a client down rather than cap the deployment;
+shared, a used challenge is known everywhere and a limit holds for the deployment. When
+the shared store can't be reached, the rate limits count in memory, sign-in refuses with
+503 rather than check a challenge it can't record, and uploads refuse with 503. Every
+in-process store is bounded: the rate limits and upload counts at about
 10,000 entries, the read cache at 2,000 entries and an estimated 128 MB, and challenge
 replay by the challenge's 5-minute expiry (see
 [the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). Sign-in deletes the challenge from the cookie it returns, so a replay needs
-the older cookie, within the challenge's 5 minutes, on another instance. The limits
+the older cookie, within the challenge's 5 minutes, on another instance (with the memory
+store). The limits
 count per client address, read from one trusted header: `x-vercel-forwarded-for` on
 Vercel, or the header named in `TRUSTED_CLIENT_IP_HEADER` behind another proxy. The
 app reads the last address in that header, the one the nearest proxy added, so name a
@@ -457,7 +468,9 @@ timed-out lookup refuses, it never passes; an unfunded result is remembered for 
 minute). A key costs nothing; a funded account holds the base reserve on mainnet, but
 on testnet Friendbot funds accounts for free, so there the funded check costs an
 abuser one Friendbot call per key and the limits are per account. There is no
-deployment-wide upload budget, and the checks and counts are per server instance.
+deployment-wide upload budget unless `UPLOAD_BUDGET_PER_HOUR` is set (then
+`generate-jwt` and `pinata-url` together start at most that many uploads an hour), and the
+counts are per server instance until the shared store is set up.
 Upload tokens name the account they were issued to and only that account completes
 them, until they expire (they are not single-use). `complete` and `pin-cid` only read:
 the CID must be a file already in the operator's account (Pinata's file list), and
@@ -498,7 +511,11 @@ each response. Scripts run only with that nonce (`'strict-dynamic'` lets them lo
 chunks), so markup injected into a page can't run script. The policy also lists the hosts the
 app and its wallets use for images, connections, and frames: the IPFS gateways, this site, the
 production site (tribes.build and its `www` host), the old host, Stellar RPC and Horizon, Pinata
-uploads, the wallet icons, WalletConnect, and Albedo. It covers the wallets
+uploads, the wallet icons, WalletConnect, and Albedo. It also lists the origins white-label sites
+add, which codegen derives from `sites/*/site.json`: each site's custom domain and `imageOrigins`
+for images, and its `connectOrigins` for connections ([white-label sites](WHITE_LABEL_SITES.md),
+"Custom domains and origins"). Today every site is on `*.showcase.tribes.build`, so none are
+added. It covers the wallets
 `apps/web/src/lib/wallet-kit.ts` registers: the kit's default modules and WalletConnect. Trezor,
 HOT, and Ledger are not offered, so their hosts are not listed; adding one of them means adding
 the hosts it loads. Albedo signs in a popup, which the page policy does not govern. Reading the
@@ -541,8 +558,8 @@ their messages. `/api/health` returns how many Goldsky pipeline errors there are
 (`pipeline.error_count`), not their text. This applies to every API route except sign-in
 (`/api/auth/*`) and uploads (`/api/pinata/*`, `/api/uploads/*`).
 
-These routes are limited per client address, per server instance, with the same bookkeeping as
-sign-in (`apps/web/src/lib/api-rate-limit.ts`):
+These routes are limited per client address, per server instance until the shared store is set
+up and then for the deployment, with the same bookkeeping as sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 
 | Routes | Limit |
 | --- | --- |
@@ -550,7 +567,7 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
-| Name lookups and name ownership (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
+| Name lookups and the connected account's name (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
 Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
@@ -625,12 +642,31 @@ pointed elsewhere after the draft cannot change where a proposal sends anything.
   exchange's shared account would not reach the person.
 
 Results are cached per server instance for 2 minutes; failures are not cached and answer
-`unavailable`. There is no reverse lookup: the app never shows a name in place of an address.
+`unavailable`.
 
-`GET /api/names/owner?address=` reads the name NFT's `balance` (`nameNft` in `config/names.ts`)
-and says only whether the address owns a name, never which one. The You sheet uses it to show
-its "Get a .xlm name" link only to addresses that own none; the link stays hidden while the
-check loads or if it fails. The answer is cached for 10 minutes.
+**Your own name, in place of your address.** `GET /api/names/owner?address=[&token=]` returns
+the `.xlm` name the top bar and the You sheet show for the connected account
+(`apps/web/src/lib/names/owned-names.ts`). The registry has no usable reverse lookup: its
+reverse registrar still reads the retired V1 registry. So the lookup goes through the name NFT
+(`nameNft` in `config/names.ts`), which stores each token's node, and the registry record at that
+node, which holds the name. A name shows for an address only when the address **owns its NFT**
+and the name **points to the address**, has not expired, and its record names that token.
+Pointing alone proves nothing, since anyone can point a name they own at someone else's address.
+
+- The first lookup for an address reads its NFT balance; if it is above zero, the owner of every
+  token is read (a few hundred keys, in batches of 200) and the oldest qualifying name is chosen.
+  The owners are cached for an hour, and read again sooner when an address's live balance
+  disagrees with them (it bought, sold or burned a name), at most every 30 seconds.
+- The browser remembers the name it was shown and sends its token as `token` next time. The
+  server checks only that token (owner, then record) and keeps the name while it still holds;
+  otherwise it falls back to the first lookup. The hint is never trusted: a token the address does
+  not own is ignored.
+- Off mainnet, a contract address (C…) never has a name, as with forward lookups.
+- Answers are cached per server instance for 2 minutes. A failed read returns 503 and is not
+  cached; the app then shows the short address.
+
+The You sheet shows its "Get a .xlm name" link only once the lookup has answered with no name; it
+stays hidden while the lookup loads or if it fails.
 
 `.xlm` always means Soroban Domains. XLM Domains (xlm.domains) keeps a separate list of `.xlm`
 names, some of which point elsewhere, and serves them by federation as `name*xlm.domains`, so

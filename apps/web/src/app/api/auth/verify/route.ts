@@ -6,6 +6,8 @@ import { enforceAuthRateLimit } from '@/lib/auth/rate-limit';
 import {
   AuthError,
   authErrorResponse,
+  AuthStoreUnavailableError,
+  authStoreUnavailableResponse,
   claimAuthChallenge,
   consumeAuthChallenge,
   getAuthAppName,
@@ -34,7 +36,7 @@ const verifySchema = z.object({
 export async function POST(request: Request) {
   const crossSite = rejectCrossSiteRequest(request);
   if (crossSite) return crossSite;
-  const rateLimitResponse = enforceAuthRateLimit(request, 'verify', 10);
+  const rateLimitResponse = await enforceAuthRateLimit(request, 'verify', 10);
   if (rateLimitResponse) return rateLimitResponse;
 
   let claimedNonce: string | undefined;
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
     if (!challenge || challenge.method !== 'sep53') {
       throw new AuthError('NO_CHALLENGE', 'Authentication challenge is missing or already consumed.');
     }
-    const claim = claimAuthChallenge(challenge.nonce, Date.parse(challenge.expiresAt));
+    const claim = await claimAuthChallenge(challenge.nonce, Date.parse(challenge.expiresAt));
     if (!claim.success) {
       throw new AuthError(
         'NO_CHALLENGE',
@@ -77,14 +79,14 @@ export async function POST(request: Request) {
 
     startSessionAccount(session, { address: body.data.address, network: network.name, authMethod: 'sep53' }, request);
     await session.save();
-    consumeAuthChallenge(claimedNonce);
+    await consumeAuthChallenge(claimedNonce);
 
     return NextResponse.json(
       { authenticated: true, address: body.data.address, authMethod: 'sep53' },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
-    if (claimedNonce) releaseAuthChallenge(claimedNonce);
+    if (claimedNonce) await releaseAuthChallenge(claimedNonce);
     if (error instanceof AccountLookupError) {
       return NextResponse.json(
         { code: 'ACCOUNT_LOOKUP_UNAVAILABLE', message: error.message },
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
     if (error instanceof SyntaxError) {
       return NextResponse.json({ code: 'INVALID_MESSAGE', message: 'Invalid authentication proof.' }, { status: 400 });
     }
+    if (error instanceof AuthStoreUnavailableError) return authStoreUnavailableResponse();
     if (error instanceof AuthError) return authErrorResponse(error);
     console.error('Auth verification failed:', error instanceof Error ? error.message : 'unknown error');
     return NextResponse.json({ message: 'Unable to verify wallet authentication.' }, { status: 500 });

@@ -10,7 +10,7 @@ This folder is the documentation package for an external security audit of the T
 | [STATE_MACHINES.md](STATE_MACHINES.md) | Diagrams, with transitions and guards, for the module lifecycle (Setup, handoff, Live), proposals, the assurance drive and claim lists, the auction, listings, quick-buy pools, and NQG epochs |
 | [INVARIANTS.md](INVARIANTS.md) | The properties the code must keep, each linked to the tests that check it, with missing tests marked |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Accepted, documented behaviours, so they are not reported as new findings |
-| [THREAT_MODEL.md](THREAT_MODEL.md) | The app and indexer tier: what a session proves, the cost of uploads, the indexer's trust in outside modules, the `goldsky_writer` role, per-instance replay and rate-limit state, what the app re-reads from chain, the response headers and server-side fetches, and what the wallet shows |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | The app and indexer tier: what a session proves, the cost of uploads, the indexer's trust in outside modules, the `goldsky_writer` role, replay, rate-limit, and revocation state (per instance, or shared), what the app re-reads from chain, the response headers and server-side fetches, and what the wallet shows |
 | [SCOPE_LETTER.md](SCOPE_LETTER.md) | A template for the letter that agrees the scope with the audit firm |
 
 ## For auditors

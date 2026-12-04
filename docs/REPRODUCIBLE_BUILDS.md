@@ -13,7 +13,7 @@ published, how to verify one, and what has been checked so far.
 | Build image | `rust:1.95.0-slim-trixie`, by index digest, on `linux/amd64` | [`docker/wasm-build/Dockerfile`](../docker/wasm-build/Dockerfile) |
 | Stellar CLI | 28.0.0, the release archive checked by sha256 | the Dockerfile and [`ci.yml`](../.github/workflows/ci.yml) |
 | Rust dependencies | `Cargo.lock`; every build runs with `--locked` | [`Cargo.lock`](../Cargo.lock) |
-| OpenZeppelin `stellar-contracts` | git commit `fbfde38` | [OpenZeppelin pin](OPENZEPPELIN_PIN.md) |
+| OpenZeppelin `stellar-contracts` | the `v0.8.0` tag (commit `ddc327e`), with soroban-sdk 28.0.0 | [OpenZeppelin pin](OPENZEPPELIN_PIN.md) |
 | Compiler settings | the release profile | [`Cargo.toml`](../Cargo.toml) |
 
 `scripts/wasm-build.test.mjs` fails if `rust-toolchain.toml` and the image name different Rust
