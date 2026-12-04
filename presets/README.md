@@ -9,6 +9,7 @@ site template that fit together. See
 | `market-public/` | Marketplace (quick-buy pools), plus claim lists for founders | Only members can be delegates | Proposals, Market, Claims, Treasury, and Members |
 | `auctions-public/` | Auction, plus the market for resale | All off | Proposals, Auction, Market, Treasury, and Members |
 | `invite-only/` | Claim lists (free, by invitation) | Transfers locked, only members can be delegates, recovery by vote | Members-only; Proposals, Join (claims), Treasury, and Members |
+| `nqg/` | Votes are NQG scores (`governance.nqg`); claim lists by invitation | Transfers locked (NQG needs it), only members can be delegates | Proposals, Join (claims), Treasury, and Members, with an indigo theme and logo |
 
 Each folder holds:
 
@@ -18,6 +19,13 @@ Each folder holds:
   assets, and (for `auctions-public`) the auction terms before creating a tribe from it. Check it with `pnpm deploy:dao --validate-only <file>`.
 - `site/site.json`: the site, in the `sites/*/site.json` format. Copy the folder to `sites/<id>/` and
   set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address).
+
+The `nqg` preset differs in three ways. Its site template also has a `theme.json` and `assets/`. Its
+`daoId` names the Builder Auctions tribe until you set it, because no NQG showcase tribe exists yet; the
+other templates name their own showcase tribes. And its `dao.json` names the NQG contract that supplies
+scores (`governance.nqg.source`): the founders need scores in that contract's current round before the
+first copy, and the tribe launches only once a copied round counts
+([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
 
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.
 The showcase sites in `sites/` (`market`, `auctions`, and `club`) were made from these presets.

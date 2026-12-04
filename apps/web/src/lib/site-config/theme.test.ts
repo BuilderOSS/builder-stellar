@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { semanticTokens } from '@builder-stellar/design-tokens';
@@ -118,6 +118,23 @@ describe('contrast', () => {
       expect(themeContrastProblems(site.theme)).toEqual([]);
     }
   );
+});
+
+// A preset's site template may carry a theme, copied with it to sites/<id>/, so it must pass too.
+describe('preset themes', () => {
+  const presets = resolve(__dirname, '../../../../../presets');
+  const themes = readdirSync(presets, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(resolve(presets, entry.name, 'site/theme.json')))
+    .map((entry) => [entry.name, JSON.parse(readFileSync(resolve(presets, entry.name, 'site/theme.json'), 'utf8'))]);
+
+  it('include the nqg preset', () => {
+    expect(themes.map(([name]) => name)).toContain('nqg');
+  });
+
+  it.each(themes)('%s is a valid theme that meets every contrast pair', (_name, raw) => {
+    const theme = siteThemeSchema.parse(raw);
+    expect(themeContrastProblems(theme)).toEqual([]);
+  });
 });
 
 // The showcase sites demonstrate theming, so each must look like itself: its own canvas and primary
