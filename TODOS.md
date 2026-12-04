@@ -173,6 +173,23 @@
 **Priority:** P3
 **Depends on:** the showcase sites (presets PR)
 
+### NQG showcase site
+
+**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, plus a `presets/nqg/` preset (`dao.json` with `governance.nqg`, a site template, and its own theme and logo) and a walkthrough, W21, like W18 to W20.
+
+**Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. It can't be built yet: the preset and site must name a real NQG contract and a real tribe, and the showcase tribes live on the production Manager, which gets the NqgVotes adapter only in release 2 (`docs/plans/release-main-2.md`).
+
+**Context:**
+- The NQG contract that supplies scores comes from `scripts/nqg-demo.mjs` (SCF's governance contract, seeded with SCF's example scores). It is one testnet contract, usable by tribes on either Manager.
+- The tribe needs locked transfers (`VoteSourceNeedsLockedToken`), founders minted before the first score copy, an activation delay of at least voting delay + voting period + queue delay + 1 day, and its scores brought in before it can launch (the keeper script or the launch checklist; see the [vote sources guide](apps/docs/content/concepts/vote-sources.mdx)).
+- Site: public, sections Proposals, Join (claims), Treasury, and Members; an indigo theme that opens in dark (market is light, auctions dark, club system). `theme.test.ts` requires every showcase site to differ from Warm Ink and from each other, and to have its own logo.
+- Rehearse on the dev Manager first (0.6.0 and NqgVotes are live there), checked locally with a dev-only site entry, before the production tribe.
+- Then add the public host to the Vercel project and WalletConnect, as for the other showcase sites.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** release 2 (NqgVotes on the production Manager)
+
 ### Custom-domain origins from the site registry
 
 **What:** Derive the origins a site host needs from `sites/*/site.json`: the CSP `connect-src` in `apps/web/src/lib/content-security-policy.ts`, `images.remotePatterns` in `apps/web/next.config.mjs`, and the WalletConnect project's allowed origins.

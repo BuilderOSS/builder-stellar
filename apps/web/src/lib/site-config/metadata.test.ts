@@ -91,7 +91,7 @@ describe('rootMetadata', () => {
 });
 
 describe('rootViewport', () => {
-  it("follows the site's canvas in each appearance", () => {
+  it("follows the site's canvas in each appearance, by the device's setting", () => {
     expect(rootViewport(SITE).themeColor).toEqual([
       { media: '(prefers-color-scheme: dark)', color: hex('0E1714') },
       { media: '(prefers-color-scheme: light)', color: hex('EEF4F1') }

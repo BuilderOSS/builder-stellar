@@ -98,6 +98,11 @@ export const NAV: DocSection[] = [
         summary: 'Token-weighted votes, NQG scores, and other approved vote sources.'
       },
       {
+        slug: 'concepts/white-label-sites',
+        title: 'White-label sites',
+        summary: 'One tribe on its own website: what it shows, signing in, and members-only sites.'
+      },
+      {
         slug: 'concepts/upgrades',
         title: 'Upgrades',
         summary: 'Upgradability, the Manager, upgrade notices, revocation, and who decides.'

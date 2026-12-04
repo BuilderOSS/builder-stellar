@@ -117,7 +117,8 @@ export function contrastRatio(foreground: string, background: string): number {
 }
 
 /**
- * The text and background pairs DESIGN.md relies on, with the WCAG AA ratio each must reach. Body
+ * The text and background pairs DESIGN.md relies on, with the ratio each must reach (WCAG AA, 4.5:1,
+ * for text; 3:1 for a filled button against the page). Body
  * and secondary text sit on canvas, surface and raised; links and active states use signal on the
  * page and its cards; filled buttons put primary.fg on primary.
  */
@@ -130,10 +131,12 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ text: string; on: string; min: numb
   { text: 'signal', on: 'surface', min: 4.5 },
   { text: 'ink', on: 'hover', min: 4.5 },
   { text: 'primary.fg', on: 'primary', min: 4.5 },
-  { text: 'primary.fg', on: 'primary.hover', min: 4.5 }
+  { text: 'primary.fg', on: 'primary.hover', min: 4.5 },
+  // House rule: a filled button stands out from the page canvas (3:1, after WCAG 1.4.11).
+  { text: 'primary', on: 'canvas', min: 3 }
 ];
 
-/** Every pair in a theme (merged over Warm Ink) that misses AA, in either appearance. */
+/** Every pair in a theme (merged over Warm Ink) that misses its ratio, in either appearance. */
 export function themeContrastProblems(theme: SiteTheme | null | undefined): string[] {
   const problems: string[] = [];
   for (const mode of ['light', 'dark'] as const) {

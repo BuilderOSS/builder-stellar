@@ -2,6 +2,7 @@ import { appliedTheme, expect, expectNoHorizontalScroll, test } from '../src/fix
 import {
   expectCleanLinks,
   expectDefaultAppearance,
+  expectSiteBranding,
   expectSiteColours,
   navLink,
   PLATFORM_ONLY_PATHS,
@@ -24,10 +25,11 @@ const other = showcaseSite('market');
 test.describe('W19 auctions site', { tag: '@sites' }, () => {
   test.skip(!SITES_REACHABLE, 'Site walkthroughs need a local build: *.localhost hosts do not reach a preview.');
 
-  test('uses Warm Ink, as it has no theme.json', async ({ page, browser, theme }) => {
+  test('uses its theme.json colours (copper, opening in dark)', async ({ page, browser, theme }) => {
     await page.goto(siteUrl(site, '/'));
     expect(await appliedTheme(page)).toBe(theme);
     await expectSiteColours(page, site);
+    await expectSiteBranding(page, site);
     await expectDefaultAppearance(browser, site);
   });
 

@@ -2,6 +2,7 @@ import { appliedTheme, expect, expectNoHorizontalScroll, test } from '../src/fix
 import {
   expectCleanLinks,
   expectDefaultAppearance,
+  expectSiteBranding,
   expectSiteColours,
   navLink,
   pageHrefs,
@@ -31,6 +32,7 @@ test.describe('W18 market site', { tag: '@sites' }, () => {
     await page.goto(siteUrl(site, '/'));
     expect(await appliedTheme(page)).toBe(theme);
     await expectSiteColours(page, site);
+    await expectSiteBranding(page, site);
     await expectDefaultAppearance(browser, site);
   });
 

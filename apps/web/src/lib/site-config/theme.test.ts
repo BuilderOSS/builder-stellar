@@ -100,7 +100,7 @@ describe('contrast', () => {
     expect(contrastRatio(hex('00000000'), WHITE)).toBeCloseTo(1, 5);
   });
 
-  it('Warm Ink itself meets AA for every pair', () => {
+  it('Warm Ink itself meets every pair', () => {
     expect(themeContrastProblems(undefined)).toEqual([]);
   });
 
@@ -111,8 +111,46 @@ describe('contrast', () => {
   });
 
   // Every site in sites/ must stay readable in both appearances, merged over Warm Ink. A palette
-  // that misses AA fails here, and so fails CI, rather than shipping an unreadable site.
-  it.each(registeredSites().map((site) => [site.id, site] as const))('site %s meets WCAG AA', (_id, site) => {
-    expect(themeContrastProblems(site.theme)).toEqual([]);
+  // that misses a pair fails here, and so fails CI, rather than shipping an unreadable site.
+  it.each(registeredSites().map((site) => [site.id, site] as const))(
+    'site %s meets every contrast pair',
+    (_id, site) => {
+      expect(themeContrastProblems(site.theme)).toEqual([]);
+    }
+  );
+});
+
+// The showcase sites demonstrate theming, so each must look like itself: its own canvas and primary
+// colour in both appearances, different from Warm Ink and from every other site, its own logo, and
+// between them every default appearance (light, dark, and the visitor's system setting).
+describe('showcase sites', () => {
+  // Only Tribe Builder's own showcases: other sites (a customer's, a dev-only rehearsal) may keep
+  // Warm Ink or share a palette.
+  const sites = registeredSites().filter((site) => site.hosts.some((host) => host.endsWith('.showcase.tribes.build')));
+
+  it('are the three built showcases', () => {
+    expect(sites.map((site) => site.id).sort()).toEqual(['auctions', 'club', 'market']);
+  });
+  it.each(['light', 'dark'] as const)('each has its own canvas and primary in %s, not Warm Ink', (mode) => {
+    const warmInk = semanticColorDefaults(mode);
+    for (const token of ['canvas', 'primary'] as const) {
+      const seen = sites.map((site) => themePalette(site.theme, mode)[token]);
+      for (const [i, colour] of seen.entries()) expect(colour, `${sites[i].id} ${token}`).not.toBe(warmInk[token]);
+      expect(new Set(seen).size, `${mode} ${token}: ${seen.join(', ')}`).toBe(seen.length);
+    }
+  });
+
+  it('each has its own logo, tab icon and iOS icon', () => {
+    for (const site of sites) {
+      expect(site.assets?.logo, `${site.id} logo`).toBeTruthy();
+      expect(site.assets?.icon, `${site.id} icon`).toBeTruthy();
+      expect(site.assets?.appleIcon, `${site.id} iOS icon`).toBeTruthy();
+    }
+  });
+
+  it('between them open in light, dark, and the system setting', () => {
+    expect(new Set(sites.map((site) => site.theme?.defaultMode ?? 'dark'))).toEqual(
+      new Set(['light', 'dark', 'system'])
+    );
   });
 });

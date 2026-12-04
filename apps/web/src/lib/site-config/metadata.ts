@@ -86,7 +86,11 @@ export function siteNameFor(site: Pick<SiteConfig, 'name'> | null): string {
   return site?.name ?? SITE_NAME;
 }
 
-/** Browser chrome can't read CSS variables, so themeColor takes the canvas colour of each appearance. */
+/**
+ * Browser chrome can't read CSS variables, so themeColor takes the canvas colour of each appearance,
+ * chosen by the device's setting. It doesn't follow a visitor's stored choice or the site's default
+ * appearance (see docs/WHITE_LABEL_SITES.md, Colours).
+ */
 export function rootViewport(site: SiteConfig | null): Viewport {
   return {
     themeColor: [
