@@ -6,7 +6,7 @@ import { UPLOADS_OFF_NOTE, uploadsEnabled } from '@/lib/uploads-enabled';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { DEFAULT_DAO_IMAGE_URL, LOCAL_DEFAULT_DAO_IMAGE_URL, useCreateDaoStore } from '@/stores/create-dao-store';
 
-import { prepareDaoImage, uploadDaoImage } from './dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from './dao-image-upload';
 import styles from './workspace-styles';
 
 export function DaoImageField() {
@@ -86,7 +86,7 @@ export function DaoImageField() {
         ref={input}
         type="file"
         hidden
-        accept="image/png,image/jpeg,image/webp"
+        accept={DAO_IMAGE_ACCEPT}
         onChange={(e) => {
           if (e.target.files?.[0]) void select(e.target.files[0]);
           e.target.value = '';

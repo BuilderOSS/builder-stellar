@@ -418,7 +418,9 @@ const newEventCases = [
   ['Upgraded', 'metadata', 'metadata.upgraded', 'Metadata upgraded', 'public'],
   ['Upgraded', '', 'module.upgraded', 'Module upgraded', 'public'],
   ['ProfileUpdated', 'metadata', 'metadata.profile_updated', 'Community profile updated', 'public'],
-  // The pipeline infers no role for the NQG adapter's Epoch* events, so they arrive as 'unknown'.
+  // The NQG adapter is role `nqg_votes` (dao_vote_adapters); its events keep their kinds when the role
+  // is missing too.
+  ['EpochPruned', 'nqg_votes', 'nqg-votes.epoch_pruned', 'NQG scores pruned', 'admin'],
   ['EpochPruned', 'unknown', 'nqg-votes.epoch_pruned', 'NQG scores pruned', 'admin'],
   ['MetadataHookFailed', 'token', 'token.metadata_hook_failed', 'Artwork traits not set at mint', 'admin']
 ];
@@ -429,7 +431,7 @@ for (const [eventName, role, kind, title, visibility] of newEventCases) {
   assert.strictEqual(row.visibility, visibility, `${eventName}/${role} visibility`);
 }
 const prunedRow = invoke({
-  event_id: 'p', event_name: 'EpochPruned', contract_role: 'unknown', deployment_id: 'test', contract_id: 'NQG',
+  event_id: 'p', event_name: 'EpochPruned', contract_role: 'nqg_votes', deployment_id: 'test', contract_id: 'NQG',
   args: JSON.stringify({ epoch: '3', pruned: '2' })
 });
 assert.strictEqual(prunedRow.summary, 'Epoch 3: 2 accounts without a membership removed');

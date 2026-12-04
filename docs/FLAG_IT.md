@@ -89,8 +89,8 @@ pnpm feedback tester add G… --label "Name"
 pnpm feedback tester remove G…
 ```
 
-Writes to a database that is not on this machine ask for its host, typed in full, or take it as
-`--confirm-host <host>`. They are audited with no actor, by `pnpm feedback`. Adding the first
+Writes to a database that is not on this machine ask you to type the first label of its host name
+(the whole address for an IP), or take it as `--confirm-host <label>`. They are audited with no actor, by `pnpm feedback`. Adding the first
 tester this way needs no admin wallet.
 
 ## Webhook

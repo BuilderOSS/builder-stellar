@@ -9,8 +9,8 @@
 //   pnpm feedback tester remove <G…> [--confirm-host <host>]
 //
 // It connects with APP_WRITER_DATABASE_URL (from the environment, or apps/web/.env.local), as
-// app_writer. Writes to a database that is not on this machine ask for its host, typed in full
-// (the first label of the host name, as the db scripts ask), or take it as --confirm-host. Changes
+// app_writer. Writes to a database that is not on this machine ask you to type the first label of
+// its host name (the whole address for an IP), as the db scripts ask, or take it as --confirm-host. Changes
 // are audited with no actor, like the db scripts' own. See docs/FLAG_IT.md.
 
 import { mkdirSync, writeFileSync } from 'node:fs';

@@ -47,6 +47,9 @@ and the contract event each view reads.
   was registered under. The same address registered by two DAOs is attributed per
   window, and only the DAO it was created for gets its events: they keep the role
   the pipeline gave them, and `manager.module_events` matches roles exactly.
+- An NQG tribe's vote adapter (role `nqg_votes`) is no registry module: its
+  events reach the tribe's feed through the Manager's `nqg_votes_deployed`, which
+  names the adapter and the tribe (`app.activity_feed`, migration 0018).
 - The pipeline's allowlists (`streamling.dao_*`) only decide what is indexed; the
   views decide whose it is.
 
@@ -74,6 +77,7 @@ transaction together with its row in `public.schema_migrations` (name + SHA-256)
 | `0015_known_role_owner` | `manager.created_modules` (every module the Manager created, with the DAO it created it for); `manager.manager_modules` reads it; `manager.module_registrations` gives a known role only when the registering DAO is the one the module was created for, so a DAO that registers another DAO's module sees it as role `module` |
 | `0017_sale_gates` | Sale gates ([private sales](../docs/designs/private-sales.md)): `marketplace.pools` keeps 0013's columns and adds `gate_kind`, `gate_root`, `gate_tree_uri` from the pool's latest `pool_gate_changed`; `marketplace.resale_gates` and `auction.bid_gates` hold each module's latest gate. The web still loads before it runs: pools read without the gate columns and every gate reads as open (`src/lib/schema-guard.ts`) |
 | `0016_condition_casts` | `chain.try_numeric` (text to numeric, NULL for anything that is not a whole number of at most 78 digits); `governance.proposals` reads `proposal_scheduled` for role `governor` only, through the safe casts, so a reader's filter on `vote_start_seconds` or `quorum_votes` no longer meets an outside module's value; `claims.claimers` matches refunds by `list_id` through `chain.u64_bigint` ([Casts in conditions](../docs/DATABASE_SCHEMA.md#casts-in-conditions)) |
+| `0018_nqg_feed_routing` | `app.activity_feed` sends the Manager's `claims_recovered` and `nqg_votes_deployed` to the tribe named by their `token_address` topic, and an NQG tribe's vote adapter's events (role `nqg_votes`) to the tribe whose `nqg_votes_deployed` created the adapter |
 
 Launch model: every module emits its own launch event (`token_launched`,
 `governor_launched`, ...) and hands its admin to the Treasury (`admin_changed`,

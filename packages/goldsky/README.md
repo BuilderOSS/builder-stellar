@@ -160,7 +160,8 @@ Stellar Network
 Goldsky Indexer (stellar_events source)
     ↓
 allowlists (dynamic tables: dao_tokens, dao_metadata, dao_governors, dao_treasuries,
-            dao_auctions, dao_marketplaces, dao_claims, dao_circles, dao_modules)
+            dao_auctions, dao_marketplaces, dao_claims, dao_circles, dao_vote_adapters,
+            dao_modules)
     ↓
 dao_events transform (the Manager and every allowlisted address; contract_role)
     ↓
@@ -176,7 +177,7 @@ PostgreSQL (Neon) destination
 ### Allowlists
 
 A Goldsky SQL transform can look outside the stream only through `dynamic_table_check(table, value)`, a
-membership test on one key column. So a contract's role is the table that holds its address, filled in three
+membership test on one key column. So a contract's role is the table that holds its address, filled in four
 ways ([membership-models](../../docs/designs/membership-models.md) § 7):
 
 1. **The core four** come from the Manager's `DaoCreated`: `dao_tokens`, `dao_metadata`, `dao_governors`,
@@ -190,8 +191,12 @@ ways ([membership-models](../../docs/designs/membership-models.md) § 7):
    table's own SQL), into the catch-all `dao_modules` only, whatever kind it was registered under. The role
    CASE tries the kind tables first, so such a contract is role `module`: indexed for its DAO, admin rows
    only, and outside the domain views.
+4. **An NQG tribe's vote adapter** (`contracts/nqg-votes`) comes from the Manager's `NqgVotesDeployed`
+   (`adapter`), which `create_dao` emits when it deploys the adapter as the tribe's vote source, into
+   `dao_vote_adapters`, role `nqg_votes`. The adapter is not a registry module, so no `ModuleCreated` or
+   `ModuleRegistered` names it.
 
-Every module table repeats its extraction in a `<> ''` filter: a `DaoCreated` without a module kind has
+Every module and adapter table repeats its extraction in a `<> ''` filter: a `DaoCreated` without a module kind has
 `"val":"void"` there, which the pattern doesn't match, and the guard drops the row whether `regexp_extract`
 returns `''` or `NULL`. Goldsky's validator refuses a dynamic table that reads an intermediate SQL transform,
 so every table reads `stellar_events` directly.
@@ -214,12 +219,17 @@ registered by two DAOs, or under two kinds) is indexed once; its role is the fir
 ## Event coverage
 
 The decoder names the topics of every event the contracts emit (Manager, Token,
-Governor, Treasury, Auction, Metadata, Marketplace, ClaimMinter) plus the OpenZeppelin
+Governor, Treasury, Auction, Metadata, Marketplace, ClaimMinter, and the NQG adapter) plus the OpenZeppelin
 library events they publish (NFT transfers/mints, votes, governor lifecycle,
 pausable; the admin handoff is the common `AdminChanged` event). An event it doesn't
 know, from a module registered outside the Manager, is still decoded: its topics and
 data land positionally as `topic_N` / `arg_N` (`decoder_version` `v3`), and the feed
 row is `module.<event>` (admin).
+
+The NQG adapter's events (`nqg-votes.*`) are indexed through `dao_vote_adapters` and reach the tribe's
+feed through the `NqgVotesDeployed` that created the adapter. Manager `ClaimsRecovered` and
+`NqgVotesDeployed` reach the tribe's feed by their `token_address` topic (`app.activity_feed`, migration
+0018).
 
 `pnpm validate` (and `test/contract-alignment.test.mjs`) parse
 `contracts/*/src/events.rs` and fail if the decoder's `topicNames` differ from the

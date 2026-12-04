@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { prepareDaoImage, uploadDaoImage } from './dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from './dao-image-upload';
 
 const bitmap = { width: 512, height: 512, close: vi.fn() };
 beforeEach(() => {
@@ -17,6 +17,12 @@ it('keeps a bounded browser preview separate from the deployment URL', async () 
   const image = await prepareDaoImage(new File(['bytes'], 'logo.png', { type: 'image/png' }));
   expect(image).toEqual({ preview: 'data:image/webp;base64,AAAA', filename: 'logo.webp' });
   expect(bitmap.close).toHaveBeenCalled();
+});
+it('offers the picker exactly the types it accepts, without GIF', async () => {
+  expect(DAO_IMAGE_ACCEPT).toBe('image/png,image/jpeg,image/webp');
+  await expect(prepareDaoImage(new File(['bytes'], 'logo.gif', { type: 'image/gif' }))).rejects.toThrow(
+    'Invalid file type'
+  );
 });
 it('rejects non-images, oversized and nonsquare images before uploading', async () => {
   await expect(prepareDaoImage(new File(['text'], 'file.txt', { type: 'text/plain' }))).rejects.toThrow(

@@ -267,6 +267,8 @@ function invoke(data) {
       var canonical = toCanonical(name);
       if (/^(MintBatchWithMinter|MetadataUpdated|MetadataHookFailed|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
       if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|UpgradeApprovalRevoked|ClaimsRecovered|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
+      if (/^(NqgVotesDeployed|CurrentNqgVotesUpdated)$/.test(canonical)) return 'manager';
+      if (/^(Epoch(Opened|Staged|Pruned|Activated|Reinstated|Abandoned)|SourceSet|ActivationDelaySet)$/.test(canonical)) return 'nqg_votes';
       if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
       if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
       if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';

@@ -8,7 +8,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { css, cx } from 'styled-system/css';
 
 import { ProfileLinksEditor } from '@/components/admin/profile-links-editor';
-import { prepareDaoImage, uploadDaoImage } from '@/components/create-dao/dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from '@/components/create-dao/dao-image-upload';
 import { actionAuthorityText, ActionSubmit } from '@/components/proposal-actions/action-submit';
 import { EditingActionNotice } from '@/components/proposal-actions/editing-action-notice';
 import { PendingValue, usePendingActions } from '@/components/proposal-actions/pending-value';
@@ -436,7 +436,7 @@ export function CommunityProfileEditor() {
             <input
               ref={fileInput}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept={DAO_IMAGE_ACCEPT}
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0];

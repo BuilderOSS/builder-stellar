@@ -37,7 +37,7 @@ test.describe.serial('Lamplight: Manage', () => {
     await signInAs(page, wallet, PROPOSER);
   });
 
-  test('auction: lower the starting price', async ({ page, wallet }) => {
+  test('auction: raise the starting price', async ({ page, wallet }) => {
     test.skip(done('auction'), 'proposed already');
     const tribe = lamplight();
     await page.goto(tribe.path('admin/auction'));
@@ -74,8 +74,8 @@ test.describe.serial('Lamplight: Manage', () => {
       page,
       wallet,
       'auction',
-      'Lower the auction starting price',
-      'A lower starting price lets more people bid on their first lantern. This pauses the auction, sets the starting price to 10 XLM and starts it again.',
+      'Raise the auction starting price',
+      'This raises the starting price from 1 XLM to 10 XLM. It pauses the auction, sets the new starting price, and starts the auction again.',
       3
     );
   });
