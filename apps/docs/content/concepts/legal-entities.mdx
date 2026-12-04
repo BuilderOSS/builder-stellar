@@ -1,0 +1,76 @@
+<Callout
+  title="This is not legal advice"
+  description="Tribe Builder isn't a law firm, a registered agent, or a party to any registration. This page explains the options in general terms. Talk to a qualified lawyer before you form an entity."
+/>
+
+## In plain words
+
+A tribe's rules run as code on Stellar. In most countries the law doesn't treat that code as a person or a company. On its own, a tribe may not be able to sign an agreement, open a bank account, or file a tax return.
+
+Some tribes form a legal entity to do these things. People often call it a **legal wrapper**, because it puts the tribe's onchain rules inside a form the law recognises. Members then act through the entity, and the entity follows the tribe's votes.
+
+Forming one is optional. It has tax and liability consequences that depend on where the entity is formed, where the members live, and what the tribe does.
+
+## The DAO term
+
+A legal wrapper for a DAO. Some places have a legal form made for DAOs. The Marshall Islands DAO LLC is one: its members can be the holders of a token recorded on a blockchain, and the DAO can be run by its smart contracts. Other forms, such as a foundation or an association, weren't made for DAOs, but can be set up to follow a DAO's votes.
+
+## Two providers
+
+Tribe Builder's [legal entity export](/guides/legal/export) prepares your tribe's details for two providers. Both are independent of Tribe Builder. The comparison below comes from their published documentation, read on 4 December 2026. Check it with them, because it can change.
+
+| | MIDAO | DAObox |
+|---|---|---|
+| What they do | Register DAO LLCs in the Marshall Islands, and handle their yearly filings. | Design and form legal entities for DAOs, and can manage them afterwards. |
+| Legal forms | Marshall Islands DAO LLC. | Marshall Islands DAO LLC, Wyoming DUNA, Cayman Islands foundation company, Swiss association, and others. |
+| How you start | A service agreement and payment, then MIDAO's online portal. | A call, then a proposal the DAO votes on to approve the work and its budget. |
+| Who completes identity checks | Anyone who owns 25% or more of the governance rights. If no one does, every manager. If there are no managers, one member. | Anyone with 25% or more of the voting power or the tokens, and every manager. At least one person always does. |
+| What sets the price | The treasury plus the funding raised. | The legal form. For a DAO LLC, also the treasury plus the funding raised. |
+| Stellar | Not mentioned in its documentation. | Not mentioned in its documentation. |
+
+Neither provider has an online form or import format that other software can fill in. The export follows the documents each one uses instead.
+
+[MIDAO's documentation](https://docs.midao.org/) · [DAObox's documentation](https://docs.daobox.io/)
+
+## A Marshall Islands DAO LLC
+
+Both providers can form one. These are the main choices:
+
+- **The name ends with "DAO LLC".** "Lantern DAO LLC" and "MIDAO LLC" are both valid.
+- **Non-profit or for-profit.** A non-profit has a purpose such as charitable, educational, or scientific work, and doesn't distribute profits to members. A for-profit may distribute them. The choice can't be changed later: changing it means forming a new entity. The tax rules differ, so confirm the current rules with the provider.
+- **Algorithmically managed or member-managed.** An algorithmically managed DAO LLC is run by its smart contracts. A member-managed one is run by its members under a voting process the operating agreement describes. If the formation documents don't say which, the law treats it as member-managed. A tribe's Governor already takes proposals and counts votes, so most tribes choose algorithmically managed.
+- **Managers are optional.** A manager is a person who acts for the DAO LLC off chain, such as signing agreements. Banks often expect one.
+
+Forming it takes these documents:
+
+- **Certificate of Formation.** Its Exhibit A lists every smart contract that runs the DAO LLC, including the one that holds the treasury, with each contract's blockchain and address.
+- **Operating agreement.** The DAO LLC's rules. It can hand governance to the smart contracts, and it wins where the two conflict.
+- **Beneficial owner report (BOIR).** The people who complete identity checks, with their wallets and their share of the membership.
+- **Form 1.** The Representative Agent's consent to act for the DAO LLC.
+
+After that, a yearly filing is due by 31 January. It repeats the contract list and the beneficial owner report.
+
+## How a tribe fits the documents
+
+| In the tribe | In the DAO LLC's documents |
+|---|---|
+| The Token contract | The Voting Token Smart Contract. Members are the people who hold at least one membership token. They are defined by that rule, not named. |
+| The Governor contract | The Voting Smart Contract, which takes proposals and counts votes. |
+| The Treasury contract | A treasury contract in Exhibit A, and the first of the initial contributions. |
+| A proposal that passes and runs | A decision of the DAO LLC. A vote can also amend the operating agreement. The record is the proposal, its votes, and its transaction. |
+| A contract upgrade | The contract keeps its address. Ask the provider whether Exhibit A needs an amendment. |
+
+## Before you contact a provider
+
+- **Agree as a tribe.** Discuss it with members first. DAObox expects a vote that approves its work and budget.
+- **Decide who acts for the tribe.** Choose a contact, and decide whether anyone will be a manager. Managers complete identity checks.
+- **Ask about Stellar.** Neither provider's documentation mentions Stellar. Ask whether it accepts a DAO whose contracts are on Stellar before you pay anything.
+- **Gather the details.** The [legal entity export](/guides/legal/export) collects your tribe's contracts, voting rules, treasury, and who would complete identity checks, ready to send.
+
+## Related
+
+- [Legal entity export](/guides/legal/export)
+- [Tribes and DAOs](/concepts/tribes-and-daos)
+- [The Treasury](/concepts/treasury)
+- [Upgrades](/concepts/upgrades)
+- [Safety and security model](/concepts/safety-and-security)

@@ -399,6 +399,9 @@ The deck and the MIDAO team update use the wording "space optional" and present 
 9. Would a signed or hashed bundle help, and is there a partner intake path?
 10. Is an initial contributions exhibit useful, and in what format?
 
+### 8.4 Re-check and DAObox (2026-12-04)
+A second read of docs.midao.org (all 48 pages in its sitemap, and the linked forms) and of DAObox (`docs.daobox.io/llms-full.txt` and every page in `daobox.io/sitemap.xml`) led to schema v3. It adds a provider choice (MIDAO or DAObox) and, for DAObox, a legal form. A Marshall Islands DAO LLC gets the management type and a `daoLlcFiling` block: Certificate of Formation Exhibit A rows, operating agreement placeholders, and what the BOIR and Form 1 ask for. DAObox gets its formation checklist and its 25% voting-power KYC rule. Neither provider publishes an API or import format. See `docs/LEGAL_EXPORT.md`.
+
 ## 9. CI and costs
 - **PR CI is unchanged**, plus the Vitest additions from bug fixes. The suite is too slow and stateful for PR CI.
 - **A nightly or manual GitHub workflow** (`workflow_dispatch`) runs the full suite against testnet with funded identities held as repo secrets. The read-only state tour and visual diffs can run on PRs against fixtures if they are cheap enough.

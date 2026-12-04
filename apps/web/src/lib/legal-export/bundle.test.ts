@@ -51,8 +51,20 @@ const facts = (overrides: Partial<ChainFacts> = {}): ChainFacts => ({
   voteSource: { address: 'CTOKEN', isToken: true },
   launchModes: { auction: true, claims: false, marketplace: true },
   contracts: [
-    { role: 'Token', address: 'CTOKEN', explorerUrl: 'https://stellar.expert/explorer/testnet/contract/CTOKEN' },
     {
+      type: 'Token',
+      role: 'Token',
+      address: 'CTOKEN',
+      explorerUrl: 'https://stellar.expert/explorer/testnet/contract/CTOKEN'
+    },
+    {
+      type: 'Governance',
+      role: 'Governor',
+      address: 'CGOVERNOR',
+      explorerUrl: 'https://stellar.expert/explorer/testnet/contract/CGOVERNOR'
+    },
+    {
+      type: 'Treasury',
       role: 'Treasury',
       address: C_TREASURY,
       explorerUrl: `https://stellar.expert/explorer/testnet/contract/${C_TREASURY}`
@@ -114,6 +126,19 @@ describe('validateDraft', () => {
       draft({ legalName: 'Lantern Ltd', purpose: 'Lights', contact: { name: '', email: 'nope', role: '' } })
     );
     expect(Object.keys(errors).sort()).toEqual(['contactEmail', 'contactName', 'legalName', 'purpose']);
+  });
+
+  it('applies the DAO LLC name rule and entity type only to a Marshall Islands DAO LLC', () => {
+    const duna = draft({
+      recipient: 'daobox',
+      jurisdiction: 'wyoming-duna',
+      legalName: 'Lantern Association',
+      entityType: 'non-profit'
+    });
+    expect(hasErrors(validateDraft(duna))).toBe(false);
+    // MIDAO always forms a DAO LLC, whatever the jurisdiction field says.
+    expect(validateDraft({ ...duna, recipient: 'midao' }).legalName).toBeTruthy();
+    expect(validateDraft({ ...duna, jurisdiction: 'rmi-dao-llc' }).legalName).toBeTruthy();
   });
 
   it('checks each manager', () => {
@@ -193,7 +218,10 @@ describe('buildBundle', () => {
     const bundle = buildBundle(draft({ managers: [{ name: ' Bo ', role: 'Ops', wallet: '' }] }), facts());
     expect(bundle.$schema).toBe(LEGAL_EXPORT_SCHEMA);
     expect(bundle.entity.proposedLegalName).toBe('Lantern Club DAO LLC');
-    expect(bundle.entity.managers).toEqual([{ name: 'Bo', role: 'Ops', wallet: null }]);
+    expect(bundle.recipient).toEqual({ id: 'midao', name: 'MIDAO', url: 'https://midao.org' });
+    expect(bundle.entity.jurisdiction).toBe('rmi-dao-llc');
+    expect(bundle.entity.managementType).toBe('algorithmically-managed');
+    expect(bundle.entity.managers).toEqual([{ name: 'Bo', role: 'Ops', wallet: null, blockchain: null }]);
     expect(bundle.beneficialOwnership.category).toBe('A');
     expect(bundle.beneficialOwnership.owners[0]).toMatchObject({
       address: G1,
@@ -201,17 +229,20 @@ describe('buildBundle', () => {
       tokensOwned: '5',
       ownershipShareBps: 4_166,
       votingPower: '5',
-      votingShareBps: 5_000
+      votingShareBps: 5_000,
+      blockchain: 'Stellar Testnet'
     });
-    expect(bundle.operatingAgreementProfile).toMatchObject({
+    expect(bundle.daoLlcFiling?.operatingAgreement.templateChoices).toMatchObject({
       membershipTracking: 'blockchain',
       voting: 'one-token-one-vote',
       governance: 'smart-contract'
     });
+    expect(bundle.formationChecklist).toBeNull();
     expect(bundle.entity.management).toMatch(/^Governance delegated to the smart contracts/);
     expect(bundle.smartContracts.every((c) => c.status === 'live')).toBe(true);
     expect(bundle.initialContributions.treasuryAddress).toBe('CTREASURY');
-    expect(bundle.sources.naming).toContain('docs.midao.org');
+    expect(bundle.sources.find((s) => s.topic === 'MIDAO: naming')?.url).toContain('docs.midao.org');
+    expect(bundle.sources.some((s) => s.topic.startsWith('DAObox'))).toBe(false);
     // Bigints never reach JSON.stringify.
     expect(() => JSON.stringify(bundle)).not.toThrow();
   });
@@ -225,7 +256,8 @@ describe('buildBundle', () => {
       })
     );
     expect(bundle.smartContracts[0].status).toBe('deployed, not yet live');
-    expect(bundle.operatingAgreementProfile.voting).toBe('vote-source-weighted');
+    expect(bundle.daoLlcFiling?.operatingAgreement.templateChoices.voting).toBe('vote-source-weighted');
+    expect(bundle.daoLlcFiling?.certificateOfFormationExhibitA[0].status).toBe('deployed, not yet live');
     expect(bundle.membership.voteSource).toBe(C_MULTISIG);
   });
 
@@ -252,6 +284,57 @@ describe('buildBundle', () => {
     );
   });
 
+  it("fills MIDAO's Exhibit A and operating agreement from the chain", () => {
+    const filing = buildBundle(draft({ managementType: 'member' }), facts()).daoLlcFiling;
+    expect(filing?.certificateOfFormationExhibitA).toEqual([
+      { contractType: 'Token', blockchain: 'Stellar Testnet', address: 'CTOKEN', status: 'live' },
+      { contractType: 'Governance', blockchain: 'Stellar Testnet', address: 'CGOVERNOR', status: 'live' },
+      { contractType: 'Treasury', blockchain: 'Stellar Testnet', address: C_TREASURY, status: 'live' }
+    ]);
+    expect(filing?.operatingAgreement).toMatchObject({
+      management: 'member-managed',
+      officialOnlineVenues: ['https://tribes.build/dao/lantern'],
+      membership: {
+        minimumTokens: 1,
+        tokenTicker: 'LNT',
+        votingTokenSmartContract: { address: 'CTOKEN', blockchain: 'Stellar Testnet' }
+      },
+      votingWeight: 'One (1) Token equals one (1) vote',
+      votingSmartContract: { address: 'CGOVERNOR', blockchain: 'Stellar Testnet' },
+      initialContributionsExhibitB: ['Treasury contract: CTREASURY']
+    });
+    expect(filing?.operatingAgreement.votingProcess).toContain('quorum of 10%');
+  });
+
+  it("prepares DAObox's checklist and its KYC rule, and the DAO LLC filings only for a DAO LLC", () => {
+    const daoLlc = buildBundle(
+      draft({ recipient: 'daobox', operatingModel: 'grants', emergencyPath: ' Call a vote. ' }),
+      facts()
+    );
+    expect(daoLlc.recipient.name).toBe('DAObox');
+    expect(daoLlc.formationChecklist?.operatingModel).toBe('Giving grants');
+    expect(daoLlc.formationChecklist?.treasuryAndControls.emergencyPath).toBe('Call a vote.');
+    expect(daoLlc.beneficialOwnership.explanation).toMatch(/^DAObox asks everyone with 25% or more/);
+    expect(daoLlc.beneficialOwnership.category).toBe('A');
+    expect(daoLlc.daoLlcFiling).not.toBeNull();
+    expect(daoLlc.sources.map((s) => s.topic)).toContain('DAObox: Marshall Islands DAO LLC');
+
+    const cayman = buildBundle(
+      draft({ recipient: 'daobox', jurisdiction: 'cayman-foundation', entityType: 'for-profit' }),
+      facts()
+    );
+    expect(cayman.daoLlcFiling).toBeNull();
+    expect(cayman.entity.entityType).toBeNull();
+    expect(cayman.entity.managementType).toBeNull();
+    expect(cayman.entity.forProfit).toBeNull();
+    expect(cayman.beneficialOwnership.category).toBeNull();
+    expect(cayman.sources.some((s) => s.topic.startsWith('MIDAO'))).toBe(false);
+    const markdown = bundleToMarkdown(cayman);
+    expect(markdown).toContain('intake summary for DAObox');
+    expect(markdown).toContain("## DAObox's formation checklist");
+    expect(markdown).not.toContain('Marshall Islands DAO LLC filings');
+  });
+
   it('still builds when the governor or treasury could not be read', () => {
     const bundle = buildBundle(draft(), facts({ governance: null, treasury: { address: 'CT', balances: null } }));
     expect(bundle.governance).toBeNull();
@@ -266,13 +349,15 @@ describe('bundleToMarkdown', () => {
     expect(markdown).toContain('**Quorum:** 10% of tokens with votes');
     expect(markdown).toContain('**Voting period:** 3 days');
     expect(markdown).toContain(`| ${G1} | Stellar account | 5 | 41.66% | 5 | 50% |`);
-    expect(markdown).toContain('## Operating agreement profile');
+    expect(markdown).toContain('### Certificate of Formation, Exhibit A');
+    expect(markdown).toContain(`| Treasury | Stellar Testnet | ${C_TREASURY} | live |`);
+    expect(markdown).toContain('### Operating agreement');
     expect(markdown).toContain('## Sources');
   });
 });
 
 describe('bundleFileStem', () => {
   it('names the files after the entity and the date', () => {
-    expect(bundleFileStem(buildBundle(draft(), facts()))).toBe('lantern-club-dao-llc-2026-11-18');
+    expect(bundleFileStem(buildBundle(draft(), facts()))).toBe('lantern-club-dao-llc-midao-2026-11-18');
   });
 });
