@@ -20,6 +20,16 @@ here is ready, but the release should not be tagged (phase 2) until the user dec
    closed, then release 0.7.0 with its own diff review.
 3. **Release now on dev only**, as a rehearsal, and hold tribes.build until 1 or 2.
 
+### The internal audit (5 December 2026)
+
+An internal audit of this release ran before the tag ([report](../audit/AUDIT_0.7.0.md)): no Critical or High finding, one Medium and five Low, none from the dependency move itself. The fixes change the Governor, Token, Marketplace, and NqgVotes hashes, so they land before the tag:
+
+1. Merge [pull request 210](https://github.com/BuilderOSS/builder-stellar/pull/210) (NqgVotes, NQG-01) and [pull request 212](https://github.com/BuilderOSS/builder-stellar/pull/212) (Governor, Token, Marketplace).
+2. Rebuild in the container on the merged `dev` (`node scripts/build-wasm.mjs --write-hashes`), commit `releases/hashes.json`, and update the hashes in "What ships" below and in `apps/web` and `contracts/e2e` wherever they are quoted. Regenerate `docs/audit/SCOPE.md` on the same commit (`node scripts/audit-scope.mjs`; it still describes 0.6.1). The fix pull requests leave both files alone so they do not conflict.
+3. Run the full suite on that commit, then tag (phase 2).
+
+The audit answers this plan's open question only for the internal review; whether the external audit is rescoped to `v0.8.0` stays the user's decision.
+
 ## What ships
 
 Every contract changes hash, because every one is rebuilt with soroban-sdk 28. From the 0.6.1 code
@@ -37,7 +47,7 @@ Every contract changes hash, because every one is rebuilt with soroban-sdk 28. F
 | Metadata    | `0880ffb2…`                      | soroban-sdk 28                                                                                                                                                                |
 | NqgVotes    | `51183a4e…`                      | soroban-sdk 28                                                                                                                                                                |
 
-The container build of this branch (`releases/hashes.json`) gives: Manager `71213cf3…`, Governor `8073ec5f…`, Token `8976f78b…`, Auction `11c369e7…`, Treasury
+Before the audit fixes, the container build of this branch (`releases/hashes.json`) gave: Manager `71213cf3…`, Governor `8073ec5f…`, Token `8976f78b…`, Auction `11c369e7…`, Treasury
 `af69ea96…`, Marketplace `41b4efc3…`, ClaimMinter `727f8ddf…`, Metadata `48c3c1f9…`, NqgVotes `588d43bb…`.
 
 **No storage layout changes:** every module stays on storage version 1, so there is no `migrate()` step.

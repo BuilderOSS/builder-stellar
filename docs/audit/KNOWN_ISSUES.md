@@ -2,7 +2,7 @@
 
 These are behaviours of the contracts and the read model that the project has accepted and documented. They are listed so that an auditor can see them before reporting them as new. Each entry restates an item from "Known limitations" in [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md#known-limitations), with the code it concerns. Where `SECURITY_MODEL.md` documents closely related accepted behaviour in another section, the entry adds it under **Also documented**, with a link to that section. Where this page and `SECURITY_MODEL.md` differ, `SECURITY_MODEL.md` is the reference and this page needs updating.
 
-This page reflects the fixes, released in contracts 0.6.1, for the internal audit of tag `contracts-0.6.0` (audit 0.6.0); see the package [status](README.md#status). Entries KI-22 to KI-30 record behaviours that audit found and the project accepted. IDs are stable, so a new entry takes the next number. An entry is not a claim that the behaviour is safe for every DAO: several depend on how a DAO configures itself, and say what voters, holders, or front ends should check.
+This page reflects the fixes, released in contracts 0.6.1, for the internal audit of tag `contracts-0.6.0` (audit 0.6.0); see the package [status](README.md#status). Entries KI-22 to KI-30 record behaviours that audit found and the project accepted; KI-32 and KI-33, and additions to KI-01, KI-07, KI-11, KI-25, and KI-27, record those the internal audit of contracts 0.7.0 accepted ([report](AUDIT_0.7.0.md)). IDs are stable, so a new entry takes the next number. An entry is not a claim that the behaviour is safe for every DAO: several depend on how a DAO configures itself, and say what voters, holders, or front ends should check.
 
 | ID | Issue | Area |
 | --- | --- | --- |
@@ -37,10 +37,12 @@ This page reflects the fixes, released in contracts 0.6.1, for the internal audi
 | [KI-29](#ki-29-the-mock-vote-adapter-is-kept-off-mainnet-by-practice-only) | The mock vote adapter is kept off mainnet by practice only | Manager, vote-adapter-mock |
 | [KI-30](#ki-30-older-treasuries-skip-the-governors-action-check) | Older Treasuries skip the Governor's action check | Governor, Treasury |
 | [KI-31](#ki-31-sale-gates-guard-the-daos-own-sales-not-the-token) | Sale gates guard the DAO's own sales, not the Token | Auction, Marketplace |
+| [KI-32](#ki-32-executable-references-look-like-wasm-code) | Executable references look like Wasm code | Manager, Token |
+| [KI-33](#ki-33-contract-arguments-ignore-unknown-fields) | Contract arguments ignore unknown fields | All contracts, front ends |
 
 ## KI-01: Metadata seed grinding
 
-**Behaviour.** A token's artwork seed is `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`, computed in the mint transaction. Simulation does not reveal the host PRNG's output, so a preview cannot predict the traits. A caller can still influence them: whoever controls when a mint happens can pick the ledger, and a mint made through a wrapper contract can revert the whole transaction when the traits are unwanted, at the cost of a fee per attempt. This applies to any mint a caller triggers, such as a claim or the next lot that `settle_and_create_new` mints. Each trait is a 16-bit value modulo the item count, which adds a bias of at most about 1.5% below 1,000 items and none at the 1,024-item maximum. `regenerate(token_id)` seeds only a token that has no attributes yet (`AlreadySeeded` otherwise). Removing the choice would need the seed to come from a later transaction.
+**Behaviour.** A token's artwork seed is `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`, computed in the mint transaction. Simulation does not reveal the host PRNG's output, so a preview cannot predict the traits. A caller can still influence them: whoever controls when a mint happens can pick the ledger, and a mint made through a wrapper contract can revert the whole transaction when the traits are unwanted, at the cost of a fee per attempt. This applies to any mint a caller triggers, such as a claim or the next lot that `settle_and_create_new` mints, and to a proposal that mints or calls `regenerate`: anyone may call `treasury.execute`, so a wrapper can run it and revert on unwanted traits until the proposal expires. Each trait is a 16-bit value modulo the item count, which adds a bias of at most about 1.5% below 1,000 items and none at the 1,024-item maximum. `regenerate(token_id)` seeds only a token that has no attributes yet (`AlreadySeeded` otherwise). Removing the choice would need the seed to come from a later transaction.
 
 **Code.** [`metadata/src/contract.rs`](../../contracts/metadata/src/contract.rs): the seed function and `regenerate`.
 
@@ -84,7 +86,7 @@ Only For and Abstain votes count toward quorum, so an abstainer helps a proposal
 
 ## KI-07: Opaque upgrade hashes and authorisation trees
 
-**Behaviour.** The chain checks that an upgrade's target hash is registered and approved, not what the code does. Voters must check that `to_hash` is the published build of a release tag, and must read any `authorize` trees a proposal carries, because each tree authorises exactly the call it describes.
+**Behaviour.** The chain checks that an upgrade's target hash is registered and approved, not what the code does. Voters must check that `to_hash` is the published build of a release tag, and must read any `authorize` trees a proposal carries, because each tree authorises exactly the call it describes. A tree node may also carry map keys the contract ignores ([KI-33](#ki-33-contract-arguments-ignore-unknown-fields)); they have no effect, but front ends should flag them rather than show them as part of the authorisation.
 
 **Guidance.** Run `node scripts/verify-wasm.mjs <tag>`; see [Reproducible contract builds](../REPRODUCIBLE_BUILDS.md).
 
@@ -131,7 +133,7 @@ A pending DAO's contracts no longer rely on the Manager's code alone to protect 
 
 What remains: the Token's `launch` is Manager-only and trusts the Manager. New Manager code can launch a pending DAO's Token, with mint allowance grants to modules already registered, whether or not a drive is Met. The bounded notice, with its 7-day floor on the public network, is the protection for that. Separately, the check of an NQG adapter's activation delay against the Governor's timings runs only at `create_dao` ([KI-26](#ki-26-a-bad-nqg-epoch-must-be-stopped-before-it-activates)).
 
-The admin is a single address with a two-step handover and no timelock. `PendingAdmin` has no expiry; the admin withdraws it with `cancel_pending_admin`. The admin can also end an assurance drive in refunds, by pausing the factory or revoking an implementation the DAO runs until the deadline passes ([KI-25](#ki-25-revoking-code-a-drive-frozen-dao-runs-ends-the-drive-in-refunds)). With the launch admin of a failed drive, it can also replace that drive's ClaimMinter code with code registered as `ClaimMinter`, once the upgrade notice has passed (the Manager emits `ClaimsRecovered`; [Assurance launch](../SECURITY_MODEL.md#assurance-launch), [INV-26](INVARIANTS.md#inv-26-recovery-upgrades-of-a-failed-drive)). `revoke_upgrade(from, to)` withdraws an approval (`UpgradeApprovalRevoked`), so a path approved by mistake, such as a rollback to code without later hardening, can be closed; approving it again restarts its notice.
+The admin is a single address with a two-step handover and no timelock. `PendingAdmin` has no expiry; the admin withdraws it with `cancel_pending_admin`. The admin can also end an assurance drive in refunds, by pausing the factory, revoking an implementation the DAO runs, withdrawing the vote source the DAO uses (`approve_vote_source` with `false`), or revoking the `NqgVotes` code its adapter runs (audit 0.7.0, MGR-01; `launch_when_ready` then fails with `VoteSourceNotApproved`, 7144), until the deadline passes ([KI-25](#ki-25-revoking-code-a-drive-frozen-dao-runs-ends-the-drive-in-refunds)). With the launch admin of a failed drive, it can also replace that drive's ClaimMinter code with code registered as `ClaimMinter`, once the upgrade notice has passed (the Manager emits `ClaimsRecovered`; [Assurance launch](../SECURITY_MODEL.md#assurance-launch), [INV-26](INVARIANTS.md#inv-26-recovery-upgrades-of-a-failed-drive)). `revoke_upgrade(from, to)` withdraws an approval (`UpgradeApprovalRevoked`), so a path approved by mistake, such as a rollback to code without later hardening, can be closed; approving it again restarts its notice.
 
 **Guidance.** Creators should check `DaoCreated.wasm_hashes` before launch.
 
@@ -242,9 +244,11 @@ Every change needs a passed proposal once the DAO is Live, so members see it bef
 
 **Behaviour.** An assurance drive freezes the DAO's contracts until launch, and nobody can upgrade them during the freeze. Launch refuses a DAO whose contracts run a revoked implementation (`PendingDaoUsesRevokedImplementation`). So if the Manager admin revokes a hash that a drive-frozen DAO runs, that DAO can never launch, even once its drive is Met: the deadline passes, the drive fails, and members take their refunds. This is by design: code the platform has revoked never goes Live (audit 0.6.0, UPG-02, documented rather than changed).
 
-**Guidance.** The Manager admin should check the open drives before revoking a hash they run, and tell their members.
+The same holds for a drive whose vote source the admin withdraws, or whose NQG adapter runs `NqgVotes` code the admin revokes: the adapter is not among the contracts `require_dao_code` checks, but `check_launchable` refuses the source at launch (audit 0.7.0, MGR-01). A platform-wide withdrawal, for example of a compromised source, should stop launches, so this is kept.
 
-**Code.** [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) `revoke_implementation` and `require_dao_code`.
+**Guidance.** The Manager admin should check the open drives before revoking a hash they run or withdrawing a vote source they use, and tell their members.
+
+**Code.** [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) `revoke_implementation`, `approve_vote_source`, `require_dao_code`, `check_launchable`, and `is_nqg_adapter`.
 
 ## KI-26: A bad NQG epoch must be stopped before it activates
 
@@ -271,6 +275,10 @@ Two limits remain:
 
 The transfer lock stops transfers between holders, not new memberships. An account that gains a membership in a primary sale just before a sync gets its score. The Token's sale gates are the control for that.
 
+Before launch, members who join after a copy wait for the next one (audit 0.7.0, NQG-02). The adapter's admin is the Treasury, which cannot act before launch. Before launch anyone may restage while nothing is pending, but a restage over a pending epoch, and abandoning an epoch NQG still matches, need the admin. So once anyone opens and stages a copy during a drive, members who claim afterwards are not in it, and nobody can replace it until it activates, at least `activation_delay` later. A Met drive launches permissionlessly, so its latest claimers can reach launch with no power, and after launch scoring them takes a restage proposal decided by the members already scored. Founders should sync after the drive's last claims and before launch, and a drive's deadline should leave a full `activation_delay` after the claims they expect.
+
+The adapter's gate reads the Token's raw `balance`, not its voting units, so an NQG-scored Treasury or non-voting module would get power that counts in the total. The Governor refuses the Treasury as voter and proposer, modules cannot sign, and NQG's operator decides who is scored (audit 0.7.0, NQG-03; [INV-02](INVARIANTS.md#inv-02-system-holders-never-vote) holds for the Token as vote source).
+
 **Code.** [`nqg-votes/src/contract.rs`](../../contracts/nqg-votes/src/contract.rs) `stage`, `prune`, and `get_votes_at_checkpoint`.
 
 ## KI-28: An outbidder can pay rent on a parked refund
@@ -296,3 +304,21 @@ The transfer lock stops transfers between holders, not new memberships. An accou
 **Behaviour.** A sale gate on the Auction or the Marketplace (`Open`, `Holders`, or an `Allowlist`; see [private sales](../designs/private-sales.md)) decides who may bid and buy there. It does not restrict the Token: on a DAO whose transfers are unlocked, an admitted member can still transfer a token to anyone, so a private DAO locks transfers. An allowlist root is not bound to a contract or a network, like a claim root ([KI-21](#ki-21-claim-list-hashing)), and the published list is public. The gate is checked only on the way in (`create_bid`, `buy`, `buy_from_pool`), so a gate change never blocks a refund, settlement, cancellation, expiry, or sweep, and a leading bidder keeps their place ([INV-45](INVARIANTS.md#inv-45-a-sale-gate-is-checked-only-on-entry)). A Treasury purchase (`treasury-buy-listing`) carries the Treasury's own proof, found when the purchase is prepared; the web app refuses to prepare one the resale gate would refuse. Making the Marketplace a transfer agent lets it move a locked token into escrow on the seller's own signature, only behind a resale gate.
 
 **Code.** [`common/src/gate.rs`](../../contracts/common/src/gate.rs) `SaleGate`; [`auction/src/contract.rs`](../../contracts/auction/src/contract.rs) `set_gate` and `create_bid`; [`marketplace/src/contract.rs`](../../contracts/marketplace/src/contract.rs) `set_resale_gate`, `set_pool_gate`, `open_pool`, `buy`, `buy_from_pool`, and `list`.
+
+## KI-32: Executable references look like Wasm code
+
+**Behaviour.** From protocol 28 (CAP-85, soroban-sdk 28) a contract can be deployed with, or switch to, an executable reference: its code is read on every call from a persistent entry that another contract owns, and that owner can point the entry at other uploaded code at any time. `Address::executable()` resolves the reference and returns `Executable::Wasm(hash)`, the same as for a contract with its own code, so a contract cannot tell them apart. This is host behaviour, so it applies to every release on a network that runs protocol 28.
+
+The Manager pins code only on contracts it deployed itself with `ContractExecutable::Wasm`: the core four, modules, and the NQG adapter (`require_active_code`, `require_drive_code`, `is_nqg_adapter`). Those change code only along approved upgrade paths, which install plain Wasm too, so a reference cannot get in. The Token's `register_module` only needs a contract ([KI-15](#ki-15-outside-modules)). The one outside address the Manager trusts by its code is a vote source the Manager admin approves (`approve_vote_source`): a reference-backed source could pass any hash check and be pointed at other code after approval (audit 0.7.0, SDK-01).
+
+**Guidance.** Before approving a vote source, read its ledger instance entry and require `ContractExecutable::Wasm`, as the app's drive check does.
+
+**Code.** [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) `approve_vote_source`, `is_nqg_adapter`, `require_active_code`, and `require_drive_code`; [`apps/web/src/lib/minter/drive-code.ts`](../../apps/web/src/lib/minter/drive-code.ts).
+
+## KI-33: Contract arguments ignore unknown fields
+
+**Behaviour.** Under soroban-sdk 28 (contracts 0.7.0) a `contracttype` struct is decoded leniently: a missing key reads as void, which only an `Option`, `()` or `Val` field accepts, and a key the struct does not define is dropped. No struct the contracts take as an argument has such a field, so leaving a field out still fails and no check can be skipped. An extra field is ignored. It has no effect on chain, but it is part of a proposal's arguments, and so of its id, and voters see it; and a client that sends a field an older contract does not know gets no error (audit 0.7.0, TRS-01 and MGR-02).
+
+**Guidance.** Front ends decode arguments, authorisation trees included ([KI-07](#ki-07-opaque-upgrade-hashes-and-authorisation-trees)), against the contract's spec and flag unknown keys, and check `version()` before building arguments for a contract they may not know.
+
+**Code.** Every `#[contracttype]` struct taken as an argument, for example [`manager/src/storage.rs`](../../contracts/manager/src/storage.rs) `DaoCreationParams` and [`treasury/src/storage.rs`](../../contracts/treasury/src/storage.rs) `AuthNode`.

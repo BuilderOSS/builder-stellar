@@ -120,7 +120,7 @@ The v0.8.0 report's ranges end at `a5bd8cb` and `2128f11`. After them, the modul
 in `5ffda91` (#911, the mint rename) and `256943c` (#944, `get_approved`), which the report names as fixes
 for its findings; in `d88d5ed` (#938), which `9cfddbb` (#948) reverts; in `6127315` (#932, documentation,
 also named); and in `d075db5` (#928), which renumbers the error codes across packages and which the report
-does not name. #928 changes only the numbers.
+does not name. #928 changes only the numbers. The internal audit of contracts 0.7.0 diffed the modules the contracts use between `fbfde38` and `ddc327e` again and found the same ([report](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
 
 ## Decision: the OpenZeppelin modules are out of the audit scope
 

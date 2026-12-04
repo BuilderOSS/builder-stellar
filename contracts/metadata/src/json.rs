@@ -2,8 +2,9 @@
 //!
 //! The document is assembled in a fixed stack buffer and returned as a
 //! `data:application/json;base64,` URI. Every string copied in is capped and
-//! free of `"`, `\` and control characters (checked where it is stored), so
-//! no escaping is needed. Worst case: a 40-byte token name (OpenZeppelin's
+//! free of `"`, `\` and control characters (checked where it is stored; the
+//! token name, which the Token stores, is checked here when the URI is
+//! rendered), so no escaping is needed. Worst case: a 40-byte token name (OpenZeppelin's
 //! cap), a 256-byte renderer base and 16 traits with 64-byte names; measured
 //! by `token_uri_worst_case_fits_the_limits`. The buffer also covers a
 //! 256-byte name.
