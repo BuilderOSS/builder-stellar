@@ -357,8 +357,37 @@ const FIXTURES: Fixture[] = [
       size: 10,
       max_per_buyer: 2,
       max_sold_per_period: 5,
-      period_secs: 86_400n
+      period_secs: 86_400n,
+      gate: { tag: 'Open', values: undefined }
     }
+  },
+  // Who can join (docs/designs/private-sales.md)
+  {
+    type: 'set-bid-gate',
+    draft: { kind: 'holders', addresses: '', root: '', treeUri: '' },
+    target: 'auction',
+    fn: 'set_gate',
+    expected: { gate: { tag: 'Holders', values: undefined } }
+  },
+  {
+    type: 'set-pool-gate',
+    draft: { kind: 'allowlist', addresses: '', root: 'ab'.repeat(32), treeUri: 'ipfs://bafyinvited', poolId: '3' },
+    target: 'marketplace',
+    fn: 'set_pool_gate',
+    expected: {
+      pool_id: 3,
+      gate: {
+        tag: 'Allowlist',
+        values: [{ root: Buffer.from('ab'.repeat(32), 'hex'), tree_uri: 'ipfs://bafyinvited' }]
+      }
+    }
+  },
+  {
+    type: 'set-resale-gate',
+    draft: { kind: 'open', addresses: '', root: '', treeUri: '' },
+    target: 'marketplace',
+    fn: 'set_resale_gate',
+    expected: { gate: { tag: 'Open', values: undefined } }
   },
   {
     type: 'close-pool',
@@ -401,7 +430,7 @@ const FIXTURES: Fixture[] = [
     draft: { tokenId: '11', maxPrice: '5000000' },
     target: 'marketplace',
     fn: 'buy',
-    expected: { token_id: 11, buyer: config.treasuryContractId, max_price: 5_000_000n }
+    expected: { token_id: 11, buyer: config.treasuryContractId, max_price: 5_000_000n, proof: [] }
   },
   // Tribe identity and artwork
   {

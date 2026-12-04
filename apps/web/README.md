@@ -1,6 +1,6 @@
 # Web application
 
-The Next.js and React app for the selected Manager deployment. PostgreSQL, read through Prisma, provides indexed discovery and history; RPC provides live state and transaction confirmation. Wallets sign on-chain actions. The app does not write to the indexed database.
+The Next.js and React app for the selected Manager deployment. PostgreSQL, read through Prisma, provides indexed discovery and history; RPC provides live state and transaction confirmation. Wallets sign on-chain actions. The app does not write to the indexed database; its only writes are its own data in the `appdata` schema ([Flag it](../../docs/FLAG_IT.md)).
 
 ## Setup
 
@@ -17,6 +17,7 @@ Configure the copied file before starting:
 
 - `NEXT_PUBLIC_NETWORK`: `testnet`, `public`, or `local`, matching the selected artifact.
 - `APP_DATABASE_URL`: read-only `app_server` connection to the migrated and indexed database.
+- `APP_WRITER_DATABASE_URL` (optional): the `app_writer` connection, the app's only write access, limited to the `appdata` schema. Unset, Flag it is off. `FLAG_WEBHOOK_URL` and `FLAG_WEBHOOK_FORMAT` (`discord` or `json`) optionally post new flags to a channel. `DEV_PLATFORM_ADMIN` (development only) names an account to treat as the platform admin, to try the inbox with a test wallet. See [Flag it](../../docs/FLAG_IT.md).
 - `APP_URL`: the origin wallet sign-in challenges are bound to; required in production. Local development falls back to the request origin. A request to a white-label site host listed in `sites/` uses that site's origin instead ([white-label sites](../../docs/WHITE_LABEL_SITES.md)).
 - `SITE_ID` (optional): serve only the site in `sites/<SITE_ID>/` on every host, for a deployment that belongs to one customer. Set `APP_URL` and `NEXT_PUBLIC_SITE_URL` to that site's origin too. Unset, the app serves tribes.build and every site listed by host.
 - `NEXT_PUBLIC_SITE_URL`: the public origin. It sets the `metadataBase` for share images, the default profile image, and the `rendererBase` of new drafts. Defaults to `https://tribes.build`; set it to a preview's own origin if that preview creates test tribes. The old host `builder-stellar-web.vercel.app` keeps serving `/api` and `/images` for tribes created before the rename, and its pages redirect to tribes.build (`next.config.mjs`).
@@ -56,6 +57,7 @@ Warm Ink · Dusk fonts (Bricolage Grotesque, Figtree, and JetBrains Mono) are lo
 | `/dao/[daoId]/admin` and its settings pages | Setup/launch and governance preparation; authority is each module's `admin()` (launch admin, then the Treasury); no post-launch unilateral admin power |
 | `/design` | Design catalogue of every primitive, brand asset, and token in both themes (unlisted); not operational DAO state |
 | `/platform` | Operator page: shared storage, every tribe's storage, the registry, and the factory (unlisted) |
+| `/platform/feedback` | Flag it inbox and tester list, for the platform admin only (checked on the server; a 404 for anyone else) |
 | `/privacy`, `/terms`, `/disclaimer` | Informational pages |
 
 The canonical `daoId` is the Token contract address. The DAO layout also resolves a registered on-chain slug within the selected deployment, then provides the canonical ID to components/APIs. Do not assume every API accepts slugs directly. This is not the old network/label route format.
@@ -113,6 +115,20 @@ community's payment asset. Adding an action does not sign or execute it. Sources
 [claim service](src/lib/minter/service.ts), [chain reads](src/lib/minter/chain.ts),
 [list form](src/components/minter/allocation-draft.tsx),
 [proposal adapter](src/lib/minter/allocation-proposal.ts), and [action registry](src/lib/proposal-actions/registry.ts).
+
+**Private sales** ([design](../../docs/designs/private-sales.md)). The Auction and the Marketplace each have
+a gate: Everyone, Members only, or Invited wallets (a published list in the claim-list format, every entry
+`(address, 1)`). Before a bid, `/api/dao/[daoId]/auctions/gate` reads the live gate, fetches
+the list from its `tree_uri`, rebuilds it, checks it against the root, and returns the wallet's proof; the bid page
+disables bidding with one plain line for a refused wallet. Pool and resale purchases do the same on the
+server inside the marketplace preparation, and the purchase check pins the proof in the root call. A module
+on code older than sale gates is Open, and its calls are built from its own on-chain spec without a proof.
+Gates are set by the launch admin in Setup (Review → Who can bid / Who can buy resales), at `open_pool`,
+and by the proposal actions *Change who can bid*, *Change who can buy from a pool*, and *Change who can buy
+resales*. A locked tribe whose market is a transfer agent behind a resale gate shows Sell, with no Allow
+step. Sources: [gates](src/lib/sale-gates/gate.ts), [server checks](src/lib/sale-gates/server.ts),
+[market gates](src/lib/marketplace/gates.ts), [gate actions](src/lib/proposal-actions/gate-actions.ts),
+[Setup card](src/components/launch/setup-gates.tsx).
 
 ## Artwork and module upgrades
 
@@ -205,6 +221,10 @@ All DAO reads are deployment-scoped. Private trading helpers require a session.
 | `GET /api/dao/[daoId]/token/[tokenId]` | The decoded on-chain `token_uri` JSON |
 | `GET /api/slugs/[slug]` | Slug availability from the index: the DAO holding it and the number of pending requests |
 | `GET /api/dashboard` | The signed-in account's dashboard; requires a session |
+| `GET /api/feedback/me` | Whether the signed-in account sees the Flag it tab (`tester`) and reads the inbox (`admin`); `enabled: false` when the store is not set up |
+| `POST /api/feedback`; `GET /api/feedback/mine?cursor&since` | Testers: send a flag (30 an hour; 3 MB body), and page their own flags with `changedSince` for the tab's dot. Never the fixed-in link |
+| `GET /api/feedback/inbox?status&kind&cursor`, `GET`/`PATCH /api/feedback/inbox/[id]`, `GET .../screenshots/[0-2]` | Platform admin: the inbox with counts, one report, triage (status, note, fixed-in link), and screenshots (`private, no-store`) |
+| `GET`/`POST /api/feedback/testers`, `DELETE /api/feedback/testers/[address]` | Platform admin: the tester list; audited |
 | `GET /api/platform/registry`, `/tribes`, `/vote-sources` | The indexed implementation registry and the hashes tribes run, every tribe with the contracts its storage check reads, and the approved vote sources |
 
 Rendering, transaction preparation, claims, health, and CSP reports are rate limited per client (429 with `Retry-After`), and unexpected failures answer with a short message while the detail goes to the server log; see "API errors and rate limits" in [SECURITY_MODEL.md](../../docs/SECURITY_MODEL.md#api-errors-and-rate-limits). Response headers and the page Content-Security-Policy are described under "Response headers" there.
@@ -213,54 +233,11 @@ The member directory accepts `order=asc|desc` (descending votes by default); ord
 
 Marketplace query filters are `search` (≤120 characters), `page` (0–500), `kind=all|pool|secondary`, `status=all|open|purchased|cancelled|expired|closed` (default `open`), `capability=all|marketplace|auction|metadata`, and `seller` (a `G…` account, for that seller's resales). Community pages use 24 rows; combined offers page each kind independently (12 per kind, or 24 for one kind). Expired open rows can display `awaiting-expiry` until recovery is indexed. Successful responses are private/no-store. Route handlers and `src/lib/marketplace` are the full request/response authority.
 
-## Agentation (optional, dev only)
+## Flag it (testers)
 
-A visual feedback toolbar for annotating the running app. It renders only when `NODE_ENV=development` and `NEXT_PUBLIC_AGENTATION_ENABLED=true` (set in `.env.local`). Global keyboard shortcuts are disabled so it can't intercept app keys.
+Testers and the platform admin see a **Flag it** tab on every page (`src/components/flag-it`, mounted in the root layout outside the shells). It asks `/api/feedback/me` once the page has loaded and the account is signed in, and only then loads the tools, so nobody else downloads them. Pointing at elements uses Agentation's element finder (`identifyElement`, `getNearbyText`, `getElementClasses`) without its toolbar; screenshots use `modern-screenshot`, loaded when one is taken. The tools stay usable over open sheets through `ui/over-modals.tsx`. Hidden state and position are kept per device (`stores/flag-tab-store.ts`); the draft is kept for the browser tab in sessionStorage. See [Flag it](../../docs/FLAG_IT.md).
 
-For Codex, register the server once in Terminal:
-
-```sh
-codex mcp add agentation -- npx -y agentation-mcp server
-codex mcp list
-```
-
-Restart the Codex client after configuration. It starts the configured server when
-it connects; a separate Agentation server terminal is not normally needed. For
-Claude Code, the equivalent registration is
-`claude mcp add agentation -- npx -y agentation-mcp server`.
-
-For each review session:
-
-1. Keep `NEXT_PUBLIC_AGENTATION_ENABLED=true` in `apps/web/.env.local`, and run
-   `pnpm dev` from the repository root.
-2. Open the app at the same local address and port, click the feedback toolbar,
-   select an element, enter a note, and choose Add.
-3. Ask the connected agent to read pending Agentation feedback for this app and
-   summarise it before changing code. It can use `agentation_get_all_pending`.
-4. If the connection fails, run `npx -y agentation-mcp doctor`, confirm the server
-   is reachable on port 4747, and restart the client after correcting its setup.
-   The toolbar's Copy control also exports structured Markdown to paste into chat.
-
-The component already uses `http://localhost:4747`. Agentation's default server
-store is SQLite at `~/.agentation/store.db`; this is local machine storage, not
-team synchronisation. Each teammate configures their own client, or receives an
-export through the team's chosen shared channel.
-
-If the service on port 4747 is unavailable, the toolbar can fall back to the
-browser's localStorage. Those notes belong to that browser profile and exact
-origin, including its port. They do not enter Git or automatically reach the
-team's agents. Clearing site data can remove them; another browser, profile, or
-port will not show the same notes.
-
-For a reliable handoff, export the feedback and keep a copy in the team's chosen
-shared location. Date-stamped feedback, bug, and feedback-record Markdown files
-are Git-ignored in this checkout, so they will not accompany a commit or PR. To
-let a connected agent consume annotations directly, use the MCP setup above. The
-production build does not render the toolbar.
-
-Setup references: [Agentation installation](https://www.agentation.com/install),
-[Agentation storage](https://www.agentation.com/api), and
-[Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+Flag it replaces the dev-only Agentation toolbar this app used to have. To review a local build the same way, run Flag it against a local database and set `DEV_PLATFORM_ADMIN` to the wallet you sign in with ([local development](../../docs/FLAG_IT.md#local-development)); an agent reads the flags with `pnpm feedback show <id>`, or from **Copy for Claude** in the inbox.
 
 ## Checks and limits
 

@@ -1262,3 +1262,21 @@ test('public feed carries the story events, not their side effects', () => {
     assert.equal(visibility(name), 'public', name);
   for (const name of ['proposal_created', 'vote_cast', 'proposal_executed']) assert.equal(visibility(name), 'governance', name);
 });
+
+test('sale gates: who may bid, buy from a pool and buy a resale', () => {
+  const zero = { bytes: '00'.repeat(32) };
+  const gate = (kind, extra = {}) => ({ kind: { symbol: kind }, root: zero, tree_uri: { string: '' }, changed_by: A('CTRE'), ...extra });
+  const bid = run('auction', 'AUC', 'BidGateChanged', [], gate('allowlist', { root: { bytes: 'ab'.repeat(32) }, tree_uri: { string: 'ipfs://bafyinvited' } }));
+  assert.equal(bid.activity.kind, 'auction.bid_gate_changed');
+  assert.equal(bid.activity.visibility, 'public');
+  assert.equal(bid.activity.actor, 'CTRE');
+  assert.equal(bid.activity.summary, 'Bidding is now open to invited wallets only');
+  const pool = run('marketplace', 'MKT', 'PoolGateChanged', [{ u32: 3 }], gate('holders'));
+  assert.deepEqual(topicsOf(pool.decoded), { pool_id: 3 });
+  assert.equal(pool.activity.kind, 'marketplace.pool_gate_changed');
+  assert.equal(pool.activity.summary, 'Pool 3 is now open to members only');
+  const resale = run('marketplace', 'MKT', 'ResaleGateChanged', [], gate('open'));
+  assert.equal(resale.activity.kind, 'marketplace.resale_gate_changed');
+  assert.equal(resale.activity.visibility, 'public');
+  assert.equal(resale.activity.summary, 'Resales are now open to everyone');
+});

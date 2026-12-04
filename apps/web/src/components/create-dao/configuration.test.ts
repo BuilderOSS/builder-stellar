@@ -61,6 +61,23 @@ describe('one current creation configuration', () => {
       dao_recovery: true
     });
   });
+  it('makes a private market the tribe’s transfer agent, and only a private one', () => {
+    const config = valid();
+    config.marketplace.enabled = true;
+    config.tokenSettings = { transfersLocked: true, membersOnlyDelegation: false, daoRecovery: false };
+    expect(formDataToCreationParams(config, wallet, 12n, 'testnet').initial_config.transfer_agents).toEqual([]);
+    config.marketplace.private = true;
+    expect(formDataToCreationParams(config, wallet, 12n, 'testnet').initial_config.transfer_agents).toEqual([
+      'marketplace'
+    ]);
+    // An older draft has no access choice: anyone can join.
+    const older = valid() as unknown as Record<string, Record<string, unknown>>;
+    delete older.auction!.private;
+    delete older.marketplace!.private;
+    const parsed = draftConfigurationSchema.parse(older);
+    expect(parsed.auction.private).toBe(false);
+    expect(parsed.marketplace.private).toBe(false);
+  });
   it('opens an older draft without claims or membership rules as an open community', () => {
     const config = valid() as Record<string, unknown>;
     delete config.claims;

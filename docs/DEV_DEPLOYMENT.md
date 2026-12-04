@@ -65,6 +65,9 @@ independent:
    `DROP SCHEMA streamling CASCADE` as `goldsky_writer` (it owns the allowlists), then `./db/migrate.sh`
    and `./db/grant-permissions.sh`, all with the dev branch's owner URL in `DATABASE_URL` (direct host, not
    the pooler). The scripts read the URL from the environment only.
+3. For Flag it ([runbook](FLAG_IT.md)), once: create `app_writer` (on Neon, set its password as plain
+   text: [Flag it](FLAG_IT.md#setting-it-up-on-a-site)), `./db/appdata/migrate.sh`, then
+   `./db/grant-permissions.sh` again. Later resets keep `appdata`. Done on the `dev` branch on 3 December 2026.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.
@@ -99,6 +102,8 @@ Protection (team login), and lifting that would make every PR preview public too
 | `NEXT_PUBLIC_NETWORK` | `testnet` |
 | `MANAGER_DEPLOYMENT_FILE` | `deploys/dev-testnet-manager.json` |
 | `APP_DATABASE_URL` | dev branch `app_server`, pooled host, `sslmode=require` (sensitive) |
+| `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off |
+| `FLAG_WEBHOOK_URL`, `FLAG_WEBHOOK_FORMAT` | optional: a channel webhook for new flags (sensitive) and its format, `discord` or `json` ([Flag it](FLAG_IT.md#webhook)) |
 | `NEXT_PUBLIC_SITE_URL`, `APP_URL` | `https://dev.tribes.build` |
 | `STELLAR_HOME_DOMAIN`, `STELLAR_WEB_AUTH_DOMAIN` | `dev.tribes.build` |
 | `STELLAR_WEB_AUTH_SECRET` | the funded testnet key `dev-web-auth` (`GCN2L6VK…TZ2VN`), sensitive |

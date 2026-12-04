@@ -7,6 +7,7 @@ import { type ReactNode, useId } from 'react';
 import { sva } from 'styled-system/css';
 
 import { IconButton } from './button';
+import { keepOpenOnOverModalsEscape, OVER_MODALS, OverModalsLink } from './over-modals';
 
 const sheet = sva({
   slots: ['backdrop', 'positioner', 'content', 'grabber', 'header', 'title', 'description', 'body', 'footer'],
@@ -110,7 +111,8 @@ const sheet = sva({
 
 /**
  * Bottom sheet on phones, side panel from md. Focus is trapped inside and
- * returned to the trigger on close (Ark Dialog).
+ * returned to the trigger on close (Ark Dialog). The one element over modals
+ * (`over-modals.tsx`, the testers' Flag it tools) stays usable while it is open.
  */
 export function Sheet({
   open,
@@ -146,6 +148,8 @@ export function Sheet({
       ids={{ title: titleId, description: descriptionId }}
       open={open}
       onOpenChange={onOpenChange ? (details) => onOpenChange(details.open) : undefined}
+      persistentElements={OVER_MODALS}
+      onEscapeKeyDown={keepOpenOnOverModalsEscape}
       lazyMount
       unmountOnExit
     >
@@ -158,6 +162,7 @@ export function Sheet({
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
           >
+            <OverModalsLink />
             <span className={classes.grabber} aria-hidden="true" />
             <div className={classes.header}>
               <div>

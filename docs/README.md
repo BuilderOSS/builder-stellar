@@ -37,6 +37,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Storage, TTL, and rent reference](TTL_ECONOMICS.md)
 - [Revenue: paying for the platform (proposed)](REVENUE.md)
 - [Configure artwork during Setup](ARTWORK_SETUP.md)
+- [Flag it](FLAG_IT.md): the testers' report tab, the admin inbox, the `appdata` store, and the optional webhook
 - [Legal entity export](LEGAL_EXPORT.md): what Manage → Legal entity export collects for a DAO registrar, and the two files it downloads
 
 ## Reference and explanation
@@ -55,7 +56,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Fundraisers in tribes (design, draft)](designs/fundraiser.md): a Fundraiser template on the general tribe, indexed gifts, M-Pesa giving without a wallet, and closing a tribe
 - [Agent workflow and acceptance checks](AGENT_WORKFLOW.md)
 - Contracts: [Manager](../contracts/manager/README.md), [Token](../contracts/token/README.md), [Metadata](../contracts/metadata/README.md), [Auction](../contracts/auction/README.md), [Governor](../contracts/governor/README.md), [Treasury](../contracts/treasury/README.md), [Marketplace](../contracts/marketplace/README.md), [ClaimMinter](../contracts/minter/README.md)
-- Support: [common](../contracts/common/README.md), [in-memory integration tests](../contracts/e2e/README.md), [mock vote adapter](../contracts/vote-adapter-mock/README.md) (tests and testnet only)
+- Support: [common](../contracts/common/README.md), [in-memory integration tests](../contracts/e2e/README.md), [mock vote adapter](../contracts/vote-adapter-mock/README.md) (tests and testnet only), [NQG vote adapter](../contracts/nqg-votes/README.md)
 - Binding packages: [Token](../packages/token-bindings/README.md), [Metadata](../packages/metadata-bindings/README.md), [Auction](../packages/auction-bindings/README.md), [Governor](../packages/governor-bindings/README.md), [Treasury](../packages/treasury-bindings/README.md), [Manager](../packages/manager-bindings/README.md), [Marketplace](../packages/marketplace-bindings/README.md), [ClaimMinter](../packages/claim-minter-bindings/README.md)
 - Shared packages: [design tokens](../packages/design-tokens/README.md) (the Warm Ink · Dusk Panda preset used by `apps/web` and `apps/docs`)
 

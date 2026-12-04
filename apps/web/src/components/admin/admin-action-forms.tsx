@@ -4,6 +4,8 @@ import { Stack } from 'styled-system/jsx';
 
 import { AuctionPaymentTokenSelect } from '@/components/auction/auction-payment-token-select';
 import { AuctionReservePriceField } from '@/components/auction/auction-reserve-price-field';
+import { DaoSaleGateFields } from '@/components/sale-gates/gate-action-form';
+import { OPEN_GATE_DRAFT, type SaleGateDraft } from '@/components/sale-gates/sale-gate-fields';
 import { Callout, FieldHelperText, FieldLabel, Input, Select } from '@/components/ui';
 import { getConfiguredAuctionNetwork } from '@/lib/auction-values';
 import { expiryInputValue } from '@/lib/expiry-time';
@@ -25,6 +27,8 @@ export type OpenPoolDraft = {
   maxSoldPerPeriod: string;
   periodHours: string;
   expiresAt: string;
+  /** Who may buy (docs/designs/private-sales.md); absent in drafts saved before gates. */
+  gate?: SaleGateDraft;
 };
 export type PoolIdDraft = { poolId: string };
 
@@ -329,6 +333,14 @@ export function OpenPoolForm({
         disabled={disabled}
       />
       <ErrorText message={fields?.expiresAt} />
+      <DaoSaleGateFields
+        id="pool-gate"
+        label="Who can buy"
+        value={value.gate ?? OPEN_GATE_DRAFT}
+        onChange={(gate) => set({ gate })}
+        disabled={disabled}
+        error={fields?.gate}
+      />
       <FieldHelperText>
         The pool mints its tokens into the marketplace and sells them at this price. Give the marketplace a mint
         allowance of at least this many tokens earlier in the same proposal.

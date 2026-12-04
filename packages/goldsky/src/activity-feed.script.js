@@ -118,6 +118,8 @@ function invoke(data) {
     SecondaryListingCreated: true, ListingPurchased: true, ListingCancelled: true, ListingExpired: true,
     // Quick-buy pools: opening, each sale and closing are news; restocks and sweeps are bookkeeping.
     PoolOpened: true, PoolPurchased: true, PoolClosed: true,
+    // Private sales: who may bid or buy changes who can join (docs/designs/private-sales.md).
+    BidGateChanged: true, PoolGateChanged: true, ResaleGateChanged: true,
     // The ClaimMinter's own rows tell the story of a claim; the token's MintBatchWithMinter in the
     // same call stays admin so a mint is not announced twice. Refunds are per-claimer side effects.
     // Closing a list by proposal ends its claims early: news, like a pool closing.
@@ -193,6 +195,7 @@ function invoke(data) {
     MinBidIncrementUpdated: 'auction.min_bid_increment_updated',
     TimeBufferUpdated: 'auction.time_buffer_updated',
     PaymentTokenUpdated: 'auction.payment_token_updated',
+    BidGateChanged: 'auction.bid_gate_changed',
     BidRefunded: 'auction.bid_refunded',
     RefundDeferred: 'auction.refund_deferred',
     RefundWithdrawn: 'auction.refund_withdrawn',
@@ -207,6 +210,14 @@ function invoke(data) {
     ImplementationRevoked: 'manager.implementation_revoked',
     ImplementationRegistered: 'manager.implementation_registered',
     VoteSourceApproved: 'manager.vote_source_approved',
+    // An NQG tribe's vote adapter copying NQG rounds in (contracts/nqg-votes).
+    EpochOpened: 'nqg-votes.epoch_opened',
+    EpochStaged: 'nqg-votes.epoch_staged',
+    EpochActivated: 'nqg-votes.epoch_activated',
+    EpochReinstated: 'nqg-votes.epoch_reinstated',
+    EpochAbandoned: 'nqg-votes.epoch_abandoned',
+    SourceSet: 'nqg-votes.source_set',
+    ActivationDelaySet: 'nqg-votes.activation_delay_set',
     CurrentImplementationsUpdated: 'manager.implementations_updated',
     LatestImplementationSet: 'manager.latest_implementation_set',
     PendingSlugUpdated: 'manager.pending_slug_updated',
@@ -238,6 +249,8 @@ function invoke(data) {
     PoolPurchased: 'marketplace.pool_purchased',
     PoolClosed: 'marketplace.pool_closed',
     PoolSwept: 'marketplace.pool_swept',
+    PoolGateChanged: 'marketplace.pool_gate_changed',
+    ResaleGateChanged: 'marketplace.resale_gate_changed',
     SecondaryListingCreated: 'marketplace.secondary_listing_created',
     ListingPurchased: 'marketplace.listing_purchased',
     ListingCancelled: 'marketplace.listing_cancelled',
@@ -263,6 +276,9 @@ function invoke(data) {
     DelegateChanged: 'Delegation changed',
     DelegateVotesChanged: 'Voting power changed',
     TransfersLockChanged: 'Membership transfer lock changed',
+    BidGateChanged: 'Who can bid changed',
+    PoolGateChanged: 'Who can buy from a pool changed',
+    ResaleGateChanged: 'Who can buy a resale changed',
     MembersOnlyDelegationChanged: 'Delegation rule changed',
     DaoRecoveryChanged: 'DAO recovery changed',
     TransferAgentChanged: 'Transfer agent changed',
@@ -314,6 +330,13 @@ function invoke(data) {
     ImplementationRevoked: 'Implementation revoked',
     ImplementationRegistered: 'Implementation registered',
     VoteSourceApproved: 'Vote source approval changed',
+    EpochOpened: 'NQG round copy started',
+    EpochStaged: 'NQG scores copied',
+    EpochActivated: 'NQG scores now count',
+    EpochReinstated: 'Earlier NQG scores count again',
+    EpochAbandoned: 'NQG score copy dropped',
+    SourceSet: 'NQG contract changed',
+    ActivationDelaySet: 'NQG wait changed',
     CurrentImplementationsUpdated: 'Implementations updated',
     LatestImplementationSet: 'Latest implementation set',
     PendingSlugUpdated: 'Requested slug changed',
@@ -427,6 +450,8 @@ function invoke(data) {
     pick(data, ['asset']),
     pick(data, ['claim_minter']),
     pick(data, ['token_address']),
+    pick(data, ['adapter']),
+    pick(data, ['source']),
     pick(data, ['address']),
     pick(data, ['deployer']),
     pick(data, ['launch_admin']),
@@ -458,6 +483,15 @@ function invoke(data) {
     if (!commentText) return '';
     var text = String(commentText).replace(/\s+/g, ' ').trim();
     return text.length > 120 ? text.slice(0, 117) + '...' : text;
+  }
+
+  // A sale gate's `kind` (open, holders, allowlist) as the people it admits.
+  function gateAudience() {
+    var kind = pick(data, ['kind']);
+    if (kind === 'holders') return 'members only';
+    if (kind === 'allowlist') return 'invited wallets only';
+    if (kind === 'open') return 'everyone';
+    return 'a changed set of wallets';
   }
 
   function describeRange() {
@@ -496,6 +530,13 @@ function invoke(data) {
     MetadataUpdated: function() { return 'Renamed to ' + (pick(data, ['name']) || 'unknown') + ' (' + (pick(data, ['symbol']) || '?') + ')'; },
     Migrated: function() { return 'Storage migrated from version ' + (pick(data, ['from_storage_version']) || '?') + ' to ' + (pick(data, ['to_storage_version']) || '?'); },
     ManagerUpgraded: function() { return 'Manager upgraded to version ' + (pick(data, ['to_version']) || '?') + ' (was ' + (pick(data, ['from_version']) || '?') + ')'; },
+    EpochOpened: function() { return 'Copying NQG round ' + (pick(data, ['nqg_round']) || '?') + ' (' + (pick(data, ['entries']) || '?') + ' scores) as epoch ' + (pick(data, ['epoch']) || '?'); },
+    EpochStaged: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' copied: ' + (pick(data, ['members']) || '0') + ' members scored; it can count from ' + (pick(data, ['activates_at']) || '?'); },
+    EpochActivated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' (NQG round ' + (pick(data, ['nqg_round']) || '?') + ') now counts'; },
+    EpochReinstated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' counts again'; },
+    EpochAbandoned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' dropped' + (pick(data, ['by_admin']) === 'true' ? ' by the tribe' : ' (it could no longer count)'); },
+    SourceSet: function() { return 'Scores now come from NQG contract ' + (pick(data, ['source']) || '?'); },
+    ActivationDelaySet: function() { return 'New NQG rounds now wait ' + (pick(data, ['activation_delay']) || '?') + ' seconds before they count'; },
     VoteSourceApproved: function() {
       var name = pick(data, ['name']) || 'unknown';
       return (pick(data, ['approved']) === 'true' ? 'Vote source approved: ' : 'Vote source withdrawn: ') + name;
@@ -539,6 +580,9 @@ function invoke(data) {
       return 'Pool ' + (poolId || '?') + ' opened: ' + (pick(data, ['size']) || '?') + ' tokens at ' + (amount || '?') +
         ', at most ' + (pick(data, ['max_per_buyer']) || '?') + ' per buyer';
     },
+    BidGateChanged: function() { return 'Bidding is now open to ' + gateAudience(); },
+    PoolGateChanged: function() { return 'Pool ' + (poolId || '?') + ' is now open to ' + gateAudience(); },
+    ResaleGateChanged: function() { return 'Resales are now open to ' + gateAudience(); },
     PoolRestocked: function() { return 'Pool ' + (poolId || '?') + ' restocked with ' + describeRange(); },
     PoolPurchased: function() { return 'Token ' + (tokenId || '?') + ' bought from pool ' + (poolId || '?') + ' for ' + (amount || '?'); },
     PoolClosed: function() {

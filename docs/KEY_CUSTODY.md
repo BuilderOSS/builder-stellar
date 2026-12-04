@@ -31,6 +31,8 @@ repository's scripts and the intended practice; it does not record who holds whi
 | Database owner (`neondb_owner`) | Everything in the database: migrations, grants, resets | Neon; the operator's password manager | `db/*.sh` |
 | `goldsky_writer` | Insert into the three landing tables; create tables in `chain`, `app` and `streamling` (the sink's startup needs it); create no schema but `streamling` | Goldsky secret (`BUILDER_POSTGRES_SECRET`, `BUILDER_DEV_POSTGRES_SECRET`) | the pipeline |
 | `app_server` | Read the app-facing views | Vercel (`APP_DATABASE_URL`) | the web app |
+| `app_writer` | Read and write the app's own data (`appdata`: Flag it reports, testers, audit trail); nothing in the read model | Vercel (`APP_WRITER_DATABASE_URL`) | the web app |
+| `FLAG_WEBHOOK_URL` | Post to the team channel the webhook belongs to (Discord, or any JSON endpoint) | Vercel, per project | the web app's Flag it route |
 
 ## Manager admin keys
 
@@ -186,18 +188,22 @@ Neon roles are per branch, so production (`production`) and dev (`dev`) have sep
   (the sink's `CREATE TABLE IF NOT EXISTS` needs CREATE there; the migration-owned tables stay out of its
   reach), and create no schema but `streamling` (`grant-permissions.sh` installs the guard).
 - **`app_server`** reads the app-facing views only; it has no access to `chain.*`.
+- **`app_writer`** reads and writes the `appdata` schema only: a holder can read every Flag it report and
+  screenshot, add or change reports, add or remove testers, and add audit rows. It can't delete a report or
+  an audit row, and has no access to the read model ([db/README.md](../db/README.md#app-data-appdata)).
 
 To replace the writer's or the app's password:
 
 ```bash
 DATABASE_URL='<owner URL for the branch>' ./db/setup-roles.sh --rotate goldsky_writer
 DATABASE_URL='<owner URL for the branch>' ./db/setup-roles.sh --rotate app_server
+DATABASE_URL='<owner URL for the branch>' ./db/setup-roles.sh --rotate app_writer
 ```
 
 psql asks for the new password twice and sends only its SCRAM hash. Then update where it is used: the
 Goldsky secret for the writer, after which the pipeline reconnects (check that its position moves with
-`goldsky turbo state list <pipeline>`); `APP_DATABASE_URL` in Vercel for the app, then redeploy and check
-`/api/health`.
+`goldsky turbo state list <pipeline>`); `APP_DATABASE_URL` (or `APP_WRITER_DATABASE_URL`) in Vercel for the
+app, then redeploy and check `/api/health` (and, for `app_writer`, that the Flag it tab still sends).
 Sessions already open with the old password stay connected until they close.
 
 The Goldsky CLI login can replace pipelines and secrets. Remove it from machines that no longer deploy, and

@@ -64,8 +64,8 @@ export function defaultConfiguration(network: CreationNetwork = configuredCreati
       links: [],
       rendererBase: DEFAULT_RENDERER_BASE
     },
-    auction: { enabled: true, paymentAsset, reservePrice: '1', duration: 86400, timeBuffer: 900 },
-    marketplace: { enabled: false, paymentAsset, secondaryFeeBps: 500 },
+    auction: { enabled: true, paymentAsset, reservePrice: '1', duration: 86400, timeBuffer: 900, private: false },
+    marketplace: { enabled: false, paymentAsset, secondaryFeeBps: 500, private: false },
     claims: { enabled: false },
     tokenSettings: { ...OPEN_MEMBERSHIP },
     governance: {

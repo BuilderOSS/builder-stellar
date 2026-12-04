@@ -8,6 +8,7 @@ import { parseProfile, plainSummary } from '@/lib/dao-profile';
 import { formatDuration } from '@/lib/duration';
 import { MODULE_LABELS, moduleLabelInSentence } from '@/lib/module-updates';
 import { isModuleKind, MODULE_COPY } from '@/lib/modules/kinds';
+import { gateText } from '@/lib/proposal-actions/gate-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import type {
   BuildContext,
@@ -308,9 +309,12 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     // The price with its asset and the sales limit too: members vote on all of it (BUG-W11-4).
     const code = knownAssetCode(action.asset);
     const price = code ? `${action.price} ${code}` : `${action.price} of asset ${action.asset}`;
-    return `${getProposalActionLabel(action.type)}: ${action.size} tokens at ${price} each, at most ${action.maxPerBuyer} per wallet and ${action.maxSoldPerPeriod} sold every ${action.periodHours}h, ${closingText(action.expiresAt)}`;
+    return `${getProposalActionLabel(action.type)}: ${action.size} tokens at ${price} each, at most ${action.maxPerBuyer} per wallet and ${action.maxSoldPerPeriod} sold every ${action.periodHours}h, ${closingText(action.expiresAt)}${action.gateKind && action.gateKind !== 'open' ? `, open to ${gateText(action)}` : ''}`;
   }
   if (action.type === 'close-pool') return `Close pool #${action.poolId}`;
+  if (action.type === 'set-bid-gate') return `Let ${gateText(action)} bid in the auction`;
+  if (action.type === 'set-pool-gate') return `Let ${gateText(action)} buy from pool #${action.poolId}`;
+  if (action.type === 'set-resale-gate') return `Let ${gateText(action)} buy resales`;
   if (action.type === 'close-claim-list') {
     const id = String(action.listId ?? '');
     const name = /^\d+$/.test(id) ? `claim list ${Number(id) + 1} (list ID ${id})` : `claim list ${id}`;

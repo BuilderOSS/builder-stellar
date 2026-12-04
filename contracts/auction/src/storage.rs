@@ -3,6 +3,7 @@
 //! This module defines the auction state machine, configuration parameters,
 //! and TTL management for the continuous auction system.
 
+use common::gate::SaleGate;
 use soroban_sdk::{contracttype, panic_with_error, Address, Env};
 
 use crate::error::AuctionError;
@@ -58,6 +59,9 @@ pub enum DataKey {
     PaymentTokenLocked,
     /// Persistent: refund owed to a bidder whose push refund failed (i128).
     PendingRefund(Address),
+    /// Instance: who may bid (`common::gate::SaleGate`); absent = Open
+    /// (docs/designs/private-sales.md).
+    Gate,
 }
 
 /// Auction configuration parameters.
@@ -168,6 +172,24 @@ pub fn set_payment_token_locked(e: &Env) {
         .set(&common::ns(e, DataKey::PaymentTokenLocked), &true);
 }
 
+/// Who may bid; `Open` when no gate was ever set.
+pub fn get_gate(e: &Env) -> SaleGate {
+    e.storage()
+        .instance()
+        .get(&common::ns(e, DataKey::Gate))
+        .unwrap_or(SaleGate::Open)
+}
+
+/// Writes the gate (`set_gate`). An Open gate removes the key.
+pub fn set_gate(e: &Env, gate: &SaleGate) {
+    let key = common::ns(e, DataKey::Gate);
+    if gate.is_open() {
+        e.storage().instance().remove(&key);
+    } else {
+        e.storage().instance().set(&key, gate);
+    }
+}
+
 /// Writes the configuration (constructor and the paused setters).
 pub fn set_config(e: &Env, config: &AuctionConfig) {
     e.storage()
@@ -237,7 +259,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 5;
+    pub const VARIANTS: usize = 6;
 
     pub fn index(key: &DataKey) -> usize {
         match key {
@@ -246,6 +268,7 @@ pub(crate) mod key_samples {
             DataKey::Manager => 2,
             DataKey::PaymentTokenLocked => 3,
             DataKey::PendingRefund(_) => 4,
+            DataKey::Gate => 5,
         }
     }
 
@@ -260,6 +283,7 @@ pub(crate) mod key_samples {
             DataKey::Manager,
             DataKey::PaymentTokenLocked,
             DataKey::PendingRefund(a.clone()),
+            DataKey::Gate,
         ];
         common::testutils::assert_every_variant_sampled(
             "DataKey",

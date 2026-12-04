@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertAuctionWallet,
   auctionBuyerState,
+  bidGateBlock,
   formatAuctionAmount,
   MAX_I128,
   minimumAuctionBid,
@@ -102,5 +103,24 @@ describe('auction buyer economics and lifecycle', () => {
     expect(() => assertAuctionWallet('GONE', 'TEST', 'GTWO', 'TEST')).toThrow('account changed');
     expect(() => assertAuctionWallet('GONE', 'MAIN', 'GONE', 'TEST')).toThrow('network');
     expect(() => assertAuctionWallet('GONE', 'TEST', 'GONE', 'TEST')).not.toThrow();
+  });
+});
+
+describe('bidGateBlock', () => {
+  it('lets an admitted wallet bid', () => {
+    expect(bidGateBlock({ data: { admitted: true, reason: null } })).toBeNull();
+  });
+
+  it('gives the refusal reason for a refused wallet', () => {
+    expect(bidGateBlock({ data: { admitted: false, reason: 'Not on the list.' } })).toBe('Not on the list.');
+    expect(bidGateBlock({ data: { admitted: false, reason: null } })).toBe('This wallet cannot bid in this auction.');
+  });
+
+  it('says the check failed instead of waiting forever', () => {
+    expect(bidGateBlock({ error: new Error('boom') })).toBe("We couldn't check who can bid. Try again.");
+  });
+
+  it('asks to wait while the check is loading', () => {
+    expect(bidGateBlock({})).toBe('Checking who can bid. Try again in a moment.');
   });
 });

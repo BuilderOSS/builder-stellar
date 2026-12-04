@@ -52,7 +52,8 @@ describe('explicit auction action preparation', () => {
       bidder: 'GSESSION',
       token_id: 9007199254740993n,
       amount: 10500001n,
-      comment: ''
+      comment: '',
+      proof: []
     });
     expect(prepared.signAndSend).not.toHaveBeenCalled();
   });

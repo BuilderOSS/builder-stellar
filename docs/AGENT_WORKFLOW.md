@@ -70,6 +70,12 @@ In Claude Code, invoke the same specialist with `@agent-<name>`, for example
 `@agent-contract-reviewer review the governor authorisation change`. Claude Code also
 routes to agents from natural-language requests using their descriptions.
 
+To work through what testers flagged, `pnpm feedback list --status new` and
+`pnpm feedback show <id>` print each flag as markdown, with its screenshots saved locally; after
+the fix lands, `pnpm feedback resolve <id> --status fixed --fixed-in <link>` closes it with a note
+for the tester ([Flag it](FLAG_IT.md#from-the-command-line)). The inbox's **Copy for Claude** gives
+the same markdown.
+
 ## Required checks
 
 Run the relevant checks before handing work to another agent:

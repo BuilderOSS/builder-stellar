@@ -3,6 +3,9 @@
 # Drop every schema owned by the migrations plus the migration ledger, leaving
 # an empty database ready for ./db/migrate.sh. DELETES ALL INDEXED DATA.
 #
+# The appdata schema (what the app writes itself, such as Flag it reports;
+# db/appdata) is not indexed data and is kept, with its own ledger.
+#
 # After a reset, the Goldsky pipeline must be redeployed so it replays from its
 # start ledger (see packages/goldsky/README.md).
 #
@@ -29,7 +32,7 @@ while [ $# -gt 0 ]; do
 done
 
 require_database
-echo -e "${RED}⚠️  This drops schemas: ${SCHEMAS[*]} and public.schema_migrations${NC}"
+echo -e "${RED}⚠️  This drops schemas: ${SCHEMAS[*]} and public.schema_migrations${NC} (appdata is kept)"
 confirm_database "$confirm" "reset it"
 
 # Reverse creation order; CASCADE removes cross-schema view dependencies.

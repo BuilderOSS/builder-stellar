@@ -1,6 +1,7 @@
 'use client';
 
 import { Client as AuctionClient } from '@builder-stellar/auction-bindings';
+import { contract } from '@stellar/stellar-sdk';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
@@ -30,11 +31,12 @@ import { getNetworkConfig } from '@/config/networks';
 import { useDaoContext } from '@/contexts/dao-context';
 import { relativeTime, shortAddress } from '@/lib/activity-feed';
 import { paymentAssetCode } from '@/lib/assets-config';
-import { prepareBuyerAction, prepareBuyerRefund } from '@/lib/auction-history/actions';
-import { auctionQueryKey, useBuyerRefund, useCurrentAuction } from '@/lib/auction-history/hooks';
+import { type LegacyAuction, prepareBuyerAction, prepareBuyerRefund } from '@/lib/auction-history/actions';
+import { auctionQueryKey, useBidGate, useBuyerRefund, useCurrentAuction } from '@/lib/auction-history/hooks';
 import {
   assertAuctionWallet,
   auctionBuyerState,
+  bidGateBlock,
   formatAuctionAmount,
   minimumAuctionBid,
   parseAuctionAmount,
@@ -44,6 +46,7 @@ import { commentBytes, MAX_COMMENT_BYTES, toOneLine } from '@/lib/comments';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
+import { GATE_LABEL } from '@/lib/sale-gates/gate';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { readSigningWallet, signWithWallet } from '@/lib/wallet-sign';
@@ -97,6 +100,10 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
   const tx = useTransactionFeedback(config.name);
   const { data, error, isLoading, mutate } = useCurrentAuction(config, daoId);
   const refund = useBuyerRefund(config, daoId, session.address);
+  const bidGate = useBidGate(config, daoId, session.address);
+  const gateKind = bidGate.data?.gate.kind ?? 'open';
+  // A wallet the gate refuses never gets a bid prepared; the contract checks again.
+  const gateRefused = Boolean(session.address && bidGate.data && !bidGate.data.admitted);
   const [amount, setAmount] = useState('');
   const [comment, setComment] = useState('');
   const [message, setMessage] = useState('');
@@ -142,6 +149,11 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
       );
     if (action === 'bid' && commentBytes(comment) > MAX_COMMENT_BYTES)
       return setMessage('Your comment is too long. Shorten it to place the bid.');
+    const gateBlock = action === 'bid' ? bidGateBlock(bidGate) : null;
+    if (gateBlock) {
+      if (bidGate.error) void bidGate.mutate();
+      return setMessage(gateBlock);
+    }
     inFlight.current = true;
     setBusy(action);
     tx.start(
@@ -158,28 +170,31 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
     };
     try {
       await assertWallet();
-      const client = new AuctionClient({
+      const clientOptions = {
         contractId: config.auctionContractId,
         rpcUrl: config.rpcUrl,
         networkPassphrase: config.passphrase,
         publicKey: bidder,
         allowHttp: config.name === 'local',
         ...restoreArchivedState,
-        signTransaction: async (xdr, opts) => {
+        signTransaction: async (xdr: string, opts?: { networkPassphrase?: string; address?: string }) => {
           await assertWallet();
           if (opts?.networkPassphrase && opts.networkPassphrase !== config.passphrase)
             throw new Error('Unexpected signing network.');
           if (opts?.address && opts.address !== bidder) throw new Error('Unexpected signing account.');
           return signWithWallet(xdr, { networkPassphrase: config.passphrase, address: bidder });
         }
-      });
+      };
+      const client = new AuctionClient(clientOptions);
       let assembled;
       if (action === 'refund') {
         assembled = await prepareBuyerRefund(client, bidder);
       } else {
         assembled = await prepareBuyerAction(client, data!, bidder, action, parsed, Math.floor(Date.now() / 1000), {
           comment: comment.trim(),
-          assetCode: paymentAssetCode(config.name, data?.config.payment_token)
+          assetCode: paymentAssetCode(config.name, data?.config.payment_token),
+          gate: action === 'bid' ? bidGate.data : undefined,
+          legacyClient: async () => (await contract.Client.from(clientOptions)) as unknown as LegacyAuction
         });
       }
       // Only this explicit user action opens the wallet. Reads never sign.
@@ -370,6 +385,38 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
               />
             ) : null}
 
+            {bidGate.error && !bidGate.data ? (
+              <Callout
+                variant="warning"
+                title="We couldn't check who can bid"
+                description="Bids stay closed on this page until the check works."
+              >
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void bidGate.mutate()}
+                    loading={bidGate.isValidating}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              </Callout>
+            ) : null}
+            {gateKind !== 'open' ? (
+              <Callout
+                variant={gateRefused ? 'warning' : 'info'}
+                badge={GATE_LABEL[gateKind]}
+                title={gateKind === 'holders' ? 'Bidding is open to members' : 'Bidding is open to invited wallets'}
+                description={
+                  gateRefused
+                    ? (bidGate.data?.reason ?? 'This wallet cannot bid in this auction.')
+                    : gateKind === 'holders'
+                      ? 'Wallets that already hold a membership can bid.'
+                      : `Wallets on the tribe's published list can bid${bidGate.data?.listSize ? ` (${bidGate.data.listSize.toLocaleString()} wallets)` : ''}.`
+                }
+              />
+            ) : null}
             {state === 'active' ? (
               <div className={css({ display: 'grid', gap: '3' })}>
                 <Field>
@@ -412,7 +459,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                   block
                   size="lg"
                   onClick={() => void submit('bid')}
-                  disabled={Boolean(busy) || !walletReady || Boolean(error)}
+                  disabled={Boolean(busy) || !walletReady || Boolean(error) || gateRefused}
                   loading={busy === 'bid'}
                 >
                   {busy === 'bid'

@@ -108,7 +108,12 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
       return `marketplace:pool:open:${action.id}`;
     case 'close-pool':
     case 'sweep-pool':
+    case 'set-pool-gate':
       return `marketplace:${action.type}:${String(action.poolId ?? '').trim()}`;
+    case 'set-bid-gate':
+      return 'auction:gate';
+    case 'set-resale-gate':
+      return 'marketplace:resale-gate';
     case 'set-voting-delay':
     case 'set-voting-period':
     case 'set-queue-delay':
@@ -177,6 +182,9 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'open-pool' ||
     action.type === 'update-dao-profile' ||
     action.type === 'set-transfers-locked' ||
+    action.type === 'set-bid-gate' ||
+    action.type === 'set-pool-gate' ||
+    action.type === 'set-resale-gate' ||
     action.type === 'set-members-only-delegation' ||
     action.type === 'set-dao-recovery' ||
     action.type === 'set-transfer-agent' ||

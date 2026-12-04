@@ -4,7 +4,10 @@ const db = vi.hoisted(() => ({
   claimed: null as { daoId: string } | null,
   previous: null as { daoId: string } | null,
   requested: [] as Array<{ daoId: string }>,
-  drive: null as { deadline: { toString(): string } } | null
+  drive: null as { deadline: { toString(): string } } | null,
+  settings: null as { transfersLocked: boolean; membersOnlyDelegation: boolean; daoRecovery: boolean } | null,
+  agent: null as { module: string } | null,
+  resaleGate: (async () => null) as () => Promise<{ kind: string } | null>
 }));
 
 vi.mock('@/lib/prisma', () => ({
@@ -14,11 +17,14 @@ vi.mock('@/lib/prisma', () => ({
       findMany: vi.fn(async () => db.requested)
     },
     managerDaoPreviousSlug: { findFirst: vi.fn(async () => db.previous) },
-    managerAssuranceDrive: { findFirst: vi.fn(async () => db.drive) }
+    managerAssuranceDrive: { findFirst: vi.fn(async () => db.drive) },
+    tokenSettings: { findFirst: vi.fn(async () => db.settings) },
+    tokenTransferAgent: { findFirst: vi.fn(async () => db.agent) },
+    marketplaceResaleGate: { findFirst: vi.fn(() => db.resaleGate()) }
   }
 }));
 
-import { getAssuranceDeadlineFromDatabase, isDaoNotFound, resolveDaoId } from './dao-db';
+import { getAssuranceDeadlineFromDatabase, getTokenSettingsFromDatabase, isDaoNotFound, resolveDaoId } from './dao-db';
 
 describe('resolveDaoId', () => {
   beforeEach(() => {
@@ -74,5 +80,25 @@ describe('getAssuranceDeadlineFromDatabase', () => {
 
   it('is null for a DAO that never opened a drive', async () => {
     await expect(getAssuranceDeadlineFromDatabase('CDAO')).resolves.toBeNull();
+  });
+});
+
+describe('getTokenSettingsFromDatabase', () => {
+  const locked = { transfersLocked: true, membersOnlyDelegation: false, daoRecovery: false };
+  beforeEach(() => {
+    db.settings = locked;
+    db.agent = { module: 'CMARKET' };
+  });
+
+  it('marks resale gated when the market is an agent behind a closed resale gate', async () => {
+    db.resaleGate = async () => ({ kind: 'allowlist' });
+    await expect(getTokenSettingsFromDatabase('CDAO', 'CMARKET')).resolves.toEqual({ ...locked, gatedResale: true });
+  });
+
+  it('still loads before migration 0017, treating resale as ungated', async () => {
+    db.resaleGate = async () => {
+      throw Object.assign(new Error('relation "marketplace.resale_gates" does not exist'), { code: 'P2021' });
+    };
+    await expect(getTokenSettingsFromDatabase('CDAO', 'CMARKET')).resolves.toEqual({ ...locked, gatedResale: false });
   });
 });

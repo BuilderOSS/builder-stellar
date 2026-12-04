@@ -36,7 +36,8 @@ vectors, and each call must fit the event budget (`300 × tokens + 450 × recipi
 ≤ 13,500`: 43 tokens to one recipient, or 18 recipients with one token each).
 Every DAO contract exposes `admin()` (no `owner()` or `get_owner()`), `migrate()`, and
 `storage_version()`. Marketplace `list` takes `max_fee_bps` and `payment_asset`;
-`buy` and `buy_from_pool` take `max_price`. Governor's generated `execute` remains present for
+`buy` and `buy_from_pool` take `max_price` and the buyer's allowlist `proof` (empty unless the gate is an
+invite list), as Auction `create_bid` does; `open_pool` takes the pool's `gate` ([private sales](designs/private-sales.md)). Governor's generated `execute` remains present for
 compatibility but always rejects (`UseTreasuryExecute`); use Treasury's four-argument vector
 execution method.
 

@@ -128,8 +128,32 @@ view MarketplacePool {
   openedTransactionHash String    @map("opened_transaction_hash")
   closedLedger          BigInt?   @map("closed_ledger")
   closedAt              DateTime? @map("closed_at")
+  /** Who may buy: open, holders or allowlist (docs/designs/private-sales.md). */
+  gateKind              String    @map("gate_kind")
+  /** The allowlist's merkle root (hex); NULL unless gateKind is allowlist. */
+  gateRoot              String?   @map("gate_root")
+  /** The published allowlist tree (ipfs://); NULL unless gateKind is allowlist. */
+  gateTreeUri           String?   @map("gate_tree_uri")
 
   @@map("pools")
+  @@schema("marketplace")
+}
+
+/** The latest resale gate of each Marketplace; absent means open. */
+view MarketplaceResaleGate {
+  deploymentId           String    @map("deployment_id")
+  daoId                  String    @map("dao_id")
+  contractId             String    @map("contract_id")
+  kind                   String
+  root                   String?
+  treeUri                String?   @map("tree_uri")
+  changedBy              String?   @map("changed_by")
+  changedLedger          BigInt    @map("changed_ledger")
+  changedAt              DateTime? @map("changed_at")
+  changedTransactionHash String    @map("changed_transaction_hash")
+
+  @@unique([deploymentId, contractId])
+  @@map("resale_gates")
   @@schema("marketplace")
 }
 
@@ -392,6 +416,24 @@ view TokenMember {
 
   @@map("members")
   @@schema("token")
+}
+
+/** The latest bid gate of each Auction; absent means open. */
+view AuctionBidGate {
+  deploymentId           String    @map("deployment_id")
+  daoId                  String    @map("dao_id")
+  contractId             String    @map("contract_id")
+  kind                   String
+  root                   String?
+  treeUri                String?   @map("tree_uri")
+  changedBy              String?   @map("changed_by")
+  changedLedger          BigInt    @map("changed_ledger")
+  changedAt              DateTime? @map("changed_at")
+  changedTransactionHash String    @map("changed_transaction_hash")
+
+  @@unique([deploymentId, contractId])
+  @@map("bid_gates")
+  @@schema("auction")
 }
 
 view AuctionAuction {

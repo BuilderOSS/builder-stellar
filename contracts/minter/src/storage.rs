@@ -15,7 +15,7 @@ use soroban_sdk::{contracttype, Address, BytesN, Env, String};
 pub const STORAGE_VERSION: u32 = 1;
 
 /// Maximum merkle proof depth (supports 2^32 leaves).
-pub const MAX_PROOF_LEN: u32 = 32;
+pub const MAX_PROOF_LEN: u32 = common::merkle::MAX_PROOF_LEN;
 
 /// Wiring fixed at construction; no function changes it.
 #[contracttype]

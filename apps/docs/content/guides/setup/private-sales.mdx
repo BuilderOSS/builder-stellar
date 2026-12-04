@@ -1,0 +1,62 @@
+## Overview
+
+A private tribe lets only approved wallets join. You choose who can bid in the auction and who can buy from the market: **Everyone**, **Members only** (wallets that already hold a membership), or **Invited wallets** (a list you publish). Everything on chain stays public, including the invite list. Only bidding and buying are limited.
+
+Each of these has its own setting:
+
+- **Who can bid**: the auction.
+- **Who can buy from a pool**: each quick-buy pool, chosen when the pool opens.
+- **Who can buy resales**: memberships that members resell on the market.
+
+Refunds, cancelled listings, and settlement are never limited. A change to who can join never holds back anyone's money or token.
+
+## Before you start
+
+- Choose **Approved wallets only** under **Who can join?** when you create the tribe, or set the gates yourself in setup. See [Create a tribe: membership](/guides/create/membership).
+- Connect the [launch admin](/reference/glossary#launch-admin) wallet and use the tribe's network.
+- For an invite list, collect the Stellar addresses to invite, one per line.
+
+<Callout title="A private tribe locks its memberships" description="If memberships could be transferred freely, an approved member could pass one to anyone. Approved wallets only turns on locked transfers, so memberships change hands only through the tribe's own sales." />
+
+## Steps
+
+1. Open your tribe's setup page. Under **Review (optional)**, find **Who can bid** and **Who can buy resales**.
+2. Select **Change** next to the one you want to set.
+3. Choose **Everyone**, **Members only**, or **Invited wallets**.
+4. For **Invited wallets**, paste the addresses and select **Publish the list**. The list is uploaded to IPFS, where anyone can read it.
+5. Select **Save** and sign in your wallet.
+
+If you chose **Approved wallets only** when you created the tribe, setup shows **Choose who can join** until each chosen setting is no longer **Everyone**, and **Launch** stays unavailable until then. This check uses the choice saved in the browser you created the tribe in. In another browser, check both settings yourself before launch.
+
+If the treasury buys a resale by a vote, the treasury must be allowed to buy too: on the invite list, or holding a membership for **Members only**. The app checks this when you prepare the purchase and tells you what to change if it isn't.
+
+After launch, the treasury runs the auction and the market, so these settings change only by a vote. In **Manage**, use **Change who can bid**, **Change who can buy from a pool**, or **Change who can buy resales**. A pool's setting is part of **Open a quick-buy pool**. The auction must be paused while its setting changes: add **Pause auctions** before the change and **Resume auctions** after it, in the same proposal.
+
+## What happens on chain
+
+<Disclosure title="Contracts, proofs, and resales">
+  The auction and the market each store a gate. A gate is Open, Members only, or an allowlist: the root of the published list in the same format as claim lists, with every entry allowed one place. When you bid or buy, the app reads the gate, finds your wallet in the published list, checks the list against the root on chain, and sends your proof with the call. The contract checks the proof again.
+
+  The gate is checked only when you bid or buy. If the setting changes during an auction, the current top bidder keeps their place. If the tribe needs to remove them, it cancels the auction, which refunds the bid.
+
+  In a private tribe with a market, the market is the membership token's transfer agent. A member lists a membership with one signature and no separate approval, and only approved wallets can buy it. Without a gate, a locked tribe's market takes no resale listings.
+
+  A tribe created before private sales upgrades its auction and market by a vote first. Until then, anyone can bid and buy there.
+</Disclosure>
+
+## If something goes wrong
+
+- **"Bidding is open to invited wallets. This wallet is not on the list."** Your wallet is not on the tribe's published list. Ask the tribe to add it by a vote, or connect a wallet that is on the list.
+- **"This sale is open to members only, and this wallet holds no membership."** Buy from a pool or bid with a wallet that holds a membership. A membership listed for sale does not count while it is in the market.
+- **"We couldn't check who can bid."** The app could not read the auction's setting. Select **Try again**. Bidding stays closed on the page until the check works.
+- **"Choose who can join first."** You chose **Approved wallets only**, and a setting is still **Everyone**. Set it under **Review (optional)**, then launch.
+- **"The published list couldn't be loaded from IPFS."** The app could not check the list. Try again later. Nothing was sent.
+- **"The published list is not an invite list."** The link points to another kind of file. Publish the list again from the app.
+
+## Related
+
+- [Create a tribe: membership](/guides/create/membership)
+- [Buy from the market](/guides/marketplace/buy)
+- [Bid in an auction](/guides/auctions/bid)
+- [Quick-buy pools](/guides/marketplace/pools)
+- [Membership tokens](/concepts/membership-tokens)

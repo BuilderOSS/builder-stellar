@@ -1,6 +1,6 @@
 # Design: Neural Quorum Governance (NQG) compatibility
 
-This is the compatibility specification for the SCF #44 Tranche 2 deliverable: "Written compatibility specification and an adapter contract for the available SDF NQG testnet contract that demonstrates how vote-power attribution and quorum logic would plug into Builder-launched DAOs". It covers what NQG exposes on-chain, where it is deployed, how a Tribe Builder Governor can take its votes from NQG through an adapter, and what an adopting DAO must run off-chain. The adapter contract, and the Governor's configurable vote source it plugs into, are built separately (`feat/governance-adapter`). This document fixes the interface they share.
+This is the compatibility specification for the SCF #44 Tranche 2 deliverable: "Written compatibility specification and an adapter contract for the available SDF NQG testnet contract that demonstrates how vote-power attribution and quorum logic would plug into Builder-launched DAOs". It covers what NQG exposes on-chain, where it is deployed, how a Tribe Builder Governor can take its votes from NQG through an adapter, and what an adopting DAO must run off-chain. The Governor's configurable vote source is built ([governance-adapter](governance-adapter.md)), and so is the adapter, [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md). §10 records where the adapter differs from the design in §4. This document fixes the interface they share.
 
 The award marks this work as best-effort and contingent on upstream readiness. §2 shows that upstream is only partly ready, and §8 lists what we need from SDF/SCF.
 
@@ -297,3 +297,22 @@ Bounds to respect: about 1,000 accounts per NQG round (§4.4). Rounds should be 
 - An on-chain neuron runtime. NQG itself keeps neurons off-chain for privacy and cost.
 - Mixed token-plus-NQG voting formulas (§6).
 - The UI configuration flows for choosing the vote source, which are specified alongside the Governor vote-source work. This spec only constrains them: the NQG source is offered only on locked Tokens, units are formatted with the adapter's `decimals()`, and the epoch's age and "next sync" are shown.
+
+## 10. Implementation notes
+
+The adapter in `contracts/nqg-votes` follows §4, with these differences:
+
+- **Configuration.** `decimals`, `membership_token`, and `admin` are fixed at deployment, so every epoch is in the same units and behind the same gate. Instead of `set_config`, the admin has `set_source` (not while an epoch is pending) and `set_activation_delay` (at most 30 days).
+- **Re-staging.** `allow_same_round` is a parameter, `open_epoch(restage)`. With `restage`, the admin may copy the same round again. A round older than the last activated one is always refused.
+- **Abandoning.** `abandon_epoch` is open to anyone once NQG's round or map no longer match the epoch, because such an epoch can never activate. The same goes for an epoch staged with no member's power (`EmptyEpoch`): a sync run before any membership was minted leaves one, and before launch the Treasury can't drop it, so without this anyone could block a new DAO's launch until NQG's next round. Requiring a proposal for either would stall the sync. While NQG still matches, only the admin may abandon, which is the §4.5 path for rejecting a bad epoch.
+- **Activation re-checks.** `activate` checks NQG's round and hash again, as well as the membership lock. A recalculation during the activation delay blocks the stale copy (`SourceChanged`).
+- **Undoing a bad epoch.** The §4.5 mitigation (abandon by proposal during `activation_delay`) needs the proposal to *execute* before activation, which depends on the Governor's timing. `reinstate_epoch` (admin) removes that dependency: it appends a checkpoint making an earlier activated epoch active again, without changing history. A proposal counts votes at the ledger before it was created, so one created while the bad epoch is still staged is decided on the previous epoch, and can reinstate it even after the bad one activated. The bad round can't then be re-opened without the admin, because `LastRound` keeps its round.
+- **One activation per ledger** (`ActivatedThisLedger`), so no checkpoint is ever overwritten and every activated epoch was readable.
+- **Restage wins a race.** `open_epoch(true)` abandons any pending epoch first, so a keeper opening a newer round can't make the DAO's restage proposal fail. The restage copies NQG's current round, which is then the newer one.
+- **Empty input.** `open_epoch` refuses an empty map (`EmptyRound`), and `activate` refuses an epoch that gives no member any power (`EmptyEpoch`), which would leave the DAO inert.
+- **Checkpoints carry the total**, so supply reads need one storage read.
+- **The locked-token requirement (§6) is enforced on-chain.** The adapter answers `membership_token()` (`common::clients::GatedVoteSourceApi`). The Manager requires a source that answers to name the DAO's own Token, with `transfers_locked` set, at `create_dao` and again at launch (`VoteSourceWrongToken`, 7149; `VoteSourceNeedsLockedToken`, 7150). After launch the Treasury could unlock transfers by proposal, so `stage` and `activate` also refuse while the Token is unlocked (`MembershipUnlocked`).
+- **Quorum.** The Governor kept the `voting_supply_at_previous_ledger` call (the fallback in §3.2), and the adapter implements it as `get_total_supply_at_checkpoint(seq − 1)`.
+- **Not upgradeable.** A tribe's vote source is fixed at creation, so new adapter code means a new tribe.
+- **Storage (§4.3).** Vote reads extend the instance, the checkpoints, and the voter's power entry. `extend_storage` and `extend_powers(epoch, accounts)` are permissionless, for members who don't vote. `stage` takes at most 40 entries, under the per-transaction write limit.
+- **Not yet built:** running the storage extension from the DAO sweep or a keeper (§4.3), a keeper for the sync, enabling NQG in the create flow (§9), and the testnet demonstration against SCF's governance wasm (§2). These are tracked in `TODOS.md`.
