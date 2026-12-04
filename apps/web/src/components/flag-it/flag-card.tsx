@@ -319,6 +319,9 @@ export type FlagCardProps = {
   /** The mark just picked, waiting for its note in the pointing bar. */
   asking: FlagMark | null;
   page: string;
+  /** The flag was started on another page (`page`); marks and screenshots wait until it moves here. */
+  elsewhere: boolean;
+  onMoveHere: () => void;
   news: number;
   tick: boolean;
   sending: boolean;
@@ -600,6 +603,20 @@ function NewFlag(props: FlagCardProps) {
           the part you mean, add a screenshot, and send. Your flags shows what happens to each one.
         </p>
       ) : null}
+      {props.elsewhere ? (
+        <div className={css({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2' })}>
+          <p className={caption}>
+            This flag is for <span className={css({ fontFamily: 'mono', color: 'ink' })}>{props.page}</span>, where you
+            started it.{' '}
+            {marks.length || draft.shots.length
+              ? 'Go back there to point at more, or move it to this page. Its marks and screenshots are removed.'
+              : 'Go back there, or move it to this page.'}
+          </p>
+          <Button variant="secondary" size="sm" onClick={props.onMoveHere}>
+            Move it to this page
+          </Button>
+        </div>
+      ) : null}
       <SegmentedControl
         label="Kind of flag"
         size="sm"
@@ -644,7 +661,13 @@ function NewFlag(props: FlagCardProps) {
       ) : null}
 
       <div className={actions}>
-        <Button variant="secondary" size="sm" className={actionButton} onClick={props.onPoint}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className={actionButton}
+          onClick={props.onPoint}
+          disabled={props.elsewhere}
+        >
           <MousePointerClick aria-hidden="true" />
           {marks.length > 0 ? 'Mark more' : 'Point at it'}
         </Button>
@@ -654,7 +677,7 @@ function NewFlag(props: FlagCardProps) {
             size="sm"
             className={actionButton}
             onClick={props.onCapture}
-            disabled={full || props.capturing}
+            disabled={full || props.capturing || props.elsewhere}
           >
             <Camera aria-hidden="true" />
             Screenshot

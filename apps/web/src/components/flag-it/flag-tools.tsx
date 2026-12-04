@@ -4,7 +4,7 @@
 // the page, and the picker (picker.ts) while pointing. Loaded only for testers (flag-it-mount.tsx).
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { css } from 'styled-system/css';
 
@@ -24,7 +24,7 @@ import {
   pinBadge,
   ToolOverlay
 } from './flag-card';
-import { type FlagMark, messageOf, renumber, toFeedbackMark } from './marks';
+import { type FlagMark, flagPage, hasContent, messageOf, renumber, toFeedbackMark } from './marks';
 import { startPicker } from './picker';
 import { captureKnownBroken, captureScreenWithin, fileToScreenshot } from './screenshot';
 
@@ -206,16 +206,21 @@ export default function FlagTools() {
     );
   }, [draft.kind, draft.message, draft.page, marks]);
 
+  const empty = !hasContent(draft.message, marks.length, draft.shots.length);
+  const page = flagPage(draft.page, empty, pathname);
+  // Started on another page: its marks and screenshot belong there, so pointing and capturing wait.
+  const elsewhere = page !== pathname;
+  /** Fix the draft to this page as its first content arrives; a draft with content keeps its own. */
+  const claim = (d: FlagDraft): FlagDraft => (empty ? { ...d, page: pathname } : d);
+
   const bottom = clampBottom(at * height);
   const asking = marks.find((m) => m.id === askingId) ?? null;
   // Status changes since the tester last opened the card.
   const news = mine.changedSince;
 
-  const onDraft = useCallback((d: Partial<FlagDraft>) => setDraft((x) => ({ ...x, ...d })), []);
+  const onDraft = (d: Partial<FlagDraft>) => setDraft((x) => ({ ...claim(x), ...d }));
 
   function open() {
-    // A new flag belongs to the page it was started on, wherever it is sent from.
-    setDraft((d) => (d.page ? d : { ...d, page: pathname }));
     setMode('open');
     const now = new Date().toISOString();
     write(local, SEEN_KEY, now);
@@ -248,12 +253,12 @@ export default function FlagTools() {
   }
 
   function startPointing() {
-    setDraft((d) => (d.page ? d : { ...d, page: pathname }));
     setMode('pointing');
     stopPicker.current?.();
     stopPicker.current = startPicker({
       onPick: (picked) => {
         const mark: FlagMark = { ...picked, id: crypto.randomUUID(), n: 0, comment: '' };
+        setDraft(claim);
         setMarks((m) => renumber([...m, mark]));
         setAskingId(mark.id);
       },
@@ -267,7 +272,7 @@ export default function FlagTools() {
       await feedbackApi.submit({
         kind: draft.kind,
         message: messageOf(draft.message, marks),
-        path: scrubPath(draft.page || pathname),
+        path: scrubPath(page),
         context: captureContext(),
         marks: marks.map(toFeedbackMark),
         screenshots: draft.shots
@@ -290,7 +295,7 @@ export default function FlagTools() {
   async function addShot(make: () => Promise<string>) {
     try {
       const shot = await make();
-      setDraft((d) => ({ ...d, shots: [...d.shots, shot].slice(0, 3) }));
+      setDraft((d) => ({ ...claim(d), shots: [...d.shots, shot].slice(0, 3) }));
       return true;
     } catch (error) {
       toaster.create({
@@ -324,7 +329,7 @@ export default function FlagTools() {
   if (!ready || hidden) return null;
 
   // Pins show while the tester works on a flag, on the page it is for.
-  const pinsOn = (mode === 'open' || mode === 'pointing') && draft.page === pathname;
+  const pinsOn = (mode === 'open' || mode === 'pointing') && !elsewhere;
 
   return createPortal(
     <>
@@ -337,7 +342,13 @@ export default function FlagTools() {
         draft={draft}
         marks={marks}
         asking={asking}
-        page={scrubPath(draft.page || pathname)}
+        page={scrubPath(page)}
+        elsewhere={elsewhere}
+        onMoveHere={() => {
+          // The marks point at elements on the other page, so they go; the words stay.
+          setDraft((d) => ({ ...d, page: pathname, shots: [] }));
+          setMarks([]);
+        }}
         news={news}
         tick={tick}
         sending={sending}
@@ -370,7 +381,7 @@ export default function FlagTools() {
         onSend={() => void send()}
         onAnother={() => {
           setView('new');
-          setDraft({ ...EMPTY, page: pathname });
+          setDraft(EMPTY);
         }}
         onHide={() => {
           collapse();
