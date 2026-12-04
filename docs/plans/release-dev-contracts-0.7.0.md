@@ -32,7 +32,7 @@ The order:
 
 1. Merge the internal audit's fixes (the blockers above).
 2. Rebuild `releases/hashes.json` and `docs/audit/SCOPE.md` in the container on the merged `dev`, after the
-   fixes, and run the suite.
+   fixes, and run the suite. Done on `5b8d86bf` (the hashes below).
 3. Tag that commit `contracts-0.7.0` (phase 2, **approval**).
 4. Then phases 3 to 6 on chain, each step with the user's go-ahead.
 
@@ -65,8 +65,22 @@ Every contract changes hash, because every one is rebuilt with soroban-sdk 28. F
 | Metadata    | `0880ffb2…`                      | soroban-sdk 28                                                                                                                                                                |
 | NqgVotes    | `51183a4e…`                      | soroban-sdk 28                                                                                                                                                                |
 
-Before the audit fixes, the container build of this branch (`releases/hashes.json`) gave: Manager `71213cf3…`, Governor `8073ec5f…`, Token `8976f78b…`, Auction `11c369e7…`, Treasury
-`af69ea96…`, Marketplace `41b4efc3…`, ClaimMinter `727f8ddf…`, Metadata `48c3c1f9…`, NqgVotes `588d43bb…`.
+The container build of `dev` with the internal audit's fixes (`5b8d86bf`, `releases/hashes.json`) gives:
+
+| Contract    | 0.7.0 (container build)                                            | Bytes  |
+| ----------- | ------------------------------------------------------------------ | ------ |
+| Manager     | `71213cf34f7b4827619af6e17a59cba1f3d49f810ce5a8d0fdee04f09e967cd0` | 93,570 |
+| Governor    | `d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9` | 52,746 |
+| Token       | `8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380` | 60,751 |
+| Auction     | `11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627` | 45,800 |
+| Treasury    | `af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920` | 18,961 |
+| Marketplace | `59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa` | 55,037 |
+| ClaimMinter | `727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534` | 41,249 |
+| Metadata    | `48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117` | 43,496 |
+| NqgVotes    | `60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998` | 30,910 |
+
+Before the audit fixes the build gave Governor `8073ec5f…`, Token `8976f78b…`, Marketplace `41b4efc3…`, and
+NqgVotes `588d43bb…`; the other five are unchanged.
 
 **No storage layout changes:** every module stays on storage version 1, so there is no `migrate()` step.
 **No Manager argument change:** `create_dao` takes the same arguments as 0.6.1. The contract interfaces
