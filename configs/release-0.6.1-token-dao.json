@@ -1,0 +1,70 @@
+{
+  "$comment": "Phase 6 proof for contracts 0.6.1 on dev.tribes.build (docs/plans/release-dev-contracts-0.6.1.md): a token-weighted tribe created and launched on 0.6.1 by testnet-dev, with e2e-w09-founder and e2e-w09-member-a as founders.",
+  "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "nonce": 61001,
+  "launchAdmin": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "slug": "release-061-token",
+  "token": {
+    "name": "Release 0.6.1 Token",
+    "symbol": "R61T"
+  },
+  "metadata": {
+    "profile": {
+      "description": "Proof tribe for contracts 0.6.1 on dev.tribes.build (testnet). Safe to ignore.",
+      "links": [
+        {
+          "label": "Website",
+          "url": "https://tribes.build"
+        }
+      ],
+      "image": "https://tribes.build/images/dao-logo.png"
+    },
+    "rendererBase": "https://tribes.build/api/render",
+    "artwork": {
+      "ipfs": {
+        "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+        "extension": ".png"
+      },
+      "properties": [
+        {
+          "name": "0-backgrounds",
+          "items": [
+            "bg-cool",
+            "bg-warm"
+          ]
+        }
+      ]
+    }
+  },
+  "auction": {
+    "duration": 300,
+    "reservePrice": "10000000",
+    "timeBuffer": 60,
+    "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+  },
+  "marketplace": {
+    "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "secondaryFeeBps": 250
+  },
+  "governance": {
+    "queueDelay": 300,
+    "votingDelay": 300,
+    "votingPeriod": 300,
+    "quorumBps": 1000,
+    "proposalThreshold": 1
+  },
+  "founders": [
+    {
+      "address": "GATWAQMGDOGSOK4EXPXMCKH2QMNFGU5AYYHVQA4PX5BTOBOCG5AJFCOM",
+      "amount": 6
+    },
+    {
+      "address": "GCCPSUJCCJPBIRZCCTWZGMSUWEOMUSXLBYT25HGER3KIQHWNVTVY4CFI",
+      "amount": 2
+    }
+  ],
+  "launch": {
+    "launchAuction": true,
+    "launchMarketplace": true
+  }
+}

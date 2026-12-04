@@ -37,7 +37,9 @@ export const ManagerError = {
    */
   7109 : { message: "ImplementationAlreadyRegistered" },
   /**
-   * Factory is paused (no `create_dao` or `launch_dao`)
+   * Factory is paused: `create_dao`, `create_module`, `open_assurance`,
+   * `launch_dao`, `launch_when_ready` and `change_slug` refuse until the
+   * admin unpauses it
    */
   7111 : { message: "FactoryPaused" },
   /**
@@ -45,7 +47,7 @@ export const ManagerError = {
    */
   7112 : { message: "InvalidParamBounds" },
   /**
-   * Quorum basis points outside 1..=10000
+   * Quorum basis points outside 1..=`common::MAX_QUORUM_BPS` (5000, 50%)
    */
   7113 : { message: "InvalidQuorumBps" },
   /**
@@ -53,7 +55,8 @@ export const ManagerError = {
    */
   7114 : { message: "InvalidDuration" },
   /**
-   * Auction time buffer outside 1..=86400 seconds
+   * Auction time buffer outside `common::MIN_AUCTION_TIME_BUFFER` ..=
+   * `common::MAX_AUCTION_TIME_BUFFER` (60 ..= 86400 seconds)
    */
   7115 : { message: "InvalidTimeBuffer" },
   /**
@@ -74,8 +77,9 @@ export const ManagerError = {
    */
   7119 : { message: "InvalidProposalThreshold" },
   /**
-   * No voting-capable token exists; mint at least one token to a holder
-   * other than the Treasury, Auction or Marketplace before launch
+   * Nothing can vote at launch: no voting-capable token exists (mint at
+   * least one token to a holder other than the Treasury or a non-voting
+   * module), or the DAO's vote source reports a total supply of zero
    */
   7120 : { message: "LaunchSupplyZero" },
   /**
@@ -90,7 +94,8 @@ export const ManagerError = {
    */
   7122 : { message: "InvalidSlug" },
   /**
-   * Slug is already claimed by a launched DAO
+   * Slug is already held by another DAO: a launched DAO, or a pending
+   * DAO whose assurance drive reserved it
    */
   7123 : { message: "SlugTaken" },
   /**
@@ -110,7 +115,9 @@ export const ManagerError = {
    */
   7127 : { message: "DaoNotFound" },
   /**
-   * No launched DAO is registered under this slug
+   * No DAO holds this slug (`get_dao_by_slug`), no slug is recorded for
+   * this DAO (`change_slug`), or a failed drive's slug was already
+   * released (`release_slug`)
    */
   7128 : { message: "SlugNotFound" },
   /**
@@ -118,11 +125,15 @@ export const ManagerError = {
    */
   7129 : { message: "SlugUnchanged" },
   /**
-   * The Manager's own upgrade was approved less than `upgrade_delay()` ledgers ago.
+   * The upgrade notice has not passed: `upgrade_manager` less than
+   * `upgrade_delay()` ledgers after the approval or the announcement, or
+   * `recover_claims` before that notice has also passed since the drive's
+   * deadline
    */
   7130 : { message: "UpgradeDelayNotElapsed" },
   /**
-   * `upgrade_manager` to a hash that is not the latest Manager implementation.
+   * `upgrade_manager` or `recover_claims` to a hash that is not the one
+   * announced as latest for its name (`latest_pointer`)
    */
   7131 : { message: "UpgradeNotLatest" },
   /**
@@ -185,13 +196,68 @@ export const ManagerError = {
    * The address does not answer the vote source interface
    * (`common::clients::VoteSourceApi`)
    */
-  7145 : { message: "InvalidVoteSource" }
+  7145 : { message: "InvalidVoteSource" },
+  /**
+   * A payment asset is not a Stellar Asset Contract (`create_dao`,
+   * `create_module`, `open_assurance`)
+   */
+  7146 : { message: "InvalidPaymentAsset" },
+  /**
+   * The stored data layout is not the one this code expects: an
+   * `upgrade_manager` whose `migrate` has not run yet, or an upgrade to
+   * code with an older layout. Every entry point that changes state
+   * refuses, apart from `migrate`, `upgrade_manager` and the registry
+   * steps for the Manager's own upgrade
+   */
+  7147 : { message: "StorageVersionMismatch" },
+  /**
+   * `open_assurance`: the DAO's ClaimMinter runs neither the current
+   * ClaimMinter implementation (what `create_dao` deploys now) nor the
+   * hash announced as the latest ClaimMinter at least `upgrade_delay()`
+   * ledgers ago
+   */
+  7148 : { message: "DriveCodeNotAllowed" },
+  /**
+   * The vote source gives power only to holders of a membership token
+   * (`GatedVoteSourceApi`), and that token is not this DAO's Token
+   */
+  7149 : { message: "VoteSourceWrongToken" },
+  /**
+   * The vote source gates by membership, and the DAO's Token does not
+   * lock transfers, so a membership could be bought to gain its score
+   */
+  7150 : { message: "VoteSourceNeedsLockedToken" },
+  /**
+   * `VoteSource::Nqg` with `decimals` above 18, an `activation_delay`
+   * above 30 days, below `common::MIN_NQG_ACTIVATION_DELAY` (one day), or
+   * below the Governor's voting delay, voting period and queue delay plus
+   * that day, or a `source` that does not answer `get_current_round`
+   */
+  7151 : { message: "InvalidNqgConfig" },
+  /**
+   * The upgrade notice is outside `common::upgrade::is_valid_delay`: 0 to
+   * 30 days of ledgers on a test network, 7 to 30 days on the public
+   * network (constructor and `set_upgrade_delay`)
+   */
+  7152 : { message: "InvalidUpgradeDelay" },
+  /**
+   * `revoke_upgrade` for a path that is not approved
+   */
+  7153 : { message: "UpgradeApprovalNotFound" },
+  /**
+   * `open_assurance` for a DAO that votes through an NQG adapter with no
+   * voting power yet, with a deadline no later than now plus the
+   * adapter's `activation_delay`: no scores could activate before the
+   * deadline, so a Met drive could never launch
+   */
+  7154 : { message: "NqgDriveTooShort" }
 }
 
 export type ManagerError = typeof ManagerError[keyof typeof ManagerError];
 
 /**
- * Event: DaoCreated
+ * Emitted by `create_dao`: the DAO's addresses, the code it was deployed
+ * from and its requested slug. Creators verify `wasm_hashes` before launch.
  */
 export interface DaoCreatedEvent {
   name: "DaoCreated";
@@ -213,7 +279,8 @@ export interface DaoCreatedEvent {
 }
 
 /**
- * Event: DaoLaunched
+ * Emitted by `launch_dao` and `launch_when_ready`: every contract is Live
+ * with the Treasury as admin, and the Manager holds no further authority.
  */
 export interface DaoLaunchedEvent {
   name: "DaoLaunched";
@@ -245,8 +312,9 @@ export interface SlugChangedEvent {
 }
 
 /**
- * Emitted by `launch_dao` when the DAO's slug becomes its unique id (it can
- * later change by vote, see `SlugChanged`).
+ * Emitted when the DAO's slug becomes its unique id: at launch, or earlier
+ * when `open_assurance` reserves it (it can later change by vote, see
+ * `SlugChanged`, or be freed after a failed drive, see `SlugReleased`).
  */
 export interface SlugClaimedEvent {
   name: "SlugClaimed";
@@ -257,7 +325,7 @@ export interface SlugClaimedEvent {
 }
 
 /**
- * Event: AdminChanged
+ * Emitted by `accept_admin`.
  */
 export interface AdminChangedEvent {
   name: "AdminChanged";
@@ -279,7 +347,7 @@ export interface SlugReleasedEvent {
 }
 
 /**
- * Event: AdminProposed
+ * Emitted by `propose_admin`; the handover completes at `accept_admin`.
  */
 export interface AdminProposedEvent {
   name: "AdminProposed";
@@ -290,7 +358,7 @@ export interface AdminProposedEvent {
 }
 
 /**
- * Event: FactoryPaused
+ * Emitted by `pause_factory`.
  */
 export interface FactoryPausedEvent {
   name: "FactoryPaused";
@@ -331,7 +399,21 @@ export interface AssuranceOpenedEvent {
 }
 
 /**
- * Event: FactoryUnpaused
+ * Emitted by `recover_claims`, before the failed drive's ClaimMinter moves
+ * from `from_hash` to `to_hash` (the ClaimMinter's own `Upgraded` follows).
+ */
+export interface ClaimsRecoveredEvent {
+  name: "ClaimsRecovered";
+  data: {
+    token_address: string;
+    claim_minter?: string;
+    from_hash?: Uint8Array;
+    to_hash?: Uint8Array;
+  };
+}
+
+/**
+ * Emitted by `unpause_factory`.
  */
 export interface FactoryUnpausedEvent {
   name: "FactoryUnpaused";
@@ -341,7 +423,7 @@ export interface FactoryUnpausedEvent {
 }
 
 /**
- * Event: ManagerUpgraded
+ * Emitted by `upgrade_manager`, before the Manager's code is swapped.
  */
 export interface ManagerUpgradedEvent {
   name: "ManagerUpgraded";
@@ -355,7 +437,7 @@ export interface ManagerUpgradedEvent {
 }
 
 /**
- * Event: UpgradeApproved
+ * Emitted by `approve_upgrade` (once per path: re-approving emits nothing).
  */
 export interface UpgradeApprovedEvent {
   name: "UpgradeApproved";
@@ -367,7 +449,23 @@ export interface UpgradeApprovedEvent {
 }
 
 /**
- * Event: ManagerInitialized
+ * `create_dao` deployed an NQG adapter as the DAO's vote source.
+ */
+export interface NqgVotesDeployedEvent {
+  name: "NqgVotesDeployed";
+  data: {
+    token_address: string;
+    adapter?: string;
+    /**
+     * The NQG governance contract the adapter copies scores from.
+     */
+    source?: string;
+    wasm_hash?: Uint8Array;
+  };
+}
+
+/**
+ * Emitted by the constructor.
  */
 export interface ManagerInitializedEvent {
   name: "ManagerInitialized";
@@ -402,7 +500,7 @@ export interface VoteSourceApprovedEvent {
 }
 
 /**
- * Event: ImplementationRevoked
+ * Emitted by `revoke_implementation`.
  */
 export interface ImplementationRevokedEvent {
   name: "ImplementationRevoked";
@@ -413,13 +511,39 @@ export interface ImplementationRevokedEvent {
 }
 
 /**
- * Event: AdminProposalCancelled
+ * Emitted by `cancel_pending_admin`.
  */
 export interface AdminProposalCancelledEvent {
   name: "AdminProposalCancelled";
   data: {
     current_admin: string;
     cancelled_admin: string;
+  };
+}
+
+/**
+ * `set_current_nqg_votes`: new NQG DAOs get adapters from `wasm_hash`.
+ */
+export interface CurrentNqgVotesUpdatedEvent {
+  name: "CurrentNqgVotesUpdated";
+  data: {
+    wasm_hash?: Uint8Array;
+  };
+}
+
+/**
+ * Emitted by `revoke_upgrade`: the path is no longer approved. Approving
+ * it again records a new approval ledger, so its notice starts over.
+ */
+export interface UpgradeApprovalRevokedEvent {
+  name: "UpgradeApprovalRevoked";
+  data: {
+    from_hash: Uint8Array;
+    to_hash: Uint8Array;
+    /**
+     * The ledger the approval was removed at.
+     */
+    ledger?: bigint;
   };
 }
 
@@ -436,7 +560,7 @@ export interface LatestImplementationSetEvent {
 }
 
 /**
- * Event: ImplementationRegistered
+ * Emitted by `register_implementation`.
  */
 export interface ImplementationRegisteredEvent {
   name: "ImplementationRegistered";
@@ -449,7 +573,8 @@ export interface ImplementationRegisteredEvent {
 }
 
 /**
- * Event: CurrentImplementationsUpdated
+ * Emitted by `set_current_implementations`: the hashes new DAOs and modules
+ * deploy from.
  */
 export interface CurrentImplementationsUpdatedEvent {
   name: "CurrentImplementationsUpdated";
@@ -469,7 +594,13 @@ export interface CurrentImplementationsUpdatedEvent {
  * launch config every launch path uses.
  */
 export interface Assurance {
+  /**
+   * The DAO's ClaimMinter holding the escrow.
+   */
   claim_minter: string;
+  /**
+   * Ledger timestamp after which an unlaunched drive has failed.
+   */
   deadline: bigint;
   launch_config: LaunchConfig;
   list_id: number;
@@ -485,11 +616,11 @@ export interface Assurance {
   { tag: "Claims"; values: readonly [ClaimsConfig] };
 
 /**
- * The only factory state retained until the launch administrator finalizes a DAO.
+ * The only factory state retained until the launch administrator finalises a DAO.
  *
- * Module WASM hashes are deliberately NOT stored: `launch_dao` reads each
- * module's current `wasm_hash()` and checks it against the registry, so a
- * pre-launch admin `upgrade` is honored and a revoked hash is rejected.
+ * Module WASM hashes are deliberately NOT stored: launch reads the code each
+ * contract runs now (`executable()`) and checks it against the registry, so
+ * a pre-launch admin `upgrade` is honoured and a revoked hash is rejected.
  */
 export interface PendingDao {
   addresses: DaoAddresses;
@@ -500,23 +631,51 @@ export interface PendingDao {
    */
   auction_payment_asset: string | null;
   claims_payment_asset: string | null;
+  /**
+   * The only address that may launch, rename, open a drive or recover.
+   */
   launch_admin: string;
   marketplace_payment_asset: string | null;
   /**
-   * Requested slug; claimed at `launch_dao`, changeable with `update_pending_slug`.
+   * Requested slug; claimed at `launch_dao` (or reserved by
+   * `open_assurance`), changeable with `update_pending_slug` until a
+   * drive opens.
    */
   slug: string;
 }
 
 /**
- * ClaimMinter creation config: the asset Setup lists are priced in.
+ * Where a DAO's voting power comes from.
+ */
+ export type VoteSource =
+  /**
+   * The DAO's own Token: one membership, one vote.
+   */
+  { tag: "Token"; values: void } |
+  /**
+   * A vote source the Manager admin approved (`approve_vote_source`).
+   * Naming the DAO's own (predicted) Token is token-weighted voting.
+   */
+  { tag: "Approved"; values: readonly [string] } |
+  /**
+   * Neural Quorum Governance scores: `create_dao` deploys an NQG adapter
+   * (the current `NqgVotes` implementation) wired to this DAO's Token and
+   * Treasury. Needs `token_settings.transfers_locked`
+   * (docs/designs/nqg-compatibility.md).
+   */
+  { tag: "Nqg"; values: readonly [NqgVoteConfig] };
+
+/**
+ * ClaimMinter creation config: the asset Setup lists are priced in, which
+ * must be a Stellar Asset Contract.
  */
 export interface ClaimsConfig {
   payment_asset: string;
 }
 
 /**
- * Struct: DaoAddresses
+ * A DAO's contract addresses (returned by `create_dao`, emitted in
+ * `DaoCreated` and `DaoLaunched`).
  */
 export interface DaoAddresses {
   /**
@@ -534,7 +693,8 @@ export interface DaoAddresses {
 }
 
 /**
- * Struct: LaunchConfig
+ * What launch opens. An assurance drive stores this at `open_assurance`
+ * and every launch path then uses the stored copy.
  */
 export interface LaunchConfig {
   /**
@@ -548,12 +708,25 @@ export interface LaunchConfig {
 }
 
 /**
- * Struct: AuctionConfig
+ * Auction creation config. Every payment asset must be a Stellar Asset
+ * Contract (`InvalidPaymentAsset`).
  */
 export interface AuctionConfig {
+  /**
+   * Seconds per auction (`common::MIN_AUCTION_DURATION ..=
+   * common::MAX_AUCTION_DURATION`).
+   */
   duration: bigint;
   payment_asset: string;
+  /**
+   * Lowest first bid, at least `common::MIN_RESERVE_PRICE`.
+   */
   reserve_price: bigint;
+  /**
+   * Seconds a late bid extends the auction to
+   * (`common::MIN_AUCTION_TIME_BUFFER ..= common::MAX_AUCTION_TIME_BUFFER`,
+   * one minute to one day).
+   */
   time_buffer: bigint;
 }
 
@@ -572,38 +745,89 @@ export interface DaoWasmHashes {
 }
 
 /**
- * Struct: GovernanceConfig
+ * What `create_dao` deploys the DAO's NQG adapter with.
+ */
+export interface NqgVoteConfig {
+  /**
+   * Seconds between the end of staging and the earliest activation, at
+   * most `common::MAX_NQG_ACTIVATION_DELAY` (30 days) and at least
+   * `common::MIN_NQG_ACTIVATION_DELAY` (one day) plus the Governor's
+   * voting delay, voting period and queue delay, so a proposal to
+   * abandon a bad staged epoch can pass before it takes effect.
+   */
+  activation_delay: bigint;
+  /**
+   * Decimal places of one vote, at most `common::NQG_DECIMALS` (9 matches
+   * SCF's own token).
+   */
+  decimals: number;
+  /**
+   * The NQG governance contract scores are copied from. Its admin decides
+   * every score, so it is the party members trust.
+   */
+  source: string;
+}
+
+/**
+ * The Governor's settings at creation. `create_dao` checks the bounds; the
+ * launch admin may change them in Setup.
  */
 export interface GovernanceConfig {
+  /**
+   * Votes needed to propose; at least 1.
+   */
   proposal_threshold: bigint;
+  /**
+   * Seconds between queueing and the earliest execution (same bounds).
+   */
   queue_delay: number;
+  /**
+   * Quorum in basis points of the voting supply, 1 ..=
+   * `common::MAX_QUORUM_BPS` (5,000, 50%).
+   */
   quorum_bps: number;
   /**
-   * Where voting power comes from: `None` (or the DAO's own token) for
-   * token-weighted voting, else a vote source the Manager admin approved
-   * (`approve_vote_source`). Permanent once the DAO is created
+   * Where voting power comes from. Permanent once the DAO is created
    * (docs/designs/governance-adapter.md).
    */
-  vote_source: string | null;
+  vote_source: VoteSource;
+  /**
+   * Seconds from `propose` to the start of voting
+   * (`common::MIN_GOVERNANCE_DELAY ..= common::MAX_GOVERNANCE_DELAY`).
+   */
   voting_delay: number;
+  /**
+   * Seconds voting stays open (same bounds).
+   */
   voting_period: number;
 }
 
 /**
- * Struct: DaoCreationParams
+ * `create_dao`'s input. Both `deployer` and `launch_admin` authorise it.
  */
 export interface DaoCreationParams {
+  /**
+   * Salts the addresses with `nonce`, so each deployer has its own
+   * address space (`predict_addresses`).
+   */
   deployer: string;
   initial_config: InitialDaoConfigValues;
+  /**
+   * Admin of every contract in Setup; consents to being named.
+   */
   launch_admin: string;
   nonce: bigint;
 }
 
 /**
- * Struct: MarketplaceConfig
+ * Marketplace creation config. The payment asset must be a Stellar Asset
+ * Contract.
  */
 export interface MarketplaceConfig {
   payment_asset: string;
+  /**
+   * The DAO's cut of secondary sales, at most `common::MAX_FEE_BPS`.
+   */
   secondary_fee_bps: number;
 }
 
@@ -624,25 +848,42 @@ export interface AssuranceListParams {
    * Price per token (0 for a free drive that still needs its threshold).
    */
   price: bigint;
+  /**
+   * Merkle root of the claim list.
+   */
   root: Uint8Array;
   /**
    * Distinct claimers needed before the DAO may launch.
    */
   threshold_claimers: number;
+  /**
+   * Tokens the list may mint; also the mint allowance granted.
+   */
   total: number;
+  /**
+   * Where the full tree is published (`ipfs://...`).
+   */
   tree_uri: string;
 }
 
 /**
- * Struct: ImplementationVersion
+ * A registry record (`register_implementation`). Immutable once written,
+ * except that `revoke_implementation` sets `revoked`, permanently.
  */
 export interface ImplementationVersion {
+  /**
+   * The slot name (`Token`, `Governor`, `ClaimMinter`, `Manager`, ...);
+   * an upgrade path joins two hashes of the same name only.
+   */
   name: string;
   /**
    * Ledger sequence of the registration.
    */
   published_ledger: bigint;
   revoked: boolean;
+  /**
+   * Release version, which contracts running this hash report.
+   */
   version: string;
   wasm_hash: Uint8Array;
 }
@@ -661,7 +902,8 @@ export interface CurrentImplementations {
 }
 
 /**
- * Struct: InitialDaoConfigValues
+ * What `create_dao` builds: the collection, profile, slug, governance,
+ * modules, and membership switches.
  */
 export interface InitialDaoConfigValues {
   governance: GovernanceConfig;
@@ -687,12 +929,18 @@ export interface InitialDaoConfigValues {
    * slug by vote (`change_slug`).
    */
   slug: string;
+  /**
+   * Collection name, 1 to 40 bytes.
+   */
   token_name: string;
   /**
    * The membership switches the Token starts with
    * (docs/designs/locked-tokens.md); all off is an open DAO.
    */
   token_settings: TokenSettings;
+  /**
+   * Collection symbol, 1 to 10 bytes.
+   */
   token_symbol: string;
   /**
    * Kinds in `modules` whose module becomes a transfer agent at creation
@@ -757,14 +1005,25 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**
  * One registry entry.
  */
 export interface ModuleEntry {
+  /**
+   * The module contract.
+   */
   address: string;
+  /**
+   * A built-in kind or `custom_<name>` (see [`is_valid_kind`]).
+   */
   kind: string;
   /**
    * Tokens this module holds carry no votes (custody: Auction, Marketplace).
@@ -793,15 +1052,39 @@ export interface TokenSettings {
 }
 
 /**
+ * Emitted by [`migrate`] when the stored layout moves forward. The emitting
+ * contract address is the event's contract id.
+ */
+export interface MigratedEvent {
+  name: "Migrated";
+  data: {
+    /**
+     * The layout version before the migration.
+     */
+    from_storage_version?: number;
+    /**
+     * The layout version after it (the code's `STORAGE_VERSION`).
+     */
+    to_storage_version?: number;
+  };
+}
+
+/**
  * What the Manager's `LatestImplementation(name)` holds: the hash announced
- * as latest and the ledger it was announced at. A platform contract (the
- * Manager itself, the shared Minter) upgrades only to this hash, and its
- * notice counts from the later of the approval and this announcement, so
- * every possible platform upgrade is visible as "running → latest" for the
- * whole notice (D42).
+ * as latest and the ledger it was announced at. The Manager upgrades itself
+ * only to this hash (and recovers a failed drive's ClaimMinter only to it),
+ * and its notice counts from the later of the approval and this
+ * announcement, so every possible platform upgrade is visible as
+ * "running → latest" for the whole notice (D42).
  */
 export interface LatestPointer {
+  /**
+   * The ledger it was announced at; the notice counts from here or later.
+   */
   set_ledger: bigint;
+  /**
+   * The hash announced as latest.
+   */
   wasm_hash: Uint8Array;
 }
 
@@ -814,10 +1097,19 @@ export interface LatestPointer {
 export interface UpgradeDelayChangedEvent {
   name: "UpgradeDelayChanged";
   data: {
+    /**
+     * The notice in force before the change, in ledgers.
+     */
     from_ledgers?: number;
+    /**
+     * The requested notice, in ledgers.
+     */
     to_ledgers?: number;
+    /**
+     * The ledger from which `to_ledgers` applies.
+     */
     effective_ledger?: number;
   };
 }
-    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | UpgradeDelayChangedEvent;
+    export type ContractEvent = DaoCreatedEvent | DaoLaunchedEvent | SlugChangedEvent | SlugClaimedEvent | AdminChangedEvent | SlugReleasedEvent | AdminProposedEvent | FactoryPausedEvent | ModuleCreatedEvent | AssuranceOpenedEvent | ClaimsRecoveredEvent | FactoryUnpausedEvent | ManagerUpgradedEvent | UpgradeApprovedEvent | NqgVotesDeployedEvent | ManagerInitializedEvent | PendingSlugUpdatedEvent | VoteSourceApprovedEvent | ImplementationRevokedEvent | AdminProposalCancelledEvent | CurrentNqgVotesUpdatedEvent | UpgradeApprovalRevokedEvent | LatestImplementationSetEvent | ImplementationRegisteredEvent | CurrentImplementationsUpdatedEvent | MigratedEvent | UpgradeDelayChangedEvent;
     

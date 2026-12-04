@@ -12,7 +12,10 @@ Actions are what a proposal does if it passes: send funds, add members, or chang
 
 1. **Open the action picker.** On the Write step, under **In this proposal**, choose **Add an action**. The **Add an action** panel opens. Nothing is signed until you submit the proposal.
 
-   <Shot id="proposals/actions/01" alt="The Add an action panel with the Find an action search box and the Choose what to do tiles" />
+   <Shot
+     id="proposals/actions/01"
+     alt="The Add an action panel with the Find an action search box and the Choose what to do tiles"
+   />
 
 2. **Choose what to do.** The tiles at the top cover the most common requests:
 
@@ -54,21 +57,22 @@ If an action is already in your proposal, or changes the same thing as another a
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
+<Disclosure title="Contracts, fees, and waits">
   Adding actions changes only your local draft. Nothing is sent to the network until you submit the proposal.
 
-  When the proposal passes and is executed, the tribe's Treasury makes each call in order, as itself. If any call fails, the whole execution is reverted. No action runs, and the proposal stays queued, so it can be executed again once the problem is fixed, until it expires.
+When the proposal passes and is executed, the tribe's Treasury makes each call in order, as itself. If any call fails, the whole execution is reverted. No action runs, and the proposal stays queued, so it can be executed again once the problem is fixed, until it expires.
 
-  The app checks each action against the tribe's current state while you draft. It can't know every change that happens before the proposal runs. For example, if a new link is taken by another tribe first, a proposal that changes the link fails when it runs. That's why a link change goes in its own proposal.
+The app checks each action against the tribe's current state while you draft. It can't know every change that happens before the proposal runs. For example, if a new link is taken by another tribe first, a proposal that changes the link fails when it runs. That's why a link change goes in its own proposal.
 
-  Every action and its values are public on chain once the proposal is submitted. The full list of actions, with the contract call each one becomes, is in [Proposal actions](/reference/proposal-actions/).
+Every action and its values are public on chain once the proposal is submitted. The full list of actions, with the contract call each one becomes, is in [Proposal actions](/reference/proposal-actions/).
+
 </Disclosure>
 
 ## If something goes wrong
 
 - **The action row is greyed out.** The tribe can't run it yet, for example "This tribe has no auction yet." or "Auctions are already paused." Follow the link on the row if there is one.
 - **Add an action is disabled.** The proposal already has 20 actions, or you are editing an action. Finish or cancel the edit first.
-- **A row shows a warning.** The action repeats, clashes with another action, or is in the wrong order. Read the message on the row, then move, replace or remove the action.
+- **A row shows a warning.** The action repeats, clashes with another action, or is in the wrong order. Read the message on the row, then move, replace, or remove the action.
 - **"Check the order of actions" on Review.** The proposal can still be submitted, but it would fail when it runs. Go back and reorder the actions.
 - **A notice says the new module's address no longer matches.** Remove the module action and add it again from **Manage → Membership**.
 

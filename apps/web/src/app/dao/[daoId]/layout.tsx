@@ -1,4 +1,5 @@
-import { notFound } from 'next/navigation';
+import type { Route } from 'next';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { ProposeActionDialog } from '@/components/proposal/propose-action-dialog';
@@ -7,26 +8,36 @@ import { DaoProvider } from '@/contexts/dao-context';
 import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { isDaoNotFound, resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
-import { SITE_NAME } from '@/lib/site';
+import { SITE_TRIBE_FALLBACK_SUBTITLE, TRIBE_FALLBACK_SUBTITLE } from '@/lib/og/site';
+import { siteNameFor } from '@/lib/site-config/metadata';
+import { cleanPathFor } from '@/lib/site-config/routing';
+import { currentSite, requestedSitePath } from '@/lib/site-config/server';
 
 interface DaoLayoutProps {
   children: ReactNode;
   params: Promise<{ daoId: string }>;
 }
 
+const normalName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+const sameName = (a: string, b: string) => normalName(a) === normalName(b);
+
 export async function generateMetadata({ params }: { params: Promise<{ daoId: string }> }) {
   const { daoId: routeId } = await params;
 
   try {
-    const daoConfig = await getDaoNetworkConfigById(await resolveDaoId(routeId));
+    const [daoConfig, site] = await Promise.all([resolveDaoId(routeId).then(getDaoNetworkConfigById), currentSite()]);
     const title = daoConfig.tokenName || 'Tribe';
     // First line of the verified profile description, as plain text.
-    const description = plainSummary(daoConfig.profile.description) || 'A tribe on Tribe Builder.';
+    const description =
+      plainSummary(daoConfig.profile.description) || (site ? SITE_TRIBE_FALLBACK_SUBTITLE : TRIBE_FALLBACK_SUBTITLE);
     return {
-      title,
+      // On a site named after its tribe (token name), a tribe page without its own title is just
+      // that name, not "Name · Name". Case and runs of spaces don't matter.
+      title: site && sameName(site.name, title) ? { absolute: title } : title,
       description,
       // Share previews show the tribe, not the site name; the image comes from opengraph-image.tsx.
-      openGraph: { title, description, siteName: SITE_NAME, type: 'website' }
+      // siteName is the white-label site's own name on its host.
+      openGraph: { title, description, siteName: siteNameFor(site), type: 'website' }
     };
   } catch {
     return {
@@ -47,6 +58,16 @@ export default async function DaoLayout({ children, params }: DaoLayoutProps) {
   } catch (error) {
     if (isDaoNotFound(error)) notFound();
     throw error;
+  }
+
+  // On a white-label site only its own tribe exists, at clean paths (docs/WHITE_LABEL_SITES.md).
+  // Middleware rewrites clean paths here; a visitor who typed or followed a /dao/ link instead is
+  // sent to the clean path, and any other tribe is a 404.
+  const site = await currentSite();
+  if (site) {
+    if (daoId !== site.daoId) notFound();
+    const clean = cleanPathFor((await requestedSitePath()) ?? '');
+    if (clean) permanentRedirect(clean as Route);
   }
 
   return (

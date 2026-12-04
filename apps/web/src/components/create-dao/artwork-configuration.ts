@@ -1,5 +1,6 @@
 import type { ItemParam } from '@builder-stellar/metadata-bindings';
 
+import { isContractArtworkName, MAX_ARTWORK_NAME_BYTES, SAFE_TEXT_MESSAGE } from '@/lib/contract-text';
 import type { ArtworkProperty } from '@/stores/create-dao-store';
 
 export type ArtworkPlan = {
@@ -16,6 +17,9 @@ export function artworkBatches(properties: ArtworkProperty[]): Array<{ names: st
   for (const p of properties) {
     if (!p.name || /[\\/]/.test(p.name) || !p.items.length || new Set(p.items).size !== p.items.length)
       throw new Error('Each layer needs a unique name and at least one unique item');
+    // The Metadata contract copies names into token JSON (InvalidName, StringTooLong).
+    if (!isContractArtworkName(p.name) || !p.items.every(isContractArtworkName))
+      throw new Error(`Layer and item names use at most ${MAX_ARTWORK_NAME_BYTES} bytes. ${SAFE_TEXT_MESSAGE}.`);
   }
   // First call creates all layers with at least one item each. Later calls append
   // to those same absolute property ids, within metadata MAX_ITEMS_PER_CALL (30).

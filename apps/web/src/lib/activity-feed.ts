@@ -2,6 +2,7 @@ import { activeNetworkName } from '@/lib/active-network';
 import { getTreasuryAssets } from '@/lib/assets-config';
 import { formatStroops } from '@/lib/auction-values';
 import { toOneLine } from '@/lib/comments';
+import { daoPathLabel, daoRoute, SITE_ROUTE_ID } from '@/lib/dao-routes';
 import type { DashboardFeedItem, GoldskyActivityItem } from '@/lib/goldsky-queries';
 import { markdownToText } from '@/lib/markdown-text';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
@@ -75,11 +76,10 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
   const token = firstValue(item.token_id, topics.token_id, args.token_id);
   const tokenLabel = token === undefined ? 'a token' : `#${token}`;
   const value = amount(firstValue(item.amount, args.amount, args.price), item.payment_asset);
-  const base = daoId ? `/dao/${daoId}` : undefined;
   const proposalId = firstValue(item.proposal_id, topics.proposal_id);
-  const proposalHref = base && proposalId ? `${base}/proposals/${proposalId}` : undefined;
-  const auctionHref = base ? `${base}/auctions` : undefined;
-  const marketHref = base ? `${base}/marketplace` : undefined;
+  const proposalHref = daoId && proposalId ? daoRoute(daoId, `proposals/${proposalId}`) : undefined;
+  const auctionHref = daoId ? daoRoute(daoId, 'auctions') : undefined;
+  const marketHref = daoId ? daoRoute(daoId, 'marketplace') : undefined;
 
   switch (event) {
     case 'proposalcreated': {
@@ -227,9 +227,10 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
       const previous = firstValue(args.old_slug);
       return {
         category: 'DAO',
-        title: next ? `Tribe link is now /dao/${next}` : item.title,
-        detail: previous ? `Was /dao/${previous}` : undefined,
-        href: next ? `/dao/${next}` : undefined
+        title: next ? `Tribe link is now ${daoPathLabel(next)}` : item.title,
+        detail: previous ? `Was ${daoPathLabel(previous)}` : undefined,
+        // On the tribe's own site the tribe has no slug in its links: stay on the site.
+        href: next ? (daoId === SITE_ROUTE_ID ? daoRoute(SITE_ROUTE_ID) : daoRoute(next)) : undefined
       };
     }
     case 'merklerootsetevent': {
@@ -238,7 +239,7 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         category: 'Membership',
         title: `Claim round ${round ?? ''} opened`.replace('  ', ' '),
         detail: 'Members on the list can claim their tokens',
-        href: base ? `${base}/claims` : undefined
+        href: daoId ? daoRoute(daoId, 'claims') : undefined
       };
     }
     case 'profileupdated':

@@ -28,7 +28,8 @@ pub enum AuctionError {
     Unauthorized = 7410,
     /// Arithmetic overflow in bid or time calculations
     ArithmeticOverflow = 7411,
-    /// Bid amount not positive, or reserve price below `common::MIN_RESERVE_PRICE`
+    /// Bid amount not positive, or a reserve price (constructor or
+    /// `set_reserve_price`) below `common::MIN_RESERVE_PRICE`
     InvalidBid = 7412,
     /// Contract configuration missing
     NotInitialized = 7413,
@@ -38,8 +39,29 @@ pub enum AuctionError {
     // payment token with the one recorded at create_dao before launch.
     /// `withdraw_refund` called with no pending refund balance
     NoPendingRefund = 7416,
-    /// `time_buffer` outside 1..=86400 seconds
+    /// `time_buffer` outside 60..=86400 seconds (one minute to one day,
+    /// `common::MIN_AUCTION_TIME_BUFFER` to `common::MAX_AUCTION_TIME_BUFFER`),
+    /// in the constructor or `set_time_buffer`
     InvalidTimeBuffer = 7417,
     /// Bid comment exceeds `MAX_COMMENT_LENGTH`
     CommentTooLong = 7418,
+    /// The payment token is not a Stellar Asset Contract
+    NotStellarAsset = 7419,
+    /// `recover_token` for the token of the auction in progress (settle or
+    /// cancel it first)
+    TokenInAuction = 7420,
+    /// The stored data layout is not the one this code expects: an upgrade
+    /// whose `migrate` has not run yet, or an upgrade to code with an older
+    /// layout. Every entry point that changes state refuses until `migrate`
+    /// (or, for an older layout, another `upgrade`) brings the two back in
+    /// step
+    StorageVersionMismatch = 7421,
+    /// `create_bid` under a Members-only gate by a wallet that holds no token
+    NotAHolder = 7422,
+    /// `create_bid` under an allowlist gate whose proof does not lead from
+    /// the bidder's leaf to the root (or has more than 32 siblings)
+    NotOnAllowlist = 7423,
+    /// `set_gate` with an allowlist whose root is zero or whose `tree_uri`
+    /// is empty, longer than `common::MAX_STRING_LENGTH`, or not `ipfs://`
+    InvalidGate = 7424,
 }

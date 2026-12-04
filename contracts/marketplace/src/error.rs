@@ -9,9 +9,10 @@ pub enum MarketplaceError {
     NotInitialized = 7701,
     /// Price is not positive
     InvalidPrice = 7702,
-    /// Expiry is not in the future
+    /// Expiry is not in the future, or (for a listing) more than
+    /// `MAX_LISTING_DURATION` (180 days) after the ledger time
     InvalidExpiry = 7703,
-    /// The token is already listed
+    /// The token is already listed (or, for `recover_token`, is listed)
     ListingExists = 7704,
     /// No such listing
     ListingNotFound = 7705,
@@ -54,10 +55,32 @@ pub enum MarketplaceError {
     NotInPool = 7723,
     /// `MAX_OPEN_POOLS` pools are open (close and sweep one first)
     TooManyPools = 7724,
-    /// `sweep_pool` on a pool that is still open
+    /// `sweep_pool` on a pool that is still open, or `recover_token` while
+    /// any pool is not yet swept empty
     PoolOpen = 7725,
     /// A pool size, buyer cap, sales rate or period of zero
     InvalidPool = 7726,
     /// The pool has stocked its whole size
     PoolFullyStocked = 7727,
+    /// The payment asset is not a Stellar Asset Contract
+    NotStellarAsset = 7728,
+    /// `return_listing` or `recover_token` while the marketplace is open
+    /// (pause it first)
+    NotPaused = 7729,
+    /// The stored data layout is not the one this code expects: an upgrade
+    /// whose `migrate` has not run yet, or an upgrade to code with an older
+    /// layout. Every entry point that changes state refuses until `migrate`
+    /// (or, for an older layout, another `upgrade`) brings the two back in
+    /// step
+    StorageVersionMismatch = 7730,
+    /// `buy_from_pool` or `buy` under a Members-only gate by a wallet that
+    /// holds no token
+    NotAHolder = 7731,
+    /// `buy_from_pool` or `buy` under an allowlist gate whose proof does not
+    /// lead from the buyer's leaf to the root (or has more than 32 siblings)
+    NotOnAllowlist = 7732,
+    /// `open_pool`, `set_pool_gate` or `set_resale_gate` with an allowlist
+    /// whose root is zero or whose `tree_uri` is empty, longer than
+    /// `common::MAX_STRING_LENGTH`, or not `ipfs://`
+    InvalidGate = 7733,
 }

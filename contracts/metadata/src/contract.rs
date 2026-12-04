@@ -11,29 +11,50 @@ use crate::storage::*;
 pub const MAX_ITEMS_PER_CALL: u32 = 30;
 /// Max page size for `get_items`.
 pub const MAX_PAGE: u32 = 50;
+/// Schemes a `renderer_base` may start with. `http://` is allowed for local
+/// development deployments; a public collection uses `https://`.
+pub const RENDERER_SCHEMES: [&[u8]; 2] = [b"https://", b"http://"];
+/// Scheme every IPFS group `base_uri` starts with (the web writes
+/// `ipfs://<cid>/`).
+pub const IPFS_SCHEME: &[u8] = b"ipfs://";
 
 /// Metadata Contract
 ///
-/// Manages metadata for Nouns-style artwork generation for each NFT token.
-/// Each DAO has its own Metadata contract with custom properties and items.
+/// Holds one DAO's artwork (properties, items and IPFS groups), seeds each
+/// token's trait selections when the Token mints it, and builds its SEP-50
+/// `token_uri` document on-chain. Each DAO has its own Metadata contract.
 #[contract]
 pub struct MetadataContract;
 
 #[contractimpl]
 impl MetadataContract {
-    /// One-shot, Manager-only launch handoff (Setup -> Live).
+    /// One-shot launch handoff (Setup -> Live).
     ///
     /// Hands the admin (artwork, settings and upgrades) to `treasury`, marks
-    /// the module live, and emits `MetadataLaunched`. A second call panics
-    /// with `AlreadyLive`.
+    /// the module Live, and emits `MetadataLaunched`. After an early
+    /// `handoff` the admin is already the Treasury and does not move again.
+    ///
+    /// # Authorization
+    ///
+    /// The Manager wired at construction (`launch_dao` / `launch_when_ready`).
+    ///
+    /// # Panics
+    ///
+    /// * `AlreadyLive` - a second call
+    /// * `TreasuryMismatch` - `treasury` is not the Treasury wired at construction
     pub fn launch(env: Env, treasury: Address) {
+        Self::require_layout_or_panic(&env);
         let manager = Self::manager(&env);
+        // Only the Manager launches, after its launch checks have passed.
         manager.require_auth();
+        // One-shot: a second launch could not move the admin anywhere new,
+        // but must not emit a second `MetadataLaunched`.
         common::lifecycle::mark_live(&env);
         let wired: Option<Address> = env
             .storage()
             .instance()
             .get(&common::ns(&env, DataKey::Treasury));
+        // The admin may only move to this DAO's own Treasury.
         if wired != Some(treasury.clone()) {
             soroban_sdk::panic_with_error!(&env, Error::TreasuryMismatch);
         }
@@ -42,16 +63,30 @@ impl MetadataContract {
         emit_launched(&env, &treasury);
     }
 
-    /// Manager-only early handoff (`manager.open_assurance`): the admin moves
-    /// to the Treasury and the contract stays in Setup, so artwork and
-    /// settings are frozen until launch.
+    /// Early handoff for an assurance drive (`manager.open_assurance`): the
+    /// admin moves to the Treasury and the contract stays in Setup. The
+    /// Treasury cannot act before launch, so artwork and settings are frozen
+    /// until then.
+    ///
+    /// # Authorization
+    ///
+    /// The Manager wired at construction.
+    ///
+    /// # Panics
+    ///
+    /// * `AlreadyLive` - the contract is already Live
+    /// * `TreasuryMismatch` - `treasury` is not the Treasury wired at construction
     pub fn handoff(env: Env, treasury: Address) {
+        Self::require_layout_or_panic(&env);
+        // Only the Manager freezes Setup, as part of opening a drive.
         Self::manager(&env).require_auth();
+        // After launch the admin is already the Treasury; nothing to hand off.
         common::lifecycle::require_setup(&env);
         let wired: Option<Address> = env
             .storage()
             .instance()
             .get(&common::ns(&env, DataKey::Treasury));
+        // The admin may only move to this DAO's own Treasury.
         if wired != Some(treasury.clone()) {
             soroban_sdk::panic_with_error!(&env, Error::TreasuryMismatch);
         }
@@ -59,17 +94,26 @@ impl MetadataContract {
         common::ttl::extend_instance(&env);
     }
 
-    /// Initialize the metadata contract
+    /// Initialise the metadata contract. Runs once, when the Manager deploys
+    /// it in `create_dao`; it needs no authorization.
     ///
     /// # Arguments
     ///
-    /// * `token` - The associated NFT token contract
+    /// * `token` - The associated NFT token contract; the only caller of the
+    ///   mint hooks
     /// * `profile` - DAO profile JSON (description, links, image; 1 to
     ///   `common::MAX_PROFILE_LENGTH` bytes). Emitted in `ProfileUpdated`
     ///   (seq 0); only its hash is stored.
-    /// * `renderer_base` - Base URL of the image compositor used by `token_uri`
+    /// * `renderer_base` - Base URL of the image compositor used by `token_uri`:
+    ///   starts with `https://` or `http://` and passes the text rule of
+    ///   `update_renderer_base`
+    /// * `manager` - The Manager: the only caller of `launch` and `handoff`,
+    ///   and the registry `upgrade` and `version` read
+    /// * `current_hash` - The WASM hash this contract was deployed from
     /// * `admin` - setup-phase admin (the launch admin); becomes the Treasury at launch
     /// * `treasury` - DAO treasury; `launch` must be called with exactly this address
+    /// * `property_names`, `items`, `ipfs_group` - Initial artwork, added as by
+    ///   `add_properties`; both lists empty means no artwork yet
     ///
     /// # Panics
     ///
@@ -88,7 +132,8 @@ impl MetadataContract {
         items: Vec<ItemParam>,
         ipfs_group: IpfsGroup,
     ) {
-        if let Err(err) = Self::check_text(&renderer_base, common::MAX_STRING_LENGTH) {
+        // The renderer base is copied verbatim into every token's JSON.
+        if let Err(err) = Self::check_renderer_base(&renderer_base) {
             soroban_sdk::panic_with_error!(&env, err);
         }
         set_settings(
@@ -118,36 +163,66 @@ impl MetadataContract {
         emit_metadata_initialized(&env, &token, &renderer_base, &admin);
     }
 
+    /// Replace this contract's code with `to_hash`.
+    ///
+    /// # Authorization
+    ///
+    /// The admin: the launch admin in Setup, the Treasury (by proposal) once
+    /// Live. During an assurance drive the admin is the Treasury, which
+    /// cannot act before launch, so upgrades are frozen.
+    ///
+    /// # Guarantees
+    ///
+    /// `from_hash` must be the running hash (`HashMismatch`) and the Manager
+    /// registry must approve `from_hash -> to_hash` with a non-revoked target
+    /// (`UpgradeNotApproved`); see `common::upgrade::apply`.
     pub fn upgrade(env: Env, from_hash: BytesN<32>, to_hash: BytesN<32>) {
+        // Code changes are the DAO's decision, through its admin.
         common::admin::require_admin(&env);
         let manager = Self::manager(&env);
         common::upgrade::apply(&env, &manager, &from_hash, &to_hash);
     }
 
-    /// Advance the storage layout after an upgrade (admin only).
+    /// Advance the storage layout after an upgrade (admin only). Panics
+    /// `NothingToMigrate` unless the stored layout is older than this code's
+    /// `STORAGE_VERSION`. Until it runs, every entry point that changes state
+    /// fails `StorageVersionMismatch`. A governance upgrade runs `upgrade`
+    /// and `migrate` in one proposal; the Treasury does not depend on this
+    /// contract, so a skipped migration can always be completed by proposal.
     pub fn migrate(env: Env) {
+        // Rewrites stored data, so only the admin who upgraded may run it.
         common::admin::require_admin(&env);
         common::upgrade::migrate(&env, STORAGE_VERSION);
     }
 
-    /// Storage-layout version of the data held by this contract.
+    /// Storage-layout version of the data held by this contract. While it
+    /// differs from the code's `STORAGE_VERSION`, every entry point that
+    /// changes state fails `StorageVersionMismatch`.
     pub fn storage_version(env: Env) -> u32 {
         common::upgrade::storage_version(&env)
     }
 
-    /// Module admin: the launch admin during setup, the Treasury once live.
+    /// Module admin: the launch admin during setup, the Treasury once live
+    /// (or from an assurance drive's early `handoff`).
     pub fn admin(env: Env) -> Address {
         common::admin::admin(&env)
     }
 
+    /// Release version of the running code, looked up in the Manager
+    /// registry by `wasm_hash()`. Panics `ImplementationNotFound` if the
+    /// registry has no record of it.
     pub fn version(env: Env) -> String {
         common::upgrade::version(&env, &Self::manager(&env))
     }
 
+    /// The WASM hash this contract recorded at construction or its last
+    /// `upgrade`. It is the contract's own record; the host's view of the
+    /// running code is `Address::executable()`.
     pub fn wasm_hash(env: Env) -> BytesN<32> {
         common::upgrade::current_hash(&env)
     }
 
+    /// The Manager wired at construction. Panics `ManagerNotSet` if absent.
     fn manager(env: &Env) -> Address {
         env.storage()
             .instance()
@@ -157,7 +232,9 @@ impl MetadataContract {
             })
     }
 
-    /// Add new properties and items
+    /// Add new properties and items. Items are appended to existing
+    /// properties or to the new ones in `names`; all of them share
+    /// `ipfs_group`, which is reused if it equals the last group stored.
     ///
     /// # Arguments
     ///
@@ -172,39 +249,58 @@ impl MetadataContract {
     /// # Errors
     ///
     /// * `OnePropertyAndItemRequired` - First addition must have at least 1 property and 1 item
-    /// * `PropertyHasNoItems` - Property created without items
-    /// * `TooManyProperties` - Exceeds 16 property limit
+    /// * `PropertyHasNoItems` - The call adds no items, or a new property gets none
+    /// * `TooManyProperties` - Exceeds the `MAX_PROPERTIES` (16) limit
     /// * `InvalidPropertySelected` - Item references non-existent property
     /// * `TooManyItems` - more than `MAX_ITEMS_PER_CALL` (30) items in one call;
-    ///   batch larger uploads across several calls (each adds its own IPFS group)
+    ///   batch larger uploads across several calls (calls with the same
+    ///   `ipfs_group` share one group)
+    /// * `PropertyFull` - a property would exceed `MAX_ITEMS_PER_PROPERTY`
+    /// * `TooManyIpfsGroups` - a new group beyond `MAX_IPFS_GROUPS`
+    /// * `StringTooLong` - a name, the group's `base_uri` or its `extension`
+    ///   is longer than its cap
+    /// * `InvalidName` - a name, the group's `base_uri` or its `extension` is
+    ///   not safe text (invalid UTF-8, `"`, `\`, a control character or a
+    ///   bidirectional control; see `common::is_safe_text`), or `base_uri`
+    ///   does not start with `ipfs://`
     pub fn add_properties(
         env: Env,
         names: Vec<String>,
         items: Vec<ItemParam>,
         ipfs_group: IpfsGroup,
     ) -> Result<(), Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
-        // Check authorization
+        // The artwork is the admin's: the launch admin in Setup, the
+        // Treasury (by proposal) once Live.
         Self::require_admin(&env);
 
         Self::_add_properties(&env, names, items, ipfs_group)
     }
 
-    /// Delete all properties and recreate with new ones
+    /// Delete all properties and recreate with new ones. Tokens keep their
+    /// stored selections; `token_uri` leaves out any trait whose property
+    /// or item no longer exists, and an index that still exists now names
+    /// the new item at that position.
     ///
     /// WARNING: This can break existing token metadata if properties change structure
     ///
     /// # Authorization
     ///
     /// Admin only.
+    ///
+    /// # Errors
+    ///
+    /// As `add_properties`, for the new artwork.
     pub fn delete_and_recreate_properties(
         env: Env,
         names: Vec<String>,
         items: Vec<ItemParam>,
         ipfs_group: IpfsGroup,
     ) -> Result<(), Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
-        // Check authorization
+        // Replacing the artwork is the admin's decision, as adding to it is.
         Self::require_admin(&env);
 
         // Reset the counts. Names, item pages and the IPFS group vector are
@@ -222,6 +318,9 @@ impl MetadataContract {
 
     /// Generate seed for a token upon mint (hook called by Token contract)
     ///
+    /// Writes the token's selections (an empty record when no properties
+    /// exist yet) and emits `SeedGenerated` when it seeds.
+    ///
     /// # Arguments
     ///
     /// * `token_id` - The token ID being minted
@@ -230,12 +329,20 @@ impl MetadataContract {
     ///
     /// Returns `true` if seed was generated successfully, `false` if no properties exist
     ///
+    /// # Authorization
+    ///
+    /// Only the Token wired at construction (its auth is required).
+    ///
     /// # Errors
     ///
-    /// Only the token contract may call this (its auth is required).
+    /// * `NotInitialized` - settings missing
+    /// * `StorageVersionMismatch` - a migration is due; the Token ignores the
+    ///   failure, so the token stays unseeded until `regenerate`
     pub fn on_minted(env: Env, token_id: u32) -> Result<bool, Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
-        // Verify caller is token contract
+        // Only the Token's mint path may seed: this overwrites the token's
+        // selections, so any other caller could re-roll its traits.
         Self::require_token(&env)?;
 
         let counts = Self::item_counts(&env);
@@ -253,8 +360,9 @@ impl MetadataContract {
         Ok(true)
     }
 
-    /// Re-seed a token that was minted before artwork existed (or whose
-    /// `on_minted` hook failed). Admin only.
+    /// Seed a token that was minted before artwork existed (or whose
+    /// `on_minted` hook failed). Admin only. A token that already has
+    /// selections is never re-seeded, so the admin cannot re-roll traits.
     ///
     /// # Errors
     ///
@@ -262,15 +370,19 @@ impl MetadataContract {
     /// * `AlreadySeeded` - the token already has attributes
     /// * `NoProperties` - no properties are configured yet
     pub fn regenerate(env: Env, token_id: u32) -> Result<(), Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
+        // A repair for the DAO's own tokens, so the admin's.
         Self::require_admin(&env);
 
         let settings = get_settings(&env)?;
         // Existence by the id counter, not `owner_of`: a holder's ownership
-        // entry may have archived, which would fail the whole call.
+        // entry may have archived, which would fail the whole call. A future
+        // id is seeded by its own mint.
         if token_id >= common::clients::NftClient::new(&env, &settings.token).minted() {
             return Err(Error::TokenNotMinted);
         }
+        // Seeded traits are final: re-seeding would let the admin grind them.
         if !get_attributes(&env, token_id).is_empty() {
             return Err(Error::AlreadySeeded);
         }
@@ -292,11 +404,17 @@ impl MetadataContract {
     /// instead of once per token. Emits a single `SeedsGenerated` event for
     /// the whole range rather than one `SeedGenerated` per token.
     ///
+    /// # Authorization
+    ///
+    /// Only the Token wired at construction (its auth is required).
+    ///
     /// # Errors
     ///
-    /// Only the token contract may call this (its auth is required).
+    /// * `NotInitialized` - settings missing
     pub fn on_minted_batch(env: Env, first_token_id: u32, count: u32) -> Result<bool, Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
+        // As `on_minted`: only the Token may write selections.
         Self::require_token(&env)?;
 
         let counts = Self::item_counts(&env);
@@ -321,19 +439,24 @@ impl MetadataContract {
         Ok(true)
     }
 
-    /// Get properties count
+    /// Number of properties (at most `MAX_PROPERTIES`). Anyone may read it.
     pub fn properties_count(env: Env) -> u32 {
         get_property_count(&env)
     }
 
     /// Paginated items of a property (`limit` <= `MAX_PAGE`). Returns an empty
     /// vec when `property_id` is out of range or `start` is past the end.
+    ///
+    /// # Errors
+    ///
+    /// * `LimitTooHigh` - `limit` above `MAX_PAGE`
     pub fn get_items(
         env: Env,
         property_id: u32,
         start: u32,
         limit: u32,
     ) -> Result<Vec<Item>, Error> {
+        // Bounds the pages one read loads.
         if limit > MAX_PAGE {
             return Err(Error::LimitTooHigh);
         }
@@ -365,7 +488,7 @@ impl MetadataContract {
         get_ipfs_group(&env, index)
     }
 
-    /// Get items count for a property
+    /// Item count of a property, 0 when it does not exist.
     pub fn items_count(env: Env, property_id: u32) -> u32 {
         get_item_count(&env, property_id).unwrap_or(0)
     }
@@ -385,12 +508,13 @@ impl MetadataContract {
         out
     }
 
-    /// Get IPFS data count
+    /// Number of IPFS groups in use (at most `MAX_IPFS_GROUPS`).
     pub fn ipfs_data_count(env: Env) -> u32 {
         get_ipfs_group_count(&env)
     }
 
-    /// Get property by ID
+    /// A property with all of its items, or `None` when it does not exist.
+    /// Reads every item page of the property (at most `MAX_ITEM_PAGES`).
     pub fn get_property(env: Env, property_id: u32) -> Option<Property> {
         assemble_property(&env, property_id)
     }
@@ -401,13 +525,29 @@ impl MetadataContract {
         get_properties(&env)
     }
 
-    /// Get the generated item selections for a minted token.
+    /// The generated item selections for a token, as
+    /// `[num_properties, item_index..]`. Renews the TTL of the token's
+    /// attributes page.
+    ///
+    /// # Errors
+    ///
+    /// * `NotSeeded` - the token exists but has no selections: it was minted
+    ///   before any artwork, or its mint hook failed (`regenerate` seeds it).
+    ///   `token_uri` reports such a token the same way.
+    /// * `TokenNotMinted` - the token has no selections and was never minted
+    ///   (`token_id` is not below the Token's `minted()` count)
     pub fn get_attributes(env: Env, token_id: u32) -> Result<Vec<u32>, Error> {
         let attributes = get_attributes(&env, token_id);
-        if attributes.is_empty() {
+        if !attributes.is_empty() {
+            return Ok(attributes);
+        }
+        // Only an empty answer asks the Token, so a seeded read stays one
+        // storage read. Existence by the id counter, as in `regenerate`.
+        let settings = get_settings(&env)?;
+        if token_id >= common::clients::NftClient::new(&env, &settings.token).minted() {
             return Err(Error::TokenNotMinted);
         }
-        Ok(attributes)
+        Err(Error::NotSeeded)
     }
 
     /// Get IPFS groups used by artwork items. O(#groups): prefer `get_ipfs_group`.
@@ -415,26 +555,36 @@ impl MetadataContract {
         get_ipfs_data(&env)
     }
 
-    /// Get settings
+    /// The token and renderer base. `NotInitialized` if never set.
     pub fn get_settings(env: Env) -> Result<Settings, Error> {
         get_settings(&env)
     }
 
-    /// Get token address
+    /// The Token this contract serves (the only caller of the mint hooks).
     pub fn token(env: Env) -> Result<Address, Error> {
         Ok(get_settings(&env)?.token)
     }
 
-    /// Get renderer base URL
+    /// Base URL of the image compositor `token_uri` points `image` at.
     pub fn renderer_base(env: Env) -> Result<String, Error> {
         Ok(get_settings(&env)?.renderer_base)
     }
 
-    /// Update renderer base URL (admin only).
+    /// Update renderer base URL (admin only). Emits `RendererBaseUpdated`.
+    ///
+    /// # Errors
+    ///
+    /// * `StringTooLong` - longer than `common::MAX_STRING_LENGTH`
+    /// * `InvalidName` - does not start with `https://` or `http://` (lower
+    ///   case), or is not safe text (invalid UTF-8, `"`, `\`, a control
+    ///   character or a bidirectional control; see `common::is_safe_text`)
     pub fn update_renderer_base(env: Env, new_renderer_base: String) -> Result<(), Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
+        // Where every token's image points is the admin's setting.
         Self::require_admin(&env);
-        Self::check_text(&new_renderer_base, common::MAX_STRING_LENGTH)?;
+        // Copied verbatim into every token's JSON.
+        Self::check_renderer_base(&new_renderer_base)?;
 
         let mut settings = get_settings(&env)?;
         let old_base = settings.renderer_base.clone();
@@ -452,10 +602,18 @@ impl MetadataContract {
     /// the profile (for example one proposed before another edit executed)
     /// fails with `ProfileSeqMismatch` instead of overwriting newer fields.
     /// Emits `ProfileUpdated` with the next seq; only the hash is stored.
+    ///
+    /// # Errors
+    ///
+    /// * `ProfileSeqMismatch` - `expected_seq` is not the current seq
+    /// * `InvalidProfile` - empty or longer than `common::MAX_PROFILE_LENGTH`
     pub fn update_profile(env: Env, expected_seq: u32, profile: String) -> Result<(), Error> {
+        Self::require_current_layout(&env)?;
         common::ttl::extend_instance(&env);
+        // The DAO's public profile is the admin's to change.
         Self::require_admin(&env);
         let state = get_profile_state(&env)?;
+        // Optimistic concurrency: refuse an edit based on an older profile.
         if expected_seq != state.seq {
             return Err(Error::ProfileSeqMismatch);
         }
@@ -481,18 +639,38 @@ impl MetadataContract {
     /// `get_ipfs_group`. Traits whose property or item no longer exists (after
     /// a reset) are left out.
     ///
+    /// Anyone may call it. It changes no data, but renews the TTL of the
+    /// storage entries it reads (the token's attributes page and the artwork
+    /// entries).
+    ///
     /// # Errors
     ///
-    /// * `NotSeeded` - the token has no attributes yet (minted before artwork)
-    /// * `InvalidName` - `token_name` contains `"`, `\` or a control character
+    /// * `NotSeeded` - the token has no selections: it was minted before any
+    ///   artwork or its mint hook failed (as `get_attributes` reports it), or
+    ///   it was never minted. Existence is not checked here: the Token calls
+    ///   this from its own `token_uri`, after refusing an id it never minted
+    ///   (`NonExistentToken`), and Soroban forbids calling back into it
+    /// * `StringTooLong` / `InvalidName` - `token_name` is longer than
+    ///   `common::MAX_STRING_LENGTH` or holds a byte that would break the
+    ///   JSON (`"`, `\`, or one below 0x20). This is the looser pre-audit
+    ///   rule, not `common::is_safe_text`: the name is the Token's stored
+    ///   collection name, and one stored before the strict rule (with DEL, a
+    ///   C1 control or a bidirectional control) must not make every
+    ///   `token_uri` fail after this contract is upgraded. Writes (the
+    ///   Token's constructor and `set_metadata`, and this contract's strings)
+    ///   keep the strict check.
+    /// * `TokenUriTooLong` - the document would not fit its buffer
     pub fn token_uri(env: Env, token_id: u32, token_name: String) -> Result<String, Error> {
         let attributes = get_attributes(&env, token_id);
         if attributes.is_empty() {
             return Err(Error::NotSeeded);
         }
-        // The token passes its validated name; a direct caller is held to the
-        // same rule so the document is always valid JSON.
-        Self::check_text(&token_name, common::MAX_STRING_LENGTH)?;
+        // The token passes its stored name; it is held to the JSON rule (no
+        // `"`, `\` or C0 control), so the structure of the document cannot be
+        // broken. The strict write rule (valid UTF-8, no DEL, C1 or bidi
+        // controls) is not applied here, so a name stored under the older
+        // rule still renders, unchanged.
+        Self::check_json_text(&token_name, common::MAX_STRING_LENGTH)?;
         let settings = get_settings(&env)?;
         let counts = get_item_counts(&env);
 
@@ -563,17 +741,26 @@ impl MetadataContract {
             return Err(Error::PropertyHasNoItems);
         }
 
+        // Bounds the entries one call writes (see `MAX_ITEMS_PER_CALL`).
         if num_new_items > MAX_ITEMS_PER_CALL {
             return Err(Error::TooManyItems);
         }
 
-        // Check if not too many properties
+        // Each property takes two bytes of the 32-byte seed, and a record
+        // holds at most `MAX_PROPERTIES` indexes.
         if num_stored_properties + num_new_properties > MAX_PROPERTIES {
             return Err(Error::TooManyProperties);
         }
 
-        Self::check_length_max(&ipfs_group.base_uri, common::MAX_STRING_LENGTH)?;
-        Self::check_length_max(&ipfs_group.extension, common::MAX_EXTENSION_LENGTH)?;
+        // Names are copied verbatim into the token JSON. The group's strings
+        // are capped to keep their entry small, and are held to the same
+        // text rule because a compositor builds layer URLs from them.
+        Self::check_prefixed_text(
+            &ipfs_group.base_uri,
+            common::MAX_STRING_LENGTH,
+            &[IPFS_SCHEME],
+        )?;
+        Self::check_text(&ipfs_group.extension, common::MAX_EXTENSION_LENGTH)?;
         for name in names.iter() {
             Self::check_name(&name)?;
         }
@@ -614,6 +801,8 @@ impl MetadataContract {
             }
 
             let count = counts.get(property_id).unwrap();
+            // Keeps every item index within the two bytes a stored
+            // selection holds, and the pages per property bounded.
             if count >= MAX_ITEMS_PER_PROPERTY {
                 return Err(Error::PropertyFull);
             }
@@ -657,6 +846,8 @@ impl MetadataContract {
         if count > 0 && groups.get(count - 1).as_ref() == Some(group) {
             return Ok(count - 1);
         }
+        // An item stores its group index in one byte, and every group sits
+        // in one entry, so the count stays bounded.
         if count >= MAX_IPFS_GROUPS {
             return Err(Error::TooManyIpfsGroups);
         }
@@ -690,6 +881,13 @@ impl MetadataContract {
 
             // Use a distinct two-byte chunk for each property. The 32-byte
             // hash supports the contract's maximum of 16 properties.
+            //
+            // Modulo bias: a 16-bit value reduced by `% num_items` favours
+            // the lowest `65_536 % num_items` indexes, each by one part in
+            // `65_536 / num_items` (floor). At the 1,024-item maximum it is
+            // exact (1,024 divides 65,536); below 1,000 items no index is
+            // more than about 1.5% more likely than another, which is
+            // negligible next to the grinding limit in `generate_seed`.
             let offset = i * 2;
             let low = seed.get(offset).unwrap_or(0) as u64;
             let high = seed.get(offset + 1).unwrap_or(0) as u64;
@@ -703,11 +901,22 @@ impl MetadataContract {
     /// Derive the 32-byte artwork seed for `token_id`.
     ///
     /// LIMITATION (documented, no mitigation): the seed is
-    /// `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`.
-    /// Every input is ledger data or the host PRNG, so whoever chooses when the
-    /// mint happens (which ledger/transaction, or whether to submit at all after
-    /// simulating the result) can grind for preferred traits. Treat trait
-    /// outcomes as pseudo-random, not manipulation-resistant.
+    /// `keccak256(token_id, ledger sequence, ledger timestamp, host PRNG u64)`
+    /// and is drawn in the same transaction as the mint. A caller can grind
+    /// for preferred traits in two ways:
+    ///
+    /// * by choosing when to submit the mint (which ledger), since the ledger
+    ///   inputs are public;
+    /// * by atomic revert: a wrapper contract calls the minting entry point
+    ///   (for example `claim`, or `settle_and_create_new` for the next lot),
+    ///   reads the new token's traits, and panics if it dislikes them, so the
+    ///   whole transaction (mint and payment) is undone. Each try costs only
+    ///   the transaction fee.
+    ///
+    /// Simulation does not reveal the outcome: the host PRNG seed differs
+    /// between simulation and execution, so the revert route is the real one.
+    /// Treat trait outcomes as pseudo-random, not manipulation-resistant; a
+    /// real fix needs the seed drawn in a later transaction than the mint.
     fn generate_seed(env: &Env, token_id: u32) -> Bytes {
         // Gather entropy sources
         let sequence = env.ledger().sequence();
@@ -729,12 +938,33 @@ impl MetadataContract {
         Bytes::from_array(env, &hash.to_array())
     }
 
+    /// `StorageVersionMismatch` unless the stored data layout is the one this
+    /// code expects, so this code never writes data in a layout it does not
+    /// know. The first check of every entry point that changes state;
+    /// `upgrade`, `migrate` and the views stay outside it.
+    fn require_current_layout(env: &Env) -> Result<(), Error> {
+        if common::upgrade::is_current_layout(env, STORAGE_VERSION) {
+            Ok(())
+        } else {
+            Err(Error::StorageVersionMismatch)
+        }
+    }
+
+    /// `require_current_layout` for the entry points that panic instead of
+    /// returning an error (`launch`, `handoff`).
+    fn require_layout_or_panic(env: &Env) {
+        if let Err(err) = Self::require_current_layout(env) {
+            soroban_sdk::panic_with_error!(env, err);
+        }
+    }
+
+    /// Require the module admin's authorization (`common::admin`).
     fn require_admin(env: &Env) {
         common::admin::require_admin(env);
     }
 
-    /// Settings strings are bounded so the instance entry (loaded on every
-    /// mint hook) stays small.
+    /// Strings are capped so the entries that hold them stay small (the
+    /// settings sit in the instance entry, loaded on every mint hook).
     fn check_length_max(value: &String, max: u32) -> Result<(), Error> {
         if value.len() > max {
             return Err(Error::StringTooLong);
@@ -748,25 +978,62 @@ impl MetadataContract {
         Self::check_text(value, common::MAX_ARTWORK_NAME_LENGTH)
     }
 
-    /// A string copied verbatim into the token JSON: at most `max` bytes
-    /// (`max` <= `MAX_STRING_LENGTH`), no `"`, `\` or control characters.
+    /// A string copied verbatim into the token JSON (or into a layer URL):
+    /// at most `max` bytes (`max` <= `MAX_STRING_LENGTH`, else
+    /// `StringTooLong`) and safe text (`common::is_safe_text`: valid UTF-8,
+    /// no `"` or `\`, no C0, DEL or C1 control, no bidirectional control;
+    /// else `InvalidName`).
     fn check_text(value: &String, max: u32) -> Result<(), Error> {
+        Self::check_prefixed_text(value, max, &[])
+    }
+
+    /// A string read back into the token JSON: at most `max` bytes (else
+    /// `StringTooLong`) and no byte that would break the JSON string it is
+    /// copied into: `"`, `\`, or one below 0x20 (else `InvalidName`). Looser
+    /// than `check_text`, for values validated when they were written under
+    /// an older rule (`token_uri`'s collection name).
+    fn check_json_text(value: &String, max: u32) -> Result<(), Error> {
         Self::check_length_max(value, max)?;
         let len = value.len() as usize;
         let mut buf = [0u8; common::MAX_STRING_LENGTH as usize];
-        value.copy_into_slice(&mut buf[..len]);
-        if buf[..len]
-            .iter()
-            .any(|b| *b == b'"' || *b == b'\\' || *b < 0x20)
-        {
+        let bytes = &mut buf[..len];
+        value.copy_into_slice(bytes);
+        if bytes.iter().any(|b| *b == b'"' || *b == b'\\' || *b < 0x20) {
             return Err(Error::InvalidName);
         }
         Ok(())
     }
 
+    /// `check_text`, and the string must also start with one of `prefixes`
+    /// (byte for byte, so case-sensitive) unless `prefixes` is empty, else
+    /// `InvalidName`.
+    fn check_prefixed_text(value: &String, max: u32, prefixes: &[&[u8]]) -> Result<(), Error> {
+        Self::check_length_max(value, max)?;
+        let len = value.len() as usize;
+        let mut buf = [0u8; common::MAX_STRING_LENGTH as usize];
+        let bytes = &mut buf[..len];
+        value.copy_into_slice(bytes);
+        if !common::is_safe_text(bytes) {
+            return Err(Error::InvalidName);
+        }
+        if !prefixes.is_empty() && !prefixes.iter().any(|p| bytes.starts_with(p)) {
+            return Err(Error::InvalidName);
+        }
+        Ok(())
+    }
+
+    /// The renderer base is copied into every token's `image` URL: safe
+    /// text, at most `MAX_STRING_LENGTH` bytes, and an `https://` or
+    /// `http://` URL (`RENDERER_SCHEMES`), so it can never be a
+    /// `javascript:` or `data:` URL.
+    fn check_renderer_base(value: &String) -> Result<(), Error> {
+        Self::check_prefixed_text(value, common::MAX_STRING_LENGTH, &RENDERER_SCHEMES)
+    }
+
     /// Store the profile fingerprint at `seq` and emit the profile text.
     fn store_profile(env: &Env, seq: u32, profile: &String) -> Result<(), Error> {
         let len = profile.len();
+        // The text is event-only; the cap bounds the event's size.
         if len == 0 || len > common::MAX_PROFILE_LENGTH {
             return Err(Error::InvalidProfile);
         }
@@ -782,6 +1049,7 @@ impl MetadataContract {
         Ok(())
     }
 
+    /// Require the authorization of the Token wired at construction.
     fn require_token(env: &Env) -> Result<(), Error> {
         let settings = get_settings(env)?;
         settings.token.require_auth();

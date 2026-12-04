@@ -67,7 +67,11 @@ vi.mock('@/components/proposal-actions/pending-value', () => ({
 vi.mock('@/lib/transaction-feedback', () => ({
   useTransactionFeedback: () => ({ start: vi.fn(), submitted: vi.fn(), success: vi.fn(), fail: vi.fn() })
 }));
-vi.mock('@/components/create-dao/dao-image-upload', () => ({ prepareDaoImage: vi.fn(), uploadDaoImage: vi.fn() }));
+vi.mock('@/components/create-dao/dao-image-upload', () => ({
+  DAO_IMAGE_ACCEPT: 'image/png,image/jpeg,image/webp',
+  prepareDaoImage: vi.fn(),
+  uploadDaoImage: vi.fn()
+}));
 
 import { CommunityProfileEditor } from './community-profile';
 
@@ -96,6 +100,10 @@ describe('CommunityProfileEditor', () => {
     expect(input(html, 'profile-links-label-0')).toContain('value="Website"');
     expect(input(html, 'profile-link')).toContain('value="lantern-club"');
     expect(html).toContain('Yours once you launch.');
+  });
+
+  it('offers only the image types the upload accepts', () => {
+    expect(render()).toMatch(/<input[^>]*type="file"[^>]*accept="image\/png,image\/jpeg,image\/webp"/);
   });
 
   it('sends changes to a proposal once the treasury is the admin', () => {

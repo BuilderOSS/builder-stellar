@@ -13,6 +13,7 @@ import {
   TransactionBuilder,
   xdr
 } from '@stellar/stellar-sdk';
+import { Buffer } from 'buffer';
 
 import { marketplaceFee } from './amount';
 import { secondaryListingKey } from './purchase-cycle';
@@ -80,17 +81,26 @@ export function transferAuthorization(asset: string, payer: string, to: string, 
 /** The pool page and token the server picks in the fixtures. */
 export const POOL_PICK = { page: 0, tokenId: 42 };
 
-export function purchaseRootArgs(listing: MarketplaceListing, buyer: string, pick = POOL_PICK) {
+/** The root call's arguments; `proof` is the allowlist proof (hex), `null` for a Marketplace older than sale gates. */
+export function purchaseRootArgs(
+  listing: MarketplaceListing,
+  buyer: string,
+  pick = POOL_PICK,
+  proof: string[] | null = []
+) {
   const maxPrice = nativeToScVal(BigInt(listing.price), { type: 'i128' });
-  return listing.kind === 'pool'
-    ? [
-        nativeToScVal(Number(listing.id), { type: 'u32' }),
-        nativeToScVal(pick.page, { type: 'u32' }),
-        nativeToScVal(pick.tokenId, { type: 'u32' }),
-        new Address(buyer).toScVal(),
-        maxPrice
-      ]
-    : [nativeToScVal(Number(listing.id), { type: 'u32' }), new Address(buyer).toScVal(), maxPrice];
+  const args =
+    listing.kind === 'pool'
+      ? [
+          nativeToScVal(Number(listing.id), { type: 'u32' }),
+          nativeToScVal(pick.page, { type: 'u32' }),
+          nativeToScVal(pick.tokenId, { type: 'u32' }),
+          new Address(buyer).toScVal(),
+          maxPrice
+        ]
+      : [nativeToScVal(Number(listing.id), { type: 'u32' }), new Address(buyer).toScVal(), maxPrice];
+  if (proof !== null) args.push(xdr.ScVal.scvVec(proof.map((hex) => xdr.ScVal.scvBytes(Buffer.from(hex, 'hex')))));
+  return args;
 }
 
 export function purchaseFixture(

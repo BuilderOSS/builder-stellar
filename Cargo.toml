@@ -4,6 +4,9 @@ members = [
   "contracts/*",
 ]
 
+[workspace.package]
+license = "MIT"
+
 [workspace.dependencies]
 soroban-sdk = { version = "27.0.6", features = ["experimental_spec_shaking_v2"] }
 stellar-access = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "fbfde38" }

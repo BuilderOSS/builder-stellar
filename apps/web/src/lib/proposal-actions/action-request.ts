@@ -108,6 +108,7 @@ export function defaultSourceKey(type: ProposalActionType): ActionSourceKey {
     case 'set-auction-payment-token':
     case 'set-auction-min-bid-increment':
     case 'cancel-auction':
+    case 'set-bid-gate':
       return 'auction';
     case 'set-marketplace-payment-token':
     case 'set-marketplace-secondary-fee':
@@ -116,6 +117,8 @@ export function defaultSourceKey(type: ProposalActionType): ActionSourceKey {
     case 'open-pool':
     case 'close-pool':
     case 'sweep-pool':
+    case 'set-pool-gate':
+    case 'set-resale-gate':
     case 'treasury-authorize':
     case 'treasury-buy-listing':
       return 'marketplace';
@@ -131,6 +134,7 @@ export function defaultSourceKey(type: ProposalActionType): ActionSourceKey {
     case 'migrate-dao-module':
       return 'upgrades';
     case 'open-claim-list':
+    case 'close-claim-list':
       return 'claims';
     default:
       return 'membership';

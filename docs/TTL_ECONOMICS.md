@@ -57,9 +57,12 @@ born at 7 days, under the 60-day instance threshold. The app's fee guard is ther
 | Contract instances (module config, admin, wiring, `Live`, `CurrentHash`) | 170 days | 60 days | `common::ttl::extend_instance`, on every state-changing call |
 | Shared contract code | 4 days | 2 days | `common::ttl::extend_instance` (code bumped separately, D27); the platform prepays 170 days |
 | Persistent entries (`common::ttl::extend_persistent`) | 365 days, clamped to the network maximum | 30 days | Read or written by a contract call |
-| Governor `ProposalTime(id)`, `ProposalId(seq)` | 120 days | 30 days | Covers the longest lifecycle (3 × 30-day delays + 14 days to execute) from one touch |
-| Marketplace `Listing(id)` (resales) | 30 days | 7 days | Expired listings can be cleared by anyone |
+| Governor `ProposalTime(id)`, `ProposalId(seq)` | 120 days | 30 days, and always at `propose` and `queue` | The longest lifecycle is 118 days: up to 74 days from `propose` to the end of the queue window, then up to 44 days from `queue` to the end of the execution window. Each stage fits the TTL its first call sets |
+| Governor OZ `HasVoted(id, voter)` | 31 days | Always at `cast_vote` | `HAS_VOTED_TTL`: longer than the longest voting period (30 days), so `has_voted` reads it without a restore while the vote is open |
+| Marketplace `Listing(id)` (resales) | 30 days | 7 days | A listing runs at most 180 days. The sweep renews it while it exists, expired or not; once it has expired, anyone can clear it with `expire`, or the seller with `cancel` |
 | OpenZeppelin owners, balances, votes, checkpoints | 30 days | 29 days | The library, when the entry is read or written |
+| Token `Owner(t)` of a token minted to a voting recipient | 30 days | 29 days | `batch_mint` applies OpenZeppelin's owner TTL, as `owner_of` does; `mint` leaves the entry as OpenZeppelin writes it |
+| Token `Owner(t)` of a token minted into DAO custody | 365 days, clamped to the network maximum | 30 days | `mint` and `batch_mint` apply `extend_persistent` when the recipient is the Treasury or a non-voting module (an auction lot, pool stock, a Treasury mint), so a lot does not archive during a 30-day auction |
 | Asset contract (SAC) balances | 30 days | 29 days | The host, when the balance is read or written |
 
 The host extends when the TTL is at or below the threshold (`common` test `thresholds_include_their_bound`). A
@@ -126,10 +129,11 @@ until artwork exists, so the pages up to the minted count always exist and an ar
 | `Treasury`, `QueueDelay`, `Manager`, `ProposalCount` | instance | Wiring, settings, the proposal counter | | instance |
 | `ProposalTime(id)` | persistent | `(proposer, 49 packed bytes)`: snapshot, window, eta, state, seq and the quorum fixed at creation (D38) | ~270 B | Sweep while live |
 | `ProposalId(seq)` | persistent | The id of proposal `seq`, so proposals are listable from chain | ~170 B | Sweep while live |
+| `RecoveryProposal(id)` | persistent | Present for a recovery proposal made while a migration is due; read only by `cast_vote` | ~170 B | 120 days at `propose` (covers the voting delay and period) |
 | OZ `VotingDelay`, `VotingPeriod`, `ProposalThreshold`, `NumQuorumCheckpoints`, `TokenContract` | instance | Governance settings | | instance |
 | OZ `QuorumCheckpoint(i)` | persistent | Quorum rate history | ~170 B each | Sweep: **the latest only** (D33) |
-| OZ `ProposalVote(id)` | persistent | Vote tallies; OZ renews it 30 days per vote or queue, the sweep to the full term while live | | Sweep while live, when present |
-| OZ `HasVoted(id, voter)` | persistent | One vote record, 30 days | | Holder |
+| OZ `ProposalVote(id)` | persistent | Vote tallies; a vote renews it to the proposal's 120 days when fewer than 30 remain, so the first vote always does (it is read last at `queue`), the sweep to the full term while live | | Sweep while live, when present |
+| OZ `HasVoted(id, voter)` | persistent | One vote record; `cast_vote` gives it 31 days (`HAS_VOTED_TTL`). An archived record is restored when read, never read as absent, so a second vote stays refused | | Holder |
 
 Each proposal stores its quorum when it is created, from the voting supply at the previous ledger (the snapshot
 ledger, read from the two latest checkpoints only) and the current rate, so `proposal_state`, `queue` and
@@ -149,24 +153,49 @@ Manage → Storage renewal says so.
 | Key | Class | Holds | Renewed by |
 |---|---|---|---|
 | Treasury `Governor`, `Manager` | instance | Wiring | instance |
-| Auction `Config`, `Auction`, `Manager`, `PaymentTokenLocked` | instance | Settings and the running auction | instance |
+| Auction `Config`, `Auction`, `Manager`, `PaymentTokenLocked`, `Gate` | instance | Settings, the running auction, and who may bid (absent = Open) | instance |
 | Auction `PendingRefund(bidder)` | persistent | A refund the bidder can withdraw | Holder |
-| Marketplace `Config`, `NextPoolId`, `OpenPools` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts | instance |
-| Marketplace `Listing(id)` | persistent | An open resale | Sweep while open (`renewal_keys` lists every slot up to the minted count; only present ones are renewed) |
+| Marketplace `Config`, `NextPoolId`, `OpenPools`, `ResaleGate`, `Manager` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts, who may buy resales (absent = Open), and the Manager under its own key, which the upgrade path reads (absent on a Marketplace deployed before it: the config's copy is used) | instance |
+| Marketplace `Listing(id)` | persistent | An open resale, at most 180 days long | Sweep while it is there (`renewal_keys` lists every slot up to the minted count without reading it, from instance storage only; only present ones are renewed). An expired listing is the seller's to `cancel` or anyone's to `expire`, which deletes it (restoring it first if it archived) |
 | Marketplace `Pool(id)`, `PoolStock(id, page)` | persistent | An open pool's terms and its stocked ids, 64 per page (D15 superseded: a 100-token pool is 3 entries, not 100) | Sweep while open |
+| Marketplace `PoolGate(id)` | persistent | Who may buy from a gated pool (`SaleGate`, at most about 350 bytes; absent = Open) | Sweep while the pool is open (`renewal_keys` lists it after the pool's stock pages) |
 | Marketplace `PoolBuyer(id, buyer)` | persistent | How many a buyer took from a pool | Holder |
 | ClaimMinter `Config`, `NextListId`, `AssuranceList` | instance | Wiring and payment asset, the list counter, the assurance list | instance |
-| ClaimMinter `List(id)` | persistent | `ClaimList { root, tree_uri, asset, price, expires_at, total, minted, claimers, threshold_claimers, deadline, escrow }`; `tree_uri` is `ipfs://`, ≤ 256 B | Sweep |
+| ClaimMinter `Manager`, `AssuranceDeadline` | instance | The Manager under its own key, which upgrades and `version` read, and the assurance list's deadline, which `recovery_upgrade` reads; both fall back to the config or the list on a ClaimMinter built before them | instance |
+| ClaimMinter `ExpiryTrackedFrom`, `OpenListExpiries`, `UntrackedFrom` | instance | The first list id whose expiry is tracked; a map of list id to `expires_at` for the lists still open (`open_list` drops expired ones, `close_list` the one it closes), at most `MAX_TRACKED_OPEN_LISTS` (32); and the first list id opened while the map was full, from which every list is swept | instance |
+| ClaimMinter `List(id)` | persistent | `ClaimList { root, tree_uri, asset, price, expires_at, total, minted, claimers, threshold_claimers, deadline, escrow }`; `tree_uri` is `ipfs://`, ≤ 256 B | Sweep while open; the assurance list always (refunds need it); lists opened before tracking (below `ExpiryTrackedFrom`) always, and so are lists opened once 32 were open (from `UntrackedFrom` on). `renewal_keys` decides from the instance alone, so it answers even when lists have archived |
 | ClaimMinter `Claim(id, claimer)` | persistent | `ClaimRecord { claimed, escrowed }`: progress and any escrowed payment | Holder |
-| Asset `Balance(treasury|module)` on every asset a module reports (`renewal_keys` `assets`), the auction's payment asset, and every open pool's or list's asset | persistent (SAC) | The DAO's funds and escrow in the assets it trades in | Sweep (holdings) |
+| Asset `Balance(treasury)` or `Balance(module)` on every asset a module reports (`renewal_keys` `assets`), the auction's payment asset, and every open pool's or list's asset | persistent (SAC) | The DAO's funds and escrow in the assets it trades in | Sweep (holdings) |
 | Asset `Balance(treasury)` on any other asset (donations, fees in a former payment asset) | persistent (SAC) | Funds the inventory cannot discover from chain | Restored when a proposal spends them (the proposal page restores before signing); add them to the sweep with `renew-dao.mjs --asset` |
+
+### NQG vote adapter
+
+A DAO created with `VoteSource::Nqg` has its own adapter (`contracts/nqg-votes`). Every key is namespaced like the others. Each checkpoint is its own entry, so history never grows one entry, and nobody pays rent for the whole history at once.
+
+| Key | Class | Holds | Renewed by |
+|---|---|---|---|
+| `Config`, `LastEpoch`, `Pending`, `LastRound`, `CheckpointCount` | instance | Source, membership token, admin, decimals and delay; the last epoch id; the open or staged epoch; the round of the last activated epoch; how many checkpoints exist | instance (every sync step, vote read and `extend_storage`) |
+| `Checkpoint(i)` | persistent | One activation or reinstate: `(ledger, epoch, total)` | Sweep: **the two latest** (the sweep reads `CheckpointCount`); a vote read extends the one it uses; `extend_storage` extends the two latest |
+| `Epoch(id)` | persistent | One epoch's round, map hash, counts, state, and `activates_at` | Sweep: the epochs of the two latest checkpoints; `extend_storage` likewise |
+| `Power(epoch, account)` | persistent | An account's power in an epoch (absent = 0), about 184 B | Sweep: every member's entry in the active epoch, and in the previous one while a live proposal snapshotted before the latest activation still reads it (members are the Token's owners, which the sweep already reads). A vote read extends the one it uses; the keeper's `extend_powers` (up to 80 accounts) does the same by hand |
+
+Older checkpoints may archive; a read for a ledger that needs one then needs a restore. A read at the previous ledger never does, because there is at most one checkpoint per ledger.
+
+Member power is the one NQG cost that grows with the tribe: about 0.33 XLM per scored member per 180 days, so 100
+scored members add about 18 KB and 33 XLM to a 180-day sweep (twice that while a proposal still reads the previous
+epoch). Staging a round writes its entries at the network maximum, and an extension pays only for the days it adds,
+so a tribe that brings in a round every month or two pays little to renew them. At 360 entries a batch, 1,000 scored
+members add about three sweep transactions. New rounds are not a storage matter: they need the keeper's `sync`
+(`nqg-keeper.mjs all` on a schedule, [monitoring](MONITORING.md#maintenance-and-investigation)) or **Bring in new
+scores** in the app.
 
 ### Manager (platform)
 
 | Key | Class | Holds | Renewed by |
 |---|---|---|---|
-| `ManagerAdmin`, `FactoryPaused`, `Current*Wasm` (including `CurrentClaimsWasm`), `CurrentManagerVersion` | instance | Platform admin, pause flag, current hashes | Platform |
+| `ManagerAdmin`, `FactoryPaused`, `Current*Wasm` (including `CurrentClaimsWasm` and `CurrentNqgVotesWasm`), `CurrentManagerVersion`, `UpgradeDelay`, `PendingUpgradeDelay` | instance | Platform admin, pause flag, current hashes, the upgrade notice and any pending reduction of it | Platform |
 | `Implementation(hash)`, `LatestImplementation(name)` | persistent | The registry `version()` reads, and each name's latest | Platform (`renew-code-ttl.mjs`) |
+| `ApprovedVoteSource(source)` | persistent | A vote source the admin approved, with its name | Platform (`renew-code-ttl.mjs`) |
 | `UpgradeApproval(from, to)`, `PendingAdmin` | persistent | Approved upgrade paths, an admin handoff | Used soon after they are written; restore an old one if needed |
 | `PendingDao(token)` | persistent | A created DAO awaiting launch; removed at launch | Sweep, when present |
 | `Assurance(token)` | persistent | An assurance drive (its ClaimMinter, list, deadline, launch config); removed at launch, kept after a failed drive | Sweep, when present |
@@ -176,11 +205,11 @@ Manage → Storage renewal says so.
 ## The reference DAO
 
 16 properties of 19 items, 500 tokens, 50 proposals of which 10 are live, one token and one balance held by the
-DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table):
+DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table; measured on contracts 0.6.1):
 
 | Class | Entries | Bytes | Before D32–D38 |
 |---|---|---|---|
-| Instances (core four, Auction, Marketplace) | 6 | 6,508 | 6,372 |
+| Instances (core four, Auction, Marketplace) | 6 | 6,604 | 6,372 |
 | `AttributesPage` | 8 | 9,592 | 75,164 |
 | `Items` | 16 | 8,560 | 25,008 |
 | `ProposalTime` + `ProposalId` | 20 | 4,320 | 5,560 |
@@ -190,7 +219,7 @@ DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table):
 | DAO holdings (`Owner`, `Balance`) | 2 | 264 | not covered |
 | Slug (both keys) | 2 | 348 | 356 |
 | Latest supply and quorum checkpoints | 2 | 352 | 352, growing ~180 B per auction day |
-| **Total** | **59** | **31,996** | **117,304** |
+| **Total** | **59** | **32,092** | **117,304** |
 
 One `ExtendFootprintTTL` transaction holds it: 59 of 400 entries and 32 KB of the 200 KB read limit. A ClaimMinter
 adds its instance and one `List` entry per list (a few hundred bytes, mostly its `tree_uri`); an open pool adds its `Pool` entry and one `PoolStock` page per 64
@@ -220,6 +249,10 @@ logic runs on the command line:
 node scripts/renew-dao.mjs --network testnet --token C... --days 180 --source <identity> [--dry-run]
 ```
 
+`--source` defaults to `RENEW_IDENTITY`, else `<network>-renewer`: a low-value payer, not the Manager admin (refused
+unless `--allow-admin-payer` is passed; [key custody](KEY_CUSTODY.md#renewal-payer)). The stellar CLI signs
+(`stellar tx sign`), so the payer's seed never enters the Node process.
+
 The e2e test `a_dao_kept_alive_by_the_sweep_alone_works_after_a_year` keeps an idle DAO alive with nothing but
 this sweep (and the platform renewal) every 150 days while archiving everything else that expires. After a year it
 settles an auction, a new member proposes and executes a Treasury spend, a year-old claim list is claimed, and an
@@ -241,15 +274,19 @@ It finds code from the Manager's `current_implementations()` and each name's lat
 running `wasm_hash()`, and what every known DAO contract runs (DAO deploy artifacts, `--token` with the modules
 its registry lists, or the indexer's `manager.module_versions` with `DATABASE_URL`), so a DAO that skipped an
 upgrade keeps its code alive. It also renews each hash's `Implementation(hash)` record, every
-`LatestImplementation(name)`, and the Manager instance.
+`LatestImplementation(name)`, each approved vote source's `ApprovedVoteSource(source)`, and the Manager instance. It
+pays with `--identity`, else `RENEW_IDENTITY`, else `<network>-renewer`, and refuses the Manager admin unless
+`--allow-admin-payer` is passed.
 
 Code rent is the platform's largest cost: a dry run on 2026-10-12 quoted about 900 XLM to bring nine code hashes
 to 170 days (Auction 264 XLM, Marketplace 251 XLM, Governor ~300 XLM). Every extension is simulated first; one
 whose resource fee would exceed 300 XLM (70 % of the u32 fee cap) is done in steps (the Governor's in that dry run:
 102 days for 178 XLM, then the rest). `deploy-manager.mjs` and `upgrade-contract.mjs` extend new code to 170 days
-at upload the same way, since new code is born at 7 days. A platform dashboard is deferred (TODOS.md).
+at upload the same way, since new code is born at 7 days. The `/platform` dashboard renews the same keys with the
+same quote before signing; the script stays as the command-line path.
 
-**Members: on use.** A member's ownership, balance, vote and claim entries renew for 30 days whenever they act.
+**Members: on use.** A member's ownership, balance, and vote entries renew for 30 days whenever they act; their claim
+records and pending refunds are extended to the network maximum (~180 days) whenever fewer than 30 days remain.
 
 ## Archived member state
 
@@ -267,13 +304,15 @@ Sources: [restore-required.ts](../apps/web/src/lib/restore-required.ts),
 
 ## Fee guard
 
-Every app transaction signs through `signWithWallet`, which refuses a transaction whose maximum fee exceeds
-**50 XLM** and explains that it would be paying shared code rent. The design called for 10 XLM, but creating a DAO
+Every app transaction signs through `signWithWallet` (the SEP-10 sign-in challenge through `signSep10Challenge`
+beside it), which refuses a transaction whose maximum fee exceeds **50 XLM** and explains that it would be paying
+shared code rent. It also refuses a transaction whose fee it can't read. The design called for 10 XLM, but creating a DAO
 legitimately costs about 10 XLM of instance rent on testnet. Before D27 a single code bump cost ~300 XLM, well
 above the guard. The Renewal tab passes the price the member already saw as the allowance.
 
-stellar-sdk 17.1.0 counted the resource fee twice when `AssembledTransaction.sign` rebuilt a transaction, which
-doubled every displayed Soroban fee and overflowed u32 above ~214 XLM. The app carried a pnpm patch until the upstream
+stellar-sdk 17.1.0 counted the resource fee twice when `AssembledTransaction.sign` rebuilt a transaction: it
+passed `fee: this.built.fee` to `cloneFrom`, so `build()` added the resource fee again. That doubled every displayed
+Soroban fee and overflowed u32 above ~214 XLM. The app carried a pnpm patch until the upstream
 fix ([stellar/js-stellar-sdk#1807](https://github.com/stellar/js-stellar-sdk/issues/1807),
 [#1808](https://github.com/stellar/js-stellar-sdk/pull/1808)) shipped; it now runs SDK 17.4.0 unpatched.
 `apps/web/src/lib/fee/sdk-sign-fee.test.ts` fails if a new SDK version brings it back.

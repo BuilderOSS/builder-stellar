@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, Compass, House } from 'lucide-react';
+import NextLink from 'next/link';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 
@@ -50,6 +51,19 @@ const sectionTitle = css({ textStyle: 'label', color: 'ink.muted', mb: '1' });
 
 function daoName(dao: Pick<DashboardDao, 'token_name' | 'token_symbol'>) {
   return dao.token_name || dao.token_symbol || 'Unnamed tribe';
+}
+
+/**
+ * The tribe's name in the top bar of its own white-label site: the same pill as the switcher, but a
+ * link home, because a site has no other tribes to switch to.
+ */
+export function SiteMark({ name, image, seed }: { name: string; image?: string | null; seed: string }) {
+  return (
+    <NextLink href="/" className={pill} title={name}>
+      <Crest name={name} seed={seed} src={image} size="sm" />
+      <span className={pillName}>{name}</span>
+    </NextLink>
+  );
 }
 
 /**

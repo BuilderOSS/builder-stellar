@@ -30,6 +30,28 @@ describe('contract error mapping', () => {
     expect(getContractErrorMessage('token', 7205)).toContain('43');
     expect(getContractErrorMessage('minter', 7803)).toContain('43');
     expect(getContractErrorMessage('minter', 7810)).toContain('TokenNotLive');
+    expect(getContractErrorMessage('governor', 7516)).toContain('CannotConsume');
+    expect(getContractErrorMessage('governor', 7517)).toContain('MintsTooLarge');
+    expect(getContractErrorMessage('treasury', 7606)).toContain('CannotConsume');
+    expect(getContractErrorMessage('governor', 7518)).toContain('StorageVersionMismatch');
+    expect(getContractErrorMessage('treasury', 7607)).toContain('StorageVersionMismatch');
+    expect(getContractErrorMessage('token', 7222)).toContain('ModuleHoldsTokens');
+    expect(getContractErrorMessage('token', 7224)).toContain('ModuleCustodyClosed');
+    expect(getContractErrorMessage('auction', 7419)).toContain('NotStellarAsset');
+    expect(getContractErrorMessage('auction', 7420)).toContain('TokenInAuction');
+    expect(getContractErrorMessage('marketplace', 7728)).toContain('NotStellarAsset');
+    expect(getContractErrorMessage('marketplace', 7729)).toContain('NotPaused');
+    for (const [contract, code] of [
+      ['manager', 7147],
+      ['token', 7223],
+      ['metadata', 7320],
+      ['auction', 7421],
+      ['marketplace', 7730],
+      ['minter', 7831]
+    ] as const) {
+      expect(getContractErrorMessage(contract, code)).toContain('StorageVersionMismatch');
+    }
+    expect(getContractErrorMessage('manager', 7148)).toContain('DriveCodeNotAllowed');
   });
 
   it('drops retired codes and words the governor lifecycle codes accurately', () => {
@@ -38,10 +60,11 @@ describe('contract error mapping', () => {
     expect(getContractErrorMessage(undefined, 7415)).toBeUndefined();
     expect(getContractErrorMessage('manager', 7130)).toContain('UpgradeDelayNotElapsed');
     expect(getContractErrorMessage('manager', 7143)).toContain('UnknownAgentKind');
+    expect(getContractErrorMessage('manager', 7146)).toContain('InvalidPaymentAsset');
     // Queue raises 5006 for an already-queued proposal too.
     expect(getContractErrorMessage('governor', 5006)).toContain('already queued');
     expect(getContractErrorMessage('governor', 5009)).toBe(
-      'Only the person who made a proposal can cancel it, and only before voting closes.'
+      'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.'
     );
   });
 

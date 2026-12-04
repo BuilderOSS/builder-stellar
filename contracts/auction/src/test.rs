@@ -3,12 +3,19 @@
 extern crate std;
 
 use soroban_sdk::{
+    contract, contractimpl,
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     Address, BytesN, Env, IntoVal, String,
 };
 
 use crate::contract::{DaoAuctionContract, DaoAuctionContractClient};
 use crate::error::AuctionError;
+
+/// A Stellar Asset Contract, the only kind of payment token the Auction takes.
+fn sac(e: &Env) -> Address {
+    e.register_stellar_asset_contract_v2(Address::generate(e))
+        .address()
+}
 
 fn setup_auction_contract(
     e: &Env,
@@ -23,7 +30,7 @@ fn setup_auction_contract(
     let owner = Address::generate(e);
     let treasury = Address::generate(e);
     let token_contract = Address::generate(e);
-    let payment_token = Address::generate(e); // SECURITY FIX: Always require payment token
+    let payment_token = sac(e);
 
     let auction_address = e.register(
         DaoAuctionContract,
@@ -34,8 +41,8 @@ fn setup_auction_contract(
             300_u64, // duration: 5 minutes (MIN_AUCTION_DURATION)
             10_000_000_i128,
             10_u32,
-            50_u64,                // time_buffer: 50 seconds
-            payment_token.clone(), // SECURITY FIX: SAC-only
+            60_u64, // time_buffer: 60 seconds (MIN_TIME_BUFFER)
+            payment_token.clone(),
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),
         ),
@@ -65,7 +72,7 @@ fn setup_with_payment_token(
     let owner = Address::generate(e);
     let treasury = Address::generate(e);
     let token_contract = Address::generate(e);
-    let payment_token = Address::generate(e);
+    let payment_token = sac(e);
 
     let auction_address = e.register(
         DaoAuctionContract,
@@ -76,7 +83,7 @@ fn setup_with_payment_token(
             500_u64, // duration: 500 seconds
             10_000_000_i128,
             10_u32,
-            50_u64, // time_buffer: 50 seconds
+            60_u64, // time_buffer: 60 seconds (MIN_TIME_BUFFER)
             payment_token.clone(),
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),
@@ -113,7 +120,7 @@ fn test_constructor_initializes_correctly() {
     assert_eq!(config.duration, 300);
     assert_eq!(config.reserve_price, 10_000_000);
     assert_eq!(config.min_bid_increment_percent, 10);
-    assert_eq!(config.time_buffer, 50);
+    assert_eq!(config.time_buffer, 60);
     assert_eq!(config.payment_token, payment_token);
 }
 
@@ -143,7 +150,7 @@ fn test_constructor_rejects_zero_duration() {
             0_u64, // Invalid
             10_000_000_i128,
             10_u32,
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -164,7 +171,7 @@ fn test_constructor_rejects_duration_above_max() {
             2_592_001_u64, // MAX_AUCTION_DURATION + 1
             10_000_000_i128,
             10_u32,
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -198,7 +205,7 @@ fn try_register_with_time_buffer(e: &Env, time_buffer: u64) -> bool {
                 10_000_000_i128,
                 10_u32,
                 time_buffer,
-                Address::generate(e),
+                sac(e),
                 Address::generate(e),
                 BytesN::from_array(e, &[0u8; 32]),
             ),
@@ -211,9 +218,17 @@ fn try_register_with_time_buffer(e: &Env, time_buffer: u64) -> bool {
 fn test_constructor_validates_time_buffer() {
     let e = Env::default();
     assert!(!try_register_with_time_buffer(&e, 0));
+    assert!(!try_register_with_time_buffer(&e, 1));
+    assert!(!try_register_with_time_buffer(
+        &e,
+        common::MIN_AUCTION_TIME_BUFFER - 1
+    ));
     assert!(!try_register_with_time_buffer(&e, 86_401));
     assert!(!try_register_with_time_buffer(&e, u64::MAX));
-    assert!(try_register_with_time_buffer(&e, 1));
+    assert!(try_register_with_time_buffer(
+        &e,
+        common::MIN_AUCTION_TIME_BUFFER
+    ));
     assert!(try_register_with_time_buffer(&e, 86_400));
 }
 
@@ -234,7 +249,7 @@ fn test_constructor_rejects_zero_min_bid_increment() {
             100_u64,
             10_000_000_i128,
             0_u32, // Invalid
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -337,11 +352,17 @@ fn test_set_time_buffer_bounds() {
     let e = Env::default();
     e.mock_all_auths();
     let (auction, _, _, _, _, _) = setup_auction_contract(&e);
-    auction.set_time_buffer(&1);
+    auction.set_time_buffer(&common::MIN_AUCTION_TIME_BUFFER);
+    assert_eq!(auction.get_config().time_buffer, 60);
     auction.set_time_buffer(&86_400);
     assert_eq!(auction.get_config().time_buffer, 86_400);
-    assert!(auction.try_set_time_buffer(&0).is_err());
-    assert!(auction.try_set_time_buffer(&86_401).is_err());
+    for bad in [0, 1, common::MIN_AUCTION_TIME_BUFFER - 1, 86_401] {
+        assert_eq!(
+            auction.try_set_time_buffer(&bad).err().unwrap().unwrap(),
+            AuctionError::InvalidTimeBuffer.into()
+        );
+    }
+    assert_eq!(auction.get_config().time_buffer, 86_400);
 }
 
 #[test]
@@ -359,7 +380,7 @@ fn test_set_payment_token_when_paused() {
     e.mock_all_auths();
 
     let (auction, _, _, _, _, _) = setup_with_payment_token(&e);
-    let new_payment_token = Address::generate(&e);
+    let new_payment_token = sac(&e);
 
     auction.set_payment_token(&new_payment_token);
     assert_eq!(auction.get_config().payment_token, new_payment_token);
@@ -385,7 +406,7 @@ fn launch_without_start_is_one_shot_and_hands_admin_to_treasury() {
     let owner = Address::generate(&e);
     let treasury = Address::generate(&e);
     let attacker = Address::generate(&e);
-    let payment_token = Address::generate(&e);
+    let payment_token = sac(&e);
     let id = e.register(
         DaoAuctionContract,
         (
@@ -395,7 +416,7 @@ fn launch_without_start_is_one_shot_and_hands_admin_to_treasury() {
             300_u64,
             10_000_000_i128,
             10_u32,
-            50_u64,
+            60_u64,
             payment_token.clone(),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -445,7 +466,7 @@ fn test_get_config() {
     assert_eq!(config.duration, 500);
     assert_eq!(config.reserve_price, 10_000_000);
     assert_eq!(config.min_bid_increment_percent, 10);
-    assert_eq!(config.time_buffer, 50);
+    assert_eq!(config.time_buffer, 60);
     assert_eq!(config.payment_token, payment_token);
 }
 
@@ -542,7 +563,7 @@ fn test_constructor_rejects_low_reserve_price() {
             300_u64,  // Must meet MIN_AUCTION_DURATION
             999_i128, // Too low
             10_u32,
-            10_u64,
+            60_u64,
             Some(payment_token),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -569,7 +590,7 @@ fn test_constructor_rejects_high_min_increment() {
             100_u64,
             10_000_000_i128,
             101_u32, // Too high
-            10_u64,
+            60_u64,
             Some(payment_token),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -601,16 +622,11 @@ fn test_set_min_increment_rejects_high_value() {
     auction.set_min_bid_increment(&101);
 }
 
-// Note: Testing extension_count, overflow, DoS, and auth scenarios require
-// mock implementations of token contracts and more complex test infrastructure.
-// These are thoroughly tested in e2e tests where full contract interactions exist.
-//
-// The e2e tests verify:
-// - extension_count is properly tracked and incremented
-// - Maximum extensions limit prevents DoS
-// - Payment currency is locked on first bid
-// - Overflow protection in bid increment calculations
-// - Authorization checks for owner-only functions
+// Bidding, extension and pause flows run against a mock NFT and a real SAC in
+// the `refunds` module below (for example `late_bids_keep_extending_past_ten`
+// and the `unpause_*` tests). The e2e tests cover the same flows with the
+// real Token and Treasury, plus payment-currency locking and the
+// owner-only authorization checks.
 
 mod upgrade_via_common {
     use super::*;
@@ -632,8 +648,8 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
-                Address::generate(&e),
+                60_u64,
+                sac(&e),
                 mgr.address.clone(),
                 from.clone(),
             ),
@@ -669,8 +685,8 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
-                Address::generate(&e),
+                60_u64,
+                sac(&e),
                 mgr.address.clone(),
                 from.clone(),
             ),
@@ -700,8 +716,8 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
-                Address::generate(&e),
+                60_u64,
+                sac(&e),
                 mgr.address.clone(),
                 from.clone(),
             ),
@@ -741,8 +757,8 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
-                Address::generate(&e),
+                60_u64,
+                sac(&e),
                 mgr.address.clone(),
                 from.clone(),
             ),
@@ -774,7 +790,7 @@ fn payment_asset_reports_the_configured_token() {
     e.mock_all_auths();
     let (auction, _owner, treasury, _token, _id, original) = setup_with_payment_token(&e);
     assert_eq!(auction.payment_asset(), original);
-    let other = Address::generate(&e);
+    let other = sac(&e);
     auction.set_payment_token(&other);
     assert_eq!(auction.payment_asset(), other);
     auction.launch(&treasury, &false);
@@ -865,22 +881,40 @@ mod refunds {
         token::{StellarAssetClient, TokenClient},
     };
 
-    /// Minimal NFT: `mint` returns sequential ids, `transfer` is a no-op.
+    /// Minimal NFT: `mint` returns sequential ids while the minter has an
+    /// allowance (unlimited unless a test sets one), `transfer` records the
+    /// holder.
     #[contract]
     struct MockNft;
 
     #[contractimpl]
     impl MockNft {
-        pub fn mint(e: Env, _auth: Address, _to: Address) -> u32 {
+        pub fn mint(e: Env, auth: Address, _to: Address) -> u32 {
+            assert!(
+                Self::mint_allowance(e.clone(), auth) > 0,
+                "allowance exceeded"
+            );
             let id: u32 = e.storage().instance().get(&1u32).unwrap_or(0) + 1;
             e.storage().instance().set(&1u32, &id);
             id
+        }
+        pub fn mint_allowance(e: Env, _module: Address) -> u32 {
+            e.storage().instance().get(&3u32).unwrap_or(u32::MAX)
+        }
+        pub fn set_allowance(e: Env, allowance: u32) {
+            e.storage().instance().set(&3u32, &allowance);
         }
         pub fn transfer(e: Env, _from: Address, to: Address, id: u32) {
             e.storage().instance().set(&(2u32, id), &to);
         }
         pub fn holder(e: Env, id: u32) -> Option<Address> {
             e.storage().instance().get(&(2u32, id))
+        }
+        pub fn balance(e: Env, account: Address) -> u32 {
+            e.storage().instance().get(&(4u32, account)).unwrap_or(0)
+        }
+        pub fn set_balance(e: Env, account: Address, n: u32) {
+            e.storage().instance().set(&(4u32, account), &n);
         }
     }
 
@@ -889,6 +923,7 @@ mod refunds {
     struct Ctx {
         e: Env,
         auction: DaoAuctionContractClient<'static>,
+        nft: MockNftClient<'static>,
         addr: Address,
         treasury: Address,
         sac: StellarAssetClient<'static>,
@@ -912,12 +947,12 @@ mod refunds {
             DaoAuctionContract,
             (
                 Address::generate(&e),
-                nft,
+                nft.clone(),
                 treasury.clone(),
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac_addr.clone(),
                 Address::generate(&e),
                 BytesN::from_array(&e, &[0u8; 32]),
@@ -927,9 +962,11 @@ mod refunds {
         auction.launch(&treasury, &true);
         let sac = StellarAssetClient::new(&e, &sac_addr);
         let token = TokenClient::new(&e, &sac_addr);
+        let nft = MockNftClient::new(&e, &nft);
         Ctx {
             e,
             auction,
+            nft,
             addr,
             treasury,
             sac,
@@ -947,8 +984,13 @@ mod refunds {
         }
         fn bid(&self, who: &Address, amount: i128) {
             let id = self.auction.get_auction().token_id;
-            self.auction
-                .create_bid(who, &id, &amount, &String::from_str(&self.e, ""));
+            self.auction.create_bid(
+                who,
+                &id,
+                &amount,
+                &String::from_str(&self.e, ""),
+                &soroban_sdk::vec![&self.e],
+            );
         }
         /// contract balance == live highest bid + sum(PendingRefund)
         fn assert_invariant(&self) {
@@ -1114,6 +1156,33 @@ mod refunds {
         assert_eq!(nft_holder(&c, id), Some(c.treasury.clone()));
     }
 
+    /// Ended × no bids × cancel: the unsold token goes to the Treasury, the
+    /// auction is settled, and no payment moves (there is no one to refund).
+    #[test]
+    fn cancel_an_ended_auction_with_no_bids() {
+        let c = setup();
+        let state = c.auction.get_auction();
+        assert!(state.highest_bidder.is_none());
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        let treasury_before = c.token.balance(&c.treasury);
+        c.pause();
+        c.auction.cancel_auction();
+        let after = c.auction.get_auction();
+        assert!(after.settled);
+        assert!(after.highest_bidder.is_none());
+        assert_eq!(
+            nft_holder(&c, state.token_id as u32),
+            Some(c.treasury.clone())
+        );
+        assert_eq!(c.token.balance(&c.auction.address), 0);
+        assert_eq!(c.token.balance(&c.treasury), treasury_before);
+        c.assert_invariant();
+        assert_eq!(
+            c.auction.try_cancel_auction().err().unwrap().unwrap(),
+            AuctionError::AuctionSettled.into()
+        );
+    }
+
     #[test]
     fn cancel_with_bidder_refunds_and_sends_nft_to_treasury() {
         let mut c = setup();
@@ -1190,7 +1259,14 @@ mod refunds {
             invoke: &MockAuthInvoke {
                 contract: &c.addr,
                 fn_name: "create_bid",
-                args: (who.clone(), id, amount, String::from_str(&c.e, "")).into_val(&c.e),
+                args: (
+                    who.clone(),
+                    id,
+                    amount,
+                    String::from_str(&c.e, ""),
+                    soroban_sdk::Vec::<BytesN<32>>::new(&c.e),
+                )
+                    .into_val(&c.e),
                 sub_invokes: &[MockAuthInvoke {
                     contract: &c.token.address,
                     fn_name: "transfer",
@@ -1199,8 +1275,13 @@ mod refunds {
                 }],
             },
         }]);
-        c.auction
-            .create_bid(who, &id, &amount, &String::from_str(&c.e, ""));
+        c.auction.create_bid(
+            who,
+            &id,
+            &amount,
+            &String::from_str(&c.e, ""),
+            &soroban_sdk::vec![&c.e],
+        );
     }
 
     #[test]
@@ -1387,6 +1468,192 @@ mod refunds {
         );
     }
 
+    /// A proposal cut the Auction's allowance while an auction ran: the
+    /// settlement still completes, and the Auction pauses instead of minting
+    /// the next token. Restoring an allowance and unpausing resumes it.
+    #[test]
+    fn settle_completes_and_pauses_when_the_mint_allowance_is_cut_mid_auction() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let first = c.auction.get_auction().token_id;
+        c.nft.set_allowance(&0);
+        let end = c.auction.get_auction().end_time;
+        c.e.ledger().with_mut(|l| l.timestamp = end);
+
+        c.auction.settle_and_create_new();
+        let state = c.auction.get_auction();
+        assert!(state.settled);
+        assert_eq!(state.token_id, first);
+        assert_eq!(nft_holder(&c, first as u32), Some(a.clone()));
+        assert_eq!(c.token.balance(&c.treasury), 10_000_000);
+        assert!(c.auction.paused());
+        c.assert_invariant();
+        // No allowance, no next auction: unpausing fails at the mint.
+        let admin = c.auction.admin();
+        assert!(c.auction.try_unpause(&admin).is_err());
+        assert!(c.auction.paused());
+
+        c.nft.set_allowance(&5);
+        c.auction.unpause(&admin);
+        assert_eq!(c.auction.get_auction().token_id, first + 1);
+        assert!(!c.auction.get_auction().settled);
+    }
+
+    /// A token no auction records (sent before the Token refused direct
+    /// sends) can go to the Treasury, so it cannot keep the Auction
+    /// registered; the running auction's token cannot.
+    #[test]
+    fn recover_token_sends_a_stray_token_to_the_treasury_but_never_the_lot() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let lot = c.auction.get_auction().token_id as u32;
+        let stray = 99u32;
+        c.nft.transfer(&a, &c.addr, &stray);
+        // Only while paused.
+        assert!(c.auction.try_recover_token(&stray).is_err());
+        c.pause();
+        assert_eq!(
+            c.auction.try_recover_token(&lot).err().unwrap().unwrap(),
+            AuctionError::TokenInAuction.into()
+        );
+        c.auction.recover_token(&stray);
+        assert_eq!(nft_holder(&c, stray), Some(c.treasury.clone()));
+        // The lot is unaffected and the bid still held.
+        assert!(!c.auction.get_auction().settled);
+        c.assert_invariant();
+        // Only the admin.
+        c.e.set_auths(&[]);
+        assert!(c.auction.try_recover_token(&stray).is_err());
+    }
+
+    /// With an allowance left, settling starts the next auction as before.
+    #[test]
+    fn settle_with_an_allowance_left_starts_the_next_auction() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        c.nft.set_allowance(&1);
+        let end = c.auction.get_auction().end_time;
+        c.e.ledger().with_mut(|l| l.timestamp = end);
+        c.auction.settle_and_create_new();
+        assert!(!c.auction.paused());
+        assert_eq!(c.auction.get_auction().token_id, 2);
+    }
+
+    /// The smallest bid `bid` accepts after `last` (10% increment).
+    fn next_min(last: i128) -> i128 {
+        last + last * 10 / 100
+    }
+
+    /// MED-5: there is no extension cap. Every bid with less than the time
+    /// buffer left moves the end to `now + time_buffer`, well past ten, and
+    /// `extension_count` keeps counting.
+    #[test]
+    fn late_bids_keep_extending_past_ten() {
+        let mut c = setup();
+        let a = c.funded(1_000_000_000_000);
+        let b = c.funded(1_000_000_000_000);
+        let buffer = c.auction.get_config().time_buffer;
+        let original_end = c.auction.get_auction().end_time;
+        let mut amount = 10_000_000;
+        for i in 0..15u32 {
+            let end = c.auction.get_auction().end_time;
+            let now = end - buffer / 2;
+            c.e.ledger().with_mut(|l| l.timestamp = now);
+            c.bid(if i % 2 == 0 { &a } else { &b }, amount);
+            let state = c.auction.get_auction();
+            assert_eq!(state.end_time, now + buffer, "bid {i} extends the end");
+            assert_eq!(state.extension_count, i + 1);
+            amount = next_min(amount);
+        }
+        // Each late bid, half a buffer before the end, pushed it half a
+        // buffer further: fifteen times, well past the old cap of ten.
+        assert_eq!(
+            c.auction.get_auction().end_time,
+            original_end + 15 * (buffer - buffer / 2)
+        );
+        // The leader cannot settle while the last bid can still be answered.
+        assert_eq!(
+            c.auction
+                .try_settle_and_create_new()
+                .err()
+                .unwrap()
+                .unwrap(),
+            AuctionError::AuctionActive.into()
+        );
+        c.assert_invariant();
+    }
+
+    /// A bid with at least the buffer left leaves the end alone.
+    #[test]
+    fn an_early_bid_does_not_extend() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let state = c.auction.get_auction();
+        let buffer = c.auction.get_config().time_buffer;
+        c.e.ledger()
+            .with_mut(|l| l.timestamp = state.end_time - buffer);
+        c.bid(&a, 10_000_000);
+        let after = c.auction.get_auction();
+        assert_eq!(after.end_time, state.end_time);
+        assert_eq!(after.extension_count, 0);
+    }
+
+    /// A pause closes bidding but not the clock: `unpause` keeps the end, so
+    /// an auction whose end passed during the pause settles to its leader.
+    #[test]
+    fn unpause_keeps_the_end_so_a_pause_spanning_it_hands_the_lot_to_the_leader() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let before = c.auction.get_auction();
+        c.pause();
+        c.e.ledger()
+            .with_mut(|l| l.timestamp = before.end_time + 1_000);
+        let admin = c.auction.admin();
+        c.auction.unpause(&admin);
+        assert_eq!(c.auction.get_auction().end_time, before.end_time);
+        c.auction.settle_and_create_new();
+        assert_eq!(nft_holder(&c, before.token_id as u32), Some(a.clone()));
+    }
+
+    /// AUC-05: after the end and before anyone settles, the admin (by
+    /// proposal, while paused) can still cancel and refund the winner. It is
+    /// the exit when settlement can never succeed. Settling first closes it.
+    #[test]
+    fn cancel_after_the_end_refunds_the_winner_until_someone_settles() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let state = c.auction.get_auction();
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        c.pause();
+        c.auction.cancel_auction();
+        assert!(c.auction.get_auction().settled);
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        assert_eq!(
+            nft_holder(&c, state.token_id as u32),
+            Some(c.treasury.clone())
+        );
+        c.assert_invariant();
+
+        // Once settled, the winner keeps the token: cancel is refused.
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let state = c.auction.get_auction();
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        c.pause();
+        c.auction.settle_auction();
+        assert_eq!(
+            c.auction.try_cancel_auction().err().unwrap().unwrap(),
+            AuctionError::AuctionSettled.into()
+        );
+        assert_eq!(nft_holder(&c, state.token_id as u32), Some(a.clone()));
+    }
+
     #[test]
     fn migrate_needs_admin_and_a_newer_layout() {
         let c = setup();
@@ -1406,7 +1673,8 @@ mod refunds {
         let auction = c.auction.get_auction();
         let (id, end) = (auction.token_id, auction.end_time);
         let comment = String::from_str(&c.e, &"a".repeat(common::MAX_COMMENT_LENGTH as usize));
-        c.auction.create_bid(&a, &id, &20_000_000, &comment);
+        c.auction
+            .create_bid(&a, &id, &20_000_000, &comment, &soroban_sdk::vec![&c.e]);
         assert!(c.emitted(&crate::events::BidPlaced {
             token_id: id,
             bidder: a,
@@ -1425,13 +1693,215 @@ mod refunds {
         let comment = String::from_str(&c.e, &"a".repeat(common::MAX_COMMENT_LENGTH as usize + 1));
         assert_eq!(
             c.auction
-                .try_create_bid(&a, &id, &20_000_000, &comment)
+                .try_create_bid(&a, &id, &20_000_000, &comment, &soroban_sdk::vec![&c.e])
                 .err()
                 .unwrap()
                 .unwrap(),
             AuctionError::CommentTooLong.into()
         );
         assert_eq!(c.token.balance(&a), 100_000_000);
+    }
+
+    // ---- Sale gates (docs/designs/private-sales.md) ----
+
+    use common::gate::{AllowlistGate, SaleGate};
+
+    /// A two-leaf allowlist of `a` and `b` (leaves `(address, 1)`); returns
+    /// the gate and each member's proof.
+    fn allowlist(
+        c: &Ctx,
+        a: &Address,
+        b: &Address,
+    ) -> (
+        SaleGate,
+        soroban_sdk::Vec<BytesN<32>>,
+        soroban_sdk::Vec<BytesN<32>>,
+    ) {
+        let la = common::merkle::leaf_hash(&c.e, a, 1);
+        let lb = common::merkle::leaf_hash(&c.e, b, 1);
+        let root = common::merkle::node_hash(&c.e, &la, &lb);
+        let gate = SaleGate::Allowlist(AllowlistGate {
+            root,
+            tree_uri: String::from_str(&c.e, "ipfs://bafyallowlist"),
+        });
+        (
+            gate,
+            soroban_sdk::vec![&c.e, lb],
+            soroban_sdk::vec![&c.e, la],
+        )
+    }
+
+    fn gate(c: &Ctx, gate: &SaleGate) {
+        c.pause();
+        c.auction.set_gate(gate);
+        let admin = c.auction.admin();
+        c.auction.unpause(&admin);
+    }
+
+    fn try_bid(
+        c: &Ctx,
+        who: &Address,
+        amount: i128,
+        proof: &soroban_sdk::Vec<BytesN<32>>,
+    ) -> Option<soroban_sdk::Error> {
+        let id = c.auction.get_auction().token_id;
+        c.auction
+            .try_create_bid(who, &id, &amount, &String::from_str(&c.e, ""), proof)
+            .err()
+            .map(|e| e.unwrap())
+    }
+
+    #[test]
+    fn the_gate_is_open_until_set() {
+        let mut c = setup();
+        assert_eq!(c.auction.gate(), SaleGate::Open);
+        let a = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(a));
+    }
+
+    #[test]
+    fn members_only_refuses_a_wallet_without_a_token_before_payment() {
+        let mut c = setup();
+        gate(&c, &SaleGate::Holders);
+        let outsider = c.funded(100_000_000);
+        let member = c.funded(100_000_000);
+        c.nft.set_balance(&member, &1);
+        let none = soroban_sdk::vec![&c.e];
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &none),
+            Some(AuctionError::NotAHolder.into())
+        );
+        assert_eq!(c.token.balance(&outsider), 100_000_000);
+        assert_eq!(try_bid(&c, &member, 20_000_000, &none), None);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(member));
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn an_allowlist_admits_only_wallets_with_a_proof() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let b = c.funded(100_000_000);
+        let outsider = c.funded(100_000_000);
+        let (g, proof_a, proof_b) = allowlist(&c, &a, &b);
+        gate(&c, &g);
+        assert_eq!(c.auction.gate(), g);
+
+        let none = soroban_sdk::vec![&c.e];
+        // Off the list, with no proof or with someone else's.
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &none),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        assert_eq!(
+            try_bid(&c, &outsider, 20_000_000, &proof_a),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        // On the list but with the wrong proof.
+        assert_eq!(
+            try_bid(&c, &a, 20_000_000, &proof_b),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        // A proof longer than 32 siblings never verifies.
+        let mut long = proof_a.clone();
+        for _ in 0..common::merkle::MAX_PROOF_LEN {
+            long.push_back(BytesN::from_array(&c.e, &[7u8; 32]));
+        }
+        assert_eq!(
+            try_bid(&c, &a, 20_000_000, &long),
+            Some(AuctionError::NotOnAllowlist.into())
+        );
+        assert_eq!(c.token.balance(&outsider), 100_000_000);
+
+        assert_eq!(try_bid(&c, &a, 20_000_000, &proof_a), None);
+        assert_eq!(try_bid(&c, &b, 30_000_000, &proof_b), None);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(b));
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn set_gate_needs_the_pause_the_admin_and_a_valid_allowlist() {
+        let c = setup();
+        // Running: setters need the pause.
+        assert!(c.auction.try_set_gate(&SaleGate::Holders).is_err());
+        c.pause();
+        let bad = |root: [u8; 32], uri: &str| {
+            SaleGate::Allowlist(AllowlistGate {
+                root: BytesN::from_array(&c.e, &root),
+                tree_uri: String::from_str(&c.e, uri),
+            })
+        };
+        for g in [
+            bad([0u8; 32], "ipfs://bafy"),
+            bad([1u8; 32], "https://example.org/tree.json"),
+            bad([1u8; 32], "ipfs://"),
+            bad([1u8; 32], ""),
+        ] {
+            assert_eq!(
+                c.auction.try_set_gate(&g).err().unwrap().unwrap(),
+                AuctionError::InvalidGate.into()
+            );
+        }
+        let admin = c.auction.admin();
+        c.auction.set_gate(&SaleGate::Holders);
+        assert!(c.emitted(&crate::events::BidGateChanged {
+            kind: soroban_sdk::Symbol::new(&c.e, "holders"),
+            root: BytesN::from_array(&c.e, &[0u8; 32]),
+            tree_uri: String::from_str(&c.e, ""),
+            changed_by: admin.clone(),
+        }));
+        // Back to Open removes the key.
+        c.auction.set_gate(&SaleGate::Open);
+        assert!(c.emitted(&crate::events::BidGateChanged {
+            kind: soroban_sdk::Symbol::new(&c.e, "open"),
+            root: BytesN::from_array(&c.e, &[0u8; 32]),
+            tree_uri: String::from_str(&c.e, ""),
+            changed_by: admin,
+        }));
+        assert_eq!(c.auction.gate(), SaleGate::Open);
+        // Only the admin.
+        c.e.set_auths(&[]);
+        assert!(c.auction.try_set_gate(&SaleGate::Holders).is_err());
+    }
+
+    #[test]
+    fn a_gate_change_keeps_the_leader_and_never_blocks_refunds_or_settlement() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let b = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        // The tribe goes members-only while `a` leads; `a` holds no token.
+        gate(&c, &SaleGate::Holders);
+        assert_eq!(c.auction.get_auction().highest_bidder, Some(a.clone()));
+        // `b`, a member, outbids: `a` is refunded although the gate refuses `a`.
+        c.nft.set_balance(&b, &1);
+        c.bid(&b, 30_000_000);
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        // The gate changes again; the leader `b` still wins at settlement
+        // though the new gate would refuse them.
+        let outsider = Address::generate(&c.e);
+        let (g, _, _) = allowlist(&c, &a, &outsider);
+        gate(&c, &g);
+        let id = c.auction.get_auction().token_id;
+        let end = c.auction.get_auction().end_time;
+        c.e.ledger().with_mut(|l| l.timestamp = end);
+        c.auction.settle_and_create_new();
+        assert_eq!(c.nft.holder(&(id as u32)), Some(b));
+        assert_eq!(c.token.balance(&c.treasury), 30_000_000);
+        c.assert_invariant();
+    }
+
+    #[test]
+    fn cancelling_refunds_a_leader_the_new_gate_refuses() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 20_000_000);
+        c.pause();
+        c.auction.set_gate(&SaleGate::Holders);
+        c.auction.cancel_auction();
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        c.assert_invariant();
     }
 }
 
@@ -1456,4 +1926,155 @@ fn storage_keys_do_not_collide() {
         ("common", common_key_shapes(&e)),
         ("PausableStorageKey", shapes(OZ_PAUSABLE_SHAPES)),
     ]);
+}
+
+/// A Wasm token contract posing as a payment asset: it reports balances and
+/// accepts transfers, but its code is its author's to change (here it
+/// refuses every transfer to one chosen address).
+#[contract]
+struct HostileAsset;
+
+#[contractimpl]
+impl HostileAsset {
+    pub fn balance(_e: Env, _id: Address) -> i128 {
+        i128::MAX
+    }
+    pub fn transfer(e: Env, _from: Address, to: Address, _amount: i128) {
+        let blocked: Option<Address> = e.storage().instance().get(&0u32);
+        assert!(blocked != Some(to), "refused");
+    }
+}
+
+fn register_with_payment_token(e: &Env, payment_token: Address) {
+    e.register(
+        DaoAuctionContract,
+        (
+            Address::generate(e),
+            Address::generate(e),
+            Address::generate(e),
+            300_u64,
+            10_000_000_i128,
+            10_u32,
+            60_u64,
+            payment_token,
+            Address::generate(e),
+            BytesN::from_array(e, &[0u8; 32]),
+        ),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7419)")] // NotStellarAsset
+fn constructor_refuses_a_payment_token_that_is_not_a_stellar_asset() {
+    let e = Env::default();
+    let hostile = e.register(HostileAsset, ());
+    register_with_payment_token(&e, hostile);
+}
+
+/// A Stellar account (`G...`): it has no contract code at all.
+fn account(e: &Env) -> Address {
+    Address::from_string(&String::from_str(
+        e,
+        "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    ))
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7419)")] // NotStellarAsset
+fn constructor_refuses_an_account_as_payment_token() {
+    let e = Env::default();
+    register_with_payment_token(&e, account(&e));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7419)")] // NotStellarAsset
+fn constructor_refuses_an_undeployed_contract_address_as_payment_token() {
+    let e = Env::default();
+    register_with_payment_token(&e, Address::generate(&e));
+}
+
+#[test]
+fn set_payment_token_refuses_anything_but_a_stellar_asset() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (auction, _, _, _, _, original) = setup_with_payment_token(&e);
+    let hostile = e.register(HostileAsset, ());
+    for candidate in [hostile, account(&e), Address::generate(&e)] {
+        assert_eq!(
+            auction
+                .try_set_payment_token(&candidate)
+                .err()
+                .unwrap()
+                .unwrap(),
+            AuctionError::NotStellarAsset.into()
+        );
+    }
+    assert_eq!(auction.payment_asset(), original);
+    // Another Stellar Asset Contract is accepted.
+    let other = sac(&e);
+    auction.set_payment_token(&other);
+    assert_eq!(auction.payment_asset(), other);
+}
+
+/// After an upgrade whose `migrate` has not run, every entry point that
+/// changes state refuses with the Auction's own error, paused or not; the
+/// views keep answering, and `migrate` brings everything back.
+#[test]
+fn a_skipped_migration_halts_every_state_change_until_migrate() {
+    use common::assert_fails_with;
+    use stellar_contract_utils::pausable;
+
+    let e = Env::default();
+    e.mock_all_auths();
+    let (auction, owner, treasury, _token, address, _payment) = setup_auction_contract(&e);
+    let stored = crate::storage::STORAGE_VERSION - 1;
+    common::testutils::set_stored_layout(&e, &address, stored);
+    let mismatch: soroban_sdk::Error = AuctionError::StorageVersionMismatch.into();
+    let bidder = Address::generate(&e);
+
+    // Paused, as in Setup: the entry points that need the pause reach the gate.
+    assert_fails_with!(mismatch, auction.try_pause(&owner));
+    assert_fails_with!(mismatch, auction.try_unpause(&owner));
+    assert_fails_with!(mismatch, auction.try_launch(&treasury, &false));
+    assert_fails_with!(mismatch, auction.try_handoff(&treasury));
+    assert_fails_with!(mismatch, auction.try_settle_auction());
+    assert_fails_with!(mismatch, auction.try_cancel_auction());
+    assert_fails_with!(mismatch, auction.try_recover_token(&1));
+    assert_fails_with!(mismatch, auction.try_withdraw_refund(&bidder));
+    assert_fails_with!(mismatch, auction.try_set_duration(&1000));
+    assert_fails_with!(mismatch, auction.try_set_reserve_price(&20_000_000));
+    assert_fails_with!(mismatch, auction.try_set_min_bid_increment(&5));
+    assert_fails_with!(mismatch, auction.try_set_time_buffer(&60));
+    assert_fails_with!(mismatch, auction.try_set_payment_token(&sac(&e)));
+    assert_fails_with!(
+        mismatch,
+        auction.try_set_gate(&common::gate::SaleGate::Holders)
+    );
+
+    // Unpaused: bids and settlement reach it too.
+    e.as_contract(&address, || pausable::unpause(&e));
+    assert_fails_with!(
+        mismatch,
+        auction.try_create_bid(
+            &bidder,
+            &0,
+            &20_000_000,
+            &String::from_str(&e, ""),
+            &soroban_sdk::vec![&e]
+        )
+    );
+    assert_fails_with!(mismatch, auction.try_settle_and_create_new());
+
+    // The views stay open.
+    assert_eq!(auction.storage_version(), stored);
+    assert_eq!(auction.get_config().duration, 300);
+    assert_eq!(auction.admin(), owner);
+    assert!(!auction.paused());
+
+    // `migrate` is the way back.
+    auction.migrate();
+    assert_eq!(auction.storage_version(), crate::storage::STORAGE_VERSION);
+    auction.pause(&owner);
+    auction.set_duration(&1000);
+    assert_eq!(auction.get_config().duration, 1000);
 }

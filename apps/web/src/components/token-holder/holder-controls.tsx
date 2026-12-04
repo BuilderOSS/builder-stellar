@@ -6,6 +6,7 @@ import useSWR, { useSWRConfig } from 'swr';
 
 import {
   Address,
+  AddressInput,
   Button,
   ButtonLink,
   ChoiceGroup,
@@ -360,21 +361,20 @@ export function HolderControls({
             <FieldLabel htmlFor="holder-destination">
               {kind === 'delegate' ? 'Delegate address' : kind === 'approve' ? 'Spender address' : 'Recipient address'}
             </FieldLabel>
-            <Input
+            <AddressInput
               id="holder-destination"
               value={destination}
-              onChange={(e) => {
-                setDestination(e.target.value);
+              onChange={(next) => {
+                setDestination(next);
                 clearReview();
               }}
               disabled={!allowed || busy || Boolean(hash)}
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="G… or C…"
+              placeholder="G… or C…, or a name such as alice.xlm"
             />
             {kind === 'delegate' ? (
               <FieldHelperText>
-                Applies to every token you hold here, not just this one. You keep the tokens; only votes move.
+                Applies to every token you hold here, not just this one. You keep the tokens; only votes move. You can’t
+                delegate to the tribe Treasury or to a tribe contract that holds memberships without votes.
                 {membersOnly
                   ? ' This tribe only lets you delegate to members: someone who holds a token that isn’t listed for sale.'
                   : ''}

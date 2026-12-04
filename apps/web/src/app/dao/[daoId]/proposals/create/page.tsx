@@ -45,6 +45,7 @@ import { useProposalEligibility } from '@/lib/proposal-eligibility';
 import { simulatedProposalId } from '@/lib/proposal-id';
 import {
   encodeProposalMetadata,
+  normalizeUrl,
   PROPOSAL_DESCRIPTION_MAX_BYTES,
   proposalDescriptionBytes,
   validateProposalMetadataDraft
@@ -140,6 +141,8 @@ export default function ProposalCreatePage() {
 
   // Metadata validation
   const metadataValidation = validateProposalMetadataDraft(metadata);
+  // The link exactly as it will be submitted (a bare address gains https://; unsafe schemes drop).
+  const proposalLink = normalizeUrl(metadata.url);
   const descriptionBytes = proposalDescriptionBytes(metadata);
 
   const readiness = reviewReadiness(metadata, queuedActions);
@@ -224,7 +227,9 @@ export default function ProposalCreatePage() {
 
       // Encode args and metadata
       const encodedArgs = encodeProposalCallArgs(targets, functions, args, { ...config, pendingModules });
-      const description = encodeProposalMetadata(metadata);
+      // Ends `#proposer=<address>`: the Governor accepts this description only from this proposer,
+      // so no one else can submit the same proposal first.
+      const description = encodeProposalMetadata(metadata, session.address);
 
       // Create governor client
       const governor = new GovernorClient({
@@ -553,9 +558,9 @@ export default function ProposalCreatePage() {
                     <section className={review} aria-label="Proposal preview">
                       <h2 className={reviewTitle}>{metadata.title}</h2>
                       <Markdown source={metadata.description} variant="rich" />
-                      {metadata.url ? (
-                        <a href={metadata.url} target="_blank" rel="noreferrer" className={reviewLink}>
-                          {metadata.url}
+                      {proposalLink ? (
+                        <a href={proposalLink} target="_blank" rel="noreferrer" className={reviewLink}>
+                          {proposalLink}
                         </a>
                       ) : null}
                       <h3 className={reviewHeading}>

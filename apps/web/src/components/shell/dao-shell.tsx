@@ -21,14 +21,18 @@ import { css } from 'styled-system/css';
 import { DaoContractList } from '@/components/dao-contract-list';
 import { Disclosure, ListRow, Sheet } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
+import { useSite } from '@/contexts/site-context';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
-import { activeNavKey, type DaoNavItem, type DaoNavKey, resolveDaoNav } from '@/lib/dao-nav';
-import { canonicalDaoUrl } from '@/lib/dao-routes';
+import { useAuthSession } from '@/lib/auth/client';
+import { activeNavKey, type DaoNavItem, type DaoNavKey, membersOnlyNav, resolveDaoNav } from '@/lib/dao-nav';
+import { canonicalDaoUrl, daoRoute } from '@/lib/dao-routes';
 import { docsHref } from '@/lib/site';
+import { siteAccess, siteHidesPath } from '@/lib/site-config/access';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
-import { DaoSwitcher } from './dao-switcher';
+import { DaoSwitcher, SiteMark } from './dao-switcher';
+import { MembersOnlyChecking, MembersOnlyLanding, SiteSectionNotFound } from './members-only-landing';
 import { GUIDES_NAV_ITEM, NavRail, type ShellNavItem, TabBar } from './nav';
 import { ShellFrame } from './shell-frame';
 import { ThemeMenu } from './theme-menu';
@@ -75,7 +79,9 @@ function toShellItem(item: DaoNavItem, badge?: boolean): ShellNavItem {
 export function DaoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { daoId, routeId, daoConfig } = useDaoContext();
+  const site = useSite();
   const membership = useDaoMembership(daoConfig);
+  const authSession = useAuthSession();
   const hasDraft = useProposalComposerStore(selectHasDraft(membership.address || null, daoId));
   const [youOpen, setYouOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -89,10 +95,28 @@ export function DaoShell({ children }: { children: ReactNode }) {
   }, [pathname, routeId]);
   // Match tabs against the canonical path, so the active tab is right even before the swap lands.
   const canonicalPath = canonicalDaoUrl({ pathname }, routeId) ?? pathname;
-  const nav = useMemo(
-    () => resolveDaoNav(routeId, daoConfig, { canManage: membership.canManage }),
-    [daoConfig, routeId, membership.canManage]
+  const fullNav = useMemo(
+    () => resolveDaoNav(routeId, daoConfig, { canManage: membership.canManage, site: site?.sections }),
+    [daoConfig, routeId, membership.canManage, site]
   );
+  // Members-only sites: visitors without a membership see a landing page, with claims left open so an
+  // invitation still works. This hides pages, not data (see lib/site-config/access.ts).
+  const access = siteAccess({
+    access: site?.access,
+    pathname: canonicalPath,
+    sessionLoading: authSession.isLoading,
+    address: membership.address || null,
+    membershipLoading: membership.isLoading,
+    isMember: membership.isMember,
+    canManage: membership.canManage
+  });
+  // The menu shrinks only for a confirmed visitor, never while sign-in or membership loads.
+  const gated = access === 'landing';
+  const nav = useMemo(() => (gated ? membersOnlyNav(fullNav) : fullNav), [fullNav, gated]);
+  // A section the site turns off is not just out of the menu: its pages are "Page not found", even when
+  // the activity feed or a card links there.
+  const hidden = siteHidesPath(site?.sections.enabled, canonicalPath);
+  const claimsItem = fullNav.rail.concat(fullNav.more).find((item) => item.key === 'claims') ?? null;
   const decorate = (item: DaoNavItem) => toShellItem(item, item.key === 'vote' && hasDraft);
   const tabs = nav.tabs.map(decorate);
   const rail = nav.rail.map(decorate);
@@ -108,11 +132,20 @@ export function DaoShell({ children }: { children: ReactNode }) {
         <NavRail
           label={`${name} sections`}
           items={rail}
-          footerItems={[...railFooter, GUIDES_NAV_ITEM]}
+          brand={
+            site ? { name: site.name, seed: daoConfig.tokenContractId, image: site.logo ?? daoConfig.image } : undefined
+          }
+          footerItems={site ? railFooter : [...railFooter, GUIDES_NAV_ITEM]}
           activeKey={active}
         />
       }
-      topStart={<DaoSwitcher current={{ id: daoId, name, image: daoConfig.image, seed: daoConfig.tokenContractId }} />}
+      topStart={
+        site ? (
+          <SiteMark name={name} image={site.logo ?? daoConfig.image} seed={daoConfig.tokenContractId} />
+        ) : (
+          <DaoSwitcher current={{ id: daoId, name, image: daoConfig.image, seed: daoConfig.tokenContractId }} />
+        )
+      }
       topEnd={
         <>
           <ThemeMenu />
@@ -149,18 +182,20 @@ export function DaoShell({ children }: { children: ReactNode }) {
                   />
                 );
               })}
-              <ListRow
-                as="li"
-                href={docsHref()}
-                external
-                media={
-                  <span className={moreIcon}>
-                    <BookOpen aria-hidden="true" />
-                  </span>
-                }
-                title="Guides"
-                meta="How everything works, step by step"
-              />
+              {site ? null : (
+                <ListRow
+                  as="li"
+                  href={docsHref()}
+                  external
+                  media={
+                    <span className={moreIcon}>
+                      <BookOpen aria-hidden="true" />
+                    </span>
+                  }
+                  title="Guides"
+                  meta="How everything works, step by step"
+                />
+              )}
             </ul>
             <div className={css({ mt: '4' })}>
               <Disclosure title="Contracts">
@@ -171,7 +206,20 @@ export function DaoShell({ children }: { children: ReactNode }) {
         </>
       }
     >
-      {children}
+      {hidden ? (
+        <SiteSectionNotFound homeHref={daoRoute(routeId)} />
+      ) : access === 'open' ? (
+        children
+      ) : access === 'checking' ? (
+        <MembersOnlyChecking />
+      ) : (
+        <MembersOnlyLanding
+          name={name}
+          image={site?.logo ?? daoConfig.image}
+          seed={daoConfig.tokenContractId}
+          claims={claimsItem ? { href: claimsItem.href, label: claimsItem.label } : null}
+        />
+      )}
     </ShellFrame>
   );
 }

@@ -3,29 +3,62 @@
 import type { ReactNode } from 'react';
 import { css } from 'styled-system/css';
 
-import { Address, Chip, ListRow, Section } from '@/components/ui';
+import { Address, Card, Chip, EmptyState, ListRow } from '@/components/ui';
 import { groupImplementations, type PlatformState, type RegistryImplementation } from '@/lib/platform/registry';
 
-const groups = css({ display: 'grid', gap: '5' });
-const groupTitle = css({ textStyle: 'label', color: 'ink', m: '0', mb: '1' });
-const rows = css({ display: 'grid' });
+import { inlineAddress, listCard, muted } from './styles';
+
+const stack = css({ display: 'grid', gap: '4' });
+const toolbar = css({ display: 'flex', justifyContent: 'flex-end' });
+const groupHead = css({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  flexWrap: 'wrap',
+  gap: '1',
+  px: '1',
+  pt: '2.5',
+  pb: '1'
+});
+const groupTitle = css({ textStyle: 'heading', fontSize: '1rem', color: 'ink', m: '0' });
 const chips = css({ display: 'flex', gap: '1.5', flexWrap: 'wrap', alignItems: 'center' });
+const metaLine = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1.5' });
 const trailing = css({ display: 'flex', gap: '2', alignItems: 'center' });
+
+// The Manager is the one module tribes don't run: it runs Tribe Builder itself.
+const MANAGER = 'Manager';
 
 function rowChips(row: RegistryImplementation) {
   return (
-    <span className={chips}>
+    <>
       {row.revoked ? <Chip tone="danger">Revoked</Chip> : null}
-      {row.latest ? <Chip tone="live">Latest</Chip> : null}
       {row.current ? <Chip tone="success">New tribes get this</Chip> : null}
       {row.running ? <Chip tone="success">Running</Chip> : null}
-    </span>
+      {row.latest ? <Chip tone="live">Latest</Chip> : null}
+    </>
   );
 }
 
+/** "New tribes get 0.4.0", "Tribe Builder runs 0.4.0": what the module is on now, in one line. */
+function groupSummary(name: string, rows: RegistryImplementation[]) {
+  const versions = `${rows.length} ${rows.length === 1 ? 'version' : 'versions'}`;
+  if (name === MANAGER) {
+    const running = rows.find((row) => row.running);
+    return running ? `Tribe Builder runs ${running.version} · ${versions}` : versions;
+  }
+  const current = rows.find((row) => row.current);
+  return current ? `New tribes get ${current.version} · ${versions}` : versions;
+}
+
+function usage(name: string, row: RegistryImplementation) {
+  if (name === MANAGER) return null;
+  return row.usedBy ? `run by ${row.usedBy} ${row.usedBy === 1 ? 'module' : 'modules'}` : 'not run by any tribe';
+}
+
 /**
- * The implementation registry, one group per module name, newest first. `rowActions` adds the
- * admin's menu to each row; without it the list is read-only.
+ * The implementation registry: one card per module, newest version first, one line per version
+ * with its code hash next to its copy button. `rowActions` adds the admin's menu to each row;
+ * without it the list is read-only.
  */
 export function PlatformRegistry({
   state,
@@ -38,19 +71,21 @@ export function PlatformRegistry({
 }) {
   const grouped = groupImplementations(state.implementations);
   return (
-    <Section
-      id="registry"
-      title="Registry"
-      description="Every registered version. New tribes are deployed from the current ones; tribes upgrade only to approved paths, by their own vote."
-      action={action}
-    >
+    <div className={stack}>
+      {action ? <div className={toolbar}>{action}</div> : null}
       {grouped.length ? (
-        <div className={groups}>
-          {grouped.map((group) => (
-            <div key={group.name}>
-              <h3 className={groupTitle}>{group.name}</h3>
-              <div className={rows}>
-                {group.rows.map((row) => (
+        grouped.map((group) => (
+          <section key={group.name} aria-labelledby={`registry-${group.name}`}>
+            <Card className={listCard}>
+              <div className={groupHead}>
+                <h2 className={groupTitle} id={`registry-${group.name}`}>
+                  {group.name}
+                </h2>
+                <p className={muted}>{groupSummary(group.name, group.rows)}</p>
+              </div>
+              {group.rows.map((row) => {
+                const used = usage(group.name, row);
+                return (
                   <ListRow
                     key={row.hash}
                     wrap
@@ -61,25 +96,31 @@ export function PlatformRegistry({
                       </span>
                     }
                     meta={
-                      <>
-                        <Address value={row.hash} label="Code hash" compact explorerUrl="" copyLabel="Copy code hash" />
-                        {row.usedBy
-                          ? `Run by ${row.usedBy} ${row.usedBy === 1 ? 'module' : 'modules'}`
-                          : 'Not run by any tribe'}
-                      </>
+                      <span className={metaLine}>
+                        <span>Code</span>
+                        <span className={inlineAddress}>
+                          <Address value={row.hash} compact explorerUrl="" copyLabel="Copy code hash" />
+                        </span>
+                        {used ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{used}</span>
+                          </>
+                        ) : null}
+                      </span>
                     }
                     trailing={rowActions ? <span className={trailing}>{rowActions(row)}</span> : null}
                   />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+                );
+              })}
+            </Card>
+          </section>
+        ))
       ) : (
-        <p className={css({ textStyle: 'caption', color: 'ink.muted', m: '0' })}>
-          No registered implementations were found. The registry list comes from the index; check it is running.
-        </p>
+        <EmptyState title="No registered versions found">
+          The registry list comes from the index; check it is running.
+        </EmptyState>
       )}
-    </Section>
+    </div>
   );
 }

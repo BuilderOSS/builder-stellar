@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "module": "claims",
+  "target": "CBMK5AQ7SBPADYZ2WASCOLSRKKHR3MA745AY2NDKXI3RXOUZ552D7QA5",
+  "sourceCommit": "30cf5fc384de1738c89826ce5a7016c80cd853ae",
+  "releaseTag": "contracts-0.6.1",
+  "fromHash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa",
+  "toHash": "08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1",
+  "version": "0.6.1",
+  "managerApproval": "submitted",
+  "governor": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+  "treasury": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+  "proposal": {
+    "targets": [
+      "CBMK5AQ7SBPADYZ2WASCOLSRKKHR3MA745AY2NDKXI3RXOUZ552D7QA5"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        },
+        {
+          "bytes": "08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1"
+        }
+      ]
+    ],
+    "description": "Upgrade claims to 0.6.1 (08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1)",
+    "description_hash": "6ca2200c27cbe9b74552ae36d5cf4067e15e0d1d9b88120a31179b27f261f474"
+  }
+}

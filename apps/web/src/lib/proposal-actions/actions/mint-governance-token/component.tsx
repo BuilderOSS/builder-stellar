@@ -4,7 +4,7 @@
 
 import { Stack } from 'styled-system/jsx';
 
-import { FieldHelperText, FieldLabel, Input } from '@/components/ui';
+import { AddressInput, FieldHelperText, FieldLabel, Input } from '@/components/ui';
 
 import type { ActionFormProps } from '../../types';
 import type { MintGovernanceTokenData } from './types';
@@ -19,11 +19,11 @@ export function MintGovernanceTokenForm({
     <Stack gap="3">
       <Stack gap="2">
         <FieldLabel htmlFor="recipient">Recipient</FieldLabel>
-        <Input
+        <AddressInput
           id="recipient"
           value={value.recipient}
-          onChange={(e) => onChange({ ...value, recipient: e.target.value })}
-          placeholder="Recipient address (G… or C…)"
+          onChange={(recipient) => onChange({ ...value, recipient })}
+          placeholder="Recipient address (G… or C…) or name"
           disabled={disabled}
           aria-invalid={!!(validationErrors && !validationErrors.valid && validationErrors.fields?.recipient)}
           aria-describedby={
@@ -37,7 +37,7 @@ export function MintGovernanceTokenForm({
             {validationErrors.fields.recipient}
           </FieldHelperText>
         ) : (
-          <FieldHelperText>A Stellar address starting with G or C</FieldHelperText>
+          <FieldHelperText>A Stellar address starting with G or C, or a name such as alice.xlm</FieldHelperText>
         )}
       </Stack>
 

@@ -71,6 +71,9 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
     case 'open-claim-list':
       // Every list is its own (non-idempotent) resource, even with an identical payload.
       return `claims:${action.claimsContractId}:list:${action.id}`;
+    case 'close-claim-list':
+      // A list closes once: a second close of it in the same proposal would fail (ListExpired).
+      return `claims:${action.claimsContractId}:close:${String(action.listId ?? '').trim()}`;
     case 'change-mint-allowance':
       // Allowance changes add up: two for one module are two resources.
       return `token:allowance:${String(action.module || action.recipient)
@@ -105,7 +108,12 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
       return `marketplace:pool:open:${action.id}`;
     case 'close-pool':
     case 'sweep-pool':
+    case 'set-pool-gate':
       return `marketplace:${action.type}:${String(action.poolId ?? '').trim()}`;
+    case 'set-bid-gate':
+      return 'auction:gate';
+    case 'set-resale-gate':
+      return 'marketplace:resale-gate';
     case 'set-voting-delay':
     case 'set-voting-period':
     case 'set-queue-delay':
@@ -174,6 +182,9 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'open-pool' ||
     action.type === 'update-dao-profile' ||
     action.type === 'set-transfers-locked' ||
+    action.type === 'set-bid-gate' ||
+    action.type === 'set-pool-gate' ||
+    action.type === 'set-resale-gate' ||
     action.type === 'set-members-only-delegation' ||
     action.type === 'set-dao-recovery' ||
     action.type === 'set-transfer-agent' ||
@@ -207,6 +218,11 @@ function highRiskMessage(action: ProposalQueuedAction) {
 }
 
 const PAUSE_TOGGLES = new Set(['pause-auction', 'unpause-auction', 'pause-marketplace', 'unpause-marketplace']);
+/**
+ * Calls that may repeat with the same values: one `sweep_pool` returns at most 25 tokens, so a larger
+ * pool needs several, and a sweep of an emptied pool returns 0 without failing.
+ */
+const REPEATABLE = new Set(['sweep-pool']);
 /** Auction calls the contract only accepts while auctions are paused. */
 const NEEDS_PAUSED_AUCTION = new Set([
   'set-auction-reserve-price',
@@ -477,6 +493,7 @@ export function analyzeProposalAction(
     });
 
   existing.forEach((candidate, index) => {
+    if (REPEATABLE.has(action.type) && candidate.type === action.type) return;
     const candidateIdentity = getProposalActionIdentity(candidate);
     if (candidateIdentity.key === identity.key) {
       findings.push({

@@ -3,6 +3,7 @@
 use soroban_sdk::{contractevent, Address, BytesN, Env, String, Vec};
 
 /// Emitted once when the Manager launches the metadata module (Setup -> Live).
+/// `treasury` is the admin from then on.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MetadataLaunched {
@@ -10,6 +11,7 @@ pub struct MetadataLaunched {
     pub treasury: Address,
 }
 
+/// Publishes `MetadataLaunched` once, from the Manager's `launch`.
 pub fn emit_launched(env: &Env, treasury: &Address) {
     MetadataLaunched {
         treasury: treasury.clone(),
@@ -17,6 +19,8 @@ pub fn emit_launched(env: &Env, treasury: &Address) {
     .publish(env);
 }
 
+/// Emitted once by the constructor, when the Manager deploys the contract
+/// in `create_dao`. `admin` is the launch admin.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MetadataInitialized {
@@ -26,6 +30,7 @@ pub struct MetadataInitialized {
     pub admin: Address,
 }
 
+/// Publishes `MetadataInitialized` from the constructor.
 pub fn emit_metadata_initialized(
     env: &Env,
     token: &Address,
@@ -52,6 +57,8 @@ pub struct ProfileUpdated {
     pub profile: String,
 }
 
+/// Publishes `ProfileUpdated` from the constructor (seq 0) and
+/// `update_profile`: the only copy of the profile text.
 pub fn emit_profile_updated(env: &Env, seq: u32, hash: &BytesN<32>, profile: &String) {
     ProfileUpdated {
         seq,
@@ -61,6 +68,9 @@ pub fn emit_profile_updated(env: &Env, seq: u32, hash: &BytesN<32>, profile: &St
     .publish(env);
 }
 
+/// A new property, from `add_properties`, `delete_and_recreate_properties`
+/// or the constructor. `property_id` is its index (ids restart at 0 after a
+/// reset). Items are not emitted; read them with `get_items`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PropertyAdded {
@@ -69,6 +79,8 @@ pub struct PropertyAdded {
     pub name: String,
 }
 
+/// Publishes `PropertyAdded` for each new property (constructor,
+/// `add_properties`, `delete_and_recreate_properties`).
 pub fn emit_property_added(env: &Env, property_id: u32, name: &String) {
     let event = PropertyAdded {
         property_id,
@@ -77,6 +89,9 @@ pub fn emit_property_added(env: &Env, property_id: u32, name: &String) {
     event.publish(env);
 }
 
+/// A token's trait selections, from `on_minted` or `regenerate`.
+/// `selections` is `[num_properties, item_index..]`, as `get_attributes`
+/// returns it. Not emitted for a token minted before any artwork.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SeedGenerated {
@@ -86,6 +101,8 @@ pub struct SeedGenerated {
     pub selections: Vec<u32>,
 }
 
+/// Publishes `SeedGenerated` when `on_minted` or `regenerate` writes a token's
+/// selections.
 pub fn emit_seed_generated(env: &Env, token_id: u32, num_properties: u32, selections: &Vec<u32>) {
     let event = SeedGenerated {
         token_id,
@@ -110,6 +127,8 @@ pub struct SeedsGenerated {
     pub selections: Vec<Vec<u32>>,
 }
 
+/// Publishes one `SeedsGenerated` for the whole range `on_minted_batch`
+/// seeds.
 pub fn emit_seeds_generated(
     env: &Env,
     first_token_id: u32,
@@ -126,6 +145,7 @@ pub fn emit_seeds_generated(
     event.publish(env);
 }
 
+/// The admin changed the image compositor URL (`update_renderer_base`).
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RendererBaseUpdated {
@@ -133,6 +153,7 @@ pub struct RendererBaseUpdated {
     pub new_base: String,
 }
 
+/// Publishes `RendererBaseUpdated` from `update_renderer_base`.
 pub fn emit_renderer_base_updated(env: &Env, old_base: &String, new_base: &String) {
     let event = RendererBaseUpdated {
         old_base: old_base.clone(),
@@ -141,6 +162,9 @@ pub fn emit_renderer_base_updated(env: &Env, old_base: &String, new_base: &Strin
     event.publish(env);
 }
 
+/// The admin cleared every property (`delete_and_recreate_properties`); the
+/// new properties follow as `PropertyAdded` from id 0. Tokens keep their
+/// stored selections.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PropertiesReset {
@@ -148,6 +172,8 @@ pub struct PropertiesReset {
     pub old_num_properties: u32,
 }
 
+/// Publishes `PropertiesReset` when `delete_and_recreate_properties` clears
+/// the properties, before their replacements' `PropertyAdded`.
 pub fn emit_properties_reset(env: &Env, old_num_properties: u32) {
     let event = PropertiesReset { old_num_properties };
     event.publish(env);

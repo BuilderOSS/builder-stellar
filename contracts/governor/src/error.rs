@@ -9,9 +9,10 @@ use soroban_sdk::contracterror;
 pub enum CustomGovernorError {
     /// Queue delay below `MIN_QUEUE_DELAY`
     InvalidQueueDelay = 7501,
-    /// Proposal threshold is zero or exceeds the voting supply
+    /// Proposal threshold is zero or exceeds the voting supply at the
+    /// previous ledger
     InvalidProposalThreshold = 7502,
-    /// Quorum basis points outside 1..=10000
+    /// Quorum basis points outside `1..=common::MAX_QUORUM_BPS` (1 to 5,000)
     InvalidQuorumBps = 7503,
     /// Voting delay below `MIN_VOTING_DELAY`
     InvalidVotingDelay = 7504,
@@ -37,4 +38,19 @@ pub enum CustomGovernorError {
     CommentEmpty = 7514,
     /// Comment body or vote reason exceeds `MAX_PROPOSAL_COMMENT_LENGTH`
     CommentTooLong = 7515,
+    /// A proposal action calls this Governor's `consume`. Only
+    /// `treasury.execute` consumes a proposal, and only the one it runs
+    CannotConsume = 7516,
+    /// The proposal's `mint` and `batch_mint` actions, with its other
+    /// actions, would publish more contract events than one
+    /// `treasury.execute` allows (`common::EXECUTION_EVENT_BUDGET`); split
+    /// them over several proposals
+    MintsTooLarge = 7517,
+    /// The stored data layout differs from the one this code expects: a
+    /// migration is due (anyone may call `migrate`), or the code is older
+    /// than the data
+    StorageVersionMismatch = 7518,
+    /// The description ends with `#proposer=<address>` naming an address
+    /// other than the proposer
+    ProposerMismatch = 7519,
 }

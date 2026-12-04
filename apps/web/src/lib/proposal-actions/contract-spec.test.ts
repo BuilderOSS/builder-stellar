@@ -357,8 +357,37 @@ const FIXTURES: Fixture[] = [
       size: 10,
       max_per_buyer: 2,
       max_sold_per_period: 5,
-      period_secs: 86_400n
+      period_secs: 86_400n,
+      gate: { tag: 'Open', values: undefined }
     }
+  },
+  // Who can join (docs/designs/private-sales.md)
+  {
+    type: 'set-bid-gate',
+    draft: { kind: 'holders', addresses: '', root: '', treeUri: '' },
+    target: 'auction',
+    fn: 'set_gate',
+    expected: { gate: { tag: 'Holders', values: undefined } }
+  },
+  {
+    type: 'set-pool-gate',
+    draft: { kind: 'allowlist', addresses: '', root: 'ab'.repeat(32), treeUri: 'ipfs://bafyinvited', poolId: '3' },
+    target: 'marketplace',
+    fn: 'set_pool_gate',
+    expected: {
+      pool_id: 3,
+      gate: {
+        tag: 'Allowlist',
+        values: [{ root: Buffer.from('ab'.repeat(32), 'hex'), tree_uri: 'ipfs://bafyinvited' }]
+      }
+    }
+  },
+  {
+    type: 'set-resale-gate',
+    draft: { kind: 'open', addresses: '', root: '', treeUri: '' },
+    target: 'marketplace',
+    fn: 'set_resale_gate',
+    expected: { gate: { tag: 'Open', values: undefined } }
   },
   {
     type: 'close-pool',
@@ -401,7 +430,7 @@ const FIXTURES: Fixture[] = [
     draft: { tokenId: '11', maxPrice: '5000000' },
     target: 'marketplace',
     fn: 'buy',
-    expected: { token_id: 11, buyer: config.treasuryContractId, max_price: 5_000_000n }
+    expected: { token_id: 11, buyer: config.treasuryContractId, max_price: 5_000_000n, proof: [] }
   },
   // Tribe identity and artwork
   {
@@ -461,6 +490,13 @@ const FIXTURES: Fixture[] = [
       total: 12,
       assurance: null
     }
+  },
+  {
+    type: 'close-claim-list',
+    draft: { listId: '2', claimsContractId: config.claimsContractId },
+    target: 'claims',
+    fn: 'close_list',
+    expected: { list_id: 2 }
   },
   // Modules
   {
@@ -743,17 +779,19 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
 describe('validators refuse what each contract rejects', () => {
   const U32_OVER = '4294967296';
   const cases: Array<[ProposalActionType, Record<string, unknown>, string, Partial<DaoNetworkConfig>?]> = [
-    // Governor: timings 300..=2_592_000 s, quorum 1..=10_000 bps, threshold at least 1.
+    // Governor: timings 300..=2_592_000 s, quorum 1..=5_000 bps, threshold at least 1.
     ['set-voting-delay', { value: '299' }, 'below the 5 minute floor'],
     ['set-voting-period', { value: '2592001' }, 'above the 30 day cap'],
     ['set-queue-delay', { value: '299' }, 'below the 5 minute floor'],
     ['set-quorum-bps', { value: '0' }, 'zero quorum'],
-    ['set-quorum-bps', { value: '10001' }, 'over 100%'],
+    ['set-quorum-bps', { value: '5001' }, 'over the 50% cap'],
+    ['set-quorum-bps', { value: '10001' }, 'over 100%, far above the 50% cap'],
     ['set-proposal-threshold', { value: '0' }, 'zero threshold'],
-    // Auction: duration 300..=2_592_000 s, time buffer 1..=86_400 s, increment 1..=100%, reserve ≥ 1000 stroops.
+    // Auction: duration 300..=2_592_000 s, time buffer 60..=86_400 s, increment 1..=100%, reserve ≥ 1000 stroops.
     ['set-auction-duration', { value: '299' }, 'below the 5 minute floor'],
     ['set-auction-duration', { value: '2592001' }, 'above the 30 day cap'],
     ['set-auction-time-buffer', { value: '0' }, 'no extension'],
+    ['set-auction-time-buffer', { value: '59' }, 'below the 1 minute floor'],
     ['set-auction-time-buffer', { value: '86401' }, 'over a day'],
     ['set-auction-min-bid-increment', { value: '0' }, 'zero increment'],
     ['set-auction-min-bid-increment', { value: '101' }, 'over 100%'],
@@ -797,6 +835,10 @@ describe('validators refuse what each contract rejects', () => {
     ['open-claim-list', { ...claimList, treeUri: 'https://bafyclaims' }, 'a tree that is not on IPFS'],
     ['open-claim-list', { ...claimList, expiresAt: 1 }, 'a list that already closed'],
     ['open-claim-list', { ...claimList, total: 0 }, 'an empty list'],
+    // ClaimMinter close_list: a list id in u32, on the tribe's own ClaimMinter.
+    ['close-claim-list', { listId: '' }, 'no list chosen'],
+    ['close-claim-list', { listId: U32_OVER }, 'a list id over u32'],
+    ['close-claim-list', { listId: '1', claimsContractId: contract(31) }, 'a list of another claims module'],
     // Manager: slugs of 4..=63 lowercase letters, numbers and single hyphens; one module per kind.
     ['change-dao-slug', { slug: 'owl' }, 'too short'],
     ['change-dao-slug', { slug: 'night-owls' }, 'the current link'],

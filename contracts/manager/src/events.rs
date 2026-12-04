@@ -1,10 +1,13 @@
-//! Event emission functions for the Manager contract.
+//! Manager events and their emission helpers. Every state change the
+//! indexer or a member needs to see is an event; the emitting contract is the
+//! Manager.
 
 use common::modules::ModuleEntry;
 use soroban_sdk::{contractevent, Address, BytesN, Env, String, Symbol, Vec};
 
 use crate::storage::{CurrentImplementations, DaoAddresses, DaoWasmHashes};
 
+/// Emitted by the constructor.
 #[contractevent]
 pub struct ManagerInitialized {
     #[topic]
@@ -13,6 +16,7 @@ pub struct ManagerInitialized {
     pub deployed_ledger: u64,
 }
 
+/// Emitted by `propose_admin`; the handover completes at `accept_admin`.
 #[contractevent]
 pub struct AdminProposed {
     #[topic]
@@ -21,6 +25,7 @@ pub struct AdminProposed {
     pub proposed_admin: Address,
 }
 
+/// Emitted by `accept_admin`.
 #[contractevent]
 pub struct AdminChanged {
     #[topic]
@@ -29,6 +34,7 @@ pub struct AdminChanged {
     pub new_admin: Address,
 }
 
+/// Emitted by `register_implementation`.
 #[contractevent]
 pub struct ImplementationRegistered {
     pub name: String,
@@ -47,6 +53,8 @@ pub struct LatestImplementationSet {
     pub wasm_hash: BytesN<32>,
     pub version: String,
 }
+
+/// Emitted by `approve_upgrade` (once per path: re-approving emits nothing).
 #[contractevent]
 pub struct UpgradeApproved {
     #[topic]
@@ -55,6 +63,31 @@ pub struct UpgradeApproved {
     pub to_hash: BytesN<32>,
     pub approved_ledger: u64,
 }
+
+/// Emitted by `revoke_upgrade`: the path is no longer approved. Approving
+/// it again records a new approval ledger, so its notice starts over.
+#[contractevent]
+pub struct UpgradeApprovalRevoked {
+    #[topic]
+    pub from_hash: BytesN<32>,
+    #[topic]
+    pub to_hash: BytesN<32>,
+    /// The ledger the approval was removed at.
+    pub ledger: u64,
+}
+
+/// Emitted by `recover_claims`, before the failed drive's ClaimMinter moves
+/// from `from_hash` to `to_hash` (the ClaimMinter's own `Upgraded` follows).
+#[contractevent]
+pub struct ClaimsRecovered {
+    #[topic]
+    pub token_address: Address,
+    pub claim_minter: Address,
+    pub from_hash: BytesN<32>,
+    pub to_hash: BytesN<32>,
+}
+
+/// Emitted by `revoke_implementation`.
 #[contractevent]
 pub struct ImplementationRevoked {
     #[topic]
@@ -69,6 +102,9 @@ pub struct VoteSourceApproved {
     pub approved: bool,
     pub name: String,
 }
+
+/// Emitted by `create_dao`: the DAO's addresses, the code it was deployed
+/// from and its requested slug. Creators verify `wasm_hashes` before launch.
 #[contractevent]
 pub struct DaoCreated {
     #[topic]
@@ -93,8 +129,9 @@ pub struct PendingSlugUpdated {
     pub slug: String,
 }
 
-/// Emitted by `launch_dao` when the DAO's slug becomes its unique id (it can
-/// later change by vote, see `SlugChanged`).
+/// Emitted when the DAO's slug becomes its unique id: at launch, or earlier
+/// when `open_assurance` reserves it (it can later change by vote, see
+/// `SlugChanged`, or be freed after a failed drive, see `SlugReleased`).
 #[contractevent]
 pub struct SlugClaimed {
     #[topic]
@@ -102,6 +139,7 @@ pub struct SlugClaimed {
     #[topic]
     pub slug: String,
 }
+/// Emitted by `cancel_pending_admin`.
 #[contractevent]
 pub struct AdminProposalCancelled {
     #[topic]
@@ -109,10 +147,16 @@ pub struct AdminProposalCancelled {
     #[topic]
     pub cancelled_admin: Address,
 }
+/// Emitted by `pause_factory`.
 #[contractevent]
 pub struct FactoryPaused {}
+
+/// Emitted by `unpause_factory`.
 #[contractevent]
 pub struct FactoryUnpaused {}
+
+/// Emitted by `launch_dao` and `launch_when_ready`: every contract is Live
+/// with the Treasury as admin, and the Manager holds no further authority.
 #[contractevent]
 pub struct DaoLaunched {
     #[topic]
@@ -160,6 +204,9 @@ pub struct ModuleCreated {
     pub n: u32,
     pub address: Address,
 }
+
+/// Emitted by `set_current_implementations`: the hashes new DAOs and modules
+/// deploy from.
 #[contractevent]
 pub struct CurrentImplementationsUpdated {
     pub token: BytesN<32>,
@@ -170,6 +217,8 @@ pub struct CurrentImplementationsUpdated {
     pub marketplace: BytesN<32>,
     pub claims: BytesN<32>,
 }
+
+/// Emitted by `upgrade_manager`, before the Manager's code is swapped.
 #[contractevent]
 pub struct ManagerUpgraded {
     #[topic]
@@ -226,6 +275,27 @@ pub fn emit_implementation_revoked(env: &Env, wasm_hash: &BytesN<32>, revoked_le
     .publish(env);
 }
 
+/// `create_dao` deployed an NQG adapter as the DAO's vote source.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NqgVotesDeployed {
+    #[topic]
+    pub token_address: Address,
+    pub adapter: Address,
+    /// The NQG governance contract the adapter copies scores from.
+    pub source: Address,
+    pub wasm_hash: BytesN<32>,
+}
+
+/// `set_current_nqg_votes`: new NQG DAOs get adapters from `wasm_hash`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CurrentNqgVotesUpdated {
+    pub wasm_hash: BytesN<32>,
+}
+
+/// Publishes `VoteSourceApproved` from `approve_vote_source`, when the admin
+/// approves a vote source or withdraws its approval.
 pub fn emit_vote_source_approved(env: &Env, source: &Address, approved: bool, name: &String) {
     VoteSourceApproved {
         source: source.clone(),
@@ -293,7 +363,7 @@ pub fn emit_slug_changed(env: &Env, token_address: &Address, old_slug: &String, 
     .publish(env);
 }
 
-/// Emitted when a DAO's slug is claimed at launch.
+/// Emitted when a DAO's slug is claimed, at launch or when a drive opens.
 pub fn emit_slug_claimed(env: &Env, token_address: &Address, slug: &String) {
     SlugClaimed {
         token_address: token_address.clone(),
@@ -327,6 +397,9 @@ pub fn emit_factory_unpaused(env: &Env) {
     FactoryUnpaused {}.publish(env);
 }
 
+/// Publishes `DaoLaunched` at the end of every launch (`launch_dao`,
+/// `launch_when_ready`), with the DAO's addresses, the launch choices, and its
+/// module registry at launch.
 pub fn emit_dao_launched(
     env: &Env,
     token_address: &Address,
@@ -347,6 +420,8 @@ pub fn emit_dao_launched(
     .publish(env);
 }
 
+/// Publishes `ModuleCreated` from `create_module`, for the `n`th module of
+/// `kind` the Manager deployed for the DAO.
 pub fn emit_module_created(
     env: &Env,
     token_address: &Address,
@@ -438,6 +513,29 @@ pub fn emit_admin_changed(env: &Env, old_admin: &Address, new_admin: &Address) {
     AdminChanged {
         old_admin: old_admin.clone(),
         new_admin: new_admin.clone(),
+    }
+    .publish(env);
+}
+
+pub fn emit_nqg_votes_deployed(
+    env: &Env,
+    token_address: &Address,
+    adapter: &Address,
+    source: &Address,
+    wasm_hash: &BytesN<32>,
+) {
+    NqgVotesDeployed {
+        token_address: token_address.clone(),
+        adapter: adapter.clone(),
+        source: source.clone(),
+        wasm_hash: wasm_hash.clone(),
+    }
+    .publish(env);
+}
+
+pub fn emit_current_nqg_votes_updated(env: &Env, wasm_hash: &BytesN<32>) {
+    CurrentNqgVotesUpdated {
+        wasm_hash: wasm_hash.clone(),
     }
     .publish(env);
 }

@@ -100,7 +100,9 @@ test.describe('W03 create form', { tag: '@matrix' }, () => {
     await setCheckbox(membership, /recover a membership/, false);
     await expect(page.getByText('Your own mix of membership rules, set in Advanced settings below.')).toBeVisible();
     await choose(page, 'Who can hold a membership?', MEMBERSHIP_RULES.open);
-    await expect(reviewRow(page, 'Who can hold one')).toHaveText('Members can sell, give or delegate their tokens freely.');
+    await expect(reviewRow(page, 'Who can hold one')).toHaveText(
+      'Members can sell, give or delegate their tokens freely.'
+    );
 
     // Every voting pace; Super fast is testnet-only and labelled so.
     const voting = page.getByRole('radiogroup', { name: 'How fast should decisions happen?' });
@@ -171,7 +173,9 @@ test.describe('W03 create and deploy', { tag: '@chain' }, () => {
     await expect(reviewRow(page, 'Launch admin')).toHaveText(
       `${wallet.address!.slice(0, 4)}…${wallet.address!.slice(-4)} (you)`
     );
-    await expect(page.getByText('You sign once to create it in Setup. You launch it later, when it’s ready.')).toBeVisible();
+    await expect(
+      page.getByText('You sign once to create it in Setup. You launch it later, when it’s ready.')
+    ).toBeVisible();
     const daoId = await createTribe(page, wallet);
     test.info().annotations.push({ type: 'tribe', description: `auction ${daoId} e2e-w03-auc-${tag}` });
 

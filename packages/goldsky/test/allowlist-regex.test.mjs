@@ -7,6 +7,8 @@
  *     Manager deployed the code;
  *   - a catch-all takes every ModuleRegistered a known DAO Token emitted, so a contract a DAO
  *     registers by vote is indexed under role `module`, whatever kind it was registered as.
+ *   - the NQG vote adapter, which is no registry module, comes from the Manager's
+ *     NqgVotesDeployed into `dao_vote_adapters` (role `nqg_votes`).
  * They key on contract field and kind names with a regexp over raw event data;
  * nothing else ties the two together, so this test does.
  */
@@ -39,7 +41,9 @@ const tables = [...template.matchAll(/^  (dao_\w+):\n    type: dynamic_table\n([
 const keyOf = (pattern) => pattern.match(/"symbol"\\s\*:\\s\*"(\w+)"/)[1];
 const isKindTable = (t) => t.sql.includes("topics LIKE '%module_created%'");
 const isRegistryTable = (t) => t.sql.includes("topics LIKE '%module_registered%'");
-const core = tables.filter((t) => !isKindTable(t) && !isRegistryTable(t));
+const isAdapterTable = (t) => t.sql.includes("topics LIKE '%nqg_votes_deployed%'");
+const core = tables.filter((t) => !isKindTable(t) && !isRegistryTable(t) && !isAdapterTable(t));
+const adapters = tables.filter(isAdapterTable);
 const perKind = tables.filter(isKindTable);
 const catchAll = tables.filter(isRegistryTable);
 const caseBlock = template.match(/CASE\n([\s\S]*?)END AS contract_role/)[1];
@@ -95,7 +99,7 @@ test('a known role means the Manager deployed the module: kind tables read only 
 test('every module table drops a row whose address did not extract', () => {
   // A DaoCreated without a kind has `"val":"void"` there, which the pattern doesn't match;
   // regexp_extract then gives '' or NULL, and `<expr> <> ''` drops both.
-  for (const table of [...perKind, ...catchAll]) {
+  for (const table of [...perKind, ...catchAll, ...adapters]) {
     const select = table.sql.match(/SELECT ([\s\S]*?) AS contract_id/)[1];
     assert.ok(table.sql.includes(`AND ${select} <> ''`), `${table.name} guards its own expression`);
   }
@@ -147,4 +151,29 @@ test('each pattern extracts its address from its event and skips the same key el
     const registered = JSON.stringify({ map: [{ key: { symbol: 'address' }, val: { address: `CREG${kind.toUpperCase()}` } }, { key: { symbol: 'non_voting' }, val: { bool: true } }] });
     assert.equal(registered.match(new RegExp(catchAll[0].patterns[0]))?.[1], `CREG${kind.toUpperCase()}`, `dao_modules ${kind}`);
   }
+});
+
+test('NQG vote adapters come from the Manager\'s NqgVotesDeployed, as role nqg_votes', () => {
+  assert.deepEqual(adapters.map((t) => t.name), ['dao_vote_adapters']);
+  const [table] = adapters;
+  assert.match(table.sql, /WHERE contract_id = '\{\{MANAGER_CONTRACT_ID\}\}'/, 'Manager events only');
+  assert.match(table.sql, /AND in_successful_contract_call/);
+  assert.deepEqual(table.patterns.map(keyOf), ['adapter', 'adapter']);
+  const order = [...caseBlock.matchAll(/dynamic_table_check\('(\w+)'/g)].map((m) => m[1]);
+  assert.match(caseBlock, /dynamic_table_check\('dao_vote_adapters', contract_id\) THEN 'nqg_votes'/);
+  assert.ok(order.indexOf('dao_vote_adapters') < order.indexOf('dao_modules'), 'before the catch-all');
+  assert.match(streamFilter, /OR dynamic_table_check\('dao_vote_adapters', contract_id\)/);
+  // NqgVotesDeployed: topic token_address; data { adapter, source, wasm_hash }, all named here.
+  const event = managerEvents.match(/pub struct NqgVotesDeployed \{([\s\S]*?)\n\}/)[1];
+  assert.match(event, /#\[topic\]\s*pub token_address: Address/);
+  assert.match(event, /pub adapter: Address/);
+  assert.match(event, /pub source: Address/);
+  // The pattern takes the adapter, never the NQG source next to it.
+  const data = JSON.stringify({ map: [
+    { key: { symbol: 'adapter' }, val: { address: 'CADAPTER' } },
+    { key: { symbol: 'source' }, val: { address: 'CNQG' } },
+    { key: { symbol: 'wasm_hash' }, val: { bytes: 'aa' } }
+  ] });
+  assert.equal(data.match(new RegExp(table.patterns[0]))?.[1], 'CADAPTER');
+  assert.equal(JSON.stringify({ map: [{ key: { symbol: 'source' }, val: { address: 'CNQG' } }] }).match(new RegExp(table.patterns[0])), null);
 });

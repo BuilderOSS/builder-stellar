@@ -1,8 +1,8 @@
 'use client';
 
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
-import { RefreshCw, Upload } from 'lucide-react';
-import type { Route } from 'next';
+import { Check, Link2, RefreshCw, Upload } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 import { useSWRConfig } from 'swr';
@@ -14,6 +14,7 @@ import {
   Button,
   ButtonLink,
   Callout,
+  ConfirmAction,
   Disclosure,
   Field,
   FieldLabel,
@@ -26,23 +27,40 @@ import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { formatStroops } from '@/lib/auction-values';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { claimMinterClient } from '@/lib/minter/client';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
 import {
   claimAmountLabel,
+  claimListEndText,
   claimPriceLabel,
   formatClaimDate,
+  freeListsPaused,
+  LIST_PAUSED_MESSAGE,
+  listForProof,
   listPhase,
   nextClaimCount,
   remainingAllocation
 } from '@/lib/minter/display';
-import { claimFetch, useClaimHistory, useCurrentClaims } from '@/lib/minter/hooks';
+import { driveCodeText, useDriveCode } from '@/lib/minter/drive-code';
+import {
+  claimFetch,
+  useClaimHistory,
+  useClaimMinterCanCloseLists,
+  useCurrentClaims,
+  useOpenClaimLists
+} from '@/lib/minter/hooks';
 import { assertPreparedIdentity } from '@/lib/minter/identity';
+import { inviteHref, readInvite } from '@/lib/minter/invite';
 import { MAX_CLAIM_PER_CALL } from '@/lib/minter/limits';
 import { parseProofFile, verifyClaimProof } from '@/lib/minter/proof';
+import { isClaimRefreshKey } from '@/lib/minter/refresh';
 import { assertClaimEnvelope } from '@/lib/minter/transaction';
 import type { ClaimAction, ClaimListView, ClaimState, PreparedClaim } from '@/lib/minter/types';
+import { ACTION_SOURCES } from '@/lib/proposal-actions/action-request';
+import { getActionHandler } from '@/lib/proposal-actions/registry';
+import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { withArchivedRestore } from '@/lib/restore-archived-client';
 import { assertHolderSignedEnvelope, assertHolderWallet } from '@/lib/token-holder/transaction';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
@@ -52,6 +70,7 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import { ClaimListDraftForm } from './allocation-draft';
 import styles from './claims-styles';
+import { FounderSupply } from './founder-supply';
 
 type Entry = { amount: string; proof: string[] };
 type Review = { action: ClaimAction; prepared: PreparedClaim; list: ClaimListView };
@@ -77,9 +96,17 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   const current = useCurrentClaims(config.tokenContractId, address);
   const [page, setPage] = useState(0);
   const history = useClaimHistory(config.tokenContractId, page);
+  // Closing a list early needs a ClaimMinter release after 0.5.0 (`close_list`).
+  const canCloseLists = useClaimMinterCanCloseLists(config, admin).data === true;
+  const indexedLists = useOpenClaimLists(config.tokenContractId, Boolean(config.claimsContractId));
+  const { propose: proposeAction } = useProposeAction();
   const { mutate } = useSWRConfig();
   const tx = useTransactionFeedback(config.name);
-  const [proofText, setProofText] = useState('');
+  // An invitation link (`?list=…&proof=…`, see lib/minter/invite.ts) opens the page ready to claim.
+  const searchParams = useSearchParams();
+  const invite = admin ? null : readInvite(searchParams);
+  const [proofText, setProofText] = useState(() => (invite?.entry ? JSON.stringify(invite.entry) : ''));
+  const [proofOpen, setProofOpen] = useState(Boolean(invite?.entry));
   const proofInput = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,6 +115,14 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   const lock = useRef(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const data = current.data;
+  // The code holding a drive's payments, shown before anyone pays (the drive freezes it until launch).
+  const driveOpen = Boolean(data && !data.live && data.lists.some((list) => list.assurance));
+  const driveCode = useDriveCode(config, data?.claimsContractId, driveOpen);
+  // During the drive a ClaimMinter with the freeze takes claims only on the drive; free lists reopen
+  // at launch (`ListsFrozen`). One on 0.6.0 code has no freeze, so lists count as paused only once a
+  // claim here has been refused with `ListsFrozen`.
+  const [frozenSeen, setFrozenSeen] = useState(false);
+  const paused = Boolean(data && freeListsPaused(data, config.treasuryContractId, frozenSeen));
   const signedIn = Boolean(
     !current.error &&
     !current.isLoading &&
@@ -105,17 +140,10 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     if (review) reviewHeading.current?.focus();
   }, [review]);
-  const base = `/dao/${encodeURIComponent(routeId)}`;
   const api = `/api/dao/${encodeURIComponent(config.tokenContractId)}/claims`;
 
   async function refreshAll() {
-    await mutate(
-      (key) =>
-        Array.isArray(key) &&
-        ['minter', 'member-directory', 'token-holder'].includes(key[0]) &&
-        key[1] === DEPLOYMENT_ID &&
-        key[2] === config.tokenContractId
-    );
+    await mutate((key) => isClaimRefreshKey(key, DEPLOYMENT_ID, config.tokenContractId));
   }
 
   /** Simulate a claim of the next batch of this entry on the server, then check it before showing it. */
@@ -126,7 +154,8 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     setReview(null);
     setMessage('Checking the list and preparing your claim…');
     try {
-      if (listPhase(list) !== 'open') throw new Error('This list is not taking claims.');
+      if (listPhase(list, undefined, paused) === 'paused') throw new Error(LIST_PAUSED_MESSAGE);
+      if (listPhase(list, undefined, paused) !== 'open') throw new Error('This list is not taking claims.');
       if (!verifyClaimProof(address, entry.amount, entry.proof, list.root))
         throw new Error(
           'This proof doesn’t match your account, amount or the list. Ask the person who manages the list for a new one.'
@@ -159,6 +188,8 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       setReview({ action, prepared, list });
       setMessage('Checks passed. Nothing is signed or sent yet.');
     } catch (error) {
+      // The ClaimMinter refused with `ListsFrozen`: its free lists are paused until launch.
+      if (error instanceof Error && error.message === LIST_PAUSED_MESSAGE) setFrozenSeen(true);
       setMessage(error instanceof Error ? error.message : "We couldn't prepare your claim.");
     } finally {
       lock.current = false;
@@ -171,10 +202,12 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     if (!data || !address) return;
     try {
       const entry = parseProofFile(proofText);
-      const list = data.lists.find(
-        (item) => listPhase(item) === 'open' && verifyClaimProof(address, entry.amount, entry.proof, item.root)
+      const list = listForProof(
+        data.lists,
+        (item) => verifyClaimProof(address, entry.amount, entry.proof, item.root),
+        paused
       );
-      if (!list) throw new Error('This proof matches none of the open lists for your account.');
+      if (typeof list === 'string') throw new Error(list);
       void prepare(list, entry);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Invalid proof file.');
@@ -204,7 +237,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         again.root !== list.root ||
         again.price !== list.price ||
         again.claimed !== list.claimed ||
-        listPhase(again) !== 'open'
+        listPhase(again, undefined, freeListsPaused(latest, config.treasuryContractId, frozenSeen)) !== 'open'
       )
         throw new Error('The list or your claims changed. Refresh and try again.');
       const unsigned = TransactionBuilder.fromXDR(prepared.xdr, config.passphrase);
@@ -279,7 +312,45 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     );
   }
 
-  const openLists = data?.lists.filter((list) => listPhase(list) === 'open') ?? [];
+  /**
+   * Close a list early: by proposal once the tribe is Live; in Setup the launch admin signs it. The
+   * launch drive can't be closed before launch (its refunds and release depend on it).
+   */
+  function closeList(list: ClaimListView) {
+    if (!data?.claimsContractId || !address) return;
+    const name = list.assurance ? 'the launch drive' : `claim list ${list.listId + 1}`;
+    if (data.live) {
+      const handler = getActionHandler('close-claim-list');
+      const draft = { listId: String(list.listId), claimsContractId: data.claimsContractId };
+      const context = { config, session: { address, kit: null } };
+      const left = Math.max(0, list.total - list.minted);
+      const result = proposeAction({
+        actions: [handler.serialize(draft, context)],
+        source: ACTION_SOURCES.claims,
+        note: `Close ${name} now. Claims on it stop, and its ${left.toLocaleString()} unclaimed ${left === 1 ? 'token' : 'tokens'} can no longer be minted from it.`
+      });
+      if (result.outcome === 'invalid') setMessage(result.message);
+      return;
+    }
+    const client = claimMinterClient(walletClientOptions(config, address, data.claimsContractId));
+    void direct(`Close ${name}`, async () =>
+      sendAndConfirm(await client.close_list({ list_id: list.listId }), config.rpcUrl)
+    );
+  }
+
+  /** Who can close this list from here, and how; null when nobody can. */
+  function closeMode(list: ClaimListView): 'proposal' | 'direct' | null {
+    if (!admin || !canCloseLists || !data?.claimsContractId || listPhase(list) !== 'open') return null;
+    if (data.live) return canManage && signedIn ? 'proposal' : null;
+    return !list.assurance && signedIn && data.admin === address ? 'direct' : null;
+  }
+
+  const setupListIds = new Set(
+    (indexedLists.data?.lists ?? [])
+      .filter((list) => list.openedInSetup && !list.isAssurance)
+      .map((list) => list.listId)
+  );
+  const openLists = data?.lists.filter((list) => listPhase(list, undefined, paused) === 'open') ?? [];
 
   return (
     <div className={styles.surface}>
@@ -293,11 +364,11 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </p>
         <div className={styles.row}>
           {admin ? (
-            <ButtonLink href={`${base}/claims` as Route} variant="secondary" size="sm">
+            <ButtonLink href={daoRoute(routeId, 'claims')} variant="secondary" size="sm">
               See the member view
             </ButtonLink>
           ) : canManage ? (
-            <ButtonLink href={`${base}/admin/claims` as Route} variant="secondary" size="sm">
+            <ButtonLink href={daoRoute(routeId, 'admin/claims')} variant="secondary" size="sm">
               {config.status === 'pending' ? 'Manage claim lists' : 'Propose a claim list'}
             </ButtonLink>
           ) : null}
@@ -315,11 +386,21 @@ export function Claims({ admin = false }: { admin?: boolean }) {
             Refresh
           </Button>
         </div>
+        {invite ? <InviteNote invite={invite} state={data} signedIn={signedIn} /> : null}
         {current.isLoading ? <p role="status">Checking what you can claim…</p> : null}
         {current.error ? (
           <Callout variant="error" title="Claims didn't load" description={current.error.message} />
         ) : null}
         {data && !data.claimsContractId ? <Callout variant="info" title="This tribe has no claims module" /> : null}
+        {data?.claimsContractId ? (
+          <FounderSupply
+            daoId={config.tokenContractId}
+            allowance={data.allowance}
+            live={data.live}
+            paused={paused}
+            showError={admin}
+          />
+        ) : null}
         {data && !data.authenticated && !admin ? (
           <p>Connect the wallet that is on a claim list to see your tokens, or to take back a payment.</p>
         ) : null}
@@ -361,11 +442,17 @@ export function Claims({ admin = false }: { admin?: boolean }) {
                 key={list.listId}
                 list={list}
                 state={data}
+                paused={paused}
                 admin={admin}
+                openedInSetup={setupListIds.has(list.listId)}
+                closeMode={closeMode(list)}
+                onCloseList={() => closeList(list)}
                 disabled={!canClaim || busy || Boolean(hash)}
                 onClaim={(entry) => void prepare(list, entry)}
                 onRefund={() => refund(list)}
                 onLaunch={launch}
+                driveCode={driveCode}
+                inviteLink={admin ? inviteHref(daoRoute(routeId, 'claims'), { listId: list.listId }) : null}
               />
             ))}
           </div>
@@ -401,6 +488,9 @@ export function Claims({ admin = false }: { admin?: boolean }) {
               Your allocation is {review.prepared.leafAmount} tokens. One claim mints at most {MAX_CLAIM_PER_CALL};
               claim again for the rest.
             </p>
+          ) : null}
+          {review.list.assurance && !data?.live && BigInt(review.prepared.cost) > 0n ? (
+            <DriveCodeNote driveCode={driveCode} />
           ) : null}
           <Disclosure title="Technical details">
             <p>
@@ -442,9 +532,9 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </section>
       ) : null}
 
-      {!admin && openLists.length ? (
+      {!admin && (openLists.length || invite?.entry) ? (
         <section className={styles.panel}>
-          <Disclosure title="Have a proof file instead?">
+          <Disclosure title="Have a proof file instead?" open={proofOpen} onOpenChange={setProofOpen}>
             <p>
               If a claim list can&apos;t be loaded, the organizer can give you a small proof file with your amount. We
               check it against the open lists before you sign.
@@ -565,42 +655,89 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   );
 }
 
+type DriveCodeQuery = ReturnType<typeof useDriveCode>;
+
+/** Which code holds a launch drive's payments, with its hash to check against the release. */
+function DriveCodeNote({ driveCode }: { driveCode: DriveCodeQuery }) {
+  const code = driveCode.data;
+  return (
+    <div>
+      <p className={code && code.standing !== 'current' && code.standing !== 'latest' ? undefined : styles.muted}>
+        {driveCodeText(code, Boolean(driveCode.error) || (driveCode.data === null && !driveCode.isLoading))}
+      </p>
+      {code ? (
+        <Address value={code.hash} label="Claims code hash" compact explorerUrl="" copyLabel="Copy code hash" />
+      ) : null}
+    </div>
+  );
+}
+
 /** One list: its terms, a launch drive's progress, and what the connected wallet can do on it. */
 function ClaimListCard({
   list,
   state,
+  paused,
   admin,
+  openedInSetup,
+  closeMode,
+  onCloseList,
   disabled,
   onClaim,
   onRefund,
-  onLaunch
+  onLaunch,
+  driveCode,
+  inviteLink
 }: {
   list: ClaimListView;
   state: ClaimState;
+  /** Free lists are paused for the drive: the ClaimMinter refused a claim with `ListsFrozen`. */
+  paused: boolean;
   admin: boolean;
+  /** A free list opened in Setup: what is left on it is founder supply. */
+  openedInSetup: boolean;
+  closeMode: 'proposal' | 'direct' | null;
+  onCloseList: () => void;
   disabled: boolean;
   onClaim: (entry: Entry) => void;
   onRefund: () => void;
   onLaunch: () => void;
+  driveCode: DriveCodeQuery;
+  /** Admin view: the invitation link to this list (path and query on this host). */
+  inviteLink: string | null;
 }) {
   const { daoConfig: config } = useDaoContext();
-  const phase = listPhase(list);
+  const phase = listPhase(list, undefined, paused);
   const entry = list.claimList.status === 'verified' ? list.claimList.entry : null;
   const next = nextClaimCount(list);
   const escrowed = BigInt(list.escrowed ?? 0);
   const drive = list.assurance;
+  const left = Math.max(0, list.total - list.minted);
   return (
     <section className={styles.panel} aria-label={listName(list)}>
       <div className={styles.row}>
         <h2>{listName(list)}</h2>
         <Badge tone={phase === 'open' ? 'live' : phase === 'failed' ? 'danger' : 'neutral'}>
-          {phase === 'open' ? 'Open' : phase === 'expired' ? 'Closed' : phase === 'full' ? 'All claimed' : 'Failed'}
+          {phase === 'open'
+            ? 'Open'
+            : phase === 'paused'
+              ? 'Paused'
+              : phase === 'expired'
+                ? 'Closed'
+                : phase === 'full'
+                  ? 'All claimed'
+                  : 'Failed'}
         </Badge>
       </div>
+      {phase === 'paused' ? (
+        <p className={styles.muted}>
+          Paused during the launch drive, so the drive&apos;s tokens go only to the people it lists. Claims reopen when
+          the tribe launches, until the list closes.
+        </p>
+      ) : null}
       <p>
         {claimPriceLabel(config.name, list)} · {list.minted.toLocaleString()} of {list.total.toLocaleString()} tokens
-        claimed by {list.claimers.toLocaleString()} {list.claimers === 1 ? 'person' : 'people'} · closes{' '}
-        {formatClaimDate(list.expiresAt)}
+        claimed by {list.claimers.toLocaleString()} {list.claimers === 1 ? 'person' : 'people'} ·{' '}
+        {claimListEndText(list.expiresAt)}
       </p>
       {drive ? (
         <>
@@ -612,8 +749,11 @@ function ClaimListCard({
                 ? state.live
                   ? 'Enough people claimed and the tribe launched.'
                   : 'Enough people have claimed. Anyone can launch the tribe now.'
-                : `${list.claimers.toLocaleString()} of ${drive.thresholdClaimers.toLocaleString()} people needed by ${formatClaimDate(drive.deadline)}. Payments are held until launch.`}
+                : `${list.claimers.toLocaleString()} of ${drive.thresholdClaimers.toLocaleString()} people needed${
+                    formatClaimDate(drive.deadline) ? ` by ${formatClaimDate(drive.deadline)}` : ', with no deadline'
+                  }. Payments are held until launch.`}
           </p>
+          {!state.live && drive.state !== 'failed' ? <DriveCodeNote driveCode={driveCode} /> : null}
           {drive.state === 'met' && !state.live ? (
             <>
               <p>
@@ -669,6 +809,35 @@ function ClaimListCard({
       ) : !admin && phase === 'failed' && BigInt(list.price) > 0n && (list.claimed ?? 0) > 0 ? (
         <p className={styles.muted}>Your payment has been returned.</p>
       ) : null}
+      {openedInSetup && (phase === 'open' || phase === 'paused') && left > 0 ? (
+        <p className={styles.muted}>
+          Opened during setup: its {left.toLocaleString()} unclaimed {left === 1 ? 'token is' : 'tokens are'} founder
+          supply, not yet in the token supply.
+        </p>
+      ) : null}
+      {closeMode === 'proposal' ? (
+        <div>
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={onCloseList}>
+            Close in proposal
+          </Button>
+        </div>
+      ) : closeMode === 'direct' ? (
+        <div>
+          <ConfirmAction
+            trigger={
+              <Button variant="secondary" size="sm" disabled={disabled}>
+                Close this list
+              </Button>
+            }
+            title={`Close ${listName(list).toLowerCase()}?`}
+            description={`Claims on this list stop now. Its ${left.toLocaleString()} unclaimed ${left === 1 ? 'token' : 'tokens'} can no longer be minted from it, and the list cannot be opened again.`}
+            confirmLabel="Close the list"
+            onConfirm={onCloseList}
+            busy={disabled}
+          />
+        </div>
+      ) : null}
+      {inviteLink && phase === 'open' ? <CopyInviteLink path={inviteLink} /> : null}
       {drive ? <ReleaseSlug disabled={disabled} /> : null}
       <Disclosure title="List details">
         <p className={styles.address}>Root: {list.root}</p>
@@ -676,5 +845,75 @@ function ClaimListCard({
         <Address value={list.asset} label="Payment asset" />
       </Disclosure>
     </section>
+  );
+}
+
+/** What an invitation link says on the claims page: which list, and what to do first. */
+function InviteNote({
+  invite,
+  state,
+  signedIn
+}: {
+  invite: NonNullable<ReturnType<typeof readInvite>>;
+  state: ClaimState | undefined;
+  signedIn: boolean;
+}) {
+  if (invite.error)
+    return <Callout variant="warning" title="This invitation link is damaged" description={invite.error} />;
+  const list = invite.listId === null ? null : state?.lists.find((item) => item.listId === invite.listId);
+  const anyOpen = Boolean(state?.lists.some((item) => listPhase(item) === 'open'));
+  if (state && !anyOpen)
+    return (
+      <Callout
+        variant="info"
+        title="You have an invitation"
+        description="No claim list is open yet. Keep this link, and open it again once the tribe opens its list."
+      />
+    );
+  const where = list ? listName(list).toLowerCase() : 'a claim list';
+  return (
+    <Callout
+      variant="info"
+      title="You have an invitation"
+      description={
+        signedIn
+          ? invite.entry
+            ? `Your proof is filled in below. Check it to claim from ${where}.`
+            : `Claim your tokens from ${where} below.`
+          : `Connect the wallet this invitation was made for. Then claim your tokens from ${where}.`
+      }
+    />
+  );
+}
+
+/** Admin view: copy the link that opens this list's claims page for an invitee. */
+function CopyInviteLink({ path }: { path: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const link = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = setTimeout(() => setState('idle'), 2_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  async function copy() {
+    try {
+      // Unavailable outside a secure context, and the browser can refuse it.
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(link);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+  }
+  return (
+    <div className={styles.row}>
+      <Button variant="secondary" size="sm" onClick={() => void copy()}>
+        {state === 'copied' ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+        Copy invitation link
+      </Button>
+      <span role="status" className={styles.muted}>
+        {state === 'copied' ? 'Link copied.' : state === 'failed' ? `Couldn't copy. The link is ${link}` : ''}
+      </span>
+    </div>
   );
 }

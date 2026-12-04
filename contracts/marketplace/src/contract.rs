@@ -2,11 +2,12 @@
 
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractimpl, panic_with_error, vec, Address, BytesN, Env, IntoVal, String, Symbol,
-    Val, Vec,
+    contract, contractimpl, panic_with_error, vec, Address, BytesN, Env, Executable, IntoVal,
+    String, Symbol, Val, Vec,
 };
 
 use common::clients::NftClient;
+use common::gate::{GateRefusal, SaleGate};
 use common::modules::RenewalPage;
 use soroban_sdk::token::TokenClient;
 
@@ -16,13 +17,27 @@ use crate::{
     storage::{self, *},
 };
 
+/// A DAO's market for its membership tokens: escrowed secondary listings
+/// and quick-buy pools of new tokens. See the crate documentation.
 #[contract]
 pub struct MarketplaceContract;
 
 #[contractimpl]
 impl MarketplaceContract {
+    /// Deploy-time setup, run once by the Manager at `create_dao` or
+    /// `create_module`. Starts paused and in Setup.
+    ///
+    /// * `token` - the DAO's membership token
     /// * `admin` - setup-phase admin of the parameter setters (the launch admin);
     ///   becomes the Treasury at launch
+    /// * `treasury` - receives fees and pool sales
+    /// * `payment_asset` - asset of new listings, a Stellar Asset Contract
+    ///   (`NotStellarAsset`)
+    /// * `manager`, `current_hash` - upgrade approvals and the running hash
+    /// * `default_secondary_fee_bps` - fee on secondary sales, at most
+    ///   `MAX_FEE_BPS` (`InvalidFee`)
+    ///
+    /// Emits `MarketplaceInitialized`.
     pub fn __constructor(
         e: &Env,
         token: Address,
@@ -36,6 +51,7 @@ impl MarketplaceContract {
         if default_secondary_fee_bps > MAX_FEE_BPS {
             panic_with_error!(e, MarketplaceError::InvalidFee);
         }
+        Self::require_stellar_asset(e, &payment_asset);
         storage::set_config(
             e,
             &MarketplaceConfig {
@@ -43,10 +59,11 @@ impl MarketplaceContract {
                 treasury: treasury.clone(),
                 payment_asset: payment_asset.clone(),
                 default_secondary_fee_bps,
-                manager,
+                manager: manager.clone(),
                 paused: true,
             },
         );
+        storage::set_manager(e, &manager);
         common::admin::init(e, &admin);
         common::upgrade::init(e, &current_hash, STORAGE_VERSION);
         emit_marketplace_initialized(
@@ -59,10 +76,14 @@ impl MarketplaceContract {
         );
     }
 
+    /// The configuration: wiring, payment asset, default fee, and pause state
+    /// (read-only).
     pub fn get_config(e: &Env) -> MarketplaceConfig {
         storage::get_config(e)
     }
 
+    /// The live listing of `token_id`, if any (read-only; an expired listing
+    /// stays until `expire`).
     pub fn get_listing(e: &Env, token_id: u32) -> Option<Listing> {
         storage::get_listing(e, token_id)
     }
@@ -76,6 +97,7 @@ impl MarketplaceContract {
     /// recorded at `create_dao` before calling. A second call panics with
     /// `AlreadyLive`.
     pub fn launch(e: &Env, treasury: Address, open: bool) {
+        Self::require_current_layout(e);
         let mut config = Self::get_config(e);
         config.manager.require_auth();
         common::lifecycle::mark_live(e);
@@ -106,6 +128,7 @@ impl MarketplaceContract {
     /// module stays in Setup, so its setters and upgrades are frozen until
     /// launch. Panics `AlreadyLive` once launched.
     pub fn handoff(e: &Env, treasury: Address) {
+        Self::require_current_layout(e);
         let config = Self::get_config(e);
         config.manager.require_auth();
         common::lifecycle::require_setup(e);
@@ -116,30 +139,34 @@ impl MarketplaceContract {
         common::ttl::extend_instance(e);
     }
 
-    /// The configured payment asset (`DaoModule::payment_asset`).
+    /// The configured payment asset (`DaoModule::payment_asset`; read-only).
+    /// The Manager compares it with the asset recorded at `create_dao`
+    /// before launch.
     pub fn payment_asset(e: &Env) -> Address {
         Self::get_config(e).payment_asset
     }
 
     /// DAO-owned keys for the renewal sweep (`DaoModule::renewal_keys`).
     ///
-    /// The key space is `Listing(0..minted)`, then for each open pool its
-    /// `Pool(id)` and `PoolStock(id, 0..pages)` (a 100-token pool is 3 pages,
-    /// eng review R8). The bounds come from instance storage only, so the
-    /// page answers even when the entries have archived. Most listing slots
-    /// hold nothing; the sweep renews only what it finds. `PoolBuyer` counts
-    /// are the buyers' (holder class). The balances held are the escrowed and
-    /// stocked tokens and the payment assets (a listing created before
-    /// `set_payment_asset` may be priced in an older one; the sweep reads
-    /// those from the listings it finds).
+    /// Keys: `Listing(0..minted)`, then per open pool `Pool(id)`,
+    /// `PoolStock(id, 0..pages)` and `PoolGate(id)`. Bounds come from
+    /// instance storage only, so the page answers even when entries have
+    /// archived; no listing entry is read. Every listing slot is listed,
+    /// expired or not; a listing lasts at most 180 days, and `expire` or
+    /// `cancel` deletes it. `PoolBuyer` counts are the buyers'.
+    ///
+    /// The Marketplace holds only membership tokens (escrow and pool stock):
+    /// buyers pay the Treasury and seller directly. The payment asset is
+    /// reported too; with no balance here, nothing is renewed for it.
     pub fn renewal_keys(e: &Env, cursor: u32, limit: u32) -> RenewalPage {
         let config = Self::get_config(e);
         let minted = NftClient::new(e, &config.token).minted();
         let slots = storage::open_pools(e);
-        // Pool `p`'s keys: `Pool(p)` then `PoolStock(p, 0..pages)`.
+        // Pool `p`'s keys: `Pool(p)`, `PoolStock(p, 0..pages)`, then
+        // `PoolGate(p)` (absent for an ungated pool).
         let mut spans: Vec<(u32, u32)> = Vec::new(e);
         for slot in slots.iter() {
-            spans.push_back((slot.pool_id, 1 + slot.pages));
+            spans.push_back((slot.pool_id, 2 + slot.pages));
         }
         let pool_keys: u32 = spans.iter().map(|(_, span)| span).sum();
         let total = minted.saturating_add(pool_keys);
@@ -147,6 +174,8 @@ impl MarketplaceContract {
         let mut keys: Vec<(Val, bool)> = Vec::new(e);
         for at in cursor..end {
             let key: Val = if at < minted {
+                // Every slot, without reading it: the page touches instance
+                // storage only. `expire` deletes an expired listing.
                 common::ns(e, DataKey::Listing(at)).into_val(e)
             } else {
                 let mut offset = at - minted;
@@ -155,6 +184,8 @@ impl MarketplaceContract {
                     if offset < span {
                         key = Some(if offset == 0 {
                             common::ns(e, DataKey::Pool(pool_id)).into_val(e)
+                        } else if offset == span - 1 {
+                            common::ns(e, DataKey::PoolGate(pool_id)).into_val(e)
                         } else {
                             common::ns(e, DataKey::PoolStock(pool_id, offset - 1)).into_val(e)
                         });
@@ -166,8 +197,10 @@ impl MarketplaceContract {
             };
             keys.push_back((key, true));
         }
-        // Pool payments go straight to the Treasury, so the only balances
-        // held here are the token (escrow and stock) and the listing asset.
+        // Every payment goes straight from the buyer to the Treasury or the
+        // seller, so the only balance held here is the token (escrow and
+        // stock). The payment asset is reported too; the sweep renews only
+        // balance entries that exist, and this contract has none for it.
         RenewalPage {
             keys,
             assets: vec![e, config.token, config.payment_asset],
@@ -188,12 +221,20 @@ impl MarketplaceContract {
     //       │
     //   close_pool() ──► release_mint_allowance(unstocked) ; sweep_pool() ×k ──► unsold to Treasury
 
-    /// Open a pool of `size` tokens (the Treasury, by proposal, once Live).
+    /// Open a pool of `size` tokens (the Treasury, by proposal, once Live;
+    /// refused while paused).
     ///
-    /// The pool reserves `size` of the Marketplace's mint allowance for
-    /// itself: the allowance not reserved by other open pools must cover it
+    /// Buyers pay `price` of `asset`, a Stellar Asset Contract
+    /// (`NotStellarAsset`), until `expires_at`. Each buyer may buy at most
+    /// `max_per_buyer`, and the pool sells at most `max_sold_per_period` per
+    /// `period_secs` (`InvalidPool` if any of these is zero). The pool
+    /// reserves `size` of the Marketplace's mint allowance for itself: the
+    /// allowance not reserved by other open pools must cover it
     /// (`AllowanceNotReserved`), so closing one pool never starves another.
-    /// Returns the pool id.
+    /// At most `MAX_OPEN_POOLS` are open (`TooManyPools`). `gate` says who
+    /// may buy (`InvalidGate` for a malformed allowlist). Emits `PoolOpened`,
+    /// then `PoolGateChanged` when the gate is not Open, and returns the pool
+    /// id.
     #[allow(clippy::too_many_arguments)]
     pub fn open_pool(
         e: &Env,
@@ -204,10 +245,12 @@ impl MarketplaceContract {
         max_per_buyer: u32,
         max_sold_per_period: u32,
         period_secs: u64,
+        gate: SaleGate,
     ) -> u32 {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         common::lifecycle::require_live(e);
-        let (config, _) = Self::require_admin(e);
+        let (config, admin) = Self::require_admin(e);
         if config.paused {
             panic_with_error!(e, MarketplaceError::Paused);
         }
@@ -221,6 +264,8 @@ impl MarketplaceContract {
         if size == 0 || max_per_buyer == 0 || max_sold_per_period == 0 || period_secs == 0 {
             panic_with_error!(e, MarketplaceError::InvalidPool);
         }
+        Self::require_valid_gate(e, &gate);
+        Self::require_stellar_asset(e, &asset);
         let mut slots = storage::open_pools(e);
         if slots.len() >= MAX_OPEN_POOLS {
             panic_with_error!(e, MarketplaceError::TooManyPools);
@@ -266,13 +311,63 @@ impl MarketplaceContract {
             period_secs,
         }
         .publish(e);
+        if !gate.is_open() {
+            storage::set_pool_gate(e, pool_id, &gate);
+            events::emit_pool_gate_changed(e, pool_id, &gate, &admin);
+        }
         pool_id
+    }
+
+    /// Change who may buy from an open pool (the Treasury, by proposal):
+    /// `Open`, `Holders` (a wallet holding a token), or an `Allowlist` of
+    /// `(address, 1)` leaves with its published `ipfs://` tree (`InvalidGate`
+    /// for a zero root or a bad URI). `PoolClosed` once the pool is closed or
+    /// expired. Applies to the next purchase. Emits `PoolGateChanged`.
+    pub fn set_pool_gate(e: &Env, pool_id: u32, gate: SaleGate) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let (_, admin) = Self::require_admin(e);
+        let pool = Self::load_pool(e, pool_id);
+        if pool.closed || e.ledger().timestamp() >= pool.expires_at {
+            panic_with_error!(e, MarketplaceError::PoolClosed);
+        }
+        Self::require_valid_gate(e, &gate);
+        storage::set_pool_gate(e, pool_id, &gate);
+        events::emit_pool_gate_changed(e, pool_id, &gate, &admin);
+    }
+
+    /// Who may buy from pool `pool_id` (`Open` when it has no gate).
+    pub fn pool_gate(e: &Env, pool_id: u32) -> SaleGate {
+        storage::pool_gate(e, pool_id)
+    }
+
+    /// Change who may buy a resale (the admin: the launch admin in Setup,
+    /// the Treasury by proposal once Live). Kinds and `InvalidGate` as in
+    /// `set_pool_gate`. Listings already in escrow follow the new gate. On a
+    /// locked DAO whose Marketplace is a transfer agent, a gate other than
+    /// Open is what lets members list (see `list`). Emits
+    /// `ResaleGateChanged`.
+    pub fn set_resale_gate(e: &Env, gate: SaleGate) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let (_, admin) = Self::require_admin(e);
+        Self::require_valid_gate(e, &gate);
+        storage::set_resale_gate(e, &gate);
+        events::emit_resale_gate_changed(e, &gate, &admin);
+    }
+
+    /// Who may buy a resale (`Open` until a gate is set).
+    pub fn resale_gate(e: &Env) -> SaleGate {
+        storage::resale_gate(e)
     }
 
     /// Mint the pool's next chunk (at most `common::MAX_RESTOCK`) into this
     /// contract's custody and append the ids to its stock pages. Anyone may
-    /// call it until the pool closes or expires. Returns how many it minted.
+    /// call it until the pool closes or expires (`PoolClosed`) or has stocked
+    /// its size (`PoolFullyStocked`); it spends this contract's allowance.
+    /// Emits `PoolRestocked` and returns how many it minted.
     pub fn restock(e: &Env, pool_id: u32) -> u32 {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         common::lifecycle::require_live(e);
         let config = Self::get_config(e);
@@ -327,11 +422,15 @@ impl MarketplaceContract {
         count
     }
 
-    /// Buy `token_id` from page `page` of a pool: pays the pool price to the
-    /// Treasury and sends the token to `buyer`. Refuses once the pool is
-    /// closed or expired (`PoolClosed`), past the buyer's cap
-    /// (`BuyerLimitReached`) or the period's sales (`PoolRateLimited`), or
-    /// above `max_price` (`PriceAboveMax`).
+    /// Buy `token_id` from page `page` of a pool (`buyer` signs; refused
+    /// while paused): pays the pool price to the Treasury and sends the
+    /// token to `buyer`. Refuses once the pool is closed or expired
+    /// (`PoolClosed`), past the buyer's cap (`BuyerLimitReached`) or the
+    /// period's sales (`PoolRateLimited`), above `max_price`
+    /// (`PriceAboveMax`), when the buyer does not pass the pool's gate
+    /// (`NotAHolder`, `NotOnAllowlist`; `proof` is their allowlist proof,
+    /// empty otherwise), or when the token is not on that page (`NotInPool`).
+    /// Emits `PoolPurchased`.
     pub fn buy_from_pool(
         e: &Env,
         pool_id: u32,
@@ -339,7 +438,9 @@ impl MarketplaceContract {
         token_id: u32,
         buyer: Address,
         max_price: i128,
+        proof: Vec<BytesN<32>>,
     ) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         common::lifecycle::require_live(e);
         let config = Self::get_config(e);
@@ -355,6 +456,13 @@ impl MarketplaceContract {
         if pool.price > max_price {
             panic_with_error!(e, MarketplaceError::PriceAboveMax);
         }
+        Self::require_admitted(
+            e,
+            &storage::pool_gate(e, pool_id),
+            &config.token,
+            &buyer,
+            &proof,
+        );
         let bought = storage::get_bought(e, pool_id, &buyer);
         if bought >= pool.max_per_buyer {
             panic_with_error!(e, MarketplaceError::BuyerLimitReached);
@@ -400,8 +508,9 @@ impl MarketplaceContract {
     /// has expired. Gives the unstocked rest of the pool's reservation back
     /// to the Token (`release_mint_allowance`, which saturates if the
     /// Treasury lowered the allowance meanwhile). Unsold stock stays here
-    /// until `sweep_pool`.
+    /// until `sweep_pool`. Emits `PoolClosed`.
     pub fn close_pool(e: &Env, pool_id: u32) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let config = Self::get_config(e);
         let mut pool = Self::load_pool(e, pool_id);
@@ -432,9 +541,10 @@ impl MarketplaceContract {
 
     /// Return up to `MAX_SWEEP` unsold tokens of a closed pool to the
     /// Treasury, emptying its stock pages from the last. Anyone may call it
-    /// until it returns 0 (pages left). Both holders are non-voting, so no
-    /// votes move.
+    /// until it returns 0 (pages left); `PoolOpen` before `close_pool`. Both
+    /// holders are non-voting, so no votes move. Emits `PoolSwept`.
     pub fn sweep_pool(e: &Env, pool_id: u32) -> u32 {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let config = Self::get_config(e);
         let pool = Self::load_pool(e, pool_id);
@@ -482,6 +592,7 @@ impl MarketplaceContract {
         pages_left
     }
 
+    /// Pool `pool_id`, if it was opened (read-only; kept after it closes).
     pub fn get_pool(e: &Env, pool_id: u32) -> Option<Pool> {
         storage::get_pool(e, pool_id)
     }
@@ -507,13 +618,31 @@ impl MarketplaceContract {
         storage::next_pool_id(e)
     }
 
-    /// List `token_id` (escrowed here until bought, cancelled or expired).
+    /// List `token_id` for `price` until `expires_at` (`seller` signs and
+    /// must own it; Live only; refused while paused). `expires_at` must be
+    /// in the future and at most `MAX_LISTING_DURATION` (180 days) away
+    /// (`InvalidExpiry`); to sell for longer, list again. The token moves into
+    /// this contract's custody until it is bought, cancelled, expired, or
+    /// returned. The seller must first approve the Marketplace for the
+    /// token; in a locked DAO the Token refuses that approval, so no new
+    /// listing can be made, with one exception: when the DAO made this
+    /// Marketplace a transfer agent and its resale gate is not Open, the
+    /// token moves through `agent_transfer` on the seller's signature, with
+    /// no approval (docs/designs/private-sales.md § 5). Emits
+    /// `SecondaryListingCreated`.
     ///
     /// The fee and payment asset in force are captured in the listing.
     /// `max_fee_bps` and `payment_asset` are the terms the seller signed for:
     /// the call fails (`FeeAboveMax` / `PaymentAssetMismatch`) if the current
     /// config is worse, so a fee or asset change landing between signing and
     /// inclusion cannot apply to this listing.
+    ///
+    /// The fee is `price * fee_bps / 10_000`, rounded down, so on a very
+    /// small price it can be zero (for example, a price below 40 base units
+    /// at 250 bps): the seller then receives the whole price. The seller is
+    /// paid in the captured asset at purchase; a seller who cannot receive it
+    /// (no trustline, or an unauthorised one) makes their own listing
+    /// unbuyable until they fix it, or they `cancel` it.
     pub fn list(
         e: &Env,
         token_id: u32,
@@ -523,6 +652,7 @@ impl MarketplaceContract {
         max_fee_bps: u32,
         payment_asset: Address,
     ) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         // Setup-window listings could pin a custom asset/fee past launch.
         common::lifecycle::require_live(e);
@@ -544,26 +674,23 @@ impl MarketplaceContract {
             panic_with_error!(e, MarketplaceError::NotSeller);
         }
 
-        let transfer_args = vec![
+        let this = e.current_contract_address();
+        let args = vec![
             e,
-            e.current_contract_address().into_val(e),
+            this.clone().into_val(e),
             seller.clone().into_val(e),
-            e.current_contract_address().into_val(e),
+            this.clone().into_val(e),
             token_id.into_val(e),
         ];
-        Self::authorize(
-            e,
-            &config.token,
-            "transfer_from",
-            transfer_args,
-            Vec::new(e),
-        );
-        NftClient::new(e, &config.token).transfer_from(
-            &e.current_contract_address(),
-            &seller,
-            &e.current_contract_address(),
-            &token_id,
-        );
+        if Self::lists_as_agent(e, &config.token) {
+            // A locked DAO with a gated resale market: the seller's own
+            // signature on `list` covers the move (docs/designs/private-sales.md § 5).
+            Self::authorize(e, &config.token, "agent_transfer", args, Vec::new(e));
+            NftClient::new(e, &config.token).agent_transfer(&this, &seller, &this, &token_id);
+        } else {
+            Self::authorize(e, &config.token, "transfer_from", args, Vec::new(e));
+            NftClient::new(e, &config.token).transfer_from(&this, &seller, &this, &token_id);
+        }
 
         let listing = Listing {
             seller,
@@ -576,9 +703,20 @@ impl MarketplaceContract {
         events::emit_secondary_created(e, token_id, &listing);
     }
 
-    /// Buy a secondary listing. Rejects (`PriceAboveMax`) if the listing price
-    /// exceeds `max_price`.
-    pub fn buy(e: &Env, token_id: u32, buyer: Address, max_price: i128) {
+    /// Buy a secondary listing (`buyer` signs; refused while paused or once
+    /// the listing expired, `ListingExpired`). Rejects (`PriceAboveMax`) if
+    /// the listing price exceeds `max_price`. The buyer must pass the resale
+    /// gate (`NotAHolder`, `NotOnAllowlist`); `proof` is their allowlist
+    /// proof, empty otherwise. The buyer pays the fee to the
+    /// Treasury and the rest to the seller, in the asset captured at list
+    /// time, and receives the token. Emits `ListingPurchased`.
+    ///
+    /// The fee rounds down (`price * fee_bps / 10_000`) and is zero for a
+    /// tiny price; a zero payment is skipped. Both payments go straight from
+    /// the buyer, so the purchase fails if the seller (or the Treasury)
+    /// cannot receive the asset, for example after removing the trustline.
+    pub fn buy(e: &Env, token_id: u32, buyer: Address, max_price: i128, proof: Vec<BytesN<32>>) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         common::lifecycle::require_live(e);
         let config = Self::get_config(e);
@@ -594,6 +732,7 @@ impl MarketplaceContract {
         if listing.price > max_price {
             panic_with_error!(e, MarketplaceError::PriceAboveMax);
         }
+        Self::require_admitted(e, &storage::resale_gate(e), &config.token, &buyer, &proof);
         let fee = listing
             .price
             .checked_mul(listing.fee_bps as i128)
@@ -632,7 +771,11 @@ impl MarketplaceContract {
         .publish(e);
     }
 
+    /// Cancel a listing and take the token back (`seller` signs and must be
+    /// the listing's seller, `NotSeller`). Works while paused and after
+    /// expiry. Emits `ListingCancelled`.
     pub fn cancel(e: &Env, token_id: u32, seller: Address) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         seller.require_auth();
         let listing = Self::load_listing(e, token_id);
@@ -651,7 +794,11 @@ impl MarketplaceContract {
         ListingCancelled { token_id, seller }.publish(e);
     }
 
+    /// Return an expired listing's token to its seller (anyone may call;
+    /// `ListingActive` before the expiry). Works while paused. Emits
+    /// `ListingExpired`.
     pub fn expire(e: &Env, token_id: u32) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let listing = Self::load_listing(e, token_id);
         if e.ledger().timestamp() < listing.expires_at {
@@ -673,10 +820,87 @@ impl MarketplaceContract {
         .publish(e);
     }
 
+    /// Return a listing's token to its seller and remove the listing, before
+    /// its expiry and without the seller (the admin: the Treasury, by
+    /// proposal; only while paused, `NotPaused`). No payment moves. Emits
+    /// `ListingCancelled`.
+    ///
+    /// This is how the DAO empties the Marketplace's escrow, for example
+    /// before unregistering it, which the Token refuses while the Marketplace
+    /// holds tokens. Without it, one listing with a distant expiry would keep
+    /// the Marketplace registered.
+    ///
+    /// A `token_id` with no listing is skipped: nothing moves and no event is
+    /// emitted. A listing its seller cancelled, or anyone expired, after the
+    /// proposal was drafted therefore cannot make that proposal fail. Once
+    /// the market is paused no listing can be made, so a removal drafted
+    /// after the pause names every listing there will be.
+    pub fn return_listing(e: &Env, token_id: u32) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let (config, _) = Self::require_admin(e);
+        // Pausing first stops new listings and purchases, so the DAO cannot
+        // pull single listings out of an open market.
+        if !config.paused {
+            panic_with_error!(e, MarketplaceError::NotPaused);
+        }
+        let Some(listing) = storage::get_listing(e, token_id) else {
+            return;
+        };
+        storage::remove_listing(e, token_id);
+        Self::token_transfer(
+            e,
+            &config.token,
+            &e.current_contract_address(),
+            &listing.seller,
+            token_id,
+        );
+        ListingCancelled {
+            token_id,
+            seller: listing.seller,
+        }
+        .publish(e);
+    }
+
+    /// Send `token_id`, a membership token this contract holds that no
+    /// listing or pool records, to the Treasury (the admin, while paused,
+    /// `NotPaused`). A listed token is refused (`ListingExists`: use
+    /// `return_listing`), and so is any token while a pool is not yet swept
+    /// empty (`PoolOpen`), because stock pages are not indexed by token. The
+    /// Token's `Transfer` records the move; no marketplace event is emitted.
+    ///
+    /// The Token refuses to unregister the Marketplace while it holds
+    /// tokens. It also refuses a token sent here by anyone but this contract
+    /// (`ModuleCustodyClosed`), so such a token was sent before that rule;
+    /// without this call it would keep the Marketplace registered.
+    pub fn recover_token(e: &Env, token_id: u32) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let (config, _) = Self::require_admin(e);
+        if !config.paused {
+            panic_with_error!(e, MarketplaceError::NotPaused);
+        }
+        // A listed token is the seller's; pool stock is the pool's.
+        if storage::get_listing(e, token_id).is_some() {
+            panic_with_error!(e, MarketplaceError::ListingExists);
+        }
+        if !storage::open_pools(e).is_empty() {
+            panic_with_error!(e, MarketplaceError::PoolOpen);
+        }
+        Self::token_transfer(
+            e,
+            &config.token,
+            &e.current_contract_address(),
+            &config.treasury,
+            token_id,
+        );
+    }
+
     /// Comment on `token_id`'s secondary listings. No active listing is
     /// required, so the thread survives relisting. Anyone may comment, even
     /// while paused. Event-only: emits `ListingCommented`, writes no storage.
     pub fn comment_listing(e: &Env, token_id: u32, body: String, author: Address) {
+        Self::require_current_layout(e);
         author.require_auth();
         Self::check_comment(e, &body);
         ListingCommented {
@@ -687,25 +911,41 @@ impl MarketplaceContract {
         .publish(e);
     }
 
+    /// Pause new listings, purchases, and pools (the admin). Cancel, expire,
+    /// restock, close, and sweep keep working. Emits `MarketplacePaused`.
+    /// Pausing a paused market succeeds and does nothing (no event), so a
+    /// proposal that pauses first never fails on the current state.
     pub fn pause(e: &Env) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let (mut config, admin) = Self::require_admin(e);
+        if config.paused {
+            return;
+        }
         config.paused = true;
         storage::set_config(e, &config);
         MarketplacePaused { changed_by: admin }.publish(e);
     }
 
+    /// Reopen the marketplace (the admin). Emits `MarketplaceUnpaused`.
+    /// Unpausing an open market succeeds and does nothing (no event).
     pub fn unpause(e: &Env) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let (mut config, admin) = Self::require_admin(e);
+        if !config.paused {
+            return;
+        }
         config.paused = false;
         storage::set_config(e, &config);
         MarketplaceUnpaused { changed_by: admin }.publish(e);
     }
 
-    /// Fee applied to new listings (existing listings keep theirs). At most
-    /// `common::MAX_FEE_BPS` (25%).
+    /// Fee applied to new listings (the admin; existing listings keep
+    /// theirs). At most `common::MAX_FEE_BPS` (25%, `InvalidFee`). Emits
+    /// `SecondaryFeeUpdated`.
     pub fn set_secondary_fee_bps(e: &Env, fee_bps: u32) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let (mut config, admin) = Self::require_admin(e);
         if fee_bps > MAX_FEE_BPS {
@@ -720,10 +960,14 @@ impl MarketplaceContract {
         .publish(e);
     }
 
-    /// Asset used by new listings (existing listings keep theirs).
+    /// Asset used by new listings (the admin; existing listings keep
+    /// theirs). It must be a Stellar Asset Contract (`NotStellarAsset`).
+    /// Emits `PaymentAssetUpdated`.
     pub fn set_payment_asset(e: &Env, payment_asset: Address) {
+        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let (mut config, admin) = Self::require_admin(e);
+        Self::require_stellar_asset(e, &payment_asset);
         config.payment_asset = payment_asset.clone();
         storage::set_config(e, &config);
         PaymentAssetUpdated {
@@ -733,18 +977,31 @@ impl MarketplaceContract {
         .publish(e);
     }
 
+    /// Replaces this contract's WASM with `to_hash` (admin only: the launch
+    /// admin in Setup, the Treasury by proposal once live). `from_hash` must
+    /// be the running hash, and the Manager must have approved the
+    /// `from_hash` to `to_hash` step (`common::upgrade::apply`). Reads the
+    /// admin and the Manager from their own keys, never the config, so a
+    /// later config layout cannot block it.
     pub fn upgrade(e: &Env, from_hash: BytesN<32>, to_hash: BytesN<32>) {
-        let (config, _) = Self::require_admin(e);
-        common::upgrade::apply(e, &config.manager, &from_hash, &to_hash);
+        common::admin::require_admin(e);
+        common::upgrade::apply(e, &storage::get_manager(e), &from_hash, &to_hash);
     }
 
-    /// Advance the storage layout after an upgrade (admin only).
+    /// Advance the storage layout after an upgrade (admin only;
+    /// `NothingToMigrate` when already current). Until it runs, every entry
+    /// point that changes state fails `StorageVersionMismatch`. A governance
+    /// upgrade runs `upgrade` and `migrate` in one proposal; the Treasury does
+    /// not depend on this module, so a skipped migration can always be
+    /// completed by proposal. Like `upgrade`, it never decodes the config.
     pub fn migrate(e: &Env) {
-        Self::require_admin(e);
+        common::admin::require_admin(e);
         common::upgrade::migrate(e, STORAGE_VERSION);
     }
 
-    /// Storage-layout version of the data held by this contract.
+    /// Storage-layout version of the data held by this contract. While it
+    /// differs from the code's `STORAGE_VERSION`, every entry point that
+    /// changes state fails `StorageVersionMismatch`.
     pub fn storage_version(e: &Env) -> u32 {
         common::upgrade::storage_version(e)
     }
@@ -754,12 +1011,37 @@ impl MarketplaceContract {
         common::admin::admin(e)
     }
 
+    /// The release version registered in the Manager for the running WASM
+    /// (read-only; `ImplementationNotFound` if the registry has none).
     pub fn version(e: &Env) -> String {
-        common::upgrade::version(e, &Self::get_config(e).manager)
+        common::upgrade::version(e, &storage::get_manager(e))
     }
 
+    /// The running WASM hash (read-only).
     pub fn wasm_hash(e: &Env) -> BytesN<32> {
         common::upgrade::current_hash(e)
+    }
+
+    /// Panics `StorageVersionMismatch` unless the stored data layout is the
+    /// one this code expects, so this code never writes data in a layout it
+    /// does not know. The first check of every entry point that changes
+    /// state; `upgrade`, `migrate` and the views stay outside it.
+    fn require_current_layout(e: &Env) {
+        if !common::upgrade::is_current_layout(e, STORAGE_VERSION) {
+            panic_with_error!(e, MarketplaceError::StorageVersionMismatch);
+        }
+    }
+
+    /// Refuse an asset that is not a Stellar Asset Contract
+    /// (`NotStellarAsset`).
+    ///
+    /// Purchases pay through the asset's `transfer`. A custom contract could
+    /// report a payment that never happened or refuse chosen transfers, so
+    /// only Stellar Asset Contracts, whose behaviour is fixed, are taken.
+    fn require_stellar_asset(e: &Env, asset: &Address) {
+        if !matches!(asset.executable(), Some(Executable::StellarAsset)) {
+            panic_with_error!(e, MarketplaceError::NotStellarAsset);
+        }
     }
 
     /// Require the admin's auth (launch admin in setup, Treasury once live);
@@ -769,6 +1051,45 @@ impl MarketplaceContract {
         (Self::get_config(e), admin)
     }
 
+    /// `InvalidGate` unless `gate` is well formed (an allowlist needs a
+    /// non-zero root and an `ipfs://` tree URI).
+    fn require_valid_gate(e: &Env, gate: &SaleGate) {
+        if !gate.is_valid() {
+            panic_with_error!(e, MarketplaceError::InvalidGate);
+        }
+    }
+
+    /// `NotAHolder` / `NotOnAllowlist` unless `buyer` passes `gate`.
+    fn require_admitted(
+        e: &Env,
+        gate: &SaleGate,
+        token: &Address,
+        buyer: &Address,
+        proof: &Vec<BytesN<32>>,
+    ) {
+        if let Err(refusal) = gate.check(e, token, buyer, proof) {
+            panic_with_error!(
+                e,
+                match refusal {
+                    GateRefusal::NotAHolder => MarketplaceError::NotAHolder,
+                    GateRefusal::NotOnAllowlist => MarketplaceError::NotOnAllowlist,
+                }
+            );
+        }
+    }
+
+    /// Whether `list` escrows through `agent_transfer`: the resale gate is
+    /// not Open, the Token is locked, and this contract is one of its
+    /// transfer agents. The gate is read first, so an open market costs no
+    /// extra Token reads.
+    fn lists_as_agent(e: &Env, token: &Address) -> bool {
+        if storage::resale_gate(e).is_open() {
+            return false;
+        }
+        let nft = NftClient::new(e, token);
+        nft.transfers_locked() && nft.transfer_agents().contains(e.current_contract_address())
+    }
+
     fn check_open_listing(e: &Env, price: i128, expires_at: u64) {
         if Self::get_config(e).paused {
             panic_with_error!(e, MarketplaceError::Paused);
@@ -776,7 +1097,8 @@ impl MarketplaceContract {
         if price <= 0 {
             panic_with_error!(e, MarketplaceError::InvalidPrice);
         }
-        if expires_at <= e.ledger().timestamp() {
+        let now = e.ledger().timestamp();
+        if expires_at <= now || expires_at - now > MAX_LISTING_DURATION {
             panic_with_error!(e, MarketplaceError::InvalidExpiry);
         }
     }
@@ -837,12 +1159,17 @@ impl MarketplaceContract {
         NftClient::new(e, token).transfer(from, to, &token_id);
     }
 
+    /// Move `amount` of `asset` from `from` to `to`; nothing for zero. Every
+    /// caller pays from the buyer, whose own `require_auth` covers the
+    /// transfer, so this contract authorises it only when it is `from`.
     fn payment_transfer(e: &Env, asset: &Address, from: &Address, to: &Address, amount: i128) {
         if amount == 0 {
             return;
         }
-        let args = vec![e, from.into_val(e), to.into_val(e), amount.into_val(e)];
-        Self::authorize(e, asset, "transfer", args, Vec::new(e));
+        if *from == e.current_contract_address() {
+            let args = vec![e, from.into_val(e), to.into_val(e), amount.into_val(e)];
+            Self::authorize(e, asset, "transfer", args, Vec::new(e));
+        }
         TokenClient::new(e, asset).transfer(from, to, &amount);
     }
 }

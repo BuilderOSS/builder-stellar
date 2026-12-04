@@ -1,6 +1,7 @@
 {
   "name": "@builder-stellar/web",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./ui/*": "./src/components/ui/*.tsx",
@@ -8,7 +9,7 @@
   },
   "scripts": {
     "bindings:build": "pnpm --filter @builder-stellar/token-bindings --filter @builder-stellar/manager-bindings --filter @builder-stellar/metadata-bindings --filter @builder-stellar/governor-bindings --filter @builder-stellar/treasury-bindings --filter @builder-stellar/auction-bindings --filter @builder-stellar/marketplace-bindings --filter @builder-stellar/claim-minter-bindings build",
-    "codegen": "node ../../scripts/generate-web-deployment.mjs && node ../../scripts/generate-prisma.mjs && pnpm bindings:build && panda codegen && panda cssgen",
+    "codegen": "node ../../scripts/generate-web-deployment.mjs && node ../../scripts/generate-site-registry.mjs && node ../../scripts/generate-prisma.mjs && pnpm bindings:build && panda codegen && panda cssgen",
     "predev": "pnpm codegen",
     "dev": "next dev --port 4242",
     "prebuild": "pnpm codegen",
@@ -20,7 +21,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "panda:codegen": "panda codegen && panda cssgen",
-    "assert:e2e-wallet": "node scripts/assert-e2e-wallet.mjs"
+    "assert:e2e-wallet": "node scripts/assert-e2e-wallet.mjs",
+    "feedback": "node --env-file-if-exists=.env.local scripts/feedback.mjs"
   },
   "dependencies": {
     "@ark-ui/react": "^5.37.2",
@@ -36,28 +38,31 @@
     "@builder-stellar/treasury-bindings": "workspace:*",
     "@creit.tech/stellar-wallets-kit": "^2.5.0",
     "@noble/hashes": "^2.2.0",
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "^6.19.3",
     "@stellar/stellar-sdk": "^17.4.0",
     "agentation": "^3.1.2",
     "buffer": "^6.0.3",
     "iron-session": "^8.0.4",
     "lucide-react": "^1.27.0",
-    "next": "^15.4.0",
+    "modern-screenshot": "^4.7.0",
+    "next": "^15.5.29",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
-    "sharp": "0.35.4",
+    "sharp": "0.35.5",
     "swr": "^2.5.0",
-    "undici": "^6.28.1",
-    "zod": "^4.6.5",
+    "undici": "^6.29.1",
+    "zod": "^4.6.7",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
     "@pandacss/dev": "1.11.5",
     "@pandacss/preset-panda": "1.11.5",
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@typescript-eslint/eslint-plugin": "^8.67.0",
@@ -71,9 +76,12 @@
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "eslint-plugin-unused-imports": "^4.4.1",
     "prettier": "^3.9.6",
-    "prisma": "6.19.0",
+    "prisma": "6.19.3",
     "typescript": "^5.8.0",
     "vite-node": "3.2.4",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

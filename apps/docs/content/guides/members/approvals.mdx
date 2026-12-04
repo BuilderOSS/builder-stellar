@@ -29,24 +29,25 @@ You don't need this page to sell on the tribe's market. The sell form asks for i
 
    <Shot id="members/approvals/04" alt="The approval end field filled in, with the approximate end date below it" />
 
-5. **Review, then sign and send.** Choose **Review** to see the summary. It names the spender, the token and the end, and says ownership doesn't change. Choose **Sign and send**, then sign in your wallet.
+5. **Review, then sign and send.** Choose **Review** to see the summary. It names the spender, the token, and the end, and says ownership doesn't change. Choose **Sign and send**, then sign in your wallet.
 
    <Shot id="members/approvals/05" alt="The approval review with the summary and the Sign and send button" />
 
 ### Cancel an approval
 
-Choose **Cancel token approval** ("Remove permission to transfer this token"), then **Review** and **Sign and send**. It removes the token's approval at once. The page can't show the current spender, so you can cancel without knowing it.
+Choose **Cancel token approval** ("Remove permission to transfer this token"). The card shows the spender approved now, under **Approved now**. Choose **Review**, then **Sign and send**. It removes the token's approval at once. If no one is approved, the card says so and there is nothing to cancel.
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
-  **Approve** calls `approve` on the tribe's Token contract, with you as owner, the spender, the token and the expiration ledger. Each token has one single-token approval at a time, so a new approval replaces the old one. It is cleared when the token moves, and it ends at the expiration ledger.
+<Disclosure title="Contracts, fees, and waits">
+  **Approve** calls `approve` on the tribe's Token contract, with you as owner, the spender, the token, and the expiration ledger. Each token has one single-token approval at a time, so a new approval replaces the old one. It is cleared when the token moves, and it ends at the expiration ledger.
 
-  **Cancel token approval** calls `approve` again with an expiration of 0, which removes the single-token approval. It doesn't change collection-wide operator approvals (`approve_for_all`), which this page doesn't create.
+**Cancel token approval** calls `approve` again with an expiration of 0, which removes the single-token approval. It doesn't change collection-wide operator approvals (`approve_for_all`), which this page doesn't create.
 
-  In a tribe with locked memberships, the Token refuses an approval to any spender except the Treasury (`TransfersLocked`). The approval to the Treasury lasts about 120 days. That covers the longest possible proposal timeline, which is 104 days: up to 30 days each for the voting delay, voting period and safety delay, plus 14 days to run.
+In a tribe with locked memberships, the Token refuses an approval to any spender except the Treasury (`TransfersLocked`). The approval to the Treasury lasts about 120 days. The longest possible proposal timeline is 118 days: up to 30 days each for the voting delay, voting period, and safety delay, plus 14 days to queue and 14 days to run.
 
-  You pay the Stellar network fee in XLM. Approvals are public on chain.
+You pay the Stellar network fee in XLM. Approvals are public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

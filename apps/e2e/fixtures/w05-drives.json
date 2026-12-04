@@ -14,16 +14,12 @@
       "e2e-member-a": {
         "address": "GAHE7EJKA2HT65FNAUAPHL3FO4PNGBONRTMLCFIWOLWLJ2ATAVFR2LW2",
         "amount": "1",
-        "proof": [
-          "b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"
-        ]
+        "proof": ["b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"]
       },
       "e2e-member-b": {
         "address": "GDDCJWF3JE26M5DFA3Q6BPIRIRSX2ORO7VCEWAGKLDHTAAJZXKTY6SI3",
         "amount": "1",
-        "proof": [
-          "216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"
-        ]
+        "proof": ["216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"]
       }
     }
   },
@@ -42,16 +38,12 @@
       "e2e-member-a": {
         "address": "GAHE7EJKA2HT65FNAUAPHL3FO4PNGBONRTMLCFIWOLWLJ2ATAVFR2LW2",
         "amount": "1",
-        "proof": [
-          "b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"
-        ]
+        "proof": ["b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"]
       },
       "e2e-member-b": {
         "address": "GDDCJWF3JE26M5DFA3Q6BPIRIRSX2ORO7VCEWAGKLDHTAAJZXKTY6SI3",
         "amount": "1",
-        "proof": [
-          "216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"
-        ]
+        "proof": ["216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"]
       }
     }
   }

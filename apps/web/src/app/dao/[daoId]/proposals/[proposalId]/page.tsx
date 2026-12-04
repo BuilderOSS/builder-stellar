@@ -10,6 +10,7 @@ import { css } from 'styled-system/css';
 import useSWR from 'swr';
 
 import { CommentThread } from '@/components/comments/comment-thread';
+import { NqgResyncNotice } from '@/components/proposal/nqg-resync-notice';
 import { ProposalActionPreview } from '@/components/proposal/proposal-action-preview';
 import { ProposalExecutePanel } from '@/components/proposal/proposal-execute-panel';
 import { ProposalExecutionReceipt } from '@/components/proposal/proposal-execution-receipt';
@@ -806,6 +807,11 @@ export default function ProposalDetailPage() {
                 <Callout variant="warning" title="Executed. The receipt isn't available from the indexer." />
               ) : null}
               <ProposalOverview detail={detail} network={config.name} />
+              <NqgResyncNotice
+                targets={detail.targets}
+                functions={detail.functions}
+                state={detail.state ?? undefined}
+              />
               <ProposalActionPreview
                 targets={detail.targets}
                 functions={detail.functions}

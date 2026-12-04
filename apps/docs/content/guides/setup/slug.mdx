@@ -8,7 +8,10 @@ Your tribe's link is the short address people share, such as `/dao/lantern-club`
 - Connect the [launch admin](/reference/glossary#launch-admin) wallet, sign in, and use the tribe's network.
 - A link uses 4 to 63 lowercase letters, numbers, and single hyphens, with no hyphen at the start or end.
 
-<Callout title="The first tribe to launch with a link claims it" description="Several tribes in setup can ask for the same link. Only a launched tribe holds one. If another tribe launches first with your link, you choose a new one before you can launch." />
+<Callout
+  title="The first tribe to launch with a link claims it"
+  description="Several tribes in setup can ask for the same link. Only a launched tribe holds one. If another tribe launches first with your link, you choose a new one before you can launch."
+/>
 
 ## Steps
 
@@ -24,20 +27,21 @@ Your tribe's link is the short address people share, such as `/dao/lantern-club`
 
    <Shot id="setup/slug/03" alt="The Tribe profile page with the Apply 1 change now button" />
 
-4. If another tribe launches first with your link, the launch checklist adds a step, **Pick a new link**, with the message "Another tribe took" and your link. Type a link in **New link** and select **Change the link**. The launch button stays unavailable until you do, with the hint "Pick a new link first."
+4. If another tribe launches first with your link, the launch checklist adds a step, **Pick a new link**, with the message "Another tribe launched first with" and your link. Type a link in **New link** and select **Change the link**. The launch button stays unavailable until you do, with the hint "Pick a new link first."
 
 When the tribe launches, the link is claimed for it. After launch, changing the link takes its own proposal that members vote on. When that proposal passes, the old link is freed at once and any tribe can claim it.
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
+<Disclosure title="Contracts, fees, and waits">
   The link lives in the Tribe Builder factory contract (the Manager). When you create the tribe, the Manager checks the format and that no launched tribe holds the link, then records it as your tribe's request. A request blocks no one.
 
-  Changing the link during setup is one transaction to the Manager. It has a Stellar network fee, which your wallet shows before you sign. There is no other charge for a link today.
+Changing the link during setup is one transaction to the Manager. It has a Stellar network fee, which your wallet shows before you sign. There is no other charge for a link today.
 
-  At launch, the Manager claims the link for your tribe. If another tribe has claimed it since, the launch is refused and nothing changes, so you can choose a new link and launch again.
+At launch, the Manager claims the link for your tribe. If another tribe has claimed it since, the launch is refused and nothing changes, so you can choose a new link and launch again.
 
-  Opening an [assurance drive](/guides/setup/assurance-drives) reserves the link at once. While a drive is open, the link can't change. If the drive ends without a launch, anyone can free the link so another tribe can use it.
+Opening an [assurance drive](/guides/setup/assurance-drives) reserves the link at once. While a drive is open, the link can't change. If the drive ends without a launch, anyone can free the link so another tribe can use it.
+
 </Disclosure>
 
 ## If something goes wrong

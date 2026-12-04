@@ -1,8 +1,9 @@
 'use client';
 
-import { LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
+import { Flag, Inbox, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
+import { useEffect } from 'react';
 import { css } from 'styled-system/css';
 
 import { DraftRow } from '@/components/drafts/draft-row';
@@ -11,16 +12,20 @@ import { Address, Avatar, Button, Chip, ListRow, Sheet, Skeleton, Text } from '@
 import { ThemeSegments } from '@/components/ui/theme-switch';
 import { setThemePreference, useThemePreference } from '@/components/warm-ink-theme';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
+import { useSite } from '@/contexts/site-context';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
+import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
+import { useOwnsName } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
 import { hasSeenWalletIntro } from '@/lib/wallet-intro';
+import { syncFlagTab, useFlagTabStore } from '@/stores/flag-tab-store';
 
 import { BuilderDaoCredit } from './brand-mark';
 import { formatXlmBalance, useWalletSession } from './wallet-session';
@@ -56,6 +61,16 @@ const networkStatus = css({
 // One line where it fits; wraps on narrow screens, each separator travelling with the link after it.
 // Link buttons line up with the text above them.
 const flushLink = css({ px: '0' });
+// A quiet pointer, never a prompt: no icon, no dismiss, nothing that asks for attention.
+/** The guide's "Get a name for your own account": both name services, what each name works as, and the cost. */
+const GET_A_NAME_HREF = `${docsHref('concepts/wallets-and-stellar')}#get-a-name-for-your-own-account`;
+const nameHint = css({
+  textStyle: 'micro',
+  fontWeight: '400',
+  color: 'ink.muted',
+  m: '0',
+  '& a': { color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '2px', _hover: { color: 'ink' } }
+});
 const footerLinks = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -71,14 +86,18 @@ const DRAFTS_SHOWN = 3;
 
 /** Your latest drafts, each with a discard, and a way to see them all. */
 function YouDrafts() {
-  const { items, hydrated, discard } = useAllDrafts();
+  const { items: allItems, hydrated, discard } = useAllDrafts();
+  // On a tribe's own site only that tribe's proposal drafts lead anywhere: the drafts page, new
+  // tribes and other tribes are not part of the site.
+  const site = useSite();
+  const items = site ? allItems.filter((item) => item.kind === 'proposal' && item.id === site.daoId) : allItems;
   return (
     <section className={block} aria-labelledby="you-drafts-title">
       <div className={css({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '3' })}>
         <h3 id="you-drafts-title" className={heading}>
           Drafts
         </h3>
-        {items.length ? (
+        {items.length && !site ? (
           <NextLink href={'/drafts' as Route} className={allLink}>
             {items.length > DRAFTS_SHOWN ? `All ${items.length}` : 'All drafts'}
           </NextLink>
@@ -93,7 +112,11 @@ function YouDrafts() {
           ))}
         </div>
       ) : (
-        <p className={statLabel}>No drafts. Build a tribe or write a proposal and it saves here as you go.</p>
+        <p className={statLabel}>
+          {site
+            ? 'No drafts. Write a proposal and it saves here as you go.'
+            : 'No drafts. Build a tribe or write a proposal and it saves here as you go.'}
+        </p>
       )}
     </section>
   );
@@ -153,6 +176,44 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * Everything about "you": wallet, membership in the current community,
  * places (Home, drafts), appearance and sign-out.
  */
+/**
+ * Flag it, for testers and the platform admin: the tab can be hidden from its own card and comes
+ * back only from here, so a hidden tab is never lost; the admin also gets the inbox. Both follow
+ * the server's answer (/api/feedback/me), so they show only where Flag it is set up.
+ */
+function FlagItSection({ address }: { address: string }) {
+  const access = useFeedbackAccess(address);
+  const inbox = useInboxSummary(access.admin);
+  const hidden = useFlagTabStore((s) => s.hidden);
+  const show = useFlagTabStore((s) => s.show);
+  const hide = useFlagTabStore((s) => s.hide);
+  useEffect(() => syncFlagTab(), []);
+  if (!access.tester) return null;
+  return (
+    <section className={block} aria-label="Flag it">
+      {access.admin ? (
+        <ListRow
+          href={'/platform/feedback' as Route}
+          media={<Inbox aria-hidden="true" />}
+          title="Flag it inbox"
+          meta="What testers flagged on this site"
+          trailing={inbox?.counts.new ? <Chip tone="live">{inbox.counts.new} new</Chip> : null}
+        />
+      ) : null}
+      <ListRow
+        media={<Flag aria-hidden="true" />}
+        title="Flag it tab"
+        meta={hidden ? 'Hidden on this device' : 'On every page, to report what you find'}
+        trailing={
+          <Button variant="secondary" size="sm" onClick={hidden ? show : hide}>
+            {hidden ? 'Show' : 'Hide'}
+          </Button>
+        }
+      />
+    </section>
+  );
+}
+
 export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useCloseOnNavigate(() => onOpenChange(false));
   const wallet = useWalletSession();
@@ -161,9 +222,14 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
     wallet.openWalletIntro();
   };
   const dao = useOptionalDaoContext();
+  // On a tribe's own site, the platform's guides, community and admin pages are not part of it.
+  const site = useSite();
   const preference = useThemePreference();
   // Only the live Manager admin sees the link; the page itself is readable by anyone.
   const isPlatformAdmin = useIsPlatformAdmin(wallet.isAuthenticated ? wallet.address : null);
+  // Only asked where the hint could show. Hidden until the answer is a clear "no name", so it never
+  // flashes in and stays away when the check fails.
+  const ownsName = useOwnsName(wallet.isAuthenticated && !site ? wallet.address : null);
 
   return (
     <Sheet
@@ -175,12 +241,14 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
       footer={
         <>
           <ThemeSegments id="you-appearance" preference={preference} onChange={setThemePreference} />
-          <nav className={footerLinks} aria-label="Guides, legal and community">
-            <span>
-              <a href={docsHref()} target="_blank" rel="noopener noreferrer">
-                Guides
-              </a>
-            </span>
+          <nav className={footerLinks} aria-label={site ? 'Legal' : 'Guides, legal, and community'}>
+            {site ? null : (
+              <span>
+                <a href={docsHref()} target="_blank" rel="noopener noreferrer">
+                  Guides
+                </a>
+              </span>
+            )}
             <span>
               <NextLink href={'/privacy' as Route}>Privacy</NextLink>
             </span>
@@ -190,11 +258,13 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
             <span>
               <NextLink href={'/disclaimer' as Route}>Disclaimer</NextLink>
             </span>
-            <span>
-              <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
-                Discord
-              </a>
-            </span>
+            {site ? null : (
+              <span>
+                <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+                  Discord
+                </a>
+              </span>
+            )}
             <span>
               <BuilderDaoCredit />
             </span>
@@ -242,13 +312,22 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
               How wallets work
             </Button>
           </div>
+          {/* Only for an address that owns no .xlm name; never on white-label sites, which carry no
+              third-party pointers (as with Guides and Discord). */}
+          {site || ownsName !== false ? null : (
+            <p className={nameHint}>
+              <a href={GET_A_NAME_HREF} target="_blank" rel="noopener noreferrer">
+                Get a .xlm name for this address
+              </a>
+            </p>
+          )}
         </section>
       ) : (
         <section className={block} aria-label="Wallet">
           <p className={css({ textStyle: 'heading', m: '0' })}>Connect a wallet</p>
           <Text>
-            Your wallet is how you vote, bid and hold membership. Tribe Builder never holds your funds and can&apos;t
-            move them without your signature.
+            Your wallet is how you vote, bid and hold membership. {site ? site.name : 'Tribe Builder'} never holds your
+            funds and can&apos;t move them without your signature.
           </Text>
           <Button
             onClick={() => {
@@ -264,7 +343,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           </Button>
           <div className={networkStatus}>
             <span className={dot} aria-hidden="true" />
-            Tribe Builder is on {wallet.network.label}
+            {site ? site.name : 'Tribe Builder'} is on {wallet.network.label}
           </div>
           <div>
             <Button variant="link" size="sm" className={flushLink} onClick={openIntro}>
@@ -279,7 +358,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
       {dao ? (
         <section className={block} aria-label="Places">
           <ListRow
-            href={daoRoute(dao.daoId, 'admin')}
+            href={daoRoute(dao.routeId, 'admin')}
             media={<Settings aria-hidden="true" />}
             title="Manage"
             meta="Settings, roles and setup"
@@ -287,7 +366,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         </section>
       ) : null}
 
-      {isPlatformAdmin ? (
+      {isPlatformAdmin && !site ? (
         <section className={block} aria-label="Platform">
           <ListRow
             href={'/platform' as Route}
@@ -297,6 +376,8 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           />
         </section>
       ) : null}
+
+      {wallet.isAuthenticated ? <FlagItSection address={wallet.address} /> : null}
 
       <YouDrafts />
     </Sheet>

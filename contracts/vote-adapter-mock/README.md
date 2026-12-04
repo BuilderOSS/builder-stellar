@@ -4,7 +4,10 @@ A vote source for the Governor with weights set by an admin. It is the reference
 `common::clients::VoteSourceApi`, which is specified in [docs/designs/governance-adapter.md](../../docs/designs/governance-adapter.md).
 
 **Never approve it on mainnet.** Its admin can give anyone any weight at any time, so it controls every tribe that
-votes through it.
+votes through it. It also keeps the total's whole checkpoint history in its instance entry, which grows with every
+`set_votes` in a new ledger and is never trimmed, so a long-lived deployment eventually exceeds the entry size limit
+and every call fails. Nothing on-chain stops a Manager admin from approving it; keeping it to test and testnet
+deployments is an operational rule.
 
 ```text
 __constructor(admin, decimals)
@@ -21,4 +24,4 @@ when that was written in the same ledger. Reads at a past ledger therefore see t
 OpenZeppelin `Votes` does. A read at the current or a future ledger fails with `FutureLookup` (1). It emits no
 events, so the indexer needs no role for it.
 
-Tests: `cargo test -p vote-adapter-mock`. The Governor, Manager and e2e adapter tests drive tribes through it.
+Tests: `cargo test -p vote-adapter-mock`. The Governor, Manager, and e2e adapter tests drive tribes through it.

@@ -8,7 +8,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { css, cx } from 'styled-system/css';
 
 import { ProfileLinksEditor } from '@/components/admin/profile-links-editor';
-import { prepareDaoImage, uploadDaoImage } from '@/components/create-dao/dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from '@/components/create-dao/dao-image-upload';
 import { actionAuthorityText, ActionSubmit } from '@/components/proposal-actions/action-submit';
 import { EditingActionNotice } from '@/components/proposal-actions/editing-action-notice';
 import { PendingValue, usePendingActions } from '@/components/proposal-actions/pending-value';
@@ -32,6 +32,7 @@ import { adminReadOptions, useAdminArtwork, useAdminTokenState } from '@/lib/adm
 import { checkNewLink, managerClient, useLinkAvailability, useManagerLink } from '@/lib/community-link';
 import { buildProfilePlan, type CommunityProfile, type ProfileStep } from '@/lib/community-profile-plan';
 import { type DaoProfile, MAX_PROFILE_BYTES, parseProfile, profileBytes, profileProblems } from '@/lib/dao-profile';
+import { daoPathLabel, daoRouteId } from '@/lib/dao-routes';
 import { ACTION_SOURCES } from '@/lib/proposal-actions/action-request';
 import { validateDaoProfileDraft } from '@/lib/proposal-actions/artwork-admin-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
@@ -125,7 +126,7 @@ type NameEdits = Partial<Pick<CommunityProfile, 'name' | 'symbol'>>;
  * The description, links and image are one profile JSON on chain (docs/STORAGE_DIET.md § 6).
  */
 export function CommunityProfileEditor() {
-  const { daoId, routeId, daoConfig: config } = useDaoContext();
+  const { daoId, daoConfig: config } = useDaoContext();
   const session = useAuthSessionStore();
   const token = useAdminTokenState(config, session.address);
   const artwork = useAdminArtwork(config, session.address);
@@ -200,14 +201,16 @@ export function CommunityProfileEditor() {
   const currentLink = link.data?.slug ?? null;
   // Until the Manager answers, say so rather than show the page's id (a contract id when opened by
   // id) as if it were the link (BUG-CAP-14).
-  const shownLink = currentLink ?? (link.data || link.error ? routeId : null);
+  const shownLink = currentLink ?? (link.data || link.error ? daoRouteId({ daoId, slug: config.slug }) : null);
   const nextLink = (linkEdit ?? currentLink ?? '').trim();
   const linkChanged = linkEdit !== undefined && nextLink !== currentLink;
   const availability = useLinkAvailability(linkChanged ? nextLink : '');
   const linkCheck = linkChanged ? checkNewLink(nextLink, currentLink, daoId, availability) : null;
   const canChangeLink = Boolean(currentLink) && (direct || canPropose);
   const linkReady = linkChanged && linkCheck?.state === 'ok';
-  const linkStep = linkReady ? { title: 'Change the link', detail: `/dao/${currentLink} → /dao/${nextLink}` } : null;
+  const linkStep = linkReady
+    ? { title: 'Change the link', detail: `${daoPathLabel(currentLink)} → ${daoPathLabel(nextLink)}` }
+    : null;
 
   const steps = buildProfilePlan(current, { ...edits, ...(profileDraft ? { profile: profileDraft } : {}) }, chainSeq);
   const stepError = (step: ProfileStep) =>
@@ -433,7 +436,7 @@ export function CommunityProfileEditor() {
             <input
               ref={fileInput}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept={DAO_IMAGE_ACCEPT}
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -530,8 +533,8 @@ export function CommunityProfileEditor() {
                     : !shownLink
                       ? 'Loading the link…'
                       : !live
-                        ? `/dao/${shownLink}. Yours once you launch.`
-                        : `/dao/${shownLink}. Changing it takes its own vote.`}
+                        ? `${daoPathLabel(shownLink)}. Yours once you launch.`
+                        : `${daoPathLabel(shownLink)}. Changing it takes its own vote.`}
                 </p>
               </Changed>
             </div>

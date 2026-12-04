@@ -15,7 +15,7 @@ light next.**
 - **Why lanterns.** People make and hang paper lanterns in many cultures, so no one region owns the
   image. A lantern is one person's work and shows up best alongside others, which is how a tribe works.
   The art is warm light on paper and suits both themes: it glows in dark mode and looks like paper in light.
-- **Tone.** Every proposal is small, concrete and easy to follow: buy paper, run a workshop, set a fee.
+- **Tone.** Every proposal is small, concrete, and easy to follow: buy paper, run a workshop, set a fee.
   No proposal is about price or returns.
 
 Discarded directions:
@@ -57,8 +57,8 @@ Roles appear only in proposal text.
 
 | Identity | Role | Tokens |
 |---|---|---|
-| `e2e-show-founder` | The founder. Creates, sets up and launches the tribe, writes proposal 1, and votes on, queues and executes every proposal. | 3 founder tokens |
-| `e2e-show-member-a` | The workshop lead. Wins the first auction, writes the other proposals, sells on the market and gives a lantern away. | 2 founder tokens, the first auction and a mint |
+| `e2e-show-founder` | The founder. Creates, sets up, and launches the tribe, writes proposal 1, and votes on, queues, and executes every proposal. | 3 founder tokens |
+| `e2e-show-member-a` | The workshop lead. Wins the first auction, writes the other proposals, sells on the market, and gives a lantern away. | 2 founder tokens, the first auction, and a mint |
 | `e2e-show-member-b` | A new member. Buys their first lantern on the market and delegates their vote. | One bought, one minted |
 | `e2e-show-operator` | A second account. Settles the first auction and receives a lantern. | One received |
 
@@ -67,20 +67,20 @@ Roles appear only in proposal text.
 - **Membership:** Auction + resale, open membership, and claim lists on. The create-form shots show
   Daily auction and Balanced first, as the guides describe, before the story picks its own settings.
 - **Voting:** token-weighted, at the Super fast testnet pace: votes open after 5 minutes, run for 10,
-  and a passed proposal waits 5 more. Quorum 1% and 1 vote to propose, until proposal 7 changes them.
+  and a passed proposal waits 5 more. Quorum 1% until proposal 5 raises it to 15% (and the safety delay to 6 minutes); 1 vote to propose throughout.
 - **Auction:** 5-minute auctions from a 1 XLM starting price, until proposal 2 sets 10 XLM.
-- **Market:** proposal 6 sets the resale fee to 2%.
+- **Market:** proposal 4 sets the resale fee to 2%.
 
 ## The ten proposals
 
 They are numbered in story order. Each one names the guide pages it illustrates.
 
-In the order the story makes them. The state key is the name in `fixtures/showcase/state.json`.
+The state key is the name in `fixtures/showcase/state.json`.
 
 | # | Key | Title | Actions | End state | Guides |
 |---|---|---|---|---|---|
 | 1 | `workshop` | Fund the first lantern workshop | Pay 150 XLM to the workshop lead | Executed | proposals/write, vote, queue-and-execute |
-| 2 | `auction` | Lower the auction starting price | Pause, set 10 XLM, resume | Executed | manage/auction, auctions/settings |
+| 2 | `auction` | Raise the auction starting price | Pause, set 10 XLM, resume | Executed | manage/auction, auctions/settings |
 | 3 | `mint` | Mint two lanterns for the workshop helpers | Mint 1 to the workshop lead and 1 to the new member | Executed | manage/token |
 | 4 | `fee` | Set the resale fee to 2% | Change the fee | Executed | manage/marketplace |
 | 5 | `rules` | Raise the quorum to 15% | Quorum 15%, safety delay 6 minutes | Executed | manage/governance |
@@ -94,6 +94,11 @@ The action-picker tour in proposals/actions is a draft that is never submitted. 
 during the first run, and both times the walk's ten-minute vote closed unseen, so it was proposed
 again with one more sentence of reason (identical text makes the same proposal id). Spec 08 does that
 by itself. The home shot shows whichever one is open.
+
+Proposal 2 was first proposed as "Lower the auction starting price", though it raises the price from
+1 XLM to 10 XLM. Spec 06 now proposes it as "Raise the auction starting price". The title is on chain,
+so a tribe that already holds proposal 2 keeps the old title, and spec 06 skips it. Screenshots that
+show the title, such as proposal lists, change when the showcase tribe is rebuilt and captured again.
 
 Each proposal's reason is two or three plain sentences. For example, proposal 1: "We would like to run a
 first workshop where members make their own lanterns. This pays the workshop lead for paper, frames
@@ -127,11 +132,16 @@ bash apps/e2e/scripts/capture-story.sh            # the story, in order
 - **The build.** `E2E_CAPTURE=1` builds into `apps/web/.next-capture` with uploads on. It needs
   `PINATA_JWT` and `NEXT_PUBLIC_PINATA_GATEWAY` in `apps/e2e/.env.local` (gitignored). The gateway is
   `gateway.pinata.cloud`, because the dedicated gateway refuses files this key pinned.
+- **The browser.** Playwright's own Chromium build for the pinned version. If it isn't downloaded, set
+  `PLAYWRIGHT_CHROMIUM_PATH` to an installed Chromium, such as a newer build in
+  `~/Library/Caches/ms-playwright`.
+- **One shot group.** To retake one page's shots, run one spec with Playwright's `-g`, for example
+  `E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e capture capture/11-pages.capture.ts -g "legal entity export"`.
 - **The art.** The folder upload asks the server for a short-lived Pinata key, and this key can't
   make one. `pin-art.mjs` pins the same folder from Node, and the spec answers the browser's upload
   with that CID. The app's own pin check still runs. The tribe image goes through the normal
   upload.
-- **Two processes.** A proposal's vote is open for only 10 minutes, so the founder votes, queues and
+- **Two processes.** A proposal's vote is open for only 10 minutes, so the founder votes, queues, and
   executes from `90-drive` while the story keeps drafting as the workshop lead. They sign from
   different accounts.
 - **Resuming.** `fixtures/showcase/state.json` records each step, and `drive-state.json` records the
@@ -140,7 +150,7 @@ bash apps/e2e/scripts/capture-story.sh            # the story, in order
 - **Shots.** `snap` (`apps/e2e/src/capture.ts`) photographs the page as it is at desktop and mobile,
   in light and dark, by resizing the same page and switching the theme the app's own way. It waits
   for loading placeholders to clear and hides toasts. A full account address that isn't a test key,
-  the platform key or an asset issuer fails the capture.
+  the platform key, or an asset issuer fails the capture.
 - **Retakes.** `13-retakes` photographs pages again without changing anything on chain (with
   `E2E_TIMELINE=showb` for the siblings' pages).
 - **The server.** Run `pnpm --dir apps/e2e serve:app` with `E2E_CAPTURE=1 E2E_APP_PORT=4545` in its own

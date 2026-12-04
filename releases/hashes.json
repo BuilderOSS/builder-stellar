@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "toolchain": {
+    "rustc": "1.95.0",
+    "stellarCli": "28.0.0",
+    "image": "rust:1.95.0-slim-trixie@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0",
+    "platform": "linux/amd64",
+    "host": "x86_64-unknown-linux-gnu"
+  },
+  "contracts": {
+    "auction": {
+      "sha256": "548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af",
+      "bytes": 45617
+    },
+    "governor": {
+      "sha256": "0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e",
+      "bytes": 52323
+    },
+    "manager": {
+      "sha256": "13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed",
+      "bytes": 93506
+    },
+    "marketplace": {
+      "sha256": "3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670",
+      "bytes": 54870
+    },
+    "metadata": {
+      "sha256": "0880ffb206db9691190d4dce32df8d25be2802c09ba4ac64ba57f63cdc6cfba4",
+      "bytes": 43480
+    },
+    "minter": {
+      "sha256": "08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1",
+      "bytes": 41098
+    },
+    "nqg_votes": {
+      "sha256": "51183a4e2ddaedf336deb5fd53aaa48852cdd4223146931513a27b8dbcd19795",
+      "bytes": 30319
+    },
+    "token": {
+      "sha256": "ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709",
+      "bytes": 60592
+    },
+    "treasury": {
+      "sha256": "6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1",
+      "bytes": 18913
+    }
+  }
+}

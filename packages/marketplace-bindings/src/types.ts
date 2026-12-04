@@ -13,11 +13,12 @@ export const MarketplaceError = {
    */
   7702 : { message: "InvalidPrice" },
   /**
-   * Expiry is not in the future
+   * Expiry is not in the future, or (for a listing) more than
+   * `MAX_LISTING_DURATION` (180 days) after the ledger time
    */
   7703 : { message: "InvalidExpiry" },
   /**
-   * The token is already listed
+   * The token is already listed (or, for `recover_token`, is listed)
    */
   7704 : { message: "ListingExists" },
   /**
@@ -102,7 +103,8 @@ export const MarketplaceError = {
    */
   7724 : { message: "TooManyPools" },
   /**
-   * `sweep_pool` on a pool that is still open
+   * `sweep_pool` on a pool that is still open, or `recover_token` while
+   * any pool is not yet swept empty
    */
   7725 : { message: "PoolOpen" },
   /**
@@ -112,7 +114,40 @@ export const MarketplaceError = {
   /**
    * The pool has stocked its whole size
    */
-  7727 : { message: "PoolFullyStocked" }
+  7727 : { message: "PoolFullyStocked" },
+  /**
+   * The payment asset is not a Stellar Asset Contract
+   */
+  7728 : { message: "NotStellarAsset" },
+  /**
+   * `return_listing` or `recover_token` while the marketplace is open
+   * (pause it first)
+   */
+  7729 : { message: "NotPaused" },
+  /**
+   * The stored data layout is not the one this code expects: an upgrade
+   * whose `migrate` has not run yet, or an upgrade to code with an older
+   * layout. Every entry point that changes state refuses until `migrate`
+   * (or, for an older layout, another `upgrade`) brings the two back in
+   * step
+   */
+  7730 : { message: "StorageVersionMismatch" },
+  /**
+   * `buy_from_pool` or `buy` under a Members-only gate by a wallet that
+   * holds no token
+   */
+  7731 : { message: "NotAHolder" },
+  /**
+   * `buy_from_pool` or `buy` under an allowlist gate whose proof does not
+   * lead from the buyer's leaf to the root (or has more than 32 siblings)
+   */
+  7732 : { message: "NotOnAllowlist" },
+  /**
+   * `open_pool`, `set_pool_gate` or `set_resale_gate` with an allowlist
+   * whose root is zero or whose `tree_uri` is empty, longer than
+   * `common::MAX_STRING_LENGTH`, or not `ipfs://`
+   */
+  7733 : { message: "InvalidGate" }
 }
 
 /**
@@ -183,7 +218,7 @@ export interface PoolRestockedEvent {
 }
 
 /**
- * Event: ListingExpired
+ * `expire`: an expired listing's token went back to `seller`.
  */
 export interface ListingExpiredEvent {
   name: "ListingExpired";
@@ -194,7 +229,26 @@ export interface ListingExpiredEvent {
 }
 
 /**
- * Event: ListingCancelled
+ * `open_pool` with a gate other than Open (after `PoolOpened`), or
+ * `set_pool_gate`: who may buy from the pool from now on
+ * (docs/designs/private-sales.md). `kind` is `open`, `holders` or
+ * `allowlist`; `root` is 32 zero bytes and `tree_uri` empty unless it is
+ * `allowlist`.
+ */
+export interface PoolGateChangedEvent {
+  name: "PoolGateChanged";
+  data: {
+    pool_id: number;
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
+  };
+}
+
+/**
+ * The listing ended and `token_id` went back to `seller`: the seller's
+ * `cancel`, or the admin's `return_listing`.
  */
 export interface ListingCancelledEvent {
   name: "ListingCancelled";
@@ -218,7 +272,8 @@ export interface ListingCommentedEvent {
 }
 
 /**
- * Event: ListingPurchased
+ * `buy`: `buyer` paid `price` (of which `fee` went to the Treasury) and
+ * received `token_id`.
  */
 export interface ListingPurchasedEvent {
   name: "ListingPurchased";
@@ -233,7 +288,7 @@ export interface ListingPurchasedEvent {
 }
 
 /**
- * Event: MarketplacePaused
+ * The marketplace paused: no new listings, purchases, or pools.
  */
 export interface MarketplacePausedEvent {
   name: "MarketplacePaused";
@@ -242,6 +297,20 @@ export interface MarketplacePausedEvent {
      * The admin, or the Manager when `launch` forces the pause.
      */
     changed_by: string;
+  };
+}
+
+/**
+ * `set_resale_gate`: who may buy a resale from now on. Fields as in
+ * `PoolGateChanged`.
+ */
+export interface ResaleGateChangedEvent {
+  name: "ResaleGateChanged";
+  data: {
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
   };
 }
 
@@ -260,7 +329,7 @@ export interface MarketplaceLaunchedEvent {
 }
 
 /**
- * Event: MarketplaceUnpaused
+ * The marketplace reopened.
  */
 export interface MarketplaceUnpausedEvent {
   name: "MarketplaceUnpaused";
@@ -273,7 +342,7 @@ export interface MarketplaceUnpausedEvent {
 }
 
 /**
- * Event: PaymentAssetUpdated
+ * `set_payment_asset`: new listings are priced in `payment_asset`.
  */
 export interface PaymentAssetUpdatedEvent {
   name: "PaymentAssetUpdated";
@@ -284,7 +353,7 @@ export interface PaymentAssetUpdatedEvent {
 }
 
 /**
- * Event: SecondaryFeeUpdated
+ * `set_secondary_fee_bps`: the fee new listings capture.
  */
 export interface SecondaryFeeUpdatedEvent {
   name: "SecondaryFeeUpdated";
@@ -295,7 +364,7 @@ export interface SecondaryFeeUpdatedEvent {
 }
 
 /**
- * Event: MarketplaceInitialized
+ * Emitted once by the constructor, with the starting configuration.
  */
 export interface MarketplaceInitializedEvent {
   name: "MarketplaceInitialized";
@@ -309,7 +378,7 @@ export interface MarketplaceInitializedEvent {
 }
 
 /**
- * Event: SecondaryListingCreated
+ * `list`: `token_id` is escrowed here on the captured terms.
  */
 export interface SecondaryListingCreatedEvent {
   name: "SecondaryListingCreated";
@@ -329,26 +398,53 @@ export interface SecondaryListingCreatedEvent {
  * (docs/designs/membership-models.md §4).
  */
 export interface Pool {
+  /**
+   * The Stellar Asset Contract buyers pay in.
+   */
   asset: string;
+  /**
+   * Set by `close_pool`; a closed pool sells and restocks nothing.
+   */
   closed: boolean;
   /**
    * Sales and restocks stop at this ledger timestamp.
    */
   expires_at: bigint;
+  /**
+   * Most tokens one buyer may buy from this pool.
+   */
   max_per_buyer: number;
   /**
    * Most sales per `period_secs`, pool-wide.
    */
   max_sold_per_period: number;
+  /**
+   * Length of a sales period, in seconds.
+   */
   period_secs: bigint;
+  /**
+   * When the current sales period started.
+   */
   period_start: bigint;
+  /**
+   * Price of one token, in `asset`.
+   */
   price: bigint;
   /**
    * Tokens the pool may stock in all (its allowance reservation).
    */
   size: number;
+  /**
+   * Tokens sold so far.
+   */
   sold: number;
+  /**
+   * Sales in the current period.
+   */
   sold_in_period: number;
+  /**
+   * Tokens minted into the pool so far.
+   */
   stocked: number;
 }
 
@@ -356,13 +452,26 @@ export interface Pool {
  * Secondary (escrowed-token) listing, keyed by token id.
  */
 export interface Listing {
+  /**
+   * Purchases stop, and `expire` opens, at this ledger timestamp. At most
+   * [`MAX_LISTING_DURATION`] after the listing was made.
+   */
   expires_at: bigint;
+  /**
+   * Fee captured at list time, in basis points of the price.
+   */
   fee_bps: number;
   /**
    * Asset captured at list time; later `set_payment_asset` calls do not affect it.
    */
   payment_asset: string;
+  /**
+   * Asking price, in `payment_asset`.
+   */
   price: bigint;
+  /**
+   * Who listed the token and receives the proceeds, or the token back.
+   */
   seller: string;
 }
 
@@ -382,18 +491,62 @@ export interface PoolSlot {
 }
 
 /**
- * Struct: MarketplaceConfig
+ * The Marketplace's wiring and settings.
  */
 export interface MarketplaceConfig {
+  /**
+   * Fee new listings capture, in basis points (at most `MAX_FEE_BPS`).
+   */
   default_secondary_fee_bps: number;
+  /**
+   * The Manager that approves upgrades and performs the launch. Also
+   * stored under its own key ([`DataKey::Manager`]), which `upgrade`,
+   * `migrate` and `version` read, so a later layout of this struct cannot
+   * lock the upgrade path.
+   */
   manager: string;
+  /**
+   * While true, no new listings, purchases, or pools.
+   */
   paused: boolean;
+  /**
+   * Asset new listings are priced in, a Stellar Asset Contract.
+   */
   payment_asset: string;
+  /**
+   * The DAO's membership token.
+   */
   token: string;
   /**
    * Fee and primary-sale recipient. Also the admin once live (`common::admin`).
    */
   treasury: string;
+}
+
+/**
+ * Who may acquire a membership through a module.
+ */
+ export type SaleGate =
+  /**
+   * Anyone (the default; an absent gate key reads as this).
+   */
+  { tag: "Open"; values: void } |
+  /**
+   * Only a wallet that already holds at least one token.
+   */
+  { tag: "Holders"; values: void } |
+  /**
+   * Only a wallet in the published allowlist tree.
+   */
+  { tag: "Allowlist"; values: readonly [AllowlistGate] };
+
+/**
+ * An allowlist: the root of a `merkle-v1` tree whose leaves are
+ * `(address, 1)`, and the `ipfs://` URI of the published tree.
+ */
+export interface AllowlistGate {
+  root: Uint8Array;
+  tree_uri: string;
 }
 
 /**
@@ -405,7 +558,13 @@ export interface MarketplaceConfig {
 export interface AdminChangedEvent {
   name: "AdminChanged";
   data: {
+    /**
+     * The admin before the handoff (the launch admin).
+     */
     old_admin: string;
+    /**
+     * The admin after it (the Treasury).
+     */
     new_admin: string;
   };
 }
@@ -465,7 +624,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**
@@ -496,12 +660,19 @@ export interface RenewalPage {
 }
 
 /**
- * Emitted by `migrate`.
+ * Emitted by [`migrate`] when the stored layout moves forward. The emitting
+ * contract address is the event's contract id.
  */
 export interface MigratedEvent {
   name: "Migrated";
   data: {
+    /**
+     * The layout version before the migration.
+     */
     from_storage_version?: number;
+    /**
+     * The layout version after it (the code's `STORAGE_VERSION`).
+     */
     to_storage_version?: number;
   };
 }
@@ -512,10 +683,19 @@ export interface MigratedEvent {
 export interface UpgradedEvent {
   name: "Upgraded";
   data: {
+    /**
+     * The code hash before the upgrade.
+     */
     from_hash: Uint8Array;
+    /**
+     * The code hash after it.
+     */
     to_hash: Uint8Array;
+    /**
+     * The registry's release version for `to_hash`.
+     */
     version?: string;
   };
 }
-    export type ContractEvent = PoolSweptEvent | PoolClosedEvent | PoolOpenedEvent | PoolPurchasedEvent | PoolRestockedEvent | ListingExpiredEvent | ListingCancelledEvent | ListingCommentedEvent | ListingPurchasedEvent | MarketplacePausedEvent | MarketplaceLaunchedEvent | MarketplaceUnpausedEvent | PaymentAssetUpdatedEvent | SecondaryFeeUpdatedEvent | MarketplaceInitializedEvent | SecondaryListingCreatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent;
+    export type ContractEvent = PoolSweptEvent | PoolClosedEvent | PoolOpenedEvent | PoolPurchasedEvent | PoolRestockedEvent | ListingExpiredEvent | PoolGateChangedEvent | ListingCancelledEvent | ListingCommentedEvent | ListingPurchasedEvent | MarketplacePausedEvent | ResaleGateChangedEvent | MarketplaceLaunchedEvent | MarketplaceUnpausedEvent | PaymentAssetUpdatedEvent | SecondaryFeeUpdatedEvent | MarketplaceInitializedEvent | SecondaryListingCreatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent;
     

@@ -1,6 +1,14 @@
 import type { IpfsGroup, ItemParam } from '@builder-stellar/metadata-bindings';
 
 import { CodeBlock, Field, FieldLabel, Input, Text } from '@/components/ui';
+import {
+  isContractArtworkName,
+  isContractRendererBase,
+  isSafeContractText,
+  MAX_ARTWORK_NAME_BYTES,
+  MAX_CONTRACT_STRING_BYTES,
+  SAFE_TEXT_MESSAGE
+} from '@/lib/contract-text';
 import { MAX_PROFILE_BYTES, parseProfile, profileProblems } from '@/lib/dao-profile';
 import type {
   ActionFormProps,
@@ -8,6 +16,7 @@ import type {
   ProposalQueuedAction,
   ValidationResult
 } from '@/lib/proposal-actions/types';
+import { utf8Length } from '@/lib/validation';
 
 /** These handlers are intentionally not registered here. The registry owner adds
  * the literal types and metadata ABI role before enabling governance submission. */
@@ -46,6 +55,24 @@ export function validateArtworkProperties(data: ArtworkPropertiesDraft): Validat
     return { valid: false, message: 'Every new property must have an item in its first call.' };
   if (data.items.some((item) => item.is_new_property && item.property_id >= data.names.length))
     return { valid: false, message: 'New-property item IDs must refer to the names in this call.' };
+  // The Metadata contract copies names into token JSON (InvalidName, StringTooLong).
+  if (![...data.names, ...data.items.map((item) => item.name)].every(isContractArtworkName))
+    return {
+      valid: false,
+      message: `Property and item names use at most ${MAX_ARTWORK_NAME_BYTES} bytes. ${SAFE_TEXT_MESSAGE}.`
+    };
+  // Length (StringTooLong) and safe text (InvalidName) first, so each has its own fix.
+  const baseUri = data.ipfsGroup?.base_uri;
+  if (typeof baseUri === 'string' && utf8Length(baseUri) > MAX_CONTRACT_STRING_BYTES)
+    return {
+      valid: false,
+      message: `The artwork directory is too long. Use at most ${MAX_CONTRACT_STRING_BYTES} bytes.`
+    };
+  if (typeof baseUri === 'string' && !isSafeContractText(baseUri))
+    return {
+      valid: false,
+      message: `The artwork directory has a character the contract refuses. ${SAFE_TEXT_MESSAGE}.`
+    };
   if (
     !data.ipfsGroup ||
     !/^ipfs:\/\/[^\s]+$/.test(data.ipfsGroup.base_uri) ||
@@ -103,16 +130,15 @@ const artworkSettingLabels: Record<keyof typeof artworkSettingMethods, string> =
 };
 export type ArtworkSettingType = keyof typeof artworkSettingMethods;
 export function validateArtworkSetting(value: string, type: ArtworkSettingType): ValidationResult {
-  if (!value.trim()) return { valid: false, message: 'Enter a non-empty value.' };
-  // Metadata rejects settings strings over 256 characters (StringTooLong, 7312).
-  if (new TextEncoder().encode(value).length > 256) return { valid: false, message: 'Use at most 256 bytes.' };
+  const trimmed = value.trim();
+  if (!trimmed) return { valid: false, message: 'Enter a non-empty value.' };
   void type;
-  try {
-    const url = new URL(value.trim());
-    if (!['https:', 'ipfs:'].includes(url.protocol)) throw new Error();
-  } catch {
-    return { valid: false, message: 'Use an HTTPS or IPFS URL.' };
-  }
+  // Metadata rejects settings strings over 256 bytes (StringTooLong, 7312).
+  if (utf8Length(trimmed) > MAX_CONTRACT_STRING_BYTES)
+    return { valid: false, message: `Use at most ${MAX_CONTRACT_STRING_BYTES} bytes.` };
+  if (!isSafeContractText(trimmed)) return { valid: false, message: `${SAFE_TEXT_MESSAGE}.` };
+  // Metadata accepts only an https:// or http:// renderer base (InvalidName, 7313).
+  if (!isContractRendererBase(trimmed)) return { valid: false, message: 'Use an HTTPS or HTTP URL.' };
   return { valid: true };
 }
 export const artworkSettingHandlers = (Object.keys(artworkSettingMethods) as ArtworkSettingType[]).map(

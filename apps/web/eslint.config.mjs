@@ -87,7 +87,7 @@ const config = [
     }
   },
   {
-    ignores: ['styled-system/**', '.next-e2e/**']
+    ignores: ['styled-system/**', '.next-e2e/**', '.next-capture/**', '.next-sites/**']
   }
 ];
 

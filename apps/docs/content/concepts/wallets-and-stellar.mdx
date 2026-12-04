@@ -11,9 +11,47 @@ A Stellar account has a public address and a secret key.
 - The **address** starts with G, such as `GABC…WXYZ`. You can share it. Others use it to send you tokens or to delegate votes to you.
 - The **secret key** stays in your wallet. Your wallet uses it to approve actions. Most wallets also give you a recovery phrase. Anyone with the key or the phrase can control the account, so keep them private.
 
-Contracts have addresses too. A contract address starts with C. Each tribe's token, treasury, and other contracts each have one.
+Contracts have addresses too. A contract address starts with C. Each of a tribe's contracts, such as its token and its treasury, has one.
 
 Wallets that work with Tribe Builder include Freighter, xBull, LOBSTR, Albedo, and Hana in a browser. On a phone, a wallet that supports WalletConnect, such as Freighter Mobile, works when the app offers it.
+
+### Names instead of addresses
+
+Where the app asks for someone's address, such as a payment recipient, a new member, or a delegate, you can type a name instead:
+
+- **A .xlm name**, such as `alice.xlm`, registered with [Soroban Domains](https://sorobandomains.org).
+- **A federation address**, such as `alice*lobstr.co` or `alice*xlm.domains`, which some wallets and name services give their users.
+
+The app looks the name up and shows the address it points to in full. Check that address before you continue: the proposal or transaction keeps the address, not the name.
+
+A few names can't be used:
+
+- A name that has expired, or that points to no address.
+- A federation address that needs a memo, as exchange deposit addresses often do. Tribe actions can't include a memo, so use the account address instead.
+- On testnet, a .xlm name that points to a contract. The names are registered on mainnet, and a mainnet contract doesn't exist on testnet. A name that points to an account works on both, because an account address is the same on every network.
+
+The app doesn't show names in place of addresses elsewhere.
+
+#### Two services sell .xlm names
+
+Two separate services sell names that end in .xlm. Neither is run by the Stellar Development Foundation or by Tribe Builder.
+
+|                                    | Soroban Domains                                  | XLM Domains                        |
+| ---------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| Website                            | [sorobandomains.org](https://sorobandomains.org) | [xlm.domains](https://xlm.domains) |
+| Where a lookup's answer comes from | A smart contract on Stellar mainnet              | The service's own server           |
+| How to type a name here            | `alice.xlm`                                      | `alice*xlm.domains`                |
+
+The two lists are separate, so the same name can belong to different people. When you type `alice.xlm`, Tribe Builder always looks it up with Soroban Domains. To use an XLM Domains name, type it as `alice*xlm.domains`.
+
+#### Get a name for your own account
+
+You can register a name with either service. Each sets its own terms and price; neither is run by Tribe Builder.
+
+- A [Soroban Domains](https://sorobandomains.org) name works when people type `alice.xlm` here, and in wallets that read .xlm names, such as xBull.
+- An [XLM Domains](https://xlm.domains) name works here when people type `alice*xlm.domains`.
+
+The **You** sheet links to this section in small text under your address, unless your address already owns a Soroban Domains name.
 
 ## XLM and network fees
 
@@ -22,9 +60,9 @@ XLM is the Stellar network's own currency. You need some XLM for two reasons:
 - **To exist.** A Stellar account must hold a small minimum balance of XLM.
 - **To pay fees.** Every transaction pays a network fee in XLM. For a vote, a bid, or a proposal, the fee is small.
 
-Some actions also pay for storage. A contract keeps its data on the network for a set time, and storing new data costs more than an ordinary fee. Creating a tribe stores several new contracts, so it costs more than other actions: about 10 XLM on testnet so far. See [Storage and renewal](/concepts/storage-and-renewal).
+Some actions also pay for storage. A contract keeps its data on the network for a set time, and storing new data costs more than an ordinary fee. Creating a tribe stores several new contracts, so it costs more than other actions. See [Limits and timings](/reference/limits-and-timings#fees-and-sign-in) for the cost on testnet, and [Storage and renewal](/concepts/storage-and-renewal).
 
-As a safeguard, the app refuses to ask you to sign any transaction with a fee above 50 XLM, and explains why.
+As a safeguard, the app refuses to ask you to sign any transaction with a fee above 50 XLM, and explains why. The one exception is a storage renewal, which you sign at the price the renewal screen quoted.
 
 Auctions and markets can be priced in XLM or in another Stellar asset, such as USDC. To hold an asset other than XLM, your account needs a trustline for it: a one-time setting that says your account accepts that asset. On the Market, the app offers to add a USDC trustline when a purchase needs one.
 
@@ -43,7 +81,7 @@ Your wallet must be set to the same network as the app. If it is not, a notice s
 
 You sign two kinds of things.
 
-- **A sign-in message.** When you connect, your wallet asks you to sign a short message. This proves you control the address. It is free and moves nothing.
+- **A sign-in message.** When you connect, your wallet asks you to sign a short message. This proves you control the address. It is free and moves nothing. If your account has other signers, its own key must still have enough signing weight on the account to sign in.
 - **A transaction.** Each bid, vote, or proposal is a transaction. Your wallet shows what it does and its fee before you approve.
 
 ## From signing to visible

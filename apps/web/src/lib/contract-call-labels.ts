@@ -39,7 +39,8 @@ const ROLE_CALLS: Record<ContractRole, Record<string, string>> = {
     set_time_buffer: 'Change how much time a late bid adds',
     set_min_bid_increment: 'Change the minimum bid increase',
     set_payment_token: 'Change the auction payment asset',
-    cancel_auction: 'Cancel the current auction'
+    cancel_auction: 'Cancel the current auction',
+    set_gate: 'Change who can bid'
   },
   marketplace: {
     pause: 'Pause the market',
@@ -49,7 +50,9 @@ const ROLE_CALLS: Record<ContractRole, Record<string, string>> = {
     open_pool: 'Open a quick-buy pool',
     close_pool: 'Close a pool',
     sweep_pool: 'Sweep a closed pool',
-    buy: 'Buy a listing for the treasury'
+    buy: 'Buy a listing for the treasury',
+    set_pool_gate: 'Change who can buy from a pool',
+    set_resale_gate: 'Change who can buy resales'
   },
   metadata: {
     add_properties: 'Add artwork layers',
@@ -57,7 +60,7 @@ const ROLE_CALLS: Record<ContractRole, Record<string, string>> = {
     update_profile: 'Update the tribe profile',
     regenerate: 'Seed traits for a token'
   },
-  claims: { open_list: 'Open a claim list' },
+  claims: { open_list: 'Open a claim list', close_list: 'Close a claim list' },
   manager: { create_module: 'Add a module', change_slug: 'Change the tribe link' }
 };
 

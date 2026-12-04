@@ -1,12 +1,36 @@
-# Design: membership models with capped minting, custody and plug-in modules
+# Design: membership models with capped minting, custody, and plug-in modules
 
-The 0.4.0 design: mint allowances, the Token's module registry, the per-DAO ClaimMinter, the assurance launch and
+The 0.4.0 design: mint allowances, the Token's module registry, the per-DAO ClaimMinter, the assurance launch, and
 quick-buy pools. It shipped in PR #45 (contracts) and PR #46 (web). It was written before the build, so "today"
 means the 0.3.0 contracts it replaced; the "As built" notes in §7 and the implementation notes at the end record
 where the build differed. Code cites it by section (§1 to §7) and by decision (R1 to R9).
 
 Related: the savings-circle design, [savings-circle](savings-circle.md). Its
 Circle mints badges only within a mint allowance the DAO grants.
+
+## Changed in contracts 0.6.1
+
+Deliberate changes made after the build. The sections below keep the design as written.
+
+- **ClaimMinter's `launch` checks the drive itself.** With an assurance list, it refuses unless the list has at
+  least `threshold_claimers` distinct claimers and its deadline has not passed (`AssuranceNotMet`, 7833), whatever
+  the Manager decided. So `Met` is no longer read from ClaimMinter only by the Manager (§2).
+- **Free lists pause during a drive.** A list without assurance terms takes no claims while an assurance drive is
+  open (`ListsFrozen`, 7834); it reopens at launch.
+- **`open_list` checks its inputs.** It refuses an all-zero root (`InvalidRoot`, 7835), and a priced list opened
+  after launch in an asset that is not a Stellar Asset Contract (`NotStellarAsset`, 7836).
+- **Recovery waits seven days.** `recovery_upgrade` refuses until seven days after a failed drive's deadline
+  (`RecoveryTooEarly`, 7832), as §3 describes.
+- **The registry is frozen during a drive.** Between `open_assurance` and launch, `register_module` and
+  `unregister_module` fail for everyone (`Frozen`, 7225). `register_module` refuses the Treasury
+  (`TreasuryIsNotAModule`, 7226), and registers `auction` and `marketplace` only as non-voting (`InvalidKind`, 7211).
+- **Nobody delegates to DAO custody.** `delegate` refuses the Treasury and every non-voting module whatever the
+  switches (`DelegateNotMember`, 7221). See §6.
+- **The Auction and Marketplace may hand a token to another non-voting module** with `transfer`, so a settlement or
+  a returned listing completes when the winner or seller has since become custody. Every other movement into a
+  non-voting module still needs that module to make the call (`ModuleCustodyClosed`, 7224).
+
+Error codes are listed in [SECURITY_MODEL](../SECURITY_MODEL.md#error-codes).
 
 ## Problem Statement
 
@@ -32,7 +56,7 @@ future proof without simply going on increasing number of modules".
   proposal mints at most about 43 tokens**.
 - Today, before launch, only the launch admin can mint (`ensure_mint_authority`,
   `contracts/token/src/contract.rs:550`). This design changes that rule (section 1, "Minting before launch").
-- Today exactly three addresses hold NFTs without voting: Treasury, Auction and Marketplace (`voting_holder`,
+- Today exactly three addresses hold NFTs without voting: Treasury, Auction, and Marketplace (`voting_holder`,
   `contract.rs:492`). They are fixed at construction, so "balances and voting units can never drift apart".
 - The Treasury acts only through executed proposals.
 - Chain-only rule: a client with public RPC must be able to operate and renew a DAO. Every key is in the renewal
@@ -46,7 +70,7 @@ future proof without simply going on increasing number of modules".
 2. Self-claims before launch are for large communities. Their value is that only members who show up get votes
    (quorum is a share of voting supply), plus fees and a demand signal. Small groups are minted directly by the
    creator. (Agreed.)
-3. Joining is the DAO's decision. Auction, quick-buy, claim lists and the Circle are membership models, and a module
+3. Joining is the DAO's decision. Auction, quick-buy, claim lists, and the Circle are membership models, and a module
    the DAO controls may mint, **but only within an allowance the DAO sets**. (Revised twice: first by the owner,
    then after the second opinion.)
 4. Keep concerns separate without the module count growing. A DAO deploys only the modules it uses. Custom
@@ -54,7 +78,7 @@ future proof without simply going on increasing number of modules".
 
 ## Approaches Considered
 
-- **Per-DAO Issuer as a fixed seventh module** (docs/ISSUER_PLAN.md). Rejected: every DAO would deploy a module it
+- **Per-DAO Issuer as a fixed seventh module** (a retired plan, in git history). Rejected: every DAO would deploy a module it
   may never use, which is the module growth the owner wants to avoid.
 - **Merkle claims inside the Marketplace.** Rejected: it puts the power to mint votes in the contract that holds
   members' NFTs in escrow.
@@ -65,7 +89,7 @@ future proof without simply going on increasing number of modules".
   - Any Treasury proposal can move the token out from under a running sale.
   - It would mean rewriting the Auction and Marketplace.
 - **A shared, non-upgradable ClaimList policy** (the Nouns `MerkleReserveMinter` shape). Rejected: it adds a second
-  kind of plug-in across the Manager, Token, indexer and web, and pools many DAOs' escrow in one contract that
+  kind of plug-in across the Manager, Token, indexer, and web, and pools many DAOs' escrow in one contract that
   can't be patched.
 - **Boolean mint authority, as today.** Rejected: an open sale or a buggy module can mint without limit.
 - **Fees before launch locked in the Treasury.** Rejected in favour of the assurance launch: members would lose
@@ -74,8 +98,8 @@ future proof without simply going on increasing number of modules".
 ## Recommended Approach
 
 **New tokens come from capped allowances. Existing tokens are held in custody. Modules plug in through a
-registry.** There is one kind of plug-in, the per-DAO module. Claim lists, sales, the Circle and custom code
-all use the same registration, allowance and upgrade path.
+registry.** There is one kind of plug-in, the per-DAO module. Claim lists, sales, the Circle, and custom code
+all use the same registration, allowance, and upgrade path.
 
 ### Terms
 
@@ -114,10 +138,13 @@ all use the same registration, allowance and upgrade path.
   - in Setup, only for the Manager (during `create_dao` / `create_module`);
   - once Live, only for the Treasury (by proposal; custom DAO code allowed).
 - **Only contracts can be modules.** `register_module` refuses any address that isn't a deployed Wasm contract:
-  `addr.executable()` must be `Some(Executable::Wasm(_))` (soroban-sdk 27; `NotAContract`). A wallet (account)
-  or a Stellar Asset Contract can never be registered, so no proposal can strip a holder's votes by marking
-  their wallet non-voting, and no wallet can hold an allowance.
-- **Unregistering** also sets the module's allowance to 0.
+  `addr.executable()` must be `Some(Executable::Wasm(_))` (soroban-sdk 27; `NotAContract`). An account wallet
+  or a Stellar Asset Contract can never be registered, and no account wallet can hold an allowance. A
+  smart-contract wallet is a Wasm contract, though, so a proposal can register a member's contract wallet as
+  non-voting custody and strip its votes (corrected 25 November 2026; see `docs/SECURITY_MODEL.md`, "Mint
+  allowances and modules").
+- **Unregistering** also sets the module's allowance to 0. A non-voting module must hold no tokens
+  (`ModuleHoldsTokens`, added 25 November 2026), so a locked DAO never strands tokens in a former module.
 - **Every registration is an event.** The Token emits `ModuleRegistered { kind, address, non_voting }` and
   `ModuleUnregistered { address }`. These event shapes are the contract's public API for the indexer, which
   allowlists modules from them, whether the Manager built them or not (R6; the full indexer design
@@ -132,25 +159,29 @@ all use the same registration, allowance and upgrade path.
   `non_voting = true` as holding no votes.
 - **Registration moves the votes of what the module already holds, so there's nothing to grief.**
   - Registering a non-voting module that already holds k tokens runs `transfer_voting_units(Some(addr), None, k)`.
-  - Unregistering it first calls `ensure_self_delegate(addr)`, then runs `transfer_voting_units(None, Some(addr),
-    k)`, the same order `mint` and `transfer` use today. Without the self-delegation, OZ would add
-    `k` to `TotalSupply` and credit nobody's checkpoint, because a module that only ever held tokens while
-    non-voting has no delegate. Quorum would then be harder to reach by `k` for no reason.
+  - Unregistering a non-voting module is refused while it holds any token (`ModuleHoldsTokens`; changed
+    25 November 2026). Once unregistered it would no longer be custody, so in a locked DAO the tokens it held
+    for others (escrowed listings, the auctioned token, pool stock) could never move out. As a result there
+    are no votes to move back when it leaves.
   - These are the same moves a transfer into or out of the Treasury makes today. So voting units always equal
     balances (zero for non-voting holders), and the account checkpoints always add up to `TotalSupply`.
-  - **Empty a module before unregistering it.** Tokens left in an unregistered module become that contract's
-    own votes, which nobody casts unless its code votes, and they still count toward quorum. The normal path is
-    to sweep them back to the Treasury first (for example `sweep_pool`). The web warns when an unregister
-    proposal targets a module that still holds tokens. Unregistering is not blocked, because anyone could send
-    the module an NFT to block it.
-  - Sending an NFT to a predicted or registered module address can't block anything.
+  - **Empty a module before unregistering it.** The DAO can always empty the Auction and Marketplace by
+    proposal: `cancel_auction`, `return_listing`, `close_pool` and `sweep_pool`, and `recover_token` for a token
+    someone sent the module directly. This replaces the earlier choice not to block removal because anyone
+    could send the module an NFT. Since 25 November 2026 nobody can: the Token refuses a transfer or mint into
+    a non-voting module unless the module makes the call (`ModuleCustodyClosed`), so `recover_token` is needed
+    only for a token sent before that. `return_listing` skips a listing cancelled meanwhile. One risk remains:
+    a listing made while the removal proposal is pending makes it fail, so pause the market in an earlier
+    proposal. See
+    `docs/SECURITY_MODEL.md`, "Known limitations".
+  - Sending an NFT to a predicted module address can't block anything.
   - A wallet can't be registered at all (see "Only contracts can be modules"), so registration can't be used to
     strip a holder's votes.
 - **One-click renewal covers every module (R3).** Every registered module implements
   `DaoModule::renewal_keys(cursor, limit) -> (keys, assets, next_cursor)`. It returns its own storage keys with
   their durability (holder-class entries excluded, as the sweep rule already says) and the assets whose balances
   it holds. The renewal sweep reads the Token's registry and pages through each module by simulation, so a
-  custom module added by vote is renewed in the same click. The core Token, Metadata, Governor and Treasury keep
+  custom module added by vote is renewed in the same click. The core Token, Metadata, Governor, and Treasury keep
   today's client-side enumeration (`renewal.ts`).
   - The keys are **the exact `Val`s as stored, already namespaced** (`common::ns(e, key)`), each with its
     durability. The sweep builds `LedgerKey::ContractData { contract, key, durability }` from them directly, so
@@ -169,12 +200,12 @@ all use the same registration, allowance and upgrade path.
   launch includes ClaimMinter here, or adds it in Setup with `create_module`.
   - Today's `InitialDaoConfigValues` has fixed `auction: AuctionConfig` and `marketplace: MarketplaceConfig`
     fields (`contracts/manager/src/storage.rs:60`). They become `modules: Vec<ModuleSpec>`, where
-    `ModuleSpec` is `Auction(AuctionConfig)`, `Marketplace(MarketplaceConfig)` or `Claims(ClaimsConfig {
+    `ModuleSpec` is `Auction(AuctionConfig)`, `Marketplace(MarketplaceConfig)`, or `Claims(ClaimsConfig {
     payment_asset })`.
-  - `PendingDao`'s `auction_payment_asset`, `marketplace_payment_asset` and `claims_payment_asset` are copied
+  - `PendingDao`'s `auction_payment_asset`, `marketplace_payment_asset`, and `claims_payment_asset` are copied
     from these specs. A ClaimMinter added in Setup with `create_module(token, claims, config, n)` sets
     `claims_payment_asset` from its `ClaimsConfig`.
-- **`create_module(token, kind, config, expected_n) -> Address`** needs `token.admin()`'s authorization.
+- **`create_module(token, kind, config, expected_n) -> Address`** needs `token.admin()`'s authorisation.
   - It deploys a registered implementation at `salt = sha256(token, kind, n)`, where `n = module_count(token, kind)`
     is a Manager counter that `create_module` increments.
   - It refuses with `StaleModuleIndex` unless `expected_n == module_count(token, kind)`.
@@ -195,13 +226,13 @@ all use the same registration, allowance and upgrade path.
 - **`launch_dao`** calls `launch(treasury, ...)` on every registered module (a common `DaoModule` trait) and checks
   each module's `wasm_hash()` is registered and not revoked, as today.
   - Registered modules implement the `DaoModule` trait's two **Manager-only** entry points, which need the
-    Manager's authorization, not the module admin's (R5):
+    Manager's authorisation, not the module admin's (R5):
     - `launch(treasury, open)`, which goes Live and hands the admin to the Treasury unless it already is. Each
       module fixes its payment asset in its creation config and checks it here. For modules created in Setup, the
       Manager compares that config with `PendingDao` before calling; modules created after launch use their
       config alone (see `create_module`).
     - `handoff(treasury)`, which hands the admin over early and stays in Setup.
-  - The core Token, Metadata, Governor and Treasury keep their existing typed launch calls, and each gains a
+  - The core Token, Metadata, Governor, and Treasury keep their existing typed launch calls, and each gains a
     Manager-only `handoff(treasury)`. `open_assurance` and every launch path call both the core contracts and the
     registered modules. ARCHITECTURE documents both shapes.
   - Today's `token.launch` and module `launch` are already Manager-only. Their launch settings
@@ -212,10 +243,10 @@ all use the same registration, allowance and upgrade path.
   - `PendingDao`'s payment assets (`auction_payment_asset`, `marketplace_payment_asset`) become `Option`s for
     optional modules, and it gains `claims_payment_asset`. All three come from the `ModuleSpec` configs (see
     `create_dao` above).
-- **No platform minter.** `PlatformMinter`, `set/get_platform_minter`, `LaunchConfig.minter` and errors 7108 and
+- **No platform minter.** `PlatformMinter`, `set/get_platform_minter`, `LaunchConfig.minter`, and errors 7108 and
   7110 are removed. The Manager's own upgrade notice stays (D39/D42).
 - **`open_assurance(token, list_params, launch_config)`** is how a paid list opens before launch. It needs the
-  launch admin's authorization and, in one call:
+  launch admin's authorisation and, in one call:
   1. looks up the DAO's registered ClaimMinter (`token` registry, kind `claims`; `NoClaimMinter` if there isn't
      one), checks that no assurance is already recorded for this token (**at most one assurance per token**), and
      checks that the list's payment asset equals `PendingDao.claims_payment_asset`. It also checks
@@ -224,7 +255,7 @@ all use the same registration, allowance and upgrade path.
      on names;
   2. calls `claim_minter.open_list(...)` with the assurance terms;
   3. calls `token.increase_mint_allowance(claim_minter, total)`;
-  4. stores `launch_config`, `list_id` and the list's `deadline` in `PendingDao`, and **claims the DAO's slug** (`SlugToDao` / `DaoSlug`,
+  4. stores `launch_config`, `list_id`, and the list's `deadline` in `PendingDao`, and **claims the DAO's slug** (`SlugToDao` / `DaoSlug`,
      `SlugClaimed`) so no other DAO can launch with it during the drive (R2). Once the list is
      `Failed`, anyone can call `release_slug(token)` to free it. `launch_dao` skips the slug claim for a DAO that
      already holds its slug. `update_pending_slug` refuses while an assurance is recorded (`AssuranceOpen`), so
@@ -233,12 +264,12 @@ all use the same registration, allowance and upgrade path.
      going Live.
 
   From then on the launch admin can change nothing, and the Treasury can't act before launch. So settings,
-  artwork, other allowances, module registrations, founder mints and module upgrades are frozen by construction.
+  artwork, other allowances, module registrations, founder mints, and module upgrades are frozen by construction.
   Founders must be minted and artwork added before the list opens.
 - **Launching:**
-  - `launch_when_ready(token)` can be called by anyone, without authorization. The Manager reads `PendingDao`,
+  - `launch_when_ready(token)` can be called by anyone, without authorisation. The Manager reads `PendingDao`,
     requires `claim_minter.assurance_state(list_id) == Met`, and launches with the stored `launch_config`. The
-    Manager authorizes its own calls into the modules, as it does today.
+    Manager authorises its own calls into the modules, as it does today.
   - While an assurance is recorded, **every launch path, including the launch admin's `launch_dao`, requires
     `assurance_state == Met`** and uses the stored `launch_config`. The two escrow exits therefore exclude each other:
     `release` refuses unless the Token is Live (only possible after `Met`), and `refund` refuses unless the state is
@@ -248,25 +279,25 @@ all use the same registration, allowance and upgrade path.
     DAO never launches, and the tokens minted to members carry no power because nothing ever goes Live.
   - **One definition of failure, owned by the Manager.** Because R1 defines `Failed` as "the
     deadline passed and the DAO isn't Live", the Manager can compute it alone:
-    `ledger_timestamp > PendingDao.deadline && !token.is_live()`. Launch refusal, `release_slug` and
+    `ledger_timestamp > PendingDao.deadline && !token.is_live()`. Launch refusal, `release_slug`, and
     `recover_claims` all use this Manager-side rule and never ask ClaimMinter. ClaimMinter's `refund` applies
     the same rule from its own stored deadline plus `token.is_live()`, so `assurance_state` is a derived view,
     not a source of truth. Only `Met` (the threshold count) is read from ClaimMinter.
   - `release` inside launch may touch an archived escrow balance. A `Met` list can wait up to 90 days, and the
-    ClaimMinter's asset balance is a host entry with a 30-day TTL (TTL_ECONOMICS.md:63). It's renewable before
+    ClaimMinter's asset balance is a host entry with a 30-day TTL (TTL_ECONOMICS, "Asset contract (SAC) balances"). It's renewable before
     launch, because `renewal_keys` reports the held asset and the sweep covers pending DAOs, but nobody has to
     click renew. The launch transaction therefore restores it automatically, like `refund`.
 
 ### 3. ClaimMinter: a per-DAO module (replaces `contracts/minter`)
 
 - **A module like any other.** Registry kind `claims`, voting (it never holds NFTs). Its constructor wires the
-  Token, the Treasury and the Manager. It uses `common::upgrade` with the DAO admin, as the other modules do, and
-  stays in Setup until the Manager launches it. It keeps error block 7800 and the existing merkle leaf, proof and
+  Token, the Treasury, and the Manager. It uses `common::upgrade` with the DAO admin, as the other modules do, and
+  stays in Setup until the Manager launches it. It keeps error block 7800 and the existing merkle leaf, proof, and
   `tree_uri` format (the 2026-10-12 decision).
 - **`open_list(root, tree_uri, asset, price, expires_at, total, assurance: Option<{threshold_claimers, deadline}>)
   -> list_id`.**
-  - It needs the token admin's authorization, plus one more check before launch:
-    - **Setup with `price > 0` or an `assurance`:** the call must also carry the Manager's authorization (ClaimMinter
+  - It needs the token admin's authorisation, plus one more check before launch:
+    - **Setup with `price > 0` or an `assurance`:** the call must also carry the Manager's authorisation (ClaimMinter
       stores the Manager address from its constructor). So only `manager.open_assurance` can open it, and
       `PendingDao` always records it. A launch admin calling `open_list` directly fails with `ManagerRequired`.
     - **Setup with `price == 0` and no assurance:** the launch admin may open the list directly.
@@ -293,11 +324,14 @@ all use the same registration, allowance and upgrade path.
 
   `claim` refuses on a `Failed` list (`AssuranceFailed`). After launch, the list keeps accepting claims until its
   `expires_at`; those pay the Treasury directly (the Setup escrow rule no longer applies), so `release` is called
-  once, inside the launch transaction. Before launch, the deadline decides: `Met` and launched, or `Failed`
- .
+  once, inside the launch transaction. Before launch, the deadline decides: `Met` and launched, or `Failed`.
 
   The unit is distinct claimers, because the goal is "people who show up". The tree fixes the addresses, so
   nobody can add sybil leaves, and partial claims count once per address.
+- **`close_list(list_id)`** (the admin: the launch admin in Setup, the Treasury by proposal once Live) ends a list
+  early by setting its `expires_at` to now, and emits `ListClosed { list_id, minted, total }`. A free Setup list stays
+  claimable after launch, so its unclaimed allocations are founder supply the DAO may want to stop; this is how. The
+  assurance list can't be closed before launch (`AssuranceNotAllowed`), and an expired list fails with `ListExpired`.
 - **`release(list_id)`** moves the list's escrow to the Treasury wired at construction, so nobody can redirect it.
   `launch_dao` and `launch_when_ready` call it in the same transaction, right after every module goes Live, so
   the fees arrive with the launch (R4). It stays public, and refuses unless the Token is Live.
@@ -312,10 +346,16 @@ all use the same registration, allowance and upgrade path.
     **only that DAO's ClaimMinter**, **only while the drive has failed**, and **only to a Manager-approved
     `claims` hash**. The gate is the Manager-side failure rule (`ledger_timestamp > PendingDao.deadline &&
     !token.is_live()`), never ClaimMinter's own `assurance_state`, because the state machine may be the broken
-    code. It calls ClaimMinter's Manager-only `recovery_upgrade(from, to)`, which checks only the
-    Manager's authorization and that it is still in Setup (it must never run on a Live module); it doesn't consult
-    its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
-    change the drive's outcome; it can only unblock refunds.
+    code. It calls ClaimMinter's Manager-only `recovery_upgrade(from, to)`, which checks the Manager's
+    authorisation, that it is still in Setup (it must never run on a Live module), and, from its own stored
+    deadline and the Token's lifecycle, that the drive has failed and that its deadline is more than seven days
+    past (`RecoveryTooEarly`), so new Manager code alone can't replace the code under an open or `Met` drive
+    (added in contracts 0.6.1); it doesn't consult its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
+    change the drive's outcome. It can change who receives the escrow, since the new code holds it, so the
+    target must also be the hash announced as latest for `ClaimMinter`, and the Manager's upgrade notice must
+    have passed since the approval, the announcement, and the deadline (never less than seven days after the
+    deadline): members have that time to take their refunds with the code they paid into (SECURITY_MODEL,
+    Assurance launch).
   - `refund` and `release` never need an allowance, so cutting a buggy module's allowance to zero never strands
     escrow.
 - **Same indexer route as every module.** ClaimMinter events route through the Token's `ModuleRegistered` and
@@ -326,16 +366,16 @@ all use the same registration, allowance and upgrade path.
 - **The Marketplace mints its own stock.** It is a registered non-voting module and mints within an allowance.
   1. A proposal runs `token.increase_mint_allowance(marketplace, n)`, then
      `marketplace.open_pool(price, asset, expires_at, n, max_per_buyer, max_sold_per_period, period_secs) ->
-     pool_id`.
+     pool_id` (private sales added a trailing `gate`; see [private-sales](private-sales.md) §2).
      - **Each pool reserves its own share.** `open_pool` records `reserved = n` and requires
        `token.mint_allowance(marketplace) − Σ reserved_open_pools ≥ n` (`AllowanceNotReserved`). `restock`
        draws only from its own pool's reservation, so closing one pool can never starve another.
   2. Anyone calls `marketplace.restock(pool_id)`. That mints the next chunk straight into the Marketplace's custody
-     and appends the ids to the pool's stock pages. `Pool(pool_id)` holds price, asset, expiry, limits and
+     and appends the ids to the pool's stock pages. `Pool(pool_id)` holds price, asset, expiry, limits, and
      counters; `PoolStock(pool_id, page)` holds up to 64 ids, so a 100-token pool adds about 3 entries to one-click
      renewal instead of 100 (R8).
-     - The chunk is sized to the event budget for a mint plus a page append (`common::restock_fits`, measured in
-       e2e like `batch_mint_fits`).
+     - The chunk is at most `common::MAX_RESTOCK` (42 tokens): a mint plus the restock event within the event
+       budget, measured in e2e.
      - It repeats until n tokens are stocked.
 - **What this avoids:**
   - Token ids are decided when minted, so a proposal never names ids.
@@ -348,10 +388,10 @@ all use the same registration, allowance and upgrade path.
     in budget-sized chunks and empties their stock pages. Both holders are non-voting, so no votes move.
   - `close_pool` returns the pool's unstocked remainder, `n − stocked` for that pool only, through
     `token.release_mint_allowance(n − stocked)`, and drops the pool's reservation. `release_mint_allowance`
-    saturates at the current allowance, because the Treasury may have lowered it by proposal in between. The Marketplace authorizes that Token call itself, and it can only
+    saturates at the current allowance, because the Treasury may have lowered it by proposal in between. The Marketplace authorises that Token call itself, and it can only
     lower the caller's own allowance. Unsold supply always ends up in the Treasury, and no allowance is left behind.
-- **Buyers pick a specific NFT** with `buy_from_pool(pool_id, page, token_id, buyer, max_price)`, which removes the
-  id from its page and pays the Treasury. Member resales keep the existing `Listing` / `buy(token_id)` path. `buy_from_pool` refuses on a
+- **Buyers pick a specific NFT** with `buy_from_pool(pool_id, page, token_id, buyer, max_price)` (private sales
+  added a trailing `proof`; see [private-sales](private-sales.md) §2), which removes the id from its page and pays the Treasury. Member resales keep the existing `Listing` / `buy(token_id)` path. `buy_from_pool` refuses on a
   pool that is closed or past `expires_at` (`PoolClosed`), so the pool stops selling at once, even before its stock
   is swept.
 - **Custody caps only the pool total.** A token sits in exactly one pool, and the pool can't sell more than its
@@ -377,23 +417,24 @@ all use the same registration, allowance and upgrade path.
 
 | Actor | Before launch | After launch |
 |---|---|---|
-| Platform admin, through Manager upgrades (with the D39/D42 notice) | Deploys and registers modules for DAOs still in Setup (registered hashes only). A hostile Manager could launch or alter a DAO that is still in Setup, the same factory trust DAOs accept today. It can also end an assurance drive in refunds, by pausing the factory or revoking a hash before the drive's deadline: the same factory trust, but a new lever. | **No Token authority.** It can approve hashes in the registry, but a module upgrade still needs the DAO's own proposal. It can't reach any DAO's escrow: ClaimMinter pays only the Treasury wired at its construction. |
-| Modules (Auction, Marketplace, ClaimMinter, Circle, custom) | Mint within their allowances; ClaimMinter holds assurance escrow. Upgrades by the launch admin until `open_assurance` freezes them; after that, only the recorded launch admin's `recover_claims` on a `Failed` list, to an approved `claims` hash. | Mint within their allowances. **Upgraded only by the DAO's own proposal** to Manager-approved hashes. |
+| Platform admin, through Manager upgrades (with the D39/D42 notice) | Deploys and registers modules for DAOs still in Setup (registered hashes only). A hostile Manager could launch or alter a DAO that is still in Setup, the same factory trust DAOs accept today. It can also end an assurance drive in refunds, by pausing the factory or revoking a hash before the drive's deadline: the same factory trust, but a new lever. With the launch admin of a failed drive, it can replace that drive's ClaimMinter code (`recover_claims`), which then holds the escrow; only to the announced latest, after the notice, and at least seven days after the deadline. | **No Token authority.** It can approve hashes in the registry, but a module upgrade still needs the DAO's own proposal. It can't reach any DAO's escrow: ClaimMinter pays only the Treasury wired at its construction. |
+| Modules (Auction, Marketplace, ClaimMinter, Circle, custom) | Mint within their allowances; ClaimMinter holds assurance escrow. Upgrades by the launch admin until `open_assurance` freezes them; after that, only the recorded launch admin's `recover_claims` on a `Failed` list, to an approved `claims` hash announced as latest, after the upgrade notice. | Mint within their allowances. **Upgraded only by the DAO's own proposal** to Manager-approved hashes. |
 | Treasury | Can't act | Mints without a limit; manages allowances and registrations |
 
-Modules can also be **delegates**. `non_voting` zeroes what a module *holds*, but `Votes::delegate` is public
-(`contracts/token/src/contract.rs:565`), so members can delegate *to* a module's address. A custom module whose
-code calls `vote` would then vote with delegated power. That is the DAO's choice when it registers the module,
+Modules can also be **delegates**, if they vote. `non_voting` zeroes what a module *holds*, and since contracts
+0.6.1 `delegate` refuses the Treasury and every non-voting module (`DelegateNotMember`), but members can still
+delegate to a voting module (`claims`, a future `circle`). A custom voting module whose code calls `vote` would then
+vote with delegated power. That is the DAO's choice when it registers the module,
 and the web shows any delegated votes next to a module.
 
 **Trust limitations SECURITY_MODEL states:**
 - **An assurance proves a launch, not a community.** The creator writes the tree, so a creator can meet
   `threshold_claimers` with their own wallets and launch a DAO they control, with outsiders' fees in a Treasury
-  they govern. Refunds, the deadline bound and the frozen settings don't cover this, and nothing on chain can.
+  they govern. Refunds, the deadline bound, and the frozen settings don't cover this, and nothing on chain can.
   Members must read the published tree before paying. The claim page shows the tree's address count against
   the threshold and the share of the tree the largest leaves hold.
 - **Payment assets with issuer controls.** A list's or pool's payment asset is the creator's or the DAO's choice.
-  An asset with clawback or authorization-required flags can be clawed back from escrow, or frozen in the
+  An asset with clawback or authorisation-required flags can be clawed back from escrow, or frozen in the
   Treasury, by its issuer. This extends SECURITY_MODEL's existing payment-asset limitation to escrow and pools,
   and the web shows the asset's flags next to the price.
 
@@ -436,16 +477,17 @@ would still pass with its old role; and external modules emit event names the de
     append-only stream still passes them.
 - **Optional modules in the Manager views.** `DaoCreated.modules` and `DaoAddresses` become optional per module.
   `manager.dao_registry`, `manager.daos` (`auction_contract`, `marketplace_contract`, `auction_enabled`,
-  `marketplace_enabled`) and the Prisma `ManagerDao` view become nullable.
+  `marketplace_enabled`), and the Prisma `ManagerDao` view become nullable.
 - **`DaoLaunched` changes shape.** Its `minter` field disappears, the open flags come from the
   stored launch config, and it gains the launch-time module list `Vec<(kind, address)>`. That way the indexer
   knows a DAO's launch set without the Token's `ModuleRegistered` events. `manager.dao_launches`
   (`db/migrations/0002_manager_views.sql:90-100`) changes with it: `minter` is dropped, `launch_auction` and
   `launch_marketplace` are kept as reported, and `manager.daos.minter_contract` and `auction_enabled` are
   rewired.
-- **Common events from new roles.** `COMMON_EVENT_EMITTERS` in
-  `packages/goldsky/src/contract-events.mjs` replaces `minter` with `claims`, `circle` and `module`, so a
-  ClaimMinter upgrade becomes `claims.upgraded`, not `contract.upgraded`.
+- **Common events from new roles.** `COMMON_EVENT_ROLES` in
+  `packages/goldsky/src/contract-events.mjs` replaces `minter` with `claims`, and the activity feed keys common
+  events by role (`activity-feed.script.js`), so a ClaimMinter upgrade becomes `claims.upgraded`, and any other
+  module's `module.upgraded`.
 - **Unknown events.** An event from a `module`-role contract with an unknown name decodes as follows:
   - `event_name` as emitted;
   - `topics` / `args` positional (`topic_0..`, `arg_0..`);
@@ -457,7 +499,7 @@ would still pass with its old role; and external modules emit event names the de
   asserting the per-kind tables and the catch-all against `ModuleRegistered`.
 - **Marketplace read model.** Removing primary listings deletes:
   - `marketplace.primary_listings` and `marketplace.primary_listing_comments`;
-  - the `sale_type` split in `marketplace.sales` (`db/migrations/0008_marketplace_views.sql:23,102,122`);
+  - the `primary` value of the `sale_type` split in `marketplace.sales` (it now reads `pool` or `secondary`);
   - their Prisma views, and the web pages that read them.
 
   Pools need `Pool` and `PoolStock` views, and `buy_from_pool` purchases in `marketplace.sales`. Pre-mainnet the
@@ -467,7 +509,7 @@ would still pass with its old role; and external modules emit event names the de
 
 ## Open Questions
 
-1. **Vote delay.** Should tokens bought from a pool vote only after T days? That is the strongest takeover defense,
+1. **Vote delay.** Should tokens bought from a pool vote only after T days? That is the strongest takeover defence,
    but done in the Token it changes checkpoints and delegation. The Marketplace could instead hold a bought
    token for T days before the buyer claims it, leaving the Token unchanged (both options in `TODOS.md`). It's
    deferred until per-buyer caps and the sales rate prove insufficient.
@@ -479,7 +521,7 @@ would still pass with its old role; and external modules emit event names the de
 - **No platform minting.** Every allowance holder is a module the DAO upgrades by its own proposal; nothing the
   platform can upgrade holds an allowance. After launch the Manager has no Token authority, and per-DAO modules change code only
   through the DAO's own proposal.
-- **Vote counts stay exact.** A property test across random mint, transfer, list, restock, `delegate`, register and
+- **Vote counts stay exact.** A property test across random mint, transfer, list, restock, `delegate`, register, and
   unregister sequences, including registering and unregistering modules that hold tokens. Three clauses after
   every operation:
   1. for every address, voting units equal balance, or zero for a non-voting holder;
@@ -508,7 +550,7 @@ would still pass with its old role; and external modules emit event names the de
   `max_sold_per_period`. The web draft shows the largest voting share one buyer could reach. Closing or expiring the pool sweeps unsold stock back to the Treasury, and the unused
   allowance is released.
 - **ClaimMinter before launch:** a launch admin's direct `open_list` with a price or an assurance fails
-  (`ManagerRequired`). After `open_assurance` hands admins over early, `launch_when_ready` still launches every
+  the Manager's authorisation (see Implementation notes). After `open_assurance` hands admins over early, `launch_when_ready` still launches every
   module with the stored config.
 - **Module prediction:** `create_module` with a stale `expected_n` fails, and nothing is registered or funded.
 - **Modules created after launch work at once:** a Circle attached by proposal after launch mints a badge in the
@@ -530,11 +572,11 @@ would still pass with its old role; and external modules emit event names the de
   module's unknown event decodes as `module.<event_name>`; `allowlist-regex.test.mjs` checks the per-kind tables.
 - **Optional modules:** a DAO created without Auction or Marketplace gets a Circle attached by one proposal, and a
   custom module that holds NFTs is registered by vote.
-- **Renewal:** the renewal quote covers every registered module, including ClaimMinter lists, claim records and
+- **Renewal:** the renewal quote covers every registered module, including ClaimMinter lists, claim records, and
   escrow balances.
 - **Vote tally lifetime:** after a proposal's first and only vote, `ProposalVote(id)` has at least
   `PROPOSAL_TTL_EXTEND_TO − 1` ledgers left (today it has the 7-day network minimum). The test follows
-  `proposal_id_entry_renews_with_the_core` (`contracts/governor/src/test.rs:1951`). `queue` after a full 30-day
+  `proposal_id_entry_renews_with_the_core` (in `contracts/governor/src/test.rs`). `queue` after a full 30-day
   voting period with one early vote needs no restore.
 
 ## Decisions
@@ -549,7 +591,7 @@ Made with the owner on 2026-10-13 and built as written.
 | R4 | The assurance escrow moves to the Treasury inside the launch transaction. |
 | R5 | Manager-built modules share the `DaoModule` trait: Manager-only `launch(treasury, open)` and `handoff(treasury)`, with each module checking its payment asset at launch. The core four keep their typed launch calls and gain a Manager-only `handoff`. |
 | R6 | Modules deployed outside the Manager are first-class with labels: registered only after launch, by proposal; allowlisted by the indexer from `ModuleRegistered`; badged in the web; renewed by instance and code, with a warning, when they don't list their keys. |
-| R7 | The existing Token, Manager and Marketplace suites plus the voting-units invariant are the regression contract. The intentional changes: allowances replace mint authority, the Minter pin and primary listings go, and the non-voting set comes from the registry. |
+| R7 | The existing Token, Manager, and Marketplace suites plus the voting-units invariant are the regression contract. The intentional changes: allowances replace mint authority, the Minter pin and primary listings go, and the non-voting set comes from the registry. |
 | R8 | Pool stock is paged: `Pool(pool_id)` plus `PoolStock(pool_id, page)` with up to 64 ids per page, so a pool adds pages + 1 entries to the sweep. |
 | R9 | A vote delay for pool purchases is a TODO (TODOS.md), not built. |
 
@@ -561,9 +603,9 @@ Choices made while building. Each refines the design without changing what it gu
 - **A module created after launch is launched with `open = false`.** The proposal grants its allowance after creating it, so an Auction that opened at creation would try to mint without one. The proposal opens the module once it is funded.
 - **The payment-asset check lives in the Manager (R5).** `DaoModule` has `payment_asset()`. Before any launch call, `launch_dao` compares each registered module's current asset with the one `PendingDao` recorded at creation (`PaymentAssetMismatch`, 7132). The module-side errors (Auction 7415) are retired.
 - **ClaimMinter releases its own escrow in `launch` (R4).** The Manager launches the Token first and then every module, so the ClaimMinter's `launch` sees a Live Token and moves the assurance escrow to the Treasury in the same transaction. `release` stays public.
-- **No `ManagerRequired` error.** Soroban can't tell a contract who invoked it, so a launch admin's direct `open_list` with a price or assurance terms fails the Manager's `require_auth` (an authorization error) instead of a named code.
+- **No `ManagerRequired` error.** Soroban can't tell a contract who invoked it, so a launch admin's direct `open_list` with a price or assurance terms fails the Manager's `require_auth` (an authorisation error) instead of a named code.
 - **Claim records are holder class.** `Claim(list, claimer)` belongs to the claimer; their next claim or refund restores it (automatic since protocol 23). `renewal_keys` lists the DAO-owned `List(id)` entries and the escrow balance. Read the renewal Success Criterion as "lists and escrow balances".
-- **No contract re-entry in recovery.** `recover_claims` → ClaimMinter → `manager.is_upgrade_approved` would re-enter the Manager, which Soroban forbids. So the Manager checks the approval and passes the target version, and `recovery_upgrade` applies it (`common::upgrade::apply_checked_by_manager`). The gate is unchanged: Manager authorization, Setup only, an approved hash.
+- **No contract re-entry in recovery.** `recover_claims` → ClaimMinter → `manager.is_upgrade_approved` would re-enter the Manager, which Soroban forbids. So the Manager checks the approval and passes the target version, and `recovery_upgrade` applies it (`common::upgrade::apply_checked_by_manager`). The gate: Manager authorisation, Setup only, an approved hash (and, on the Manager's side, the latest-only rule and the notice), plus the ClaimMinter's own check that the drive failed more than seven days ago.
 - **Storage shapes.** A `#[contracttype]` field can't hold `Option<struct>`, so a `ClaimList` stores its assurance terms flattened (a threshold of 0 means none). The Manager keeps a drive under its own `Assurance(token)` key rather than inside `PendingDao`, and drops it at launch.
 - **`open_assurance` takes `AssuranceListParams`** without an asset: the list is priced in the `claims_payment_asset` recorded at creation.
 - **`DaoLaunched.registry`** is the launch-time module list (`Vec<ModuleEntry>`). `modules` keeps the `DaoAddresses`, whose module fields are now optional, so optional modules changed no shape.
@@ -576,7 +618,7 @@ Unit tests live in each crate's `src/test.rs`; end-to-end tests run on the built
 | Success Criterion | Tests |
 |---|---|
 | No platform minting; allowance holders are modules | token `launch_refuses_a_grant…`, `increase_mint_allowance_requires_admin_auth`, `only_deployed_wasm_contracts_can_be_modules`, `the_treasury_is_never_a_module_even_with_an_empty_registry`; manager `launch_grants_exactly_the_canonical_mint_set` |
-| Vote counts stay exact (3 clauses; register/unregister of a holding module; module as delegate) | e2e `voting_units_match_balances_and_checkpoints_add_up` (each op, including registering and unregistering while holding, runs at least 20 times over 4 seeds); token `registry::*` (D2, A1) |
+| Vote counts stay exact (3 clauses; register/unregister of a holding module; module as delegate) | e2e `voting_units_match_balances_and_checkpoints_add_up` (each op, including registering while holding and refusing to unregister while holding, runs at least 20 times over 8 seeds); token `registry::*` (D2, A1) |
 | Allowances hold (cap, increases add, unregister zeroes, release lowers only one's own, only claims mints pre-launch) | token `allowances_add_subtract_and_release`, `module_mints_within_its_allowance…`, `before_launch_only_the_claims_module_mints`, `an_unlimited_allowance_is_never_spent`, `releasing_from_an_unlimited_allowance_keeps_it_unlimited`, `registry_and_allowance_changes_are_events`; e2e `a_claim_minter_stops_at_its_allowance` |
 | Assurance launch end to end (1,000 leaves, partial claims, anyone launches, both paths refused until Met and after failure, refund refused on Live, frozen setters and mints, DeadlineTooFar, recovery) | e2e `an_assurance_drive_of_a_thousand_leaves_meets_and_anyone_launches`, `a_failed_drive_refunds_recovers_and_frees_its_slug`, `a_pending_drive_is_covered_by_the_renewal_inventory`; manager `real_dao::a_met_drive_…`, `launch_dao_during_a_drive_uses_the_stored_config`, `a_failed_drive_refuses_every_launch_…` (paused factory, R1), `open_assurance_bounds_the_deadline_and_runs_once`, `recover_claims_waits_for_a_failed_drive_…` (Open and Met refused); minter `a_met_drive_…`, `a_missed_deadline_…`, `a_met_drive_that_misses_its_deadline_also_fails` |
 | Quick-buy (100-token pool, restocks, picks, caps, rate, close, sweep, allowance released) | e2e `a_hundred_token_pool_restocks_sells_closes_and_sweeps` (16-trait artwork, event budget); marketplace `pools::*` |

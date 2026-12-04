@@ -230,6 +230,13 @@ function buildScenario() {
   createDao(3, 208, { deployer: 'GDEPLOYER3', launch: 'GLAUNCH3', slug: 'dao-three', kinds: [] });
   emit('manager', 'CMANAGER', 'module_created', { topics: [addr('CTOK3'), sym('claims')], data: { n: u32(1), address: addr('CCLM3') }, ledger: 209 });
   emit('token', 'CTOK3', 'module_registered', { topics: [sym('claims')], data: { address: addr('CCLM3'), non_voting: bool(false) }, ledger: 209, evt: 1 });
+  // DAO 3 votes with NQG scores: create_dao names its vote adapter in NqgVotesDeployed (the pipeline's
+  // dao_vote_adapters, role nqg_votes), and the adapter copies a round. Then the Manager recovers its
+  // ClaimMinter. All of it is DAO 3's news (app.activity_feed, 0018).
+  emit('manager', 'CMANAGER', 'nqg_votes_deployed', { topics: [addr('CTOK3')], data: { adapter: addr('CNQGV3'), source: addr('CNQG'), wasm_hash: bytes('ad3') }, ledger: 208, evt: 11 });
+  emit('nqg_votes', 'CNQGV3', 'epoch_opened', { topics: [u32(1)], data: { nqg_round: u32(7), entries: u32(2) }, ledger: 210 });
+  emit('nqg_votes', 'CNQGV3', 'epoch_staged', { topics: [u32(1)], data: { total: u128(5), members: u32(2), activates_at: u64(1791475282) }, ledger: 210, evt: 1 });
+  emit('manager', 'CMANAGER', 'claims_recovered', { topics: [addr('CTOK3')], data: { claim_minter: addr('CCLM3'), from_hash: bytes('c63'), to_hash: bytes('c73') }, ledger: 211 });
   // A fourth DAO launched with the auction started (the auction's own `unpaused`
   // lands in the launch transaction, before DaoLaunched), then paused by vote;
   // its marketplace closed and reopened by vote.
@@ -408,6 +415,15 @@ function buildScenario() {
   emit('token', d1.token, 'transfer', { topics: [addr(d1.marketplace), addr(d1.treasury)], data: { token_id: u32(22) }, ledger: 189, evt: 1 });
   emit('marketplace', d1.marketplace, 'pool_swept', { topics: [u32(0)], data: { count: u32(1), pages_left: u32(1) }, ledger: 189, evt: 2 });
   poolOpened(2, 196, 2); // still open, nothing stocked
+  // Private sales: pool 2 opens for invited wallets, then goes members-only; pool 0 stays open.
+  // The Auction and the resale market each set a gate (docs/designs/private-sales.md).
+  const gate = (kind, root, treeUri) => ({ kind: sym(kind), root: bytes(root), tree_uri: str(treeUri), changed_by: addr(d1.treasury) });
+  const ZERO = '00'.repeat(32);
+  emit('marketplace', d1.marketplace, 'pool_gate_changed', { topics: [u32(2)], data: gate('allowlist', 'ab'.repeat(32), 'ipfs://bafypool'), ledger: 196, evt: 1 });
+  emit('marketplace', d1.marketplace, 'pool_gate_changed', { topics: [u32(2)], data: gate('holders', ZERO, ''), ledger: 196, tx: 1, evt: 2 });
+  emit('marketplace', d1.marketplace, 'resale_gate_changed', { data: gate('allowlist', 'cd'.repeat(32), 'ipfs://bafyresale'), ledger: 196, tx: 2 });
+  emit('auction', d1.auction, 'bid_gate_changed', { data: gate('holders', ZERO, ''), ledger: 196, tx: 3 });
+  emit('auction', d1.auction, 'bid_gate_changed', { data: gate('allowlist', 'ef'.repeat(32), 'ipfs://bafybids'), ledger: 196, tx: 4 });
   // The pool buyer relists token 21: the Marketplace escrows it again, as a secondary listing,
   // which must not make it pool stock again.
   emit('token', d1.token, 'transfer', { topics: [addr('GBUYER'), addr(d1.marketplace)], data: { token_id: u32(21) }, ledger: 197, evt: 0 });
@@ -826,6 +842,21 @@ test('metadata: seeds', { skip }, () => {
   assert.equal(one(`SELECT to_regclass('metadata.profiles') AS v`).v, null, 'the profile is a column of manager.daos');
 });
 
+test('sale gates: the latest gate per pool, resale market and auction', { skip }, () => {
+  assert.deepEqual(
+    rows(`SELECT pool_id, gate_kind, gate_root, gate_tree_uri FROM marketplace.pools ORDER BY pool_id`)
+      .map((r) => [Number(r.pool_id), r.gate_kind, r.gate_root, r.gate_tree_uri]),
+    [[0, 'open', null, null], [1, 'open', null, null], [2, 'holders', null, null]]
+  );
+  const resale = rows(`SELECT kind, root, tree_uri FROM marketplace.resale_gates`);
+  assert.equal(resale.length, 1);
+  assert.equal(resale[0].kind, 'allowlist');
+  assert.equal(resale[0].tree_uri, 'ipfs://bafyresale');
+  assert.ok(resale[0].root, 'an allowlist keeps its root');
+  const bids = rows(`SELECT kind, tree_uri FROM auction.bid_gates`);
+  assert.deepEqual(bids, [{ kind: 'allowlist', tree_uri: 'ipfs://bafybids' }]);
+});
+
 test('marketplace: pools by pool_id, secondary listings by token_id, sales', { skip }, () => {
   assert.deepEqual(
     rows(`SELECT pool_id, price, asset, size, stocked, sold, swept, in_stock, status, released FROM marketplace.pools ORDER BY pool_id`)
@@ -920,7 +951,7 @@ test('module versions: the code each module runs, mirroring version()', { skip }
 
 test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, () => {
   const feed = (where) => rows(`SELECT * FROM app.activity_feed WHERE ${where} ORDER BY ledger_sequence, event_index`);
-  const perDao = ['dao_created', 'dao_launched', 'slug_claimed', 'pending_slug_updated', 'slug_changed', 'slug_released', 'module_created', 'assurance_opened'];
+  const perDao = ['dao_created', 'dao_launched', 'slug_claimed', 'pending_slug_updated', 'slug_changed', 'slug_released', 'module_created', 'assurance_opened', 'claims_recovered', 'nqg_votes_deployed'];
   const platform = ['upgrade_delay_changed', 'manager_upgraded', 'implementation_revoked'];
   assert.ok(
     feed(`contract_role = 'manager'`).every((r) => (perDao.includes(r.event_name) || platform.includes(r.event_name) ? r.dao_id !== null : r.dao_id === null)),
@@ -932,6 +963,17 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
     [['assurance_opened', 'CTOK2'], ['module_created', 'CTOK3'], ['slug_released', 'CTOK2']]
   );
   assert.equal(one(`SELECT dao_id FROM app.activity_feed WHERE event_name = 'admin_changed' AND contract_role = 'manager'`).dao_id, null, 'deployment-wide Manager events have no DAO');
+  assert.deepEqual(
+    rows(`SELECT event_name, dao_id, contract_role, kind FROM app.activity_feed WHERE event_name IN ('nqg_votes_deployed', 'claims_recovered') OR contract_role = 'nqg_votes' ORDER BY ledger_sequence, event_index`)
+      .map((r) => [r.event_name, r.dao_id, r.contract_role, r.kind]),
+    [
+      ['nqg_votes_deployed', 'CTOK3', 'manager', 'manager.nqg_votes_deployed'],
+      ['epoch_opened', 'CTOK3', 'nqg_votes', 'nqg-votes.epoch_opened'],
+      ['epoch_staged', 'CTOK3', 'nqg_votes', 'nqg-votes.epoch_staged'],
+      ['claims_recovered', 'CTOK3', 'manager', 'manager.claims_recovered']
+    ],
+    'an NQG tribe\'s adapter rows and its claim recovery reach its feed, once each'
+  );
   assert.ok(feed(`contract_role = 'governor'`).every((r) => r.dao_id === 'CTOK1'));
   // ClaimMinter rows resolve through the registry, each to its own DAO (DAO 2's while still pending).
   assert.deepEqual(
@@ -991,7 +1033,8 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
     [
       ['marketplace.pool_opened', 'public'], ['marketplace.pool_restocked', 'admin'], ['marketplace.pool_purchased', 'public'],
       ['marketplace.pool_opened', 'public'], ['marketplace.pool_closed', 'public'], ['marketplace.pool_closed', 'public'],
-      ['marketplace.pool_swept', 'admin'], ['marketplace.pool_opened', 'public']
+      ['marketplace.pool_swept', 'admin'], ['marketplace.pool_opened', 'public'],
+      ['marketplace.pool_gate_changed', 'public'], ['marketplace.pool_gate_changed', 'public']
     ]
   );
   assert.deepEqual(
@@ -1067,5 +1110,318 @@ test('prisma schema matches the database views column for column', { skip }, () 
       assert.ok(column in columns, `${model}.${field[1]}: ${schema}.${view} has no column ${column}`);
       assert.ok(PRISMA_TYPES[field[2]].includes(columns[column]), `${model}.${field[1]}: prisma ${field[2]} vs database ${columns[column]}`);
     }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Outside modules (migration 0012). Runs last: it lands more events, and the
+// tests above count the scenario's.
+// ---------------------------------------------------------------------------
+test('outside modules: malformed version and launch events leave the shared views readable', { skip }, () => {
+  assert.deepEqual(
+    one(`SELECT chain.try_int('2') AS small, chain.try_int('-7') AS negative, chain.try_int('2147483647') AS max,
+      chain.try_int('2147483648') AS over, chain.try_int('99999999999999999999') AS huge, chain.try_int('two') AS word,
+      chain.try_int('1.5') AS fraction, chain.try_int('') AS empty, chain.try_int(NULL) AS missing`),
+    { small: 2, negative: -7, max: 2147483647, over: null, huge: null, word: null, fraction: null, empty: null, missing: null }
+  );
+
+  const managerVersions = `SELECT * FROM manager.module_versions WHERE module_role <> 'module' ORDER BY dao_id, module_contract`;
+  const managerLaunches = `SELECT * FROM manager.module_launches WHERE module_role <> 'module' ORDER BY dao_id, module_contract`;
+  const otherFeeds = `SELECT activity_id, dao_id, event_name FROM app.activity_feed WHERE dao_id IS DISTINCT FROM 'CTOK4' ORDER BY activity_id`;
+  const before = { versions: rows(managerVersions), launches: rows(managerLaunches), feeds: rows(otherFeeds) };
+
+  // CEXTCLM: DAO 4 registered it by vote and the Manager never deployed it (role module, still
+  // registered). Its storage versions are out of range and text, its upgrade names a registered
+  // (and revoked) hash it does not run, and its launch flag is not a boolean.
+  const start = events.length;
+  emit('module', 'CEXTCLM', 'migrated', { data: { from_storage_version: u32(1), to_storage_version: u64('99999999999') }, ledger: 320 });
+  emit('module', 'CEXTCLM', 'migrated', { data: { from_storage_version: u32(1), to_storage_version: str('two') }, ledger: 321 });
+  emit('module', 'CEXTCLM', 'upgraded', { topics: [bytes('x01'), bytes('bb')], data: { version: str('0.1.0') }, ledger: 322 });
+  emit('module', 'CEXTCLM', 'module_launched', { topics: [addr('CTRE4')], data: { started: str('maybe') }, ledger: 323 });
+  const raw = events.slice(start).map(rawScript);
+  const decodedRows = raw.map(decodeScript);
+  const activityRows = decodedRows.map(activityScript);
+  assert.ok([...raw, ...decodedRows, ...activityRows].every(Boolean), 'every event survives every transform');
+  for (const [schema, table, objects] of [['chain', 'raw_events', raw], ['chain', 'decoded_events', decodedRows], ['app', 'activity_feed_events', activityRows]]) {
+    const columns = tableColumns(schema, table).filter((c) => c !== 'ingested_at');
+    insertRows(`${schema}.${table}`, Object.keys(objects[0]).filter((key) => columns.includes(key)), objects);
+  }
+  assert.equal(one(`SELECT count(*)::int AS n FROM manager.module_events WHERE contract_id = 'CEXTCLM'`).n, 5, 'the events are in the DAO\'s window');
+  assert.throws(
+    () => psql(`SELECT (a ->> 'to_storage_version')::integer FROM manager.module_events WHERE contract_id = 'CEXTCLM' AND event_name = 'migrated'`),
+    /out of range|invalid input syntax/,
+    'the fixture really is malformed'
+  );
+
+  // Every view reads, deployment-wide, and nothing the Manager deployed changed.
+  assert.ok(rows(`SELECT * FROM manager.module_versions`).length > 0);
+  assert.ok(rows(`SELECT * FROM manager.module_launches`).length > 0);
+  assert.ok(rows(`SELECT * FROM app.activity_feed`).length > 0);
+  assert.deepEqual(rows(managerVersions), before.versions, 'every Manager-deployed module keeps its versions');
+  assert.deepEqual(rows(managerLaunches), before.launches);
+  assert.deepEqual(rows(otherFeeds), before.feeds, 'other DAOs\' feeds are unchanged');
+
+  // The outside module's own claims are ignored: no hash, version or launch from its events.
+  assert.deepEqual(
+    one(`SELECT current_hash, current_version, storage_version, upgrade_count FROM manager.module_versions WHERE module_contract = 'CEXTCLM'`),
+    { current_hash: null, current_version: null, storage_version: 1, upgrade_count: 0 }
+  );
+  assert.deepEqual(one(`SELECT is_live, started FROM manager.module_launches WHERE module_contract = 'CEXTCLM'`), { is_live: false, started: null });
+  assert.deepEqual(
+    rows(`SELECT dao_id FROM app.activity_feed WHERE event_name = 'implementation_revoked'`).map((r) => r.dao_id),
+    ['CTOK1'],
+    'a module that only claims a revoked hash does not bring the notice to its DAO'
+  );
+  assert.deepEqual(
+    rows(`SELECT DISTINCT dao_id, visibility FROM app.activity_feed WHERE contract_id = 'CEXTCLM'`),
+    [{ dao_id: 'CTOK4', visibility: 'admin' }],
+    'its events stay in its own DAO\'s admin feed'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// u64 fields past the bigint range (migration 0013). Runs last, like the test
+// above: it lands more events.
+// ---------------------------------------------------------------------------
+test('u64 fields: a far expiry or period past the bigint range leaves the marketplace and claims views readable', { skip }, () => {
+  const MAX_U64 = '18446744073709551615';
+  const MAX_BIGINT = '9223372036854775807';
+  assert.deepEqual(
+    one(`SELECT chain.u64_bigint('5000') AS small, chain.u64_bigint('0') AS zero, chain.u64_bigint('00042') AS padded,
+      chain.u64_bigint('${MAX_BIGINT}')::text AS max, chain.u64_bigint('9223372036854775808')::text AS over,
+      chain.u64_bigint('${MAX_U64}')::text AS u64_max, chain.u64_bigint(repeat('9', 400))::text AS huge,
+      chain.u64_bigint(repeat('0', 400) || '7') AS zeros, chain.u64_bigint('-1') AS negative, chain.u64_bigint('1.5') AS fraction,
+      chain.u64_bigint('soon') AS word, chain.u64_bigint('') AS empty, chain.u64_bigint(NULL) AS missing`),
+    {
+      small: 5000, zero: 0, padded: 42, max: MAX_BIGINT, over: MAX_BIGINT, u64_max: MAX_BIGINT, huge: MAX_BIGINT,
+      zeros: 7, negative: null, fraction: null, word: null, empty: null, missing: null
+    }
+  );
+
+  const views = {
+    pools: `SELECT pool_id, expires_at::text, period_secs::text, status FROM marketplace.pools ORDER BY pool_id`,
+    listings: `SELECT token_id, expires_at::text, status FROM marketplace.secondary_listings ORDER BY token_id`,
+    lists: `SELECT dao_id, list_id, expires_at::text, deadline::text FROM claims.lists ORDER BY dao_id, list_id`
+  };
+  const before = Object.fromEntries(Object.entries(views).map(([name, sql]) => [name, rows(sql)]));
+
+  // DAO 1's own Marketplace and ClaimMinter, so the contract code is the platform's and only the
+  // values are extreme: a member lists token 23 until u64::MAX, a vote opens pool 3 with no real
+  // end or period, and a claim list (an assurance drive) is open until u64::MAX.
+  const start = events.length;
+  emit('marketplace', 'CMKT1', 'secondary_listing_created', {
+    topics: [u32(23)], data: { seller: addr('GSELLER'), price: i128(100), expires_at: u64(MAX_U64), fee_bps: u32(250), payment_asset: addr('CXLM') }, ledger: 330
+  });
+  emit('marketplace', 'CMKT1', 'pool_opened', {
+    topics: [u32(3)], data: { price: i128(100), asset: addr('CXLM'), expires_at: u64(MAX_U64), size: u32(1), max_per_buyer: u32(1), max_sold_per_period: u32(1), period_secs: u64(MAX_U64) }, ledger: 331
+  });
+  emit('claims', 'CCLM1', 'list_opened', {
+    topics: [u32(2)], data: { root: bytes('r3'), tree_uri: str('ipfs://tree3'), asset: addr('CXLM'), price: i128(0), expires_at: u64(MAX_U64), total: u32(1), assurance: dataMap({ threshold_claimers: u32(1), deadline: u64(MAX_U64) }) }, ledger: 332
+  });
+  const raw = events.slice(start).map(rawScript);
+  const decodedRows = raw.map(decodeScript);
+  const activityRows = decodedRows.map(activityScript);
+  assert.ok([...raw, ...decodedRows, ...activityRows].every(Boolean), 'every event survives every transform');
+  for (const [schema, table, objects] of [['chain', 'raw_events', raw], ['chain', 'decoded_events', decodedRows], ['app', 'activity_feed_events', activityRows]]) {
+    const columns = tableColumns(schema, table).filter((c) => c !== 'ingested_at');
+    insertRows(`${schema}.${table}`, Object.keys(objects[0]).filter((key) => columns.includes(key)), objects);
+  }
+  assert.throws(
+    () => psql(`SELECT (a ->> 'expires_at')::bigint FROM manager.module_events WHERE event_name = 'secondary_listing_created'`),
+    /out of range/,
+    'the fixture really is past the bigint range'
+  );
+
+  // Every view reads, the far values read as the bigint maximum, and the rows already there are unchanged.
+  const after = Object.fromEntries(Object.entries(views).map(([name, sql]) => [name, rows(sql)]));
+  assert.deepEqual(after.listings.filter((r) => r.token_id !== 23), before.listings);
+  assert.deepEqual(after.listings.find((r) => r.token_id === 23), { token_id: 23, expires_at: MAX_BIGINT, status: 'open' });
+  assert.deepEqual(after.pools.filter((r) => Number(r.pool_id) !== 3), before.pools);
+  assert.deepEqual(after.pools.find((r) => Number(r.pool_id) === 3), { pool_id: 3, expires_at: MAX_BIGINT, period_secs: MAX_BIGINT, status: 'open' });
+  assert.deepEqual(after.lists.filter((r) => !(r.dao_id === 'CTOK1' && Number(r.list_id) === 2)), before.lists);
+  assert.deepEqual(after.lists.find((r) => r.dao_id === 'CTOK1' && Number(r.list_id) === 2), { dao_id: 'CTOK1', list_id: 2, expires_at: MAX_BIGINT, deadline: MAX_BIGINT });
+  assert.ok(rows(`SELECT * FROM marketplace.pools`).length > 0);
+  assert.ok(rows(`SELECT * FROM marketplace.secondary_listings`).length > 0);
+  assert.ok(rows(`SELECT * FROM claims.lists`).length > 0);
+  assert.ok(rows(`SELECT * FROM app.activity_feed`).length > 0);
+});
+
+// ---------------------------------------------------------------------------
+// Closed claim lists and Setup lists (migration 0014). Runs last, like the
+// tests above: it lands more events.
+// ---------------------------------------------------------------------------
+test('claims: a closed list stops at its close, and Setup lists are marked', { skip }, () => {
+  const closedFields = contractEventsByContract()['claims:ListClosed'];
+  assert.deepEqual(
+    { topics: closedFields.topics.length, data: [...closedFields.data].sort() },
+    { topics: 1, data: ['minted', 'total'] },
+    'the fixture below uses the fields ListClosed emits'
+  );
+  const others = `SELECT * FROM claims.lists WHERE dao_id NOT IN ('CTOK4', 'CTOK5') ORDER BY dao_id, list_id`;
+  const before = rows(others);
+
+  // DAO 5: the launch admin opens two free lists in Setup and a claimant takes 2 tokens from the
+  // first. The ClaimMinter launches, the Treasury opens a third list by proposal, and a later
+  // proposal closes the first list.
+  const start = events.length;
+  createDao(5, 340, { deployer: 'GDEPLOYER5', launch: 'GLAUNCH5', slug: 'dao-five' });
+  const list = (id, ledger, evt = 0) =>
+    emit('claims', 'CCLM5', 'list_opened', {
+      topics: [u32(id)], data: { root: bytes(`r5${id}`), tree_uri: str(`ipfs://tree5${id}`), asset: addr('CXLM'), price: i128(0), expires_at: u64(9_000_000_000), total: u32(10), assurance: VOID }, ledger, evt
+    });
+  list(0, 341);
+  list(1, 341, 1);
+  emit('claims', 'CCLM5', 'claimed', { topics: [u32(0), addr('GALICE')], data: { amount: u32(2), first_token_id: u32(0), paid: i128(0), escrowed: bool(false), claimed: u32(2) }, ledger: 342 });
+  emit('claims', 'CCLM5', 'claim_minter_launched', { topics: [addr('CTRE5')], ledger: 343 });
+  list(2, 344);
+  emit('claims', 'CCLM5', 'list_closed', { topics: [u32(0)], data: { minted: u32(2), total: u32(10) }, ledger: 345 });
+  // DAO 4, already live, gets a ClaimMinter by proposal: create_module launches it at once, and a
+  // later proposal registers it, so its launch lands before its registration window opens.
+  emit('manager', 'CMANAGER', 'module_created', { topics: [addr('CTOK4'), sym('claims')], data: { n: u32(1), address: addr('CCLM4') }, ledger: 346 });
+  emit('claims', 'CCLM4', 'claim_minter_launched', { topics: [addr('CTRE4')], ledger: 346, evt: 1 });
+  emit('token', 'CTOK4', 'module_registered', { topics: [sym('claims')], data: { address: addr('CCLM4'), non_voting: bool(false) }, ledger: 347 });
+  emit('claims', 'CCLM4', 'list_opened', {
+    topics: [u32(0)], data: { root: bytes('r40'), tree_uri: str('ipfs://tree40'), asset: addr('CXLM'), price: i128(0), expires_at: u64(9_000_000_000), total: u32(3), assurance: VOID }, ledger: 348
+  });
+  const raw = events.slice(start).map(rawScript);
+  const decodedRows = raw.map(decodeScript);
+  const activityRows = decodedRows.map(activityScript);
+  assert.ok([...raw, ...decodedRows, ...activityRows].every(Boolean), 'every event survives every transform');
+  for (const [schema, table, objects] of [['chain', 'raw_events', raw], ['chain', 'decoded_events', decodedRows], ['app', 'activity_feed_events', activityRows]]) {
+    const columns = tableColumns(schema, table).filter((c) => c !== 'ingested_at');
+    insertRows(`${schema}.${table}`, Object.keys(objects[0]).filter((key) => columns.includes(key)), objects);
+  }
+
+  // The close is ledger 345's time, as the contract's expires_at is now.
+  const closedAt = Math.floor((Date.UTC(2026, 9, 1) + 345 * 5000) / 1000);
+  assert.deepEqual(
+    rows(`SELECT list_id, expires_at, claimed, closed, closed_ledger, extract(epoch FROM closed_at)::bigint AS closed_at,
+      effective_expires_at, opened_in_setup FROM claims.lists WHERE dao_id = 'CTOK5' ORDER BY list_id`).map((r) => ({
+      ...r,
+      list_id: Number(r.list_id),
+      expires_at: Number(r.expires_at),
+      claimed: Number(r.claimed),
+      closed_ledger: r.closed_ledger === null ? null : Number(r.closed_ledger),
+      closed_at: r.closed_at === null ? null : Number(r.closed_at),
+      effective_expires_at: Number(r.effective_expires_at)
+    })),
+    [
+      { list_id: 0, expires_at: 9_000_000_000, claimed: 2, closed: true, closed_ledger: 345, closed_at: closedAt, effective_expires_at: closedAt, opened_in_setup: true },
+      { list_id: 1, expires_at: 9_000_000_000, claimed: 0, closed: false, closed_ledger: null, closed_at: null, effective_expires_at: 9_000_000_000, opened_in_setup: true },
+      { list_id: 2, expires_at: 9_000_000_000, claimed: 0, closed: false, closed_ledger: null, closed_at: null, effective_expires_at: 9_000_000_000, opened_in_setup: false }
+    ]
+  );
+
+  // Other DAOs keep every row. DAO 1's lists came after its launch; DAO 2 never launched, so its
+  // drive is a Setup list. A list past the bigint range keeps that as its effective expiry.
+  assert.deepEqual(rows(others), before);
+  assert.deepEqual(
+    rows(`SELECT dao_id, list_id, closed, opened_in_setup, (effective_expires_at = expires_at) AS same FROM claims.lists WHERE dao_id <> 'CTOK5' ORDER BY dao_id, list_id`)
+      .map((r) => [r.dao_id, Number(r.list_id), r.closed, r.opened_in_setup, r.same]),
+    [
+      ['CTOK1', 0, false, false, true], ['CTOK1', 1, false, false, true], ['CTOK1', 2, false, false, true], ['CTOK2', 0, false, true, true],
+      // The ClaimMinter added after launch: its list is not a Setup list.
+      ['CTOK4', 0, false, false, true]
+    ]
+  );
+  assert.deepEqual(
+    rows(`SELECT kind, visibility FROM app.activity_feed WHERE dao_id = 'CTOK5' AND event_name = 'list_closed'`),
+    [{ kind: 'claims.list_closed', visibility: 'public' }]
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Casts in view conditions (migration 0016). Runs last, like the tests above:
+// it lands more events.
+// ---------------------------------------------------------------------------
+test('outside modules: a malformed value under another role leaves filtered reads readable on every plan', { skip }, () => {
+  assert.deepEqual(
+    one(`SELECT chain.try_numeric('25')::text AS small, chain.try_numeric('-7')::text AS negative,
+      chain.try_numeric(repeat('9', 78)) = repeat('9', 78)::numeric AS max, chain.try_numeric(repeat('9', 79)) AS over,
+      chain.try_numeric('many') AS word, chain.try_numeric('1.5') AS fraction, chain.try_numeric('') AS empty,
+      chain.try_numeric(NULL) AS missing`),
+    { small: '25', negative: '-7', max: true, over: null, word: null, fraction: null, empty: null, missing: null }
+  );
+
+  // Reads that filter on a cast column, as the app and its readers do. A filter on a view
+  // column becomes a condition on the event row the column is cast from.
+  const D = `deployment_id = '${DEPLOYMENT}'`;
+  const reads = {
+    scheduled: `SELECT proposal_id, vote_start_seconds, quorum_votes FROM governance.proposals WHERE ${D} AND vote_start_seconds > 0 ORDER BY proposal_id`,
+    quorum: `SELECT proposal_id FROM governance.proposals WHERE ${D} AND quorum_votes > 0 ORDER BY proposal_id`,
+    claimers: `SELECT dao_id, claimer, refunded FROM claims.claimers WHERE ${D} ORDER BY dao_id, claimer`,
+    holder: `SELECT token_id, owner FROM token.inventory WHERE ${D} AND dao_id = 'CTOK1' AND contract_id = 'CTOK1' AND token_id = 1`,
+    bids: `SELECT event_id FROM auction.bids WHERE ${D} AND dao_id = 'CTOK1' AND token_id = 7 ORDER BY event_id`,
+    pool: `SELECT event_id FROM marketplace.pools WHERE ${D} AND pool_id = 0 ORDER BY event_id`,
+    listing: `SELECT event_id FROM marketplace.secondary_listings WHERE ${D} AND token_id = 23 ORDER BY event_id`,
+    comments: `SELECT comment_event_id FROM marketplace.listing_comments WHERE ${D} AND token_id = 11 ORDER BY 1`,
+    seeds: `SELECT token_id FROM metadata.token_seeds WHERE ${D} AND token_id = 3`,
+    lists: `SELECT dao_id, list_id FROM claims.lists WHERE ${D} AND list_id = 0 ORDER BY dao_id`,
+    approvals: `SELECT token_id FROM token.approvals WHERE ${D} AND token_id = 3`
+  };
+  const before = Object.fromEntries(Object.entries(reads).map(([name, sql]) => [name, rows(sql)]));
+  for (const [name, found] of Object.entries(before)) assert.ok(found.length > 0, `${name} finds the fixture's rows`);
+
+  // CEXTCLM, DAO 4's outside module (role module, still registered), emits events with the
+  // names and fields of the Governor's, the ClaimMinter's, the Token's, the Auction's, the
+  // Marketplace's and the Metadata contract's, with a word where a number belongs.
+  const start = events.length;
+  const word = (ledger, name, topics, data) => emit('module', 'CEXTCLM', name, { topics, data, ledger });
+  word(350, 'proposal_scheduled', [bytes('p2')], { vote_start: str('soon'), vote_end: str('later'), snapshot_ledger: u32(1), quorum_votes: str('many') });
+  word(351, 'refunded', [str('first'), addr('GCAROL')], { amount: i128(25) });
+  word(352, 'transfer', [addr('GALICE'), addr('GBOB')], { token_id: str('one') });
+  word(353, 'bid_placed', [str('seven'), addr('GBOB')], { amount: str('lots'), extended: str('maybe'), new_end_time: str('later'), comment: str('') });
+  word(354, 'pool_opened', [str('zero')], { price: str('free'), asset: addr('CXLM'), expires_at: str('never'), size: str('big'), max_per_buyer: str('one'), max_sold_per_period: str('one'), period_secs: str('long') });
+  word(355, 'secondary_listing_created', [str('one')], { seller: addr('GBOB'), price: str('free'), expires_at: str('never'), fee_bps: str('none'), payment_asset: addr('CXLM') });
+  word(356, 'listing_commented', [str('eleven'), addr('GBOB')], { body: str('hello') });
+  word(357, 'seed_generated', [str('three')], { num_properties: str('two'), selections: vec(u32(0)) });
+  word(358, 'list_opened', [str('zero')], { root: bytes('rx'), tree_uri: str('ipfs://fake'), asset: addr('CXLM'), price: str('free'), expires_at: str('never'), total: str('all'), assurance: VOID });
+  word(359, 'approve', [addr('GALICE'), str('three')], { approved: addr('GOPER'), live_until_ledger: str('forever') });
+  const raw = events.slice(start).map(rawScript);
+  const decodedRows = raw.map(decodeScript);
+  const activityRows = decodedRows.map(activityScript);
+  assert.ok([...raw, ...decodedRows, ...activityRows].every(Boolean), 'every event survives every transform');
+  for (const [schema, table, objects] of [['chain', 'raw_events', raw], ['chain', 'decoded_events', decodedRows], ['app', 'activity_feed_events', activityRows]]) {
+    const columns = tableColumns(schema, table).filter((c) => c !== 'ingested_at');
+    insertRows(`${schema}.${table}`, Object.keys(objects[0]).filter((key) => columns.includes(key)), objects);
+  }
+  assert.equal(one(`SELECT count(*)::int AS n FROM manager.module_events WHERE contract_id = 'CEXTCLM' AND ledger_sequence >= 350`).n, 10, 'the events are in DAO 4\'s window');
+
+  // 0004's join (proposal_scheduled matched by contract and proposal through the join only)
+  // reaches the outside module's value on a hash join, so the fixture is the case 0016 closes.
+  const hashJoin = 'SET enable_nestloop = off; SET enable_mergejoin = off;';
+  assert.throws(
+    () => psql(`${hashJoin} SELECT count(*) FROM manager.module_events e
+      JOIN chain.events s ON s.deployment_id = e.deployment_id AND s.contract_id = e.contract_id
+       AND s.event_name = 'proposal_scheduled' AND s.topic_0 = e.topic_0
+      WHERE e.${D} AND e.contract_role = 'governor' AND e.event_name = 'proposal_created'
+        AND (s.a ->> 'vote_start')::bigint > 0`),
+    /invalid input syntax for type bigint/,
+    'the unguarded join raises on this fixture'
+  );
+
+  // The reads return the same rows as before on each plan shape, and every view reads in full
+  // (each row as text, so every column is computed). Hash and merge joins are where 0004's join
+  // raised; forcing them makes the lateral-heavy views slow, so those plans run only the
+  // governance.proposals reads, and the rest run on the default and sequential-scan plans.
+  const plans = [
+    ['default', '', Object.keys(reads)],
+    ['sequential scans', 'SET enable_indexscan = off; SET enable_bitmapscan = off; SET enable_indexonlyscan = off;', Object.keys(reads)],
+    ['hash joins', hashJoin, ['scheduled', 'quorum']],
+    ['merge joins', 'SET enable_nestloop = off; SET enable_hashjoin = off;', ['scheduled', 'quorum']]
+  ];
+  const rowsUnder = (settings, sql) =>
+    JSON.parse(psql(`${settings} SELECT coalesce(jsonb_agg(to_jsonb(_r)), '[]'::jsonb) FROM (${sql}) _r`).trim());
+  for (const [plan, settings, names] of plans) {
+    for (const name of names) assert.deepEqual(rowsUnder(settings, reads[name]), before[name], `${name}, ${plan}`);
+  }
+  const views = rows(`SELECT schemaname || '.' || viewname AS v FROM pg_views
+    WHERE schemaname IN ('manager', 'token', 'governance', 'auction', 'metadata', 'treasury', 'marketplace', 'claims', 'app')
+    ORDER BY 1`).map((r) => r.v);
+  for (const [plan, settings] of plans.slice(0, 2)) {
+    assert.doesNotThrow(
+      () => psql(`${settings} ${views.map((v) => `SELECT count(*), md5(coalesce(string_agg(_v::text, ''), '')) FROM ${v} _v;`).join('\n')}`),
+      `every view reads, ${plan}`
+    );
   }
 });

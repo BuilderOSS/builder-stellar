@@ -5,6 +5,8 @@ import { Portal } from '@ark-ui/react/portal';
 import { type ReactNode, useId } from 'react';
 import { sva } from 'styled-system/css';
 
+import { keepOpenOnOverModalsEscape, OVER_MODALS, OverModalsLink } from './over-modals';
+
 const dialog = sva({
   slots: ['backdrop', 'positioner', 'content', 'title', 'description', 'body', 'footer'],
   base: {
@@ -129,6 +131,8 @@ export function Dialog({
       closeOnInteractOutside={closeOnInteractOutside}
       initialFocusEl={initialFocusEl}
       finalFocusEl={finalFocusEl}
+      persistentElements={OVER_MODALS}
+      onEscapeKeyDown={keepOpenOnOverModalsEscape}
       lazyMount
       unmountOnExit
     >
@@ -140,6 +144,7 @@ export function Dialog({
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
           >
+            <OverModalsLink />
             <div>
               <ArkDialog.Title className={classes.title}>{title}</ArkDialog.Title>
               {description ? (

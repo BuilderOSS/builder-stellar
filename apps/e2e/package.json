@@ -1,10 +1,13 @@
 {
   "name": "@builder-stellar/e2e",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build:app": "node scripts/build-app.mjs",
     "build:capture": "E2E_CAPTURE=1 node scripts/build-app.mjs",
+    "build:sites": "E2E_SITES=1 node scripts/build-app.mjs",
+    "test:sites": "E2E_SITES=1 E2E_SKIP_PREFLIGHT=${E2E_SKIP_PREFLIGHT:-1} playwright test",
     "capture": "E2E_CAPTURE=1 E2E_TIMELINE=${E2E_TIMELINE:-show} E2E_APP_PORT=${E2E_APP_PORT:-4545} playwright test --project=capture",
     "serve:app": "node --experimental-strip-types --no-warnings scripts/serve-app.ts",
     "preflight": "node --experimental-strip-types --no-warnings src/preflight-cli.ts",
@@ -21,6 +24,6 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.8.0",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }

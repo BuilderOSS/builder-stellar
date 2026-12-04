@@ -1,6 +1,6 @@
 import type { ZodError } from 'zod';
 
-import { type CreateDaoSection, type DraftConfiguration, sectionSchemas } from './create-dao-schema';
+import { type CreateDaoSection, type DraftConfiguration, sectionSchemas, voteSourceIssues } from './create-dao-schema';
 
 /** The create form's sections, in the order they unlock. `stored` is the draft's persisted progress value. */
 export const FORM_SECTIONS = [
@@ -51,7 +51,7 @@ export function errorsFromZod(error: ZodError, prefix = ''): FieldError[] {
   });
 }
 
-type FormState = Pick<DraftConfiguration, 'basicInfo' | 'auction' | 'marketplace' | 'governance'>;
+type FormState = Pick<DraftConfiguration, 'basicInfo' | 'auction' | 'marketplace' | 'governance' | 'tokenSettings'>;
 
 /** Every problem in one section, keyed for the store. The review section has nothing of its own to check. */
 export function validateSection(id: FormSectionId, state: FormState): FieldError[] {
@@ -68,6 +68,9 @@ export function validateSection(id: FormSectionId, state: FormState): FieldError
     check(sectionSchemas.membership.shape.marketplace.safeParse(state.marketplace), 'marketplace');
   } else if (id === 'voting') {
     check(sectionSchemas.governance.safeParse(state.governance));
+    // NQG depends on the Membership step's lock, so the Voting step shows it where NQG is chosen.
+    for (const issue of voteSourceIssues(state))
+      errors.push({ key: issue.path.slice(1).join('.'), message: issue.message });
   }
   // One message per field: the first is the most useful.
   return errors.filter((error, index) => errors.findIndex((other) => other.key === error.key) === index);
@@ -76,7 +79,19 @@ export function validateSection(id: FormSectionId, state: FormState): FieldError
 /** Which section a field key belongs to, so a field's own section revalidates it. */
 export function sectionOfKey(key: string): FormSectionId | null {
   if (key.startsWith('auction.') || key.startsWith('marketplace.')) return 'membership';
-  if (['votingDelay', 'votingPeriod', 'queueDelay', 'quorumBps', 'proposalThreshold'].includes(key)) return 'voting';
+  if (
+    [
+      'votingDelay',
+      'votingPeriod',
+      'queueDelay',
+      'quorumBps',
+      'proposalThreshold',
+      'voteSource',
+      'nqgSource',
+      'nqgActivationDelay'
+    ].includes(key)
+  )
+    return 'voting';
   if (['tokenName', 'tokenSymbol', 'slug', 'contractImage', 'description', 'projectUri'].includes(key))
     return 'identity';
   return null;

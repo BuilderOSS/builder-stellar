@@ -4,10 +4,11 @@
  */
 export const MIN_GOVERNANCE_TIMING_SECONDS = 300;
 export const MAX_GOVERNANCE_TIMING_SECONDS = 2_592_000; // 30 days
-export const MIN_AUCTION_TIME_BUFFER_SECONDS = 1;
+export const MIN_AUCTION_TIME_BUFFER_SECONDS = 60; // common::MIN_AUCTION_TIME_BUFFER
 export const MAX_AUCTION_TIME_BUFFER_SECONDS = 86_400;
 export const MIN_QUORUM_BPS = 1;
-export const MAX_QUORUM_BPS = 10_000;
+/** common::MAX_QUORUM_BPS: the quorum is at most 50% of the voting supply. */
+export const MAX_QUORUM_BPS = 5_000;
 /** common::MAX_FEE_BPS: the marketplace secondary fee is at most 25%. */
 export const MAX_MARKETPLACE_FEE_BPS = 2_500;
 /** Proposal threshold is an absolute number of votes (not basis points). */
@@ -47,7 +48,7 @@ export function validateAuctionTimeBuffer(seconds: number): string | null {
 export function validateQuorumBps(bps: number): string | null {
   if (!Number.isFinite(bps) || !Number.isInteger(bps)) return 'Quorum must be a whole number of basis points';
   if (bps < MIN_QUORUM_BPS || bps > MAX_QUORUM_BPS) {
-    return `Quorum must be between 0.01% and 100% (${MIN_QUORUM_BPS}-${MAX_QUORUM_BPS} basis points)`;
+    return `Quorum must be between 0.01% and 50% (${MIN_QUORUM_BPS}-${MAX_QUORUM_BPS} basis points)`;
   }
   return null;
 }

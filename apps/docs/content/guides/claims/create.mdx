@@ -5,8 +5,8 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 ## Before you start
 
 - The tribe must have a claims module. If it doesn't, the page says "This tribe has no claims module".
-- **Before launch:** connect and sign in with the [launch admin](/reference/glossary#launch-admin) wallet. A list opened in setup is free.
-- **After launch:** connect and sign in with a wallet that can make proposals. The list goes into a [proposal](/reference/glossary#proposal), and it can have a price. The Treasury must be the tribe's admin.
+- **Before launch:** connect and sign in with the [launch admin](/reference/glossary#launch-admin) wallet. A list opened in setup is free. If you plan a launch drive, claim any founder tokens on free lists before you open it: free lists pause while the drive runs and open again at launch.
+- **After launch:** connect and sign in with any wallet. The list goes into a [proposal](/reference/glossary#proposal) draft, and it can have a price. Whether you can submit the proposal is checked when you do.
 - **Before launch, with a price:** use a launch drive instead. People pay to claim, and the tribe launches only when enough of them do. See [Assurance drives](/guides/setup/assurance-drives/).
 - Prepare a CSV file with two columns: the wallet address, then how many tokens it can claim. A header row and extra columns, such as a name, are fine. One list holds up to 10,000 wallets.
 
@@ -14,7 +14,10 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 1. **Open Manage, then Claim lists.** The page shows the tribe's existing lists, then **Open a claim list**. Before launch, choose **Free list** under **List type**.
 
-   <Shot id="claims/create/01" alt="The Claim lists page in Manage with the Open a claim list form and Free list selected" />
+   <Shot
+     id="claims/create/01"
+     alt="The Claim lists page in Manage with the Open a claim list form and Free list selected"
+   />
 
 2. **Add who can claim.** Under **Who can claim**, drop a CSV on the box or choose **Choose a file**. To type the list instead, choose **Paste addresses instead** and enter one wallet per line, for example `GABC…,5`. A sample file is linked beside the box.
 
@@ -22,7 +25,10 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 3. **Check the preview.** The preview counts **Wallets** and **Tokens** and shows the first rows. Rows that can't be read are listed with their line numbers: fix them in the file and upload it again. If a wallet appears more than once, choose **Combine their amounts** to add them up, or fix the file.
 
-   <Shot id="claims/create/03" alt="The list preview with wallet and token totals and a notice about a wallet listed twice" />
+   <Shot
+     id="claims/create/03"
+     alt="The list preview with wallet and token totals and a notice about a wallet listed twice"
+   />
 
 4. **Set the terms.** Enter **Claims stay open for (days)**, from 1 to 365. After launch, also enter **Price per token** in the tribe's payment asset, with up to 7 decimal places. 0 makes the list free.
 
@@ -34,29 +40,68 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 6. **Sign, or finish the proposal.** Before launch, you sign twice: first to let the claims module mint the list's total, then to open the list. After launch, the list is added to your proposal draft. Finish and submit the proposal, and the list opens if members vote for it. See [Write a proposal](/guides/proposals/write/).
 
-   <Shot id="claims/create/06" alt="The new claim list card marked Open, showing it is free, its total and its closing date" />
+   <Shot
+     id="claims/create/06"
+     alt="The new claim list card marked Open, showing it is free, its total and its closing date"
+   />
+
+## Send invitation links
+
+An invitation link opens the tribe's Claims page ready to claim. Nothing about it is stored, and it works only for the wallets on the list.
+
+- **A link to one list.** On each open list's card in Manage → Claim lists, choose **Copy invitation link**. Anyone on the list who opens it can claim once they connect their wallet.
+- **A personal link for each wallet.** After you open a list, or add it to your proposal, choose **Download invitation links**. You get a CSV with each wallet, its amount, and its own link. The link carries that wallet's proof, so the person can claim even if the published list can't be loaded. For a list in a proposal, send the links once members approve it.
+
+A personal link holds only public information: the proof works for one wallet, and the app checks it against the list on chain before anything is signed.
+
+## Close a list early
+
+A list stays open until its closing date, including after launch. So a free list opened during setup can still mint its unclaimed tokens once the tribe is live, up to the claims module's mint allowance. The claims page and Manage → Membership show these tokens as **Founder supply**, and the card of each such list says it was opened during setup. They are not in the token supply until someone claims them.
+
+While a launch drive runs, free lists take no claims, and claims open again when the tribe launches, until each list's closing date. The app learns this when the claims contract refuses a claim, so a list can read **Open** until then and **Paused** after. This keeps the mint allowance granted for the drive for the people on the drive.
+
+To stop claims on a list before its closing date:
+
+- **After launch:** on the list's card in Manage → Claim lists, choose **Close in proposal**. This adds **Close a claim list** to your proposal draft. You can also add it in the proposal composer, under Membership, and choose the list there. The list closes if members vote for it.
+- **Before launch:** the launch admin chooses **Close this list** on the list's card, confirms, and signs. The launch drive can't be closed before launch, because its refunds and the launch depend on it.
+
+Closing a list can't be undone. Tokens already claimed stay with their holders, and the list's unclaimed tokens can no longer be minted from it. The card then reads **Closed**.
+
+Closing needs a claims module release that has `close_list`. Earlier releases don't, and the app offers the action only when the module has it. Upgrade the claims module first, in Manage → Contract upgrades.
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
+<Disclosure title="Contracts, fees, and waits">
   The app builds a merkle tree from the list in your browser. Each entry is a wallet and an amount. The full tree is published to IPFS, and only its root and IPFS link are stored on chain.
 
-  Before launch, the launch admin signs two transactions. The first is `increase_mint_allowance` on the Token, which lets the tribe's ClaimMinter mint up to the list's total. The second is `open_list` on the ClaimMinter, with the root, the IPFS link, the payment asset, a price of 0, the expiry and the total. Lists opened before launch need the tribe's artwork to be uploaded first.
+Before launch, the launch admin signs two transactions. The first is `increase_mint_allowance` on the Token, which lets the tribe's ClaimMinter mint up to the list's total. The second is `open_list` on the ClaimMinter, with the root, the IPFS link, the payment asset, a price of 0, the expiry, and the total. Lists opened before launch need the tribe's artwork to be uploaded first.
 
-  After launch, the same two calls go into one proposal and run from the Treasury once the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
+After launch, the same two calls go into one proposal and run from the Treasury once the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
 
-  Payments for claims on a list opened after launch go to the Treasury. A launch drive is the only list whose payments are held until launch.
+Payments for claims on a list opened after launch go to the Treasury, and a list with a price must use a Stellar Asset Contract. A launch drive is the only list whose payments are held until launch.
 
-  The launch admin pays the network fees in XLM for the direct transactions. The list, its root and every claim are public.
+Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches. A drive opened on ClaimMinter 0.6.0 code, which the drive keeps until launch, has no such pause.
+
+The tribe's storage renewal stops renewing a list once it has closed or passed its closing date. The launch drive's list is always renewed, because refunds after a failed drive need it.
+
+The launch admin pays the network fees in XLM for the direct transactions. The list, its root, and every claim are public.
+
+Closing a list calls `close_list` on the ClaimMinter with the list's ID. It moves the list's closing time to the current ledger time and records a `ListClosed` event with how many of the list's tokens were claimed. After launch, the Treasury makes the call when the proposal runs. Before launch, the launch admin signs it and pays the network fee. The app checks that the claims module has `close_list` by simulating the call, which signs and sends nothing.
+
+Founder supply is read from the tribe's index. It counts the unclaimed tokens on open lists opened before the claims module launched, other than the launch drive, and at most the claims module's remaining mint allowance.
+
 </Disclosure>
 
 ## If something goes wrong
 
 - **"Connect and sign in with the launch admin wallet to open a list."** Before launch, only the launch admin can open a list. Connect that wallet and sign in.
 - **"The launch drive is open, so no other list can open now."** While a launch drive runs, the Treasury holds every module. New lists open only after launch, through a proposal.
+- **A free list reads Paused.** A launch drive is running. Claims on the list open again when the tribe launches.
 - **Rows need fixing.** Nothing is published until every row reads cleanly. Fix the rows named in the preview and upload the file again.
 - **Signing failed after the list was published.** Try again. The app reuses the list it already published to IPFS, so it isn't uploaded twice.
 - **"The tribe or your account changed. Refresh and try again."** The tribe launched, or you switched wallets, while the form was open. Refresh the page.
+- **"This tribe's claims module is an earlier release that cannot close lists."** The claims module doesn't have `close_list`. Upgrade it in Manage → Contract upgrades, then close the list.
+- **A proposal that closes a list failed when it ran.** The list reached its closing date before the proposal ran, so there was nothing left to close, and the whole proposal reverted. Make a new proposal without that action.
 
 ## Related
 

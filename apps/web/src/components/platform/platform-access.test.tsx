@@ -84,6 +84,28 @@ describe('platform page access', () => {
     expect(html).toContain('Change the upgrade notice');
   });
 
+  it('groups versions by module and says what each module is on', () => {
+    const manager = {
+      name: 'Manager',
+      version: '0.4.0',
+      hash: 'a'.repeat(64),
+      publishedLedger: 1,
+      revoked: false,
+      usedBy: 0,
+      latest: true,
+      current: null,
+      running: true
+    };
+    const html = renderToStaticMarkup(
+      <PlatformRegistry state={{ ...state, implementations: [manager, ...state.implementations] }} />
+    );
+    expect(html).toContain('New tribes get 0.4.0');
+    expect(html).toContain('Tribe Builder runs 0.4.0');
+    expect(html).toContain('run by 2 modules');
+    // The Manager runs Tribe Builder itself, so it never says no tribe runs it.
+    expect(html).not.toContain('not run by any tribe');
+  });
+
   it('offers Resume, not Pause, while the factory is paused', () => {
     const html = renderToStaticMarkup(
       <PlatformFactory

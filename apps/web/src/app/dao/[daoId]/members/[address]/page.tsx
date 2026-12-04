@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 
+import { NqgEpochNote } from '@/components/admin/nqg-epoch-note';
 import { TokenCard } from '@/components/token/token-card';
 import {
   Address,
@@ -146,6 +147,7 @@ function Profile({ daoId, address }: { daoId: string; address: string | null }) 
               </span>
             </div>
           </div>
+          {custom ? <NqgEpochNote config={daoConfig} /> : null}
           {!custom && member.delegated_to && member.delegated_to !== member.address ? (
             <ListRow
               href={daoRoute(routeId, `members/${member.delegated_to}`)}

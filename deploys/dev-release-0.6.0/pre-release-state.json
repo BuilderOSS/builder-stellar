@@ -1,0 +1,531 @@
+{
+  "note": "Reconstructed after the Manager upgrade (phase 3 was not run beforehand). The Manager and current hashes are the deploy artifact's, unchanged until phase 5; tribe module versions were read on 2026-12-04T03:47Z, before any tribe upgraded. The latest pointers before the release were not recorded.",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "version": "0.4.0",
+  "wasm_hash": "ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853",
+  "upgrade_delay": 720,
+  "current_implementations": {
+    "token": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d",
+    "metadata": "a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da",
+    "auction": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff",
+    "governor": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+    "treasury": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d",
+    "marketplace": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4",
+    "claims": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+  },
+  "current_nqg_votes": null,
+  "tribes": {
+    "e2e-market": {
+      "token": "CCHFKXCP6A7GJXE3JO6LGTPUQQZYES4GRCRCAEY5RSIROHOISCUG6PDN",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CCHFKXCP6A7GJXE3JO6LGTPUQQZYES4GRCRCAEY5RSIROHOISCUG6PDN",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CBMYHSDZTJTTGQID32RDPPERZY225ZLBT5R5VBDPQH3HEAPJC2XAZGAB",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAJTADOKY23DABUG5LXSZUSEMVII3SESU54OVXQFOVZVL62GCENPXW7L",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDPFPPPDLFI7YWGSDULLS5I4QAFBY6RVGTCOT6M5LVQ44YWT5AVQUCZ4",
+          "version": "0.4.0"
+        },
+        "marketplace": {
+          "address": "CDO3A56FFCGE5SMB3D4DEP57TGUSQHXXSVQVRT76VSPQAKIZ7RYOMUNQ",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w11": {
+      "token": "CBJ7PIHIJTQ5HZKJRFFAIXXRBHSJM7LB4VY7YZNXAHZOCMZDQWKLV2TR",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CBJ7PIHIJTQ5HZKJRFFAIXXRBHSJM7LB4VY7YZNXAHZOCMZDQWKLV2TR",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CCGXJPP3EN3BBTEIFVWYCNGQWVUXGE6UVKAIIEPKLNFN7MPHRRWJCJJP",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CA46DIWTVE7BHZTN4ZI2SJTLGPCFYJM75XOHQOS3NTA4CQWH4FXMSCG3",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBW6JFPVUJNACK4UO3JWNXTZUF73OL4KWT4KWAEI3LE5P3IX4YZFHND2",
+          "version": "0.4.0"
+        },
+        "marketplace": {
+          "address": "CCTWPCYZVV345FCCC7F3NOSX3CP7SB2NNKZI4R3KY3GGQBPJDZIALC5Y",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w11-2": {
+      "token": "CB77DV4E2NFSQFPR66PWAAAYGHOWEI5J5KKWYSFZ5PPR64KR42LNBE26",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CB77DV4E2NFSQFPR66PWAAAYGHOWEI5J5KKWYSFZ5PPR64KR42LNBE26",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CAMYPPXB2LEFKURXM5I7QAE5A4QAO5YNS3XEP77GWSWGNNAPZPSOXSI4",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAAMDPEU2EPMBIY4FOHJ4P3RHYSMFFOPCWELLJASG66XUIKQADMNYRRG",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCDPUQ4MDXJMEKXWQLO2K4AFTBIWYYV5MS7TYEQW43IT6ERBWGKHQ5JO",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w11-3": {
+      "token": "CCGUL3KV7NMR2T67ZIHHWEW3PM4MARB4C6MOXOKGRSAOAVBGOG4TZC7C",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CCGUL3KV7NMR2T67ZIHHWEW3PM4MARB4C6MOXOKGRSAOAVBGOG4TZC7C",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CD4EAI55BB43A76FMI7OIXX5NN4KNYNRAJMAJQVSFLDIZFROL6OMFB65",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAMSIYKYC45HIGUGT2SBO2XK2A2CGJRXDOAXKUJFRZNGCPMXOUGFB6Q2",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDPGGST5XHNXNZHUOZEXBFNBIXREL3TBOFXXKWH26KO3CBAMBOQE6X2X",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w16": {
+      "token": "CDZAHLZEVT7UIFVYUG7QZRCSU5I55F47AD4L2ACIJUQHJF4ELDT54NKE",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CDZAHLZEVT7UIFVYUG7QZRCSU5I55F47AD4L2ACIJUQHJF4ELDT54NKE",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CBSPRAKJ2OPRKLLDTRTKY62PD6DDLWE26TAZ5B6DYD2WOQEGNGNRCQVA",
+          "version": "0.4.1"
+        },
+        "governor": {
+          "address": "CB2O6RY4TRB3Z2EVZ5ZNO6H6FMJLZPHW7JRN327QVCAJIV4L7YVGGW5U",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCFZUX4BOLHQGXINLBG7WES53UTJ4OYG7SHVT5DPS2VOUUVXHVURPZCC",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w02": {
+      "token": "CD42UFRCNKKZESSEX3CGVX5E4GPONTEIC4JMZYJTTSGDZR26MBK6DZIW",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CD42UFRCNKKZESSEX3CGVX5E4GPONTEIC4JMZYJTTSGDZR26MBK6DZIW",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CBTEN7SLXTYC66VZUNH4N2BCRTJS7Z2DKM4Z6OOBKXA3BYRJAUCB5ANI",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAWI3D4VBNZE5Q2FPDKZCLIAJ5IWNOFBBQEKG57H3PK4YIZXNQY3QQ63",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBI2TUYOD3IVOPVSRDLUD7RECMBAORD2Q2VWDLWT73KLM2NWYQ4D4OX4",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-ready-301": {
+      "token": "CCP4MIVK5T5QSEWU3Z4NJGA6OWEUHW7BFUK4BCEJW27CBMEWRYHGZPJ6",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CCP4MIVK5T5QSEWU3Z4NJGA6OWEUHW7BFUK4BCEJW27CBMEWRYHGZPJ6",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CDV2OYBOXJCRTJEN3AR4OPW66HCJ3HZKRUQQRMNXRRLZN6YQEY6C6BIY",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAUCLHDPGDCQZVYFBOFCIRBX2FAIXDX63WZAXHC4RPXQ2OIJO2UC6NEN",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCMEUKHKG7Y3CK5PRTAZQXIFUJ5Q3RKPOXLHQW6LJVQ7VQTGRQBCFXII",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CBMK5AQ7SBPADYZ2WASCOLSRKKHR3MA745AY2NDKXI3RXOUZ552D7QA5",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-fail-302": {
+      "token": "CDZDTDAKMN3OUJ23WA244JYZZ7WUTEJQRZNMKCVLI7NSNKONKOGAYQGM",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CDZDTDAKMN3OUJ23WA244JYZZ7WUTEJQRZNMKCVLI7NSNKONKOGAYQGM",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CAIMYRHXM37UARRYB5S4EZPLFHVCTJHTBAVRLOBRY3ESA3CSPM5EPA4K",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CDV3JIGXAEHRCOT2UC5RRNUDH6UQ7EIZJUNLSY27IMM2VE45RBFDMILH",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCUCLGDELQTTFUT5ATTNMUAWFT7XBR4E4UDXQFPJUMNBJYITGXSWFCIX",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CDT2Q5OAH3YGU5YLEXOMATRPWKBBWZSHWS57OMYUK5QZO7RYSXLVBNOJ",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-ready-303": {
+      "token": "CCMLOJDXS5BIQTRPJN2V2FLKJNKLTQ5KWB5TWCYUBJC3O6T4NZKWLKSB",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CCMLOJDXS5BIQTRPJN2V2FLKJNKLTQ5KWB5TWCYUBJC3O6T4NZKWLKSB",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CC354DBZDZUEZF6GE6ZLAYONSRXKQRDLJAMCPVMOYD43FPS42TCVHJYI",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CBTMD7PISOWIDBQAY76CY5HJQK2XB2ROMUOAQKX3VFXN2ITOWZXYS4RB",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBSSGFK5NTRYDZYEMXQT4DHH3HNQXHJ5RNN4HRCRP647WTQVBX46M5LZ",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CCN5XWYGRTUEIWHUKQNNLPSGL4UR3TBL2ISC7GFEREDTZKGFAMDHV3CO",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-fail-304": {
+      "token": "CC6KNP47OFEFJJYPBEW6YJFK6QTDK6NHALVGWT4MQOYLKD5VN6YB76OL",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CC6KNP47OFEFJJYPBEW6YJFK6QTDK6NHALVGWT4MQOYLKD5VN6YB76OL",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CATY5AX3XZLCSBU3T45QPGBIFGGNTNCRIGXNH3HRAVRRWHF4ZYACX7ZZ",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CCG7OZ5TI3NHSNJBTA7IYVKJXRQ5IAUJKHEGNHQLOBGATTV4KOI4HROD",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDAGWZ6ILNVHQECISNAKW5G6AB46MY3FQESX5JOEOSBRASUMPARTE3ZN",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CATAQWKZE3J7V2DA34E2IVUISNUU6WXGVLLRIOLLQK6NTK77PRKKYYU7",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-ready-305": {
+      "token": "CDZ3FQC2F344I7SZSEE57U3AOVS44TZSJV26P6BT24VE4SUV6KAQGVJL",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CDZ3FQC2F344I7SZSEE57U3AOVS44TZSJV26P6BT24VE4SUV6KAQGVJL",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CDMG6G6LJJN5SLXHRM4XOQ5IXNV4IKNGYV3LXG3XA4OKCU23P37HJ5G3",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CA54TPEN6262C34HTCG7UJOTKPPDT4CJQZ5AU5MQJ2BP452ZRXNYO5ZN",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDUPGETGYL2Y6DOJKCCV2PZPET7JQGRR5TISST572GMAY6URGZFL4ML6",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CCTYKQYAHHGHKGPKZTSE5FXQO7GFGSJRSTEU43UHZPLIAIXM5PMFDY57",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-fail-306": {
+      "token": "CAZSWT7T6GEA6HPSUEICAMOSICOQKCKJRJAXK6SFUR5T7LMKLTG3F6DG",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CAZSWT7T6GEA6HPSUEICAMOSICOQKCKJRJAXK6SFUR5T7LMKLTG3F6DG",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CCYCU3S2IECEAHWZHDFMRK6DNPFTZLJWE2NMLKNRQPHN7XEFBMWN47TV",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CB2YXKMA4LH6N7YUPUR24X3IXLWILP6IEWN7VSVOBE56K6R5EM5X22Q2",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CB3GFMWCAO5LE2ZTT5DRBWRWYSXHO2QOPEF7AV47MUM7GHYDUBPJXA4P",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CC23KLIP27HIUCHBIHLNO7VDGTZY4HX2NPC5PTFSGF43Q7FDB3SBD7VG",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-ready-307": {
+      "token": "CABVLFLML3RBP6ZPMMXNM3IP4KTLJBS6IMO44KE775GLZNB6J536I5DG",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CABVLFLML3RBP6ZPMMXNM3IP4KTLJBS6IMO44KE775GLZNB6J536I5DG",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CCUUJSDCED2DUSBAK55RIX3Z7HGHQQGDFIIHGSB75YNXAKHR3JTJCD6Y",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CDIEJ2UGGTEYCKHTH62IPW7RYXFTTVMFYZFHDLQI5RUABZEF2VRUSHJF",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBFLRPJ6EKOO2PH42HOJCWW5AZWKYLF4I5RDWIRPVVRIRRWEBCAAFZPS",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CAV5CRA2DLOLKD5YOD6NY7LGIKZ7WWQEYRO62IG2Y5QWU53BY53XVLW6",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w03-drive-fail-308": {
+      "token": "CDNNMB22OHCHTMMUY6MDHHKZWHADP3WC66FB5SIQVS6ILOAPVHC22QZG",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CDNNMB22OHCHTMMUY6MDHHKZWHADP3WC66FB5SIQVS6ILOAPVHC22QZG",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CDXJE4ACBTGFODDUEUUJASQUS6F674LHCEP5OSCOPDYJXIPRMAXFNWSQ",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CDNIAG6MPFPZTNAQ4RLDB4SW3I4KKBU6DIJJDGGNAX77454YDZJF2XJ4",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBDNMUHYEYCF4KB2SB3JGKIAHTVPDN53DLFQQ7H5Z6TUTIYFPJ63534O",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CB2R6BI44EKXHDFFY35UB2PBMQ7X6ADG5EWLORQYGE5ANEPQST44CYLG",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w06": {
+      "token": "CCE5QRB4IUVKDZEBREZUXWVTO2SNBZZ3POK4XZICZ7KHMGEMYXRBSBGN",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CCE5QRB4IUVKDZEBREZUXWVTO2SNBZZ3POK4XZICZ7KHMGEMYXRBSBGN",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CBWM5PAJABVPYRM65BSM7J4UGI766BHIRHLYQ3EVJQLXFE226BBNZFOG",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CATSKJMETQ2ZCQZXQU5O6EY3XSX4IMYYJY7QWNKB2QQF35RK25NTQLCH",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCGHBPFRQTRSDH3XN65YIG52K2NVB2YJEP36WAB2Y3EKHA6Z5FOF6TVV",
+          "version": "0.4.0"
+        },
+        "auction": {
+          "address": "CCKJUXQE7F5BO4L32ML7RKMHN5G42VL4DWB4LMS6Q3T2B43AR2DKQHXI",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w06-2": {
+      "token": "CC7ISZKEYU73QBMZFAJGGMYE4QKHRHE2DWYJE3ERVBLSWVUPOIWC6Z5M",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CC7ISZKEYU73QBMZFAJGGMYE4QKHRHE2DWYJE3ERVBLSWVUPOIWC6Z5M",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CCRUDSM7KZLDZIDUZ4TDG6S7HYACEIRSYMC5GFHTVGOUX4HAPFE44FIY",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CDGACKDSDK6R7TEB5NJDRL3MZICTD5DWA5AXMB3KPWYE27F5AAU6WKK2",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CAWA6W4CN7LKR3L7LFY2AD74ZIS4OF66JPPNRBWBHWHRXMO5SW3YWKYA",
+          "version": "0.4.0"
+        },
+        "claims": {
+          "address": "CB6ORC6FUSH7RJEXOL3G4SMNUCUN6O5TXT4KFJ52B7SNDGZHJ3BXKGMF",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w07": {
+      "token": "CARHCYAGVLZDJMK4VS2RH7OBH6RALQRF247ZUJHXVECX343TKNNBMLWO",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CARHCYAGVLZDJMK4VS2RH7OBH6RALQRF247ZUJHXVECX343TKNNBMLWO",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CAZSW7TFLIIQ3Q626KC3PI3QFFINSJYRJJ653USU7LAX2DRSFZZHWMYN",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CBC6CICHFLY74JJYV6FF7UN62JLHXA7BTRMBSAIOWBLLOLEULJZV3OWM",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CCX47FXJDASGTVIXZVUMB7F4TWKR6DWCQFZQHJLRJXLB72SI6DNRMG23",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w09": {
+      "token": "CDMNO5FDYPTKYVQUMDGTUN7INTM5Z3SPVUY52MIYMLSUC4KJJXMMW633",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CDMNO5FDYPTKYVQUMDGTUN7INTM5Z3SPVUY52MIYMLSUC4KJJXMMW633",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CC4FVT4CXV4N4L3TJ4MGTP5W3V4YBLFICUQ62BCNOP4PBNLDSQGWVQE7",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+          "version": "0.4.0"
+        },
+        "auction": {
+          "address": "CDGNX32NNZWNXIVCJOALDIYAE4VU7MONLMUUYBSACTN7IMIGHCJ7ELGQ",
+          "version": "0.4.0"
+        },
+        "marketplace": {
+          "address": "CDT5PZUB5OROQVJSIIFXA2E5JZW4T6KOWI3INFKQAP64EVOQFG5CC2Y6",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w09-2": {
+      "token": "CDN2VZ75LBFV4W4VLI42YAQKC5ZCJZP4PEGRD4BALRERQ6PAO5U4KMT5",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CDN2VZ75LBFV4W4VLI42YAQKC5ZCJZP4PEGRD4BALRERQ6PAO5U4KMT5",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CCI7D5PA3SH47K7SBE6L6KSNCTXL5HTBS2MFOBY3ZGQ5V7CPLAVB5CJK",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CAJIWWNMVN4MENVLN5ZWLMVWXDYNA6UBLIRVR2KICMTA2ENWYVMM7L77",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDEEAYTUMMI4VDLHBRT67INMU4M5FCGDEVDPYVYZDYT3P4POAJEQNZED",
+          "version": "0.4.0"
+        },
+        "auction": {
+          "address": "CAEPBVH3DGHRTT2RTZBHTWUFIGEBU3QSLZTK7CREMJ5RTYF3TUSSZGWI",
+          "version": "0.4.0"
+        },
+        "marketplace": {
+          "address": "CBUONCERW5FJROEIJYHINLQG6HRDDSG63MHGYX4DNMAXSEQTGU6IRPQD",
+          "version": "0.4.0"
+        }
+      }
+    },
+    "e2e-w09-3": {
+      "token": "CA3AN2T5L5KTORIH5LE6C7X7J4YFJ2FEZDXPOIFSKDFD5X5ODDXJMHRS",
+      "status": "checklist_complete",
+      "modules": {
+        "token": {
+          "address": "CA3AN2T5L5KTORIH5LE6C7X7J4YFJ2FEZDXPOIFSKDFD5X5ODDXJMHRS",
+          "version": "0.4.0"
+        },
+        "metadata": {
+          "address": "CC2GK3RJGIJVRG4UKK7JRXRDNAURGTUX5H64PFJJGKTX7NUQRGBDAYQH",
+          "version": "0.4.0"
+        },
+        "governor": {
+          "address": "CA3M6UZTNNFSUVNJBCD5GY3BQ5CYYAZ5ON4MSMBZXJHN7M5XH3W3RSB5",
+          "version": "0.4.0"
+        },
+        "treasury": {
+          "address": "CDKVZOASHEVO6ZWA22RNPO2RODHARPIYDEHQ3GXB4CSUV2GS4YUAHWAW",
+          "version": "0.4.0"
+        },
+        "auction": {
+          "address": "CDXUKYXBBZRPNVVA7BIUVHTEHLJXVKWITWJCQOJKEMOY7RVJZ5KTL4X6",
+          "version": "0.4.0"
+        },
+        "marketplace": {
+          "address": "CDJL4AANCASXC3BAOTV7NHP7Y4I4G4AHPVFPSQMY3MIQILCEUPR54WZM",
+          "version": "0.4.0"
+        }
+      }
+    }
+  }
+}

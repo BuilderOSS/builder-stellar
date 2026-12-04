@@ -1,0 +1,62 @@
+A white-label site is a website for one tribe at its own address. It shows only that tribe: its proposals, its treasury, its members, and the ways to join it, in the tribe's own colours, with its own name and logo. It is the same tribe you find on tribes.build, with the same contracts, so a vote cast on the site is a vote in the tribe.
+
+For crypto natives: a site is a configuration of the Tribe Builder app, not a separate app or a copy of the tribe. The app recognises the site by its address and serves that tribe's pages there. Everything on chain is unchanged.
+
+## What a site shows
+
+- **Only its tribe.** The tribe's home is the site's front page, and its pages have short addresses such as `/proposals` and `/treasury`. Discover, Create, and other tribes are not part of the site.
+- **Only the sections it uses.** A site can leave out sections, such as the auction or claims. A section the tribe doesn't have never appears. If you open a page from a section the site leaves out, it says **Page not found**, with a link back to the tribe.
+- **Its own look.** The site uses its own colours throughout, its logo in the menu, and its own icon in the browser tab and on a phone's home screen. Link previews show the site's name and address. It opens in its own default appearance (light, dark, or your device's setting). If you change the appearance, the change is kept for that site only.
+- **Longer links still work.** A link to this tribe in the tribes.build form (`/dao/<this tribe>/…`) opened at the site's address takes you to the same page at its short address. Links to other tribes are not part of the site. The tribe also stays on tribes.build as before.
+
+## Signing in on a site
+
+You connect and sign in with the same wallet you use on tribes.build. Each site signs you in separately: being signed in on tribes.build does not sign you in on a site, and being signed in on a site does not sign you in anywhere else. Your wallet's sign-in request names the site's address, so check that it matches the address in your browser.
+
+For crypto natives: the sign-in challenge is bound to the site's own domain, and the session records the address it was created on and counts only there.
+
+## Members-only sites
+
+A site can be members-only. If you are not a member, you see a short welcome page with the tribe's name, how to get an invitation, and a button to connect your wallet. Once you connect and sign in with a wallet that holds a membership, you see the whole site.
+
+- The tribe's join page (its claims) stays open to everyone, so an [invitation link](/guides/claims/claim) works before you are a member.
+- While a tribe is in setup, its launch admin sees the whole site, to finish setting it up.
+
+**Members-only is a front door, not privacy.** Everything on chain is public: proposals, votes, the treasury, and who holds a membership. Anyone can still read them on tribes.build, through the app's API, or with any Stellar explorer. Use members-only for a calmer welcome, never to keep something secret.
+
+## Invitation links on a site
+
+Invitation links made on a site open the site's own join page. You make and send them as on tribes.build: see [Make a claim list](/guides/claims/create) and [Claim](/guides/claims/claim).
+
+## Who can have a site
+
+The Tribe Builder team sets up each site. A tribe's site needs its own address, on a domain the tribe owns; the team adds it to the app's hosting and to the wallet-connection service, so wallets recognise it. Names under `showcase.tribes.build` are for Tribe Builder's own showcase sites, and other names under tribes.build are kept for the platform.
+
+A site starts from one of four starting points, each a tribe and a site that fit together:
+
+| Starting point | How people join | The site shows |
+|---|---|---|
+| Market | Buy a new membership at a fixed price; founders can hand out claim lists | Proposals, Market, Claims, Treasury, and Members |
+| Auctions | Win an auction, held one after another; members can resell on the market | Proposals, Auction, Market, Treasury, and Members |
+| Invite only | Claim a membership by invitation; memberships stay locked | Members-only, with Proposals, Join, Treasury, and Members |
+| NQG | Claim a membership by invitation; votes are [NQG scores](/concepts/vote-sources#neural-quorum-governance-nqg) | Proposals, Join, Treasury, and Members |
+
+## Showcase sites
+
+Three showcase sites show what a site can be, each on one Tribe Builder test tribe, on Stellar testnet:
+
+| Site | Tribe | What it shows |
+|---|---|---|
+| `market.showcase.tribes.build` | Builder Market | Fixed-price sales, in green, opening in light |
+| `auctions.showcase.tribes.build` | Builder Auctions | Short test auctions, one after another, in copper, opening in dark |
+| `club.showcase.tribes.build` | Builder Claims | A members-only club you join by invitation, in plum, following your device's setting |
+
+The showcase tribes are tribes on tribes.build, so their sites open with the tribes.build release that includes white-label sites. A showcase for tribes that vote with [NQG scores](/concepts/vote-sources#neural-quorum-governance-nqg) follows once that release is out.
+
+## Related
+
+- [Tribes and DAOs](/concepts/tribes-and-daos)
+- [Modules](/concepts/modules)
+- [Membership tokens](/concepts/membership-tokens)
+- [Make a claim list](/guides/claims/create)
+- [Claim](/guides/claims/claim)

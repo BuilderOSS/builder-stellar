@@ -120,11 +120,18 @@ function invoke(data) {
     ManagerInitialized: ['admin'], ImplementationRegistered: ['wasm_hash'], UpgradeApproved: ['from_hash', 'to_hash'],
     ImplementationRevoked: ['wasm_hash'], DaoCreated: ['token_address', 'deployer', 'launch_admin'], FactoryPaused: [], FactoryUnpaused: [],
     DaoLaunched: ['token_address'], CurrentImplementationsUpdated: [], ManagerUpgraded: ['from_hash', 'to_hash'],
+    // An approved upgrade path withdrawn (revoke_upgrade), and a failed drive's ClaimMinter recovered.
+    UpgradeApprovalRevoked: ['from_hash', 'to_hash'], ClaimsRecovered: ['token_address'],
     // Membership models: a module deployed into a pending DAO, an assurance drive opened (its
     // slug reserved) and a failed drive's slug released.
     ModuleCreated: ['token_address', 'kind'], AssuranceOpened: ['token_address'], SlugReleased: ['token_address', 'slug'],
     // A vote source approved (or withdrawn) for new DAOs (docs/designs/governance-adapter.md).
     VoteSourceApproved: ['source'],
+    // NQG: the Manager deploys a tribe's NQG adapter at create_dao, from the code it set current.
+    NqgVotesDeployed: ['token_address'], CurrentNqgVotesUpdated: [],
+    // NQG vote adapter (contracts/nqg-votes): one per NQG tribe, copying NQG rounds in epochs.
+    EpochOpened: ['epoch'], EpochStaged: ['epoch'], EpochActivated: ['epoch'], EpochReinstated: ['epoch'],
+    EpochAbandoned: ['epoch'], EpochPruned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
     // AdminChanged is emitted by the Manager (its own admin handover) and, with the same shape,
     // by every DAO module at launch (contracts/common/src/admin.rs: launch admin -> Treasury).
     AdminProposed: ['current_admin', 'proposed_admin'], AdminProposalCancelled: ['current_admin', 'cancelled_admin'], AdminChanged: ['old_admin', 'new_admin'],
@@ -143,7 +150,7 @@ function invoke(data) {
     Upgraded: ['from_hash', 'to_hash'], Migrated: [],
     // Token (custom + OpenZeppelin non-fungible/votes)
     // MetadataUpdated (token 0.2.0+): rename; all data, no topics.
-    TokenInitialized: ['admin'], MetadataUpdated: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
+    TokenInitialized: ['admin'], MetadataUpdated: [], MetadataHookFailed: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
     Mint: ['to'], Transfer: ['from', 'to'], Approve: ['approver', 'token_id'], ApproveForAll: ['owner'],
     DelegateChanged: ['delegator'], DelegateVotesChanged: ['delegate'],
     // Membership switches (docs/designs/locked-tokens.md): all data, no topics.
@@ -165,18 +172,22 @@ function invoke(data) {
     AuctionInitialized: ['admin'], AuctionCreated: ['token_id'], BidPlaced: ['token_id', 'bidder'], AuctionSettled: ['token_id'],
     BidRefunded: ['token_id', 'bidder'], AuctionCancelled: ['token_id'], DurationUpdated: [], ReservePriceUpdated: [],
     MinBidIncrementUpdated: [], TimeBufferUpdated: [], PaymentTokenUpdated: [],
+    // Private sales: who may bid (docs/designs/private-sales.md).
+    BidGateChanged: [],
     RefundDeferred: ['token_id', 'bidder'], RefundWithdrawn: ['bidder'],
     // Metadata
     MetadataInitialized: ['token'], PropertyAdded: ['property_id'], SeedGenerated: ['token_id'], SeedsGenerated: ['first_token_id'], PropertiesReset: [],
     // ProfileUpdated (0.3.0+): the profile JSON is event-only; Metadata stores its hash and seq.
     ProfileUpdated: ['seq'], RendererBaseUpdated: [],
     // ClaimMinter (role claims): merkle claim lists, paid or free, with an optional assurance escrow.
-    ListOpened: ['list_id'], Claimed: ['list_id', 'claimer'], EscrowReleased: ['list_id'], Refunded: ['list_id', 'claimer'],
+    ListOpened: ['list_id'], ListClosed: ['list_id'], Claimed: ['list_id', 'claimer'], EscrowReleased: ['list_id'], Refunded: ['list_id', 'claimer'],
     // Marketplace
     MarketplaceInitialized: ['token', 'admin'], SecondaryListingCreated: ['token_id'],
     ListingPurchased: ['token_id', 'buyer'], ListingCancelled: ['token_id'], ListingExpired: ['token_id'],
     // Quick-buy pools: stock minted into Marketplace custody, sold at a fixed price.
     PoolOpened: ['pool_id'], PoolRestocked: ['pool_id'], PoolPurchased: ['pool_id', 'buyer'], PoolClosed: ['pool_id'], PoolSwept: ['pool_id'],
+    // Private sales: who may buy from a pool or buy a resale.
+    PoolGateChanged: ['pool_id'], ResaleGateChanged: [],
     // Marketplace 0.2.0+: event-only comments (body in data).
     ListingCommented: ['token_id', 'author'],
     PaymentAssetUpdated: ['changed_by'], SecondaryFeeUpdated: ['changed_by'],
@@ -254,10 +265,12 @@ function invoke(data) {
     // AdminChanged, UpgradeDelayChanged) cannot be resolved by name at all.
     function roleForEvent(name) {
       var canonical = toCanonical(name);
-      if (/^(MintBatchWithMinter|MetadataUpdated|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
-      if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
-      if (/^(ListOpened|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
-      if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool)/.test(canonical)) return 'marketplace';
+      if (/^(MintBatchWithMinter|MetadataUpdated|MetadataHookFailed|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
+      if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|UpgradeApprovalRevoked|ClaimsRecovered|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
+      if (/^(NqgVotesDeployed|CurrentNqgVotesUpdated)$/.test(canonical)) return 'manager';
+      if (/^(Epoch(Opened|Staged|Pruned|Activated|Reinstated|Abandoned)|SourceSet|ActivationDelaySet)$/.test(canonical)) return 'nqg_votes';
+      if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
+      if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
       if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';
       if (/^(Auction|Bid|ReservePrice|MinBid|TimeBuffer|DurationUpdated|PaymentToken|Refund)/.test(canonical)) return 'auction';
       if (/^(Execute|Treasury)/.test(canonical)) return 'treasury';

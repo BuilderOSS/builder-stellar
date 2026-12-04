@@ -50,7 +50,8 @@ export const AuctionError = {
    */
   7411 : { message: "ArithmeticOverflow" },
   /**
-   * Bid amount not positive, or reserve price below `common::MIN_RESERVE_PRICE`
+   * Bid amount not positive, or a reserve price (constructor or
+   * `set_reserve_price`) below `common::MIN_RESERVE_PRICE`
    */
   7412 : { message: "InvalidBid" },
   /**
@@ -66,17 +67,51 @@ export const AuctionError = {
    */
   7416 : { message: "NoPendingRefund" },
   /**
-   * `time_buffer` outside 1..=86400 seconds
+   * `time_buffer` outside 60..=86400 seconds (one minute to one day,
+   * `common::MIN_AUCTION_TIME_BUFFER` to `common::MAX_AUCTION_TIME_BUFFER`),
+   * in the constructor or `set_time_buffer`
    */
   7417 : { message: "InvalidTimeBuffer" },
   /**
    * Bid comment exceeds `MAX_COMMENT_LENGTH`
    */
-  7418 : { message: "CommentTooLong" }
+  7418 : { message: "CommentTooLong" },
+  /**
+   * The payment token is not a Stellar Asset Contract
+   */
+  7419 : { message: "NotStellarAsset" },
+  /**
+   * `recover_token` for the token of the auction in progress (settle or
+   * cancel it first)
+   */
+  7420 : { message: "TokenInAuction" },
+  /**
+   * The stored data layout is not the one this code expects: an upgrade
+   * whose `migrate` has not run yet, or an upgrade to code with an older
+   * layout. Every entry point that changes state refuses until `migrate`
+   * (or, for an older layout, another `upgrade`) brings the two back in
+   * step
+   */
+  7421 : { message: "StorageVersionMismatch" },
+  /**
+   * `create_bid` under a Members-only gate by a wallet that holds no token
+   */
+  7422 : { message: "NotAHolder" },
+  /**
+   * `create_bid` under an allowlist gate whose proof does not lead from
+   * the bidder's leaf to the root (or has more than 32 siblings)
+   */
+  7423 : { message: "NotOnAllowlist" },
+  /**
+   * `set_gate` with an allowlist whose root is zero or whose `tree_uri`
+   * is empty, longer than `common::MAX_STRING_LENGTH`, or not `ipfs://`
+   */
+  7424 : { message: "InvalidGate" }
 }
 
 /**
- * Event: BidPlaced
+ * A bid became the highest. `extended` is true when it moved the end time
+ * to `new_end_time`.
  */
 export interface BidPlacedEvent {
   name: "BidPlaced";
@@ -94,7 +129,7 @@ export interface BidPlacedEvent {
 }
 
 /**
- * Event: BidRefunded
+ * An outbid or cancelled bid was pushed back to `bidder`.
  */
 export interface BidRefundedEvent {
   name: "BidRefunded";
@@ -106,7 +141,7 @@ export interface BidRefundedEvent {
 }
 
 /**
- * Event: AuctionCreated
+ * A new auction opened for `token_id`, minted into the Auction's custody.
  */
 export interface AuctionCreatedEvent {
   name: "AuctionCreated";
@@ -120,7 +155,8 @@ export interface AuctionCreatedEvent {
 }
 
 /**
- * Event: AuctionSettled
+ * An auction settled: the token went to `winner` and `amount` to the
+ * Treasury, or the token went to the Treasury when `winner` is `None`.
  */
 export interface AuctionSettledEvent {
   name: "AuctionSettled";
@@ -128,6 +164,21 @@ export interface AuctionSettledEvent {
     token_id: bigint;
     winner?: string | null;
     amount?: bigint;
+  };
+}
+
+/**
+ * `set_gate`: who may bid from now on (docs/designs/private-sales.md).
+ * `kind` is `open`, `holders` or `allowlist`; `root` is 32 zero bytes and
+ * `tree_uri` empty unless it is `allowlist`.
+ */
+export interface BidGateChangedEvent {
+  name: "BidGateChanged";
+  data: {
+    kind?: string;
+    root?: Uint8Array;
+    tree_uri?: string;
+    changed_by?: string;
   };
 }
 
@@ -159,7 +210,7 @@ export interface AuctionLaunchedEvent {
 }
 
 /**
- * Event: DurationUpdated
+ * `set_duration`: later auctions last `duration` seconds.
  */
 export interface DurationUpdatedEvent {
   name: "DurationUpdated";
@@ -181,7 +232,8 @@ export interface RefundWithdrawnEvent {
 }
 
 /**
- * Event: AuctionCancelled
+ * `cancel_auction`: the admin ended a running auction. The token went to
+ * the Treasury. `reason` is 0 (cancelled by the admin).
  */
 export interface AuctionCancelledEvent {
   name: "AuctionCancelled";
@@ -193,7 +245,7 @@ export interface AuctionCancelledEvent {
 }
 
 /**
- * Event: TimeBufferUpdated
+ * `set_time_buffer`: the window in which a bid extends the end time.
  */
 export interface TimeBufferUpdatedEvent {
   name: "TimeBufferUpdated";
@@ -204,7 +256,7 @@ export interface TimeBufferUpdatedEvent {
 }
 
 /**
- * Event: AuctionInitialized
+ * Emitted once by the constructor, with the starting configuration.
  */
 export interface AuctionInitializedEvent {
   name: "AuctionInitialized";
@@ -221,7 +273,8 @@ export interface AuctionInitializedEvent {
 }
 
 /**
- * Event: PaymentTokenUpdated
+ * `set_payment_token`: bids are now paid in `payment_token`, a Stellar
+ * Asset Contract.
  */
 export interface PaymentTokenUpdatedEvent {
   name: "PaymentTokenUpdated";
@@ -232,7 +285,7 @@ export interface PaymentTokenUpdatedEvent {
 }
 
 /**
- * Event: ReservePriceUpdated
+ * `set_reserve_price`: the smallest first bid of later auctions.
  */
 export interface ReservePriceUpdatedEvent {
   name: "ReservePriceUpdated";
@@ -243,7 +296,7 @@ export interface ReservePriceUpdatedEvent {
 }
 
 /**
- * Event: MinBidIncrementUpdated
+ * `set_min_bid_increment`: the percentage a new bid must add.
  */
 export interface MinBidIncrementUpdatedEvent {
   name: "MinBidIncrementUpdated";
@@ -256,27 +309,31 @@ export interface MinBidIncrementUpdatedEvent {
 /**
  * Current state of an active auction.
  *
- * Tracks all dynamic auction data including bids, timing, and payment type.
- * Updated on every bid and reset on settlement.
+ * Tracks all dynamic auction data: the lot, the leader, and the timing.
+ * Updated on every bid; settlement or cancellation marks it `settled`, and
+ * the next auction replaces it.
  */
 export interface AuctionState {
   /**
    * Unix timestamp when auction ends.
    *
-   * Can be extended if bids arrive within the time buffer (max 10 times).
+   * Moves to `now + time_buffer` whenever a bid arrives with less than the
+   * time buffer left. A pause does not move it.
    */
   end_time: bigint;
   /**
-   * Number of time extensions applied to this auction.
+   * Number of times a late bid extended this auction (informational).
    *
-   * Increments when bids extend the end time. Capped at [`MAX_AUCTION_EXTENSIONS`]
-   * to prevent DoS attacks.
+   * Increments (saturating) each time a bid extends the end time. There is
+   * no cap: every bid with less than the time buffer left extends the
+   * auction, so a last-moment bid can always be answered.
    */
   extension_count: number;
   /**
    * Current highest bid amount.
    *
-   * Initialized to 0 (no bids). Must exceed reserve price on first bid.
+   * Initialized to 0 (no bids). The first bid must be at least the reserve
+   * price.
    */
   highest_bid: bigint;
   /**
@@ -313,8 +370,12 @@ export interface AuctionState {
  * Auction configuration parameters.
  *
  * These settings control the behavior of all auctions. The admin can modify
- * them when the contract is paused, but changes only apply to future auctions,
- * not the currently active one.
+ * them only while the contract is paused, and a change reaches the running
+ * auction too: the reserve price applies from its next first bid (so only
+ * while nobody has bid), the increment and the time buffer from its next
+ * bid, the duration from the next auction, and the payment token only
+ * before any bid was ever placed. A pause that spans the end time gives the
+ * admin the same reach, so the terms are not snapshotted per auction.
  */
 export interface AuctionConfig {
   /**
@@ -331,23 +392,23 @@ export interface AuctionConfig {
    */
   min_bid_increment_percent: number;
   /**
-   * SAC token address for payments.
-   *
-   * All auctions use this SAC token for bids and payments.
-   * Native XLM payments are not supported.
+   * The Stellar Asset Contract bids are paid in (for XLM, its native
+   * asset contract). Any other contract is refused (`NotStellarAsset`).
    */
   payment_token: string;
   /**
-   * Minimum first bid amount.
+   * Minimum first bid amount: the first bid must be at least this.
    *
-   * Must be >= [`MIN_RESERVE_PRICE`]. Protects against dust auctions.
+   * Must be >= [`MIN_RESERVE_PRICE`] (`InvalidBid` otherwise). Protects
+   * against dust auctions.
    */
   reserve_price: bigint;
   /**
-   * Time buffer in seconds.
+   * Time buffer in seconds, [`MIN_TIME_BUFFER`] to [`MAX_TIME_BUFFER`].
    *
-   * If a bid arrives within this window of the auction end, the end time extends
-   * by the buffer amount (up to [`MAX_AUCTION_EXTENSIONS`] times).
+   * If a bid arrives with less than this left before the auction end, the
+   * end time moves to the time of the bid plus the buffer, as many times as
+   * late bids keep coming.
    */
   time_buffer: bigint;
   /**
@@ -365,6 +426,32 @@ export interface AuctionConfig {
 }
 
 /**
+ * Who may acquire a membership through a module.
+ */
+ export type SaleGate =
+  /**
+   * Anyone (the default; an absent gate key reads as this).
+   */
+  { tag: "Open"; values: void } |
+  /**
+   * Only a wallet that already holds at least one token.
+   */
+  { tag: "Holders"; values: void } |
+  /**
+   * Only a wallet in the published allowlist tree.
+   */
+  { tag: "Allowlist"; values: readonly [AllowlistGate] };
+
+/**
+ * An allowlist: the root of a `merkle-v1` tree whose leaves are
+ * `(address, 1)`, and the `ipfs://` URI of the published tree.
+ */
+export interface AllowlistGate {
+  root: Uint8Array;
+  tree_uri: string;
+}
+
+/**
  * Emitted by [`handoff`]. The emitting contract address is the event's contract id.
  *
  * Same shape as the Manager's own `AdminChanged`, so indexers decode both
@@ -373,7 +460,13 @@ export interface AuctionConfig {
 export interface AdminChangedEvent {
   name: "AdminChanged";
   data: {
+    /**
+     * The admin before the handoff (the launch admin).
+     */
     old_admin: string;
+    /**
+     * The admin after it (the Treasury).
+     */
     new_admin: string;
   };
 }
@@ -433,7 +526,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**
@@ -464,12 +562,19 @@ export interface RenewalPage {
 }
 
 /**
- * Emitted by `migrate`.
+ * Emitted by [`migrate`] when the stored layout moves forward. The emitting
+ * contract address is the event's contract id.
  */
 export interface MigratedEvent {
   name: "Migrated";
   data: {
+    /**
+     * The layout version before the migration.
+     */
     from_storage_version?: number;
+    /**
+     * The layout version after it (the code's `STORAGE_VERSION`).
+     */
     to_storage_version?: number;
   };
 }
@@ -480,8 +585,17 @@ export interface MigratedEvent {
 export interface UpgradedEvent {
   name: "Upgraded";
   data: {
+    /**
+     * The code hash before the upgrade.
+     */
     from_hash: Uint8Array;
+    /**
+     * The code hash after it.
+     */
     to_hash: Uint8Array;
+    /**
+     * The registry's release version for `to_hash`.
+     */
     version?: string;
   };
 }
@@ -519,5 +633,5 @@ export const PausableError = {
    */
   1001 : { message: "ExpectedPause" }
 }
-    export type ContractEvent = BidPlacedEvent | BidRefundedEvent | AuctionCreatedEvent | AuctionSettledEvent | RefundDeferredEvent | AuctionLaunchedEvent | DurationUpdatedEvent | RefundWithdrawnEvent | AuctionCancelledEvent | TimeBufferUpdatedEvent | AuctionInitializedEvent | PaymentTokenUpdatedEvent | ReservePriceUpdatedEvent | MinBidIncrementUpdatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | PausedEvent | UnpausedEvent;
+    export type ContractEvent = BidPlacedEvent | BidRefundedEvent | AuctionCreatedEvent | AuctionSettledEvent | BidGateChangedEvent | RefundDeferredEvent | AuctionLaunchedEvent | DurationUpdatedEvent | RefundWithdrawnEvent | AuctionCancelledEvent | TimeBufferUpdatedEvent | AuctionInitializedEvent | PaymentTokenUpdatedEvent | ReservePriceUpdatedEvent | MinBidIncrementUpdatedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | PausedEvent | UnpausedEvent;
     

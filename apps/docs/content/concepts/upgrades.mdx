@@ -9,7 +9,7 @@ For crypto natives: each contract swaps its WASM in place with `upgrade(from_has
 
 Approval can't force a tribe to upgrade. A tribe that never votes for an upgrade keeps running the code it has.
 
-Every tribe contract is upgraded the same way: the core contracts, and the auction, market, and invite list modules. Each tribe's contracts are its own, so one tribe's upgrade never changes another tribe.
+Every tribe contract except an NQG vote source is upgraded the same way: the core contracts, and the auction, market, and claims modules. An NQG vote source can't be upgraded, but the tribe can switch the NQG contract its scores come from by a vote. See [Vote sources](/concepts/vote-sources). Each tribe's contracts are its own, so one tribe's upgrade never changes another tribe.
 
 ## Where upgrades appear
 
@@ -28,7 +28,13 @@ A notice also appears on the Manage overview and, for members of launched tribes
 
 The treasury's own upgrade goes in a proposal by itself. The treasury runs the proposal, so later actions in the same proposal would still use its old code. The app separates it for you.
 
-When a release changes how a contract stores its data, the proposal also includes a migration step straight after the upgrade, in the same proposal.
+When a release changes how a contract stores its data, the proposal also includes a migration step straight after the upgrade, in the same proposal. The treasury is the exception: its migration is a separate step after its upgrade proposal has run, for the same reason its upgrade goes alone.
+
+No contract runs while its stored data is waiting for a migration: anything that would change it is refused, while reading it still works. A tribe can still vote, so a skipped migration is always fixed by proposal.
+
+- Anyone can run the migration of the governor, the treasury, and the claims module, and it needs no proposal. During a launch drive nobody can make proposals, so refunds never wait for one.
+- The token, metadata, auction, and market migrate by proposal, in the same proposal as their upgrade. A token minted while the metadata migration is due has no artwork until the tribe seeds it with "Seed traits for a token".
+- The Manager's migration is run by the platform, and anyone can run it. Until it runs, no tribe can be created or launched.
 
 ## Withdrawn versions
 
@@ -36,17 +42,22 @@ The platform can withdraw a release, for example after finding a problem. This i
 
 - A tribe already on a withdrawn version keeps working. The app asks it to upgrade as soon as it can.
 - A tribe in setup can't launch on a withdrawn version. "Upgrade your contracts" appears on the checklist and blocks launch until the upgrade is applied.
+- A tribe with a launch drive open can't apply upgrades until it launches. If a version it runs is withdrawn, it can't launch, and the drive ends in refunds.
 - Nobody can upgrade to a withdrawn version.
+
+The platform can also withdraw its approval of one upgrade path, for example one approved by mistake. An upgrade along that path is then refused, even in a proposal that has already passed. If the path is approved again, any upgrade notice starts over.
 
 There is no downgrade button. Going back to an older release needs a new approved path and another upgrade.
 
 ## Platform contracts
 
-The Manager itself can also be upgraded. Its upgrade applies only after a notice period, so tribes can see it coming. Manage → Contract upgrades shows a "Platform contracts" card, with "Upgrade pending" and the time from which it can apply. The Manager approves the upgrades a tribe can vote on. It can't change a tribe's contracts.
+The Manager itself can also be upgraded. Its upgrade applies only after a notice period, so tribes can see it coming. The notice is at most 30 days, and on the public network at least 7 days. A shorter notice applies only after the one in force has passed. See [Limits and timings](/reference/limits-and-timings#upgrades). Manage → Contract upgrades shows a "Platform contracts" card, with "Upgrade pending" and the time from which it can apply. The Manager approves the upgrades a tribe can vote on. It can't change a launched tribe's contracts. For a launch drive that failed, the platform can publish a fixed claims release that the tribe's launch admin may apply after a notice. See [Claim refunds](/guides/claims/refund).
 
 ## What to check before voting
 
 The chain checks that an upgrade path is approved. It doesn't check what the new code does. An upgrade action names the new code by its hash, a fingerprint of the exact code. Read the release note. If you can, compare the hash with a published build of that release before you vote.
+
+For crypto natives: each release tag publishes its contracts' hashes in `releases/hashes.json`, and anyone with git and Docker can rebuild the tag and compare with `node scripts/verify-wasm.mjs <tag>`. The [reproducible builds guide](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/REPRODUCIBLE_BUILDS.md#verify-a-release) explains the steps.
 
 ## Related
 

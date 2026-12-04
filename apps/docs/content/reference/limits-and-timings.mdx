@@ -1,4 +1,4 @@
-These are the limits the contracts enforce. The app checks the same limits before you sign, so a value outside them is caught in the form. Each table ends with a note naming the source.
+The contracts enforce most of these limits. The app checks the same limits before you sign, so a value outside them is caught in the form. The app sets the limits under "Fees and sign-in" itself. Each section ends with a note naming its source.
 
 Times on Stellar are counted in ledgers. A ledger closes about every 5 seconds, so a day is about 17,280 ledgers. Amounts are in the payment asset's smallest unit: 1 XLM is 10,000,000 stroops.
 
@@ -6,130 +6,179 @@ Times on Stellar are counted in ledgers. A ledger closes about every 5 seconds, 
 
 Each tribe chooses these at creation. After launch they change only by a proposal.
 
-| Setting | Minimum | Maximum |
-|---|---|---|
-| Wait before voting opens (voting delay) | 5 minutes | 30 days |
-| Voting stays open for (voting period) | 5 minutes | 30 days |
-| Safety delay (queue delay) | 5 minutes | 30 days |
-| Votes needed to propose (proposal threshold) | 1 vote | The tribe's voting supply |
-| Quorum | 0.01% (1 basis point) | 100% (10,000 basis points) |
+| Setting                                      | Minimum               | Maximum                   |
+| -------------------------------------------- | --------------------- | ------------------------- |
+| Wait before voting opens (voting delay)      | 5 minutes             | 30 days                   |
+| Voting stays open for (voting period)        | 5 minutes             | 30 days                   |
+| Safety delay (queue delay)                   | 5 minutes             | 30 days                   |
+| Votes needed to propose (proposal threshold) | 1 vote                | The tribe's voting supply |
+| Quorum                                       | 0.01% (1 basis point) | 50% (5,000 basis points)  |
 
-Quorum counts For and Abstain votes, as a share of all votes that exist when the proposal is made. The required number of votes rounds up.
+Quorum counts For and Abstain votes, as a share of all votes that exist when the proposal is made. The required number of votes rounds up. The 50% cap keeps members who never vote from blocking every proposal; a tribe that set a higher quorum before this limit keeps it until it changes it.
 
-Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_DELAY`) and `contracts/governor/src/storage.rs`.
+Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_DELAY`, `MAX_QUORUM_BPS`) and `contracts/governor/src/storage.rs`.
 
 ## Proposals
 
-| Limit | Value |
-|---|---|
-| Actions in one proposal | At most 20 |
-| Description | At most 4,096 bytes |
-| Comment or vote reason | At most 8,192 bytes, about 1,350 English words |
-| Time to queue a passed proposal | 14 days after voting ends, then it expires |
-| Time to execute a queued proposal | 14 days after its safety delay ends, then it expires |
-| When voting power is counted | At the ledger before the proposal is made |
-| Who can cancel | Only the person who made it, before voting ends |
+| Limit                             | Value                                                                                                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actions in one proposal           | At most 20                                                                                                                                                                    |
+| Description                       | At most 4,096 bytes                                                                                                                                                           |
+| Comment or vote reason            | At most 8,192 bytes, about 1,350 English words                                                                                                                                |
+| Time to queue a passed proposal   | 14 days after voting ends, then it expires                                                                                                                                    |
+| Time to execute a queued proposal | 14 days after its safety delay ends, then it expires                                                                                                                          |
+| When voting power is counted      | At the ledger before the proposal is made                                                                                                                                     |
+| Who can cancel                    | Only the person who made it, before voting ends and before anyone has voted                                                                                                   |
+| Proposer tag                      | The app ends each description with `#proposer=` and your 56-character address (66 bytes, counted in the 4,096). The Governor then accepts the proposal only from that address |
+| Minting in one proposal           | Limited by event data. For example, one 43-token action with up to two other actions, two actions of 21 tokens, ten single mints, or five mints among 20 actions              |
 
-Pending, active and defeated proposals don't expire. The longest a proposal can take from start to finish is three 30-day waits plus 14 days to execute.
+Pending, active, and defeated proposals don't expire. The longest a proposal can take from start to finish is 118 days: a 30-day wait before voting, 30 days of voting, 14 days to queue, a 30-day safety delay, and 14 days to execute.
 
-Source: `contracts/governor/src/storage.rs` (`MAX_PROPOSAL_ACTIONS`, `PROPOSAL_EXPIRATION_PERIOD`), `contracts/common/src/lib.rs` (`MAX_PROPOSAL_COMMENT_LENGTH`), and the OpenZeppelin governor library (`MAX_DESCRIPTION_LENGTH`).
+A proposal runs all its actions in one transaction, which can publish only a limited amount of event data. The contracts refuse a proposal whose mints, with its other actions, could not run together. Split the mints over several proposals.
+
+Source: `contracts/governor/src/storage.rs` (`MAX_PROPOSAL_ACTIONS`, `PROPOSAL_EXPIRATION_PERIOD`, `MAX_PROPOSAL_LIFETIME`), `contracts/common/src/lib.rs` (`MAX_PROPOSAL_COMMENT_LENGTH`, `EXECUTION_EVENT_BUDGET`), and the OpenZeppelin governor library (`MAX_DESCRIPTION_LENGTH`).
 
 ## Auctions
 
-| Setting | Minimum | Maximum |
-|---|---|---|
-| Each auction runs for (duration) | 5 minutes | 30 days |
-| A late bid adds (time buffer) | 1 second | 1 day |
-| Starting price (reserve price) | 1,000 stroops (0.0001 XLM) | No maximum |
-| Minimum bid increase | 1% | 100% |
-| Times late bids can extend one auction | | 10 |
-| Bid comment | | 1,024 bytes |
+| Setting                          | Minimum                    | Maximum     |
+| -------------------------------- | -------------------------- | ----------- |
+| Each auction runs for (duration) | 5 minutes                  | 30 days     |
+| A late bid adds (time buffer)    | 1 minute                   | 1 day       |
+| Starting price (reserve price)   | 1,000 stroops (0.0001 XLM) | No maximum  |
+| Minimum bid increase             | 1%                         | 100%        |
+| Bid comment                      |                            | 1,024 bytes |
 
-New tribes start with a minimum bid increase of 10%. Auction settings change only while auctions are paused, and the payment asset can't change after the first bid.
+New tribes start with a minimum bid increase of 10%. Late bids can extend an auction any number of times: a bid with less than the time buffer left moves the end to one time buffer after it. Auction settings change only while auctions are paused. A change reaches the running auction too: the reserve from its next first bid, the increase and time buffer from its next bid, and the duration from the next auction. The payment asset can't change after the first bid. A pause stops bidding but not the clock: an auction keeps its end time while paused.
 
-Source: `contracts/common/src/lib.rs` (`MIN_AUCTION_DURATION`, `MAX_AUCTION_DURATION`, `MAX_AUCTION_TIME_BUFFER`, `MIN_RESERVE_PRICE`), `contracts/auction/src/storage.rs` (`MAX_BID_INCREMENT_PERCENT`, `MAX_AUCTION_EXTENSIONS`) and `contracts/manager/src/contract.rs` (`MIN_BID_INCREMENT_PERCENT`).
+Source: `contracts/common/src/lib.rs` (`MIN_AUCTION_DURATION`, `MAX_AUCTION_DURATION`, `MIN_AUCTION_TIME_BUFFER`, `MAX_AUCTION_TIME_BUFFER`, `MIN_RESERVE_PRICE`), `contracts/auction/src/storage.rs` (`MAX_BID_INCREMENT_PERCENT`), and `contracts/manager/src/contract.rs` (`MIN_BID_INCREMENT_PERCENT`).
 
 ## Market
 
-| Limit | Value |
-|---|---|
-| Resale fee | 0% to 25% (2,500 basis points) |
-| Listing comment | At most 1,024 bytes |
-| Quick-buy pools open at once | At most 8 |
-| Tokens one restock adds to a pool | At most 42 |
-| Tokens one sweep returns to the Treasury | At most 25 |
-| Payment assets | XLM or USDC |
+| Limit                                    | Value                          |
+| ---------------------------------------- | ------------------------------ |
+| Resale fee                               | 0% to 25% (2,500 basis points) |
+| Listing comment                          | At most 1,024 bytes            |
+| Listing length                           | At most 180 days               |
+| Quick-buy pools open at once             | At most 8                      |
+| Tokens one restock adds to a pool        | At most 42                     |
+| Tokens one sweep returns to the Treasury | At most 25                     |
+| Payment assets                           | XLM or USDC                    |
 
-Source: `contracts/common/src/lib.rs` (`MAX_FEE_BPS`, `MAX_RESTOCK`, `MAX_COMMENT_LENGTH`) and `contracts/marketplace/src/storage.rs` (`MAX_OPEN_POOLS`, `MAX_SWEEP`).
+Source: `contracts/common/src/lib.rs` (`MAX_FEE_BPS`, `MAX_RESTOCK`, `MAX_COMMENT_LENGTH`) and `contracts/marketplace/src/storage.rs` (`MAX_OPEN_POOLS`, `MAX_SWEEP`, `MAX_LISTING_DURATION`).
 
 ## Minting and claims
 
 One transaction can publish only a limited amount of event data, so minting happens in batches.
 
-| Limit | Value |
-|---|---|
-| Tokens minted in one transaction, to one recipient | At most 43 |
-| Recipients in one transaction, one token each | At most 18 |
-| Tokens one claim mints | At most 43 |
-| Assurance drive deadline | At most 90 days away |
-| Claim list address | An `ipfs://` link of at most 256 characters |
+| Limit                                              | Value                                                  |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| Tokens minted in one transaction, to one recipient | At most 43                                             |
+| Recipients in one transaction, one token each      | At most 18                                             |
+| Tokens one claim mints                             | At most 43                                             |
+| Assurance drive deadline                           | At most 90 days away                                   |
+| Claim list address                                 | An `ipfs://` link of at most 256 bytes                 |
+| Claim list root                                    | Not all zeros                                          |
+| Free claim lists during a launch drive             | Paused until launch; claim them before opening a drive |
+| Replacing a failed drive's claims code             | Not before 7 days after the drive's deadline           |
 
-Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`), `contracts/manager/src/contract.rs` (`MAX_ASSURANCE_WINDOW`) and `contracts/minter/src/contract.rs`.
+Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`, `MIN_RECOVERY_REFUND_WINDOW`) and `contracts/manager/src/contract.rs` (`MAX_ASSURANCE_WINDOW`).
+
+## NQG scores
+
+These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/vote-sources).
+
+| Limit                                                              | Value                                                                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Wait before new scores count (activation delay)                    | 1 day to 30 days. At creation it must also be at least the voting delay, voting period, and safety delay together, plus 1 day |
+| Accounts copied in one step                                        | At most 40                                                                                                                    |
+| Accounts without a membership removed in one step (prune)          | At most 40                                                                                                                    |
+| Accounts whose scores one renewal step extends                     | At most 80                                                                                                                    |
+| Wait before voting opens, voting period, and safety delay together | At most 29 days, so the wait before new scores count fits within 30 days                                                      |
+| Decimal places of one vote                                         | 9 in tribes the app creates (the contracts accept up to 18)                                                                   |
+| Rounds that start to count in one ledger                           | 1                                                                                                                             |
+| Launch drive while no scores count yet                             | Must end more than 1 day after the wait before new scores count                                                               |
+
+A member's score counts only while they hold a membership. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again. A copied round keeps the time it can count from, even if the wait changes later.
+
+Source: `contracts/common/src/lib.rs` (`MIN_NQG_ACTIVATION_DELAY`, `MAX_NQG_ACTIVATION_DELAY`, `NQG_DECIMALS`), `contracts/nqg-votes/src/contract.rs` (`MAX_STAGE_BATCH`, `MAX_PRUNE_BATCH`, `MAX_EXTEND_BATCH`), `contracts/manager/src/contract.rs` (`require_nqg_drive_time`), and `apps/web/src/lib/nqg.ts` (`NQG_VOTE_DECIMALS`).
+
+## Who can join
+
+These apply to who can bid in the auction, who can buy from each quick-buy pool, and who can buy resales. See [Private sales](/guides/setup/private-sales).
+
+| Limit                            | Value                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Settings                         | Everyone, Members only, or Invited wallets                                                                         |
+| Members only                     | The wallet holds at least one membership when it bids or buys. A membership listed in the market doesn't count     |
+| Invite list address              | An `ipfs://` link of at most 256 bytes                                                                             |
+| Invite list root                 | Not all zeros                                                                                                      |
+| Wallets on an invite list        | Each once. Being on the list doesn't limit how often a wallet bids or buys; pools have their own limits per wallet |
+| When the setting is checked      | Only when someone bids or buys. Refunds, settlement, cancelled listings, and sweeps are never limited              |
+| Changing who can bid             | Only while auctions are paused                                                                                     |
+| Changing who can buy from a pool | Only while the pool is open                                                                                        |
+
+Source: `contracts/common/src/gate.rs` and `contracts/common/src/merkle.rs` (`is_valid_tree_uri`), `contracts/auction/src/contract.rs` (`set_gate`), and `contracts/marketplace/src/contract.rs` (`set_pool_gate`, `set_resale_gate`).
 
 ## Tribe identity and artwork
 
-| Limit | Value |
-|---|---|
-| Tribe name | At most 40 characters |
-| Token symbol | At most 10 characters |
-| Link | 4 to 63 lowercase letters, numbers or single hyphens, not at the start or end |
-| Profile (description, links and image) | 1 to 4,096 bytes |
-| Other text fields, such as addresses for artwork | At most 256 characters |
-| Artwork layers (properties) | At most 16 |
-| Items in one artwork layer | At most 1,024 |
-| Artwork items added in one transaction | At most 30 |
-| Artwork layer or item name | At most 64 bytes, with no quotes, backslashes or control characters |
-| Image folders in one collection | At most 64 |
-| Modules in one tribe | At most 16 |
+| Limit                                            | Value                                                                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tribe name                                       | At most 40 bytes. Accented letters and emoji count as more than one byte. No quotes, backslashes, control characters, or text-direction characters. |
+| Token symbol                                     | At most 10 characters                                                                                                                               |
+| Link                                             | 4 to 63 lowercase letters, numbers, or single hyphens, not at the start or end                                                                      |
+| Profile (description, links, and image)          | 1 to 4,096 bytes                                                                                                                                    |
+| Other text fields, such as addresses for artwork | At most 256 bytes                                                                                                                                   |
+| Artwork layers (properties)                      | At most 16                                                                                                                                          |
+| Items in one artwork layer                       | At most 1,024                                                                                                                                       |
+| Artwork items added in one transaction           | At most 30                                                                                                                                          |
+| Artwork layer or item name                       | At most 64 bytes, with no quotes, backslashes, control characters, or text-direction characters                                                     |
+| Artwork renderer address                         | Starts with `https://` or `http://`, at most 256 bytes                                                                                              |
+| Artwork image folder                             | Starts with `ipfs://`, at most 256 bytes; file extension at most 16 bytes                                                                           |
+| Image folders in one collection                  | At most 64                                                                                                                                          |
+| Modules in one tribe                             | At most 16                                                                                                                                          |
 
-Source: `contracts/manager/src/contract.rs` (`MAX_TOKEN_NAME_LENGTH`, `MAX_TOKEN_SYMBOL_LENGTH`, `MIN_SLUG_LENGTH`, `MAX_SLUG_LENGTH`), `contracts/common/src/lib.rs` (`MAX_STRING_LENGTH`, `MAX_ARTWORK_NAME_LENGTH`, `MAX_PROFILE_LENGTH`), `contracts/common/src/modules.rs` (`MAX_MODULES`) and `contracts/metadata/src/storage.rs`.
+Source: `contracts/manager/src/contract.rs` (`MAX_TOKEN_NAME_LENGTH`, `MAX_TOKEN_SYMBOL_LENGTH`, `MIN_SLUG_LENGTH`, `MAX_SLUG_LENGTH`), `contracts/common/src/lib.rs` (`MAX_STRING_LENGTH`, `MAX_ARTWORK_NAME_LENGTH`, `MAX_PROFILE_LENGTH`), `contracts/common/src/modules.rs` (`MAX_MODULES`), and `contracts/metadata/src/storage.rs`.
 
 ## Storage and renewal
 
 Data on Stellar has a lifetime, called its time to live (TTL). When it runs out, the data is archived and must be restored before it can be used again. Contracts extend their own data as people use them. See [Storage and renewal](/concepts/storage-and-renewal).
 
-| Data | Extended to | When fewer than this remain |
-|---|---|---|
-| Each contract's settings (its instance) | 170 days | 60 days |
-| Long-lived records: registry, delegations, artwork, claims, refunds | The network maximum, about 180 days | 30 days |
-| Proposals | 120 days | 30 days |
-| Market listings | 30 days | 7 days |
-| Token owners, balances and votes | 30 days | 29 days |
-| Shared contract code | 4 days from a call; the platform renews it for longer | 2 days |
+| Data                                                                | Extended to                                           | When fewer than this remain |
+| ------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------- |
+| Each contract's settings (its instance)                             | 170 days                                              | 60 days                     |
+| Long-lived records: registry, delegations, artwork, claims, refunds | The network maximum, about 180 days                   | 30 days                     |
+| Proposals                                                           | 120 days                                              | 30 days                     |
+| Market listings                                                     | 30 days                                               | 7 days                      |
+| Token owners, balances, and votes                                   | 30 days                                               | 29 days                     |
+| Tokens the Treasury, auction, or market holds                       | The network maximum, about 180 days                   | 30 days                     |
+| A member's vote record on a proposal                                | 31 days, set when they vote                           | —                           |
+| Shared contract code                                                | 4 days from a call; the platform renews it for longer | 2 days                      |
 
 The network maximum on testnet is 3,110,400 ledgers, about 180 days.
 
-Source: `contracts/common/src/ttl.rs`, `contracts/governor/src/storage.rs` (`PROPOSAL_TTL_EXTEND_TO`), `contracts/marketplace/src/storage.rs` (`LISTING_TTL_EXTEND_TO`) and `docs/TTL_ECONOMICS.md` (measured on testnet, 12 October 2026).
+Source: `contracts/common/src/ttl.rs`, `contracts/governor/src/storage.rs` (`PROPOSAL_TTL_EXTEND_TO`), `contracts/marketplace/src/storage.rs` (`LISTING_TTL_EXTEND_TO`), and `docs/TTL_ECONOMICS.md` (measured on testnet, 12 October 2026).
 
 ## Upgrades
 
-| Timing | Value |
-|---|---|
-| Upgrade notice for the Manager on testnet | 720 ledgers, about 1 hour |
-| Upgrade notice recommended for a public network | 120,960 ledgers, about 7 days |
+| Timing                                    | Value                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| Upgrade notice for the Manager on testnet | 720 ledgers, about 1 hour                                          |
+| Upgrade notice on the public network      | At least 120,960 ledgers (about 7 days); the contracts refuse less |
+| Longest upgrade notice                    | 518,400 ledgers, about 30 days                                     |
 
 The upgrade notice is the wait between the platform approving a new Manager release and the Manager upgrading to it. A shorter notice takes effect only after the notice already in force has passed. A tribe's own contracts upgrade only by the tribe's vote. See [Upgrades](/concepts/upgrades).
 
-Source: `configs/testnet-manager.json` and `configs/testnet-dev-manager.json` (`upgradeDelayLedgers`), `contracts/common/src/upgrade.rs` (`RECOMMENDED_UPGRADE_DELAY`) and `docs/MANAGER_DEPLOYMENT.md`.
+Source: `configs/testnet-manager.json` and `configs/testnet-dev-manager.json` (`upgradeDelayLedgers`), `contracts/common/src/upgrade.rs` (`RECOMMENDED_UPGRADE_DELAY`, `MAX_UPGRADE_DELAY`, `min_delay`), and `docs/MANAGER_DEPLOYMENT.md`.
 
 ## Fees and sign-in
 
-| Limit | Value |
-|---|---|
+| Limit                                    | Value                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------- |
 | Network fee the app will ask you to sign | At most 50 XLM. Above that, the app refuses to sign and says why. |
-| Sign-in message lifetime | 5 minutes |
-| Sign-in session | 7 days |
+| Sign-in message lifetime                 | 5 minutes                                                         |
+| Sign-in session without use              | 24 hours                                                          |
+| Sign-in session, longest                 | 3 days from sign-in                                               |
 
 Creating a tribe costs about 10.6 XLM in network fees on testnet, because it pays storage for six new contracts for 170 days.
 
-Source: `apps/web/src/lib/fee/fee-guard.ts` (`FEE_GUARD_STROOPS`), `apps/web/src/lib/auth/server.ts` (`AUTH_CHALLENGE_TTL_MS`, `AUTH_SESSION_TTL_SECONDS`) and `docs/TTL_ECONOMICS.md`.
+Source: `apps/web/src/lib/fee/fee-guard.ts` (`FEE_GUARD_STROOPS`), `apps/web/src/lib/auth/server.ts` (`AUTH_CHALLENGE_TTL_MS`, `AUTH_SESSION_IDLE_SECONDS`, `AUTH_SESSION_MAX_AGE_SECONDS`), and `docs/TTL_ECONOMICS.md`.

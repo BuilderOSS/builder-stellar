@@ -6,7 +6,7 @@
 
 **What:** Tokens bought from a Marketplace quick-buy pool start voting only T days after purchase, so a buyer who drains a pool can't swing a proposal right away.
 
-**Why:** Per-buyer caps can be dodged with extra wallets; the pool-wide sales rate only slows a funded buyer. A vote delay is the one defense that holds against a buyer splitting purchases across wallets. Deferred in the membership-models design (Open Question 1; owner chose caps, sales rate and size warning, D4, 2026-10-13).
+**Why:** Per-buyer caps can be dodged with extra wallets; the pool-wide sales rate only slows a funded buyer. A vote delay is the one defence that holds against a buyer splitting purchases across wallets. Deferred in the membership-models design (Open Question 1; owner chose caps, sales rate, and size warning, D4, 2026-10-13).
 
 **Pros:** Closes the remaining takeover path for open sales; pools can then be larger.
 
@@ -28,6 +28,34 @@
 **Priority:** P3
 **Depends on:** quick-buy pools (docs/designs/membership-models.md §4), shipped on testnet in 0.4.0
 
+### Clean-up steps for listings and stray tokens when removing a market or auction
+
+**What:** In Manage → Membership → Remove, offer two more clean-up steps for the same proposal: "Return a listing" (`marketplace.return_listing(token_id)`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`marketplace.recover_token` or `auction.recover_token`, to the Treasury). Add both to the proposal-action catalogue.
+
+**Why:** The Token now refuses to unregister a non-voting module that holds any token (`ModuleHoldsTokens`, 7222). The Remove sheet adds close-and-sweep for pools (enough sweeps for each pool's largest possible stock) and pause-and-cancel for a running auction, and its chain check passes when those steps empty the module. A market with open listings, or a module someone sent a token to directly, can only be emptied with these two calls, which the app doesn't offer, so for those the sheet shows the 7222 message and can't add the removal.
+
+**Context:**
+- `apps/web/src/lib/modules/plans.ts` (`buildDetachPlan`), `readiness.ts` (`planEmptiesModule` decides whether the chosen steps empty the module), `use-module-reads.ts` (`checkDetach` skips simulating the removal alone when they do).
+- The listings to return come from the market index; stray tokens are tokens the module holds that no listing, pool page, or running auction records.
+- Both calls need the module paused first; `recover_token` on the market also needs every pool swept (`PoolOpen`).
+- The Token refuses a token sent to a module by anyone but the module (`ModuleCustodyClosed`, 7224), so a stray token is one sent before that rule. A listing made after drafting still makes the proposal fail (`return_listing` skips one cancelled meanwhile); the sheet can only check what the module holds now, so it could suggest pausing the market in an earlier proposal.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** nothing. Contracts 0.6.0 added `return_listing` and `recover_token`; tribes.build has them since release 2 (4 December 2026), for tribes that upgrade the module
+
+### Opening a pool on a market older than private sales
+
+**What:** The web encodes `open_pool` with the pool's gate, so a tribe whose Marketplace still runs a release without sale gates can't open a pool from the app until it upgrades the market.
+
+**Why:** Proposal arguments are encoded against the current bindings' spec (`encodeSupportedCall`). Pre-mainnet every testnet tribe is upgraded or redeployed, so this was left out of the private-sales change (docs/designs/private-sales.md, implementation notes).
+
+**Context:** buying and bidding on older modules already work (the web builds those calls from the contract's on-chain spec). The fix is the same for `open_pool`, or an "upgrade the market first" notice in the pool form, read from `pool_gate` being missing.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** private sales
+
 ## Token
 
 ### Verify `data:` token URIs in Stellar wallets
@@ -47,7 +75,7 @@
 
 **Effort:** S to verify; S–M for HTTPS mode
 **Priority:** P2
-**Depends on:** testnet redeploy of the storage-diet release
+**Depends on:** a minted token on testnet and a wallet to check with
 
 ## Indexer
 
@@ -74,35 +102,30 @@
 
 ## Legal
 
-### MIDAO review of the legal entity export
+### MIDAO and DAObox review of the legal entity export
 
-**What:** Get MIDAO to confirm the export bundle (`docs/LEGAL_EXPORT.md`) is useful for their intake, then fold their answers into the next schema version. Schema v2 (2026-11-18) already follows the published docs.midao.org guidance; the ten open questions are in `docs/LEGAL_EXPORT.md`.
+**What:** Get MIDAO, and DAObox, to confirm the export bundle (`docs/LEGAL_EXPORT.md`) is useful for their intake, then fold their answers into the next schema version. Schema v3 (2026-12-04) follows both providers' published forms: MIDAO's Certificate of Formation, operating agreement template, BOIR and Form 1, and DAObox's formation checklist. Neither publishes an API or import format. The open questions for each are in `docs/LEGAL_EXPORT.md`.
 
 **Why:** The SCF Tranche 2 sign-off reads "DAO registrar exports a bundle that is confirmed by MIDAO as useful for their intake process".
 
 **Effort:** S (code), external (review)
 **Priority:** P1
-**Depends on:** our MIDAO contact sharing a sample bundle
+**Depends on:** our MIDAO contact sharing a sample bundle; a first contact with DAObox
 
 ## Governance
 
-### NQG vote source adapter
+### NQG: proposals to the adapter, and the keeper's cron
 
-**What:** an `NqgVotes` adapter that implements the vote source interface over an NQG governance contract, plus enabling the "Neural Quorum Governance (NQG)" choice in the create flow.
+**What:** what's left for NQG tribes after release 2:
+- Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from the note on membership proposals, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
+- Show the NQG contract's admin before signing. SCF's contract has no admin view; show it if NQG adds one.
+- Install the scheduled keeper's cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`). It pays with `testnet-renewer`, which doesn't exist yet (Operations). Until then, run `nqg-keeper.mjs sync` by hand for each new round.
 
-**Why:** this is the Tranche 2 NQG deliverable. The Governor already reads votes through a vote source (`docs/designs/governance-adapter.md`), and the create flow shows NQG as coming.
-
-**Context:**
-- The adapter design is `docs/designs/nqg-compatibility.md` §4. It uses ledger-keyed epoch snapshots (`stage` then `activate`), clamps scores and scales them from 1e18 to 9 decimals, and gates power by membership token.
-- It must meet the interface's semantics, including the one-supply invariant (governance-adapter.md §1) and approval policy §4 (admin = the tribe's Treasury).
-- The web side:
-  - enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`), offered only on locked tokens as nqg-compatibility.md §9 asks;
-  - show the epoch's age.
-- Per-tribe adapters each need a Manager approval. Consider approval by code hash or an adapter factory (governance-adapter.md §10).
+**Why:** this is the rest of the Tranche 2 NQG deliverable.
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** a maintained NQG testnet contract (nqg-compatibility.md §8, Q1)
+**Depends on:** nothing. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -124,13 +147,158 @@
 
 **Why:** Lets a new member with few stamps borrow more with a neighbour's backing, the social collateral real circles use. Deferred from v1 in the CEO review (RD-2, 2026-10-13): the most intricate rules in the design (two lock lists, expiry, guarantor forfeit).
 
-**Context:** `docs/designs/savings-circle.md` Pledges section (kept as the spec) and CEO Review RD-2. v1 cap is `k x own open-period stamps x dues - outstanding`.
+**Context:** `docs/designs/savings-circle.md`, decision RD-2 (guarantor pledges, deferred from v1). v1 cap is `k x own open-period stamps x dues - outstanding`.
 
 **Effort:** M
 **Priority:** P2
 **Depends on:** Circle v1 on testnet with the forfeit path tested
 
+## White-label sites
+
+### Recreate the showcase tribes after a testnet reset
+
+**What:** A script that recreates the three showcase tribes (Builder Market, Builder Auctions, and Builder Claims) from `presets/*/dao.json` after a testnet reset, and rewrites `daoId` in `sites/market`, `sites/auctions`, and `sites/club` to the new Token addresses.
+
+**Why:** A testnet reset removes every contract, so the showcase sites (`*.showcase.tribes.build`) would point at Token addresses that no longer exist, and the W18 to W20 walkthroughs would fail. Today recreating them is three manual `pnpm deploy:dao` runs (create, checklist, launch) and three hand edits.
+
+**Context:**
+- `scripts/deploy-dao.mjs` creates and launches a tribe from a config and writes `deploys/<network>-dao-<n>.json`; the script reads the new Token address from that file.
+- The configs need a fresh `nonce` and the builder testnet Manager (`deploys/builder-testnet-manager.json`), which itself may need redeploying first (`docs/MANAGER_DEPLOYMENT.md`).
+- After rewriting the sites, run `pnpm --dir apps/web codegen` and the sites walkthroughs (`docs/qa/WALKTHROUGHS.md`).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** the showcase sites (presets PR)
+
+### NQG showcase site
+
+**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
+
+**Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site must name a real tribe on the production Manager, which can create NQG tribes since release 2 (`docs/plans/release-main-2.md`).
+
+**Context:**
+- The NQG contract that supplies scores comes from `scripts/nqg-demo.mjs` (SCF's governance contract, seeded with SCF's example scores). It is one testnet contract, usable by tribes on either Manager.
+- The tribe needs locked transfers (`VoteSourceNeedsLockedToken`), founders minted before the first score copy, an activation delay of at least voting delay + voting period + queue delay + 1 day, and its scores brought in before it can launch (the keeper script or the launch checklist; see the [vote sources guide](apps/docs/content/concepts/vote-sources.mdx)).
+- Site: public, sections Proposals, Join (claims), Treasury, and Members; an indigo theme that opens in dark (market is light, auctions dark, club system). `theme.test.ts` requires every showcase site to differ from Warm Ink and from each other, and to have its own logo.
+- No showcase tribe on the dev Manager: it waits for production (the user, 2026-12-04). The NQG tribe of phase 6 of the 0.6.1 dev plan, with the same NQG source, rehearses creating, scoring, and launching; scoring new founders in a new round isn't rehearsed.
+- Then add the public host to the Vercel project and WalletConnect, as for the other showcase sites.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** release 2 live on tribes.build: the factory reopens once the new web app is deployed (phase 6)
+
+### Custom-domain origins from the site registry
+
+**What:** Derive the origins a site host needs from `sites/*/site.json`: the CSP `connect-src` in `apps/web/src/lib/content-security-policy.ts`, `images.remotePatterns` in `apps/web/next.config.mjs`, and the WalletConnect project's allowed origins.
+
+**Why:** Sites on `*.showcase.tribes.build` share the platform's origins, so nothing extra is needed today. A customer's own domain (`tribe.example.org`) is a new origin: WalletConnect refuses it until the domain is added to the project's allowlist, and a site that loads images or calls services from its own domain needs them in the CSP and image patterns. Keeping these lists by hand is easy to forget when a site is added.
+
+**Context:**
+- Sign-in and transaction origins already follow the registry (`getAuthOrigin`, `docs/WHITE_LABEL_SITES.md`).
+- The CSP and image patterns can be generated at build from the registry, like `sites.generated.ts`. WalletConnect's allowlist lives in the WalletConnect dashboard, so the script can only list what to add, or a per-site project id can go in `site.json`.
+- Decision needed: tribe and token images on other `https:` hosts. Today the page CSP blocks an image on a host it does not list, so it does not show (`docs/SECURITY_MODEL.md`, the page policy). Options: keep blocking; allow `img-src https:` for tribe and token images only; or ask tribes to use IPFS.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the first site on a customer's own domain
+
+### Rebuild invitation links for an open list
+
+**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
+
+**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
+
+**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** invitation links (presets PR)
+
+### Members-only check when the indexer is behind or the tribe votes through an adapter
+
+**What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
+
+**Why:** `siteAccess()` (`apps/web/src/lib/site-config/access.ts`) uses `useDaoMembership().isMember`, which reads the indexed token count and voting power. A lookup error or lag shows a member the landing page ("The connected wallet doesn't hold a membership") until it refreshes, and a tribe with a custom vote source counts token holders only. It is a landing page, not data protection, so nothing leaks; the cost is a confusing page for a real member.
+
+**Context:** Options: show a retry on a lookup error, refresh the member query after a claim confirms, or read the token balance on chain for the check.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** members-only sites (presets PR)
+
+## App server
+
+### A shared store for upload budget, rate limits, replay, and session revocation
+
+**What:** Keep the upload limits, a deployment-wide upload budget, the API and sign-in rate limits, the challenge replay set, and a session revocation list in one store that every server instance shares.
+
+**Why:** Today each server instance keeps this state in its own memory, so a limit of N per window is N per instance, a consumed challenge is unknown to other instances until it expires, there is no deployment-wide upload budget, and a single session cannot be revoked ([THREAT_MODEL §2](docs/audit/THREAT_MODEL.md#2-the-cost-of-uploads), [§5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance), and §1 "Lifetime").
+
+**Context:**
+- Trigger: mainnet, or abuse spread across several instances.
+- The stores to move are listed in THREAT_MODEL §5 (`lib/auth/server.ts`, `lib/auth/rate-limit.ts`, `lib/api-rate-limit.ts`, `lib/upload-access.ts`).
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the trigger above
+
+## Operations
+
+- Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
+- Make the production Manager admin a multisig ([KEY_CUSTODY](docs/KEY_CUSTODY.md#a-multisig-admin)).
+- Create and fund a renewal payer key (`<network>-renewer`) for each network ([KEY_CUSTODY](docs/KEY_CUSTODY.md#renewal-payer)). The NQG keeper's cron pays with it too.
+- Give dev its own Pinata key and gateway ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md#pinata-keys)).
+- Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
+
+## Build and dependencies
+
+### Move to OpenZeppelin `v0.8.0` with soroban-sdk 28
+
+**What:** Replace the `fbfde38` pin of OpenZeppelin `stellar-contracts` with the `v0.8.0` release, together with the soroban-sdk 28 upgrade it requires.
+
+**Why:** `fbfde38` is an untagged commit. `v0.8.0` contains it and is a tagged, audited release (`docs/OPENZEPPELIN_PIN.md`).
+
+**Context:**
+- `v0.8.0` renames `Base::sequential_mint` (the Token's mint call) and renumbers the Governor error codes from 5000–5023 to 4200–4223; the Governor tests, the governor bindings, and the error ranges in `contracts/common/src/error.rs` follow.
+- Every contract hash changes, so it ships as a contract release with new `releases/hashes.json` (`docs/REPRODUCIBLE_BUILDS.md`). The same release can take the Rust dependency updates held back for that reason (`docs/DEPENDENCIES.md`).
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
+
 ## Completed
+
+### NQG tribes stay current without a hand-run keeper (2026-12-04)
+
+The DAO renewal sweep (`lib/chain-reads/renewal.ts`, so Manage → Storage renewal and `renew-dao.mjs`) renews members' NQG power as a **Voting power** class: each Token owner's `Power` entry in the active epoch, and in the previous one while a live proposal snapshotted before the latest activation still reads it. It already renewed the adapter's instance, two latest checkpoints, and their epochs, so `extend` is now only for tribes nobody renews. `nqg-keeper.mjs all` is the scheduled run for new rounds: it lists tribes from the app's public index (or takes `--adapter`), reads each one's vote source from chain, skips tribes in setup, and runs `sync` without waiting, so an epoch is staged and pruned on one run and activated on the first run after its delay. Failures are per tribe and make the run exit 1. The cron lines are in `docs/MONITORING.md`; costs are in `docs/TTL_ECONOMICS.md`.
+
+### NQG on tribes.build, and which round counts (2026-12-04)
+
+Release 2 registered `NqgVotes` 0.6.1 on the production Manager, so new tribes on tribes.build can vote with NQG scores (`docs/plans/release-main-2.md`). The app says which NQG round counts, how long ago it was copied in, and when a copy in progress can count, on the tribe page, member profiles, the launch checklist, and Voting rules. Membership proposals in NQG tribes carry a note to bring the scores in again, and the 7900 error block has plain messages.
+
+### Bringing in new NQG rounds after launch (2026-12-03)
+
+Manage → Voting rules' "How votes are counted" card has **Bring in new scores** for NQG tribes, the same sync as the launch checklist. It reads whether NQG has a newer round (`open_epoch` simulates to RoundNotNewer when not) and disables the button with "Up to date" when it hasn't. The member pre-check is skipped above 200 tokens, where it would read every owner.
+
+### Bringing in NQG scores from the app (2026-12-03)
+
+The launch checklist's "Bring in voting power" step has a **Bring in scores** action for NQG tribes. It runs the keeper's sync (`open_epoch`, `stage` in batches, `activate`) from the connected wallet, stops at the activation delay with the time it can finish, and resumes from the adapter's state. Before opening an epoch it checks that some member has a positive NQG score, since an epoch with none could never activate.
+
+### NQG in the create flow (2026-12-03)
+
+The Voting step offers Neural Quorum Governance when the Manager has a current `NqgVotes` implementation and memberships are locked. The founder names the NQG contract, sees its round and how many accounts it scored, and sets the wait before new scores count; `create_dao` gets `VoteSource::Nqg` with 9 decimals. The launch checklist adds a "Bring in voting power" step while the vote source reports none, and Manage → Voting rules shows the NQG contract and wait.
+
+### The Manager deploys NQG adapters (2026-12-03)
+
+`GovernanceConfig.vote_source` is now an enum: `Token`, `Approved(address)`, or `Nqg { source, decimals, activation_delay }`. For `Nqg`, `create_dao` deploys the tribe's adapter from the current `NqgVotes` implementation (`set_current_nqg_votes`), wired to the new Token and Treasury, and launch accepts it by its code, so no per-tribe approval is needed (governance-adapter.md §4a). `scripts/nqg-demo.mjs` runs this path on testnet.
+
+### NQG vote adapter contract (2026-12-02)
+
+`contracts/nqg-votes` implements the vote source over an NQG governance contract, as in nqg-compatibility.md §4. It copies each NQG round into a ledger-keyed epoch (`open_epoch`, `stage`, `activate`), clamps and scales scores, keeps only holders of the tribe's locked Token, and re-checks NQG's round and hash at every step. The Manager requires a source that gates by membership to name the tribe's own Token with locked transfers, at create and at launch (7149, 7150). Unit, Manager, and e2e tests cover it; the differences from the design are in nqg-compatibility.md §10.
+
+### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
+
+`apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
 
 ### Governance adapter: vote source interface and configuration (2026-11-18)
 
@@ -138,7 +306,7 @@ The Governor reads all voting power through `common::clients::VoteSourceApi` on 
 
 ### Legal entity export (2026-11-18)
 
-Manage → Legal entity export is a four-step flow (entity, people, review, export) that downloads a JSON bundle and a Markdown summary for a DAO registrar's intake. It combines the founders' answers with the tribe's contracts, voting rules, treasury, and MIDAO's 25% beneficial-ownership test. It stays in the browser and is explicitly not legal advice ([docs/LEGAL_EXPORT.md](docs/LEGAL_EXPORT.md)).
+Manage → Legal entity export is a four-step flow (entity, people, review, export) that downloads a JSON bundle and a Markdown summary for a DAO registrar's intake. Since 2026-12-04 (schema v3) it serves MIDAO or DAObox, chosen in the first step. It combines the founders' answers with the tribe's contracts, voting rules, treasury, and MIDAO's 25% beneficial-ownership test. It stays in the browser and is explicitly not legal advice ([docs/LEGAL_EXPORT.md](docs/LEGAL_EXPORT.md)).
 
 ### `/platform` admin dashboard (2026-11-09)
 

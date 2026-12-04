@@ -61,6 +61,24 @@ test('UpgradeDelayChanged comes from contracts/common and is listed for the Mana
   }
 });
 
+test('the Manager emits UpgradeApprovalRevoked and ClaimsRecovered, and both are decoded and in the feed', () => {
+  const byName = Object.fromEntries(
+    contractEventList().filter((e) => e.contract === 'manager').map((e) => [e.name, e])
+  );
+  assert.deepStrictEqual(byName.UpgradeApprovalRevoked?.topics, ['from_hash', 'to_hash']);
+  assert.deepStrictEqual(byName.UpgradeApprovalRevoked?.data, ['ledger']);
+  assert.deepStrictEqual(byName.ClaimsRecovered?.topics, ['token_address']);
+  assert.deepStrictEqual(byName.ClaimsRecovered?.data, ['claim_minter', 'from_hash', 'to_hash']);
+  const activitySource = readFileSync(join(__dirname, '../src/activity-feed.script.js'), 'utf8');
+  for (const name of ['UpgradeApprovalRevoked', 'ClaimsRecovered']) {
+    for (const file of ['builder-stellar-events.yaml', 'builder-stellar-dev-events.yaml']) {
+      const yaml = readFileSync(join(__dirname, '../pipelines', file), 'utf8');
+      assert.ok(new RegExp(`\\b${name}\\b`).test(yaml), `${name} missing from ${file}`);
+    }
+    assert.ok(new RegExp(`\\b${name}:`).test(activitySource), `${name} has no activity kind`);
+  }
+});
+
 test('removed events are neither emitted by any contract nor decoded', () => {
   const emitted = new Set(contractEventList().map((e) => e.name));
   const decoderSource = readFileSync(join(__dirname, '../src/decoded-events.script.js'), 'utf8');

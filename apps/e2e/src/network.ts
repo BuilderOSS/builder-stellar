@@ -13,7 +13,8 @@ export const E2E_BASE_URL = process.env.E2E_BASE_URL?.trim() || `http://localhos
  * walkthrough creates write their default image and renderer base on chain, so they point at the
  * dev deployment that serves them, never at localhost (BUG-W03-1).
  */
-export const E2E_SITE_URL = process.env.E2E_SITE_URL?.trim() || process.env.E2E_BASE_URL?.trim() || 'https://dev.tribes.build';
+export const E2E_SITE_URL =
+  process.env.E2E_SITE_URL?.trim() || process.env.E2E_BASE_URL?.trim() || 'https://dev.tribes.build';
 
 /** Contract minimums (§3.3): voting delay, voting period, queue delay and auction duration are each at least 300s. */
 export const MIN_GOVERNANCE_STEP_S = 300;

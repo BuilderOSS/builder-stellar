@@ -1,5 +1,6 @@
 //! Shared helpers for the DAO module contracts (token, governor, treasury,
-//! auction, marketplace, metadata).
+//! auction, marketplace, metadata, the ClaimMinter, the NQG vote adapter) and
+//! the Manager.
 //!
 //! Library only: this crate exports no `#[contract]`.
 //!
@@ -10,6 +11,8 @@
 //! - [`ttl`]: the shared instance and persistent TTL policy.
 //! - [`modules`]: the Token's module registry types (`ModuleEntry`, `MintGrant`, kinds).
 //! - [`clients`]: typed `#[contractclient]` traits for cross-contract calls (no linked exports).
+//! - [`merkle`]: the `merkle-v1` leaf, node and proof rules (claim lists and allowlists).
+//! - [`gate`]: [`gate::SaleGate`], who may bid or buy (docs/designs/private-sales.md).
 //! - [`error`]: typed errors and the error-code block of every crate
 //!   ([`error::codes`]); codes are unique across all project contracts.
 
@@ -18,12 +21,35 @@
 pub mod admin;
 pub mod clients;
 pub mod error;
+pub mod gate;
 pub mod lifecycle;
+pub mod merkle;
 pub mod modules;
 pub mod ttl;
 pub mod upgrade;
 
 pub use error::CommonError;
+
+/// Whether `bytes` may be copied verbatim into on-chain token JSON or shown
+/// as a name in a wallet: valid UTF-8 with no `"` or `\`, no control
+/// character (C0, DEL or C1), and no bidirectional override or isolate
+/// (U+202A to U+202E, U+2066 to U+2069), which could make a trait or a
+/// collection name display as something else.
+pub fn is_safe_text(bytes: &[u8]) -> bool {
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return false;
+    };
+    !text.chars().any(|c| {
+        matches!(
+            c,
+            '"' | '\\'
+                | '\u{0}'..='\u{1f}'
+                | '\u{7f}'..='\u{9f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
+    })
+}
 
 /// Every storage key this protocol owns is wrapped as `("builder", key)`:
 /// `[Symbol("builder"), [Symbol(variant), args...]]`. A `#[contracttype]`
@@ -59,16 +85,35 @@ pub const MIN_AUCTION_DURATION: u64 = 300;
 /// Upper bound for the auction `duration` (30 days, seconds). There is no
 /// reserve-price cap by design (see docs/SECURITY_MODEL.md).
 pub const MAX_AUCTION_DURATION: u64 = 2_592_000;
+/// Lower bound for the auction anti-snipe `time_buffer` (one minute,
+/// seconds). A bid extends the auction only while less than the buffer
+/// remains, so a buffer of a few seconds (shorter than a ledger) would end
+/// auctions before anyone could answer a last bid.
+pub const MIN_AUCTION_TIME_BUFFER: u64 = 60;
 /// Upper bound for the auction anti-snipe `time_buffer` (one day, seconds).
-/// The lower bound is 1.
 pub const MAX_AUCTION_TIME_BUFFER: u64 = 86_400;
 /// Minimum auction reserve price, in the payment asset's smallest unit.
 pub const MIN_RESERVE_PRICE: i128 = 1_000;
 
 /// Basis-point denominator (10,000 = 100%).
 pub const BPS_DENOMINATOR: u32 = 10_000;
+/// Upper bound for the Governor's `quorum_bps` (50%). Only For and Abstain
+/// votes count toward quorum, so a quorum near 100% lets members who never
+/// vote (a lost key is enough) block every proposal, including the one that
+/// would lower it, with no way out.
+pub const MAX_QUORUM_BPS: u32 = 5_000;
 /// Upper bound for the marketplace secondary-sale fee (25%).
 pub const MAX_FEE_BPS: u32 = 2_500;
+
+/// Shortest time members have after a failed drive's deadline to take their
+/// refunds before a recovery upgrade can replace the ClaimMinter's code (7
+/// days, in seconds). The Manager's `recover_claims` and the ClaimMinter's
+/// `recovery_upgrade` both enforce it (each re-exports it as
+/// `MIN_RECOVERY_REFUND_WINDOW`), so neither relies on the other's code. A
+/// lowered upgrade notice takes effect only after the old one, but before
+/// the deadline members cannot act on that warning, so the refund time has
+/// its own floor.
+pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
 
 /// Maximum length of a configurable string (names, URIs, descriptions).
 pub const MAX_STRING_LENGTH: u32 = 256;
@@ -88,6 +133,19 @@ pub const MAX_PROFILE_LENGTH: u32 = 4_096;
 /// English words). Comments are event-only, and a transaction may publish at
 /// most 16 KiB of contract events, so this leaves room for the event envelope.
 pub const MAX_PROPOSAL_COMMENT_LENGTH: u32 = 8_192;
+
+/// NQG scores are fixed point with 18 decimals (`DECIMALS` in SCF's
+/// governance contract); an NQG adapter's `decimals` is at most this.
+pub const NQG_DECIMALS: u32 = 18;
+/// The shortest NQG adapter `activation_delay` (one day, seconds): members
+/// get at least a day to read a staged epoch before it can take effect. At
+/// `create_dao` the Manager also requires the delay to cover the Governor's
+/// whole cycle (voting delay, voting period and queue delay) plus this day,
+/// so a proposal to abandon a bad epoch can pass in time.
+pub const MIN_NQG_ACTIVATION_DELAY: u64 = 86_400;
+/// The longest NQG adapter `activation_delay` (30 days, seconds): short
+/// enough that rounds still land.
+pub const MAX_NQG_ACTIVATION_DELAY: u64 = 2_592_000;
 /// Maximum length in bytes of a bid or listing comment. Bids also emit token
 /// transfer and refund events in the same transaction, so this stays small.
 pub const MAX_COMMENT_LENGTH: u32 = 1_024;
@@ -132,6 +190,60 @@ pub fn batch_mint_fits(tokens: u32, recipients: u32) -> bool {
     let cost = (tokens as u64) * (BATCH_MINT_BYTES_PER_TOKEN as u64)
         + (recipients as u64) * (BATCH_MINT_BYTES_PER_RECIPIENT as u64);
     cost <= BATCH_MINT_EVENT_BUDGET as u64
+}
+
+/// Contract-event budget for one `treasury.execute`, in estimated bytes.
+///
+/// `batch_mint_fits` bounds one mint call, but a proposal can hold several,
+/// and `treasury.execute` runs them all in one transaction under the same
+/// 16 KiB event limit, beside its own `ProposalExecuted` and one `Execute`
+/// per action. The Governor's `propose` estimates the whole execution with
+/// [`execution_event_bytes`] and refuses a proposal above this budget, so a
+/// proposal that could never execute is refused before anyone votes on it.
+///
+/// About 95% of the limit; every per-unit estimate rounds a measured size
+/// up. Actions other than mints get a fixed allowance
+/// ([`OTHER_ACTION_EVENT_BYTES`]) for their own events, which the Governor
+/// cannot know, so an action with larger events can still fail at
+/// execution. The budget accepts one `MAX_BATCH_MINT` batch with up to two
+/// other actions, two batches of 21 tokens, ten single mints, or five mints
+/// among 20 actions; the e2e suite executes each against 16-trait artwork
+/// (`contracts/e2e/src/governance.rs`).
+pub const EXECUTION_EVENT_BUDGET: u32 = 15_500;
+/// Estimated event bytes `treasury.execute` publishes once per proposal
+/// (the Governor's `ProposalExecuted`; measured ~132, rounded up).
+pub const PROPOSAL_EXECUTED_EVENT_BYTES: u32 = 150;
+/// Estimated event bytes `treasury.execute` publishes per action (its
+/// `Execute` event: measured ~260 with a 9-character function name; a
+/// 32-character name, the longest, adds ~24).
+pub const EXECUTE_EVENT_BYTES: u32 = 300;
+/// Event bytes allowed for the own events of each action that is not a
+/// counted mint (a Governor setter emits ~170, a renderer change ~194).
+pub const OTHER_ACTION_EVENT_BYTES: u32 = 200;
+/// Estimated event bytes of one mint call beside its tokens and recipient
+/// entries (`MintWithMinter` or `MintBatchWithMinter` and the metadata
+/// `SeedsGenerated` envelope; measured ~376, rounded up).
+pub const MINT_CALL_EVENT_BYTES: u32 = 400;
+
+/// Estimated event bytes of one Token `mint` or `batch_mint` call of
+/// `tokens` tokens over `recipients` recipient entries, counted as in
+/// [`batch_mint_fits`] plus [`MINT_CALL_EVENT_BYTES`].
+pub fn mint_event_bytes(tokens: u32, recipients: u32) -> u64 {
+    MINT_CALL_EVENT_BYTES as u64
+        + (tokens as u64) * (BATCH_MINT_BYTES_PER_TOKEN as u64)
+        + (recipients as u64) * (BATCH_MINT_BYTES_PER_RECIPIENT as u64)
+}
+
+/// Estimated event bytes `treasury.execute` publishes for a proposal of
+/// `actions` actions, of which `mint_actions` are mint calls adding
+/// `mint_bytes` (the sum of [`mint_event_bytes`] over them) and the rest get
+/// [`OTHER_ACTION_EVENT_BYTES`] each. Compare with [`EXECUTION_EVENT_BUDGET`].
+pub fn execution_event_bytes(actions: u32, mint_actions: u32, mint_bytes: u64) -> u64 {
+    let other_actions = actions.saturating_sub(mint_actions) as u64;
+    (PROPOSAL_EXECUTED_EVENT_BYTES as u64)
+        .saturating_add((actions as u64) * (EXECUTE_EVENT_BYTES as u64))
+        .saturating_add(other_actions * (OTHER_ACTION_EVENT_BYTES as u64))
+        .saturating_add(mint_bytes)
 }
 
 /// WARNING: exports `MockManager` as a `#[contract]`. Enable the `testutils`

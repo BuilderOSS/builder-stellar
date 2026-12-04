@@ -26,8 +26,9 @@ import { waitForIndexed, waitForUi, waitForVisible } from '../src/waits.ts';
 
 const ARTWORK_FOLDER = join(E2E_ROOT, 'fixtures/artwork');
 /** A tribe W03 created and nobody set up (fixtures/w04-states.json). */
-const PENDING = (JSON.parse(readFileSync(join(E2E_ROOT, 'fixtures/w04-states.json'), 'utf8')) as { pendingTribe: string })
-  .pendingTribe;
+const PENDING = (
+  JSON.parse(readFileSync(join(E2E_ROOT, 'fixtures/w04-states.json'), 'utf8')) as { pendingTribe: string }
+).pendingTribe;
 
 test.describe('W04 setup states', { tag: '@matrix' }, () => {
   test('a visitor sees progress only', async ({ page }) => {
@@ -89,17 +90,16 @@ test.describe('W04 setup and launch', { tag: '@chain' }, () => {
     await openSetup(page, daoId);
     await expect(page.getByText('0 of 2 required steps done')).toBeVisible();
     await expect(setupStep(page, 'Add your artwork').getByRole('link', { name: 'Add artwork' })).toBeVisible();
-    await expect(setupStep(page, 'Mint founder tokens').getByText('Add artwork first so founder tokens get traits.')).toBeVisible();
+    await expect(
+      setupStep(page, 'Mint founder tokens').getByText('Add artwork first so founder tokens get traits.')
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: `Launch ${name}` })).toBeDisabled();
     await expect(page.getByText('Add your artwork first.')).toBeVisible();
     await expectNoHorizontalScroll(page);
 
     // A visitor sees progress only, never the admin steps.
     const visitor = await browser.newContext({ colorScheme: theme });
-    await visitor.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key, value),
-      [THEME_KEY, theme] as const
-    );
+    await visitor.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [THEME_KEY, theme] as const);
     const visitorPage = await visitor.newPage();
     await visitorPage.goto(`/dao/${daoId}/setup`);
     await waitForVisible(visitorPage.getByRole('heading', { name: `${name} is being set up` }), 'visitor setup view');
@@ -118,7 +118,9 @@ test.describe('W04 setup and launch', { tag: '@chain' }, () => {
     ).toBeVisible();
     // A folder that doesn't follow collection/layer/item is refused in the browser.
     await page.locator('#artwork-directory').setInputFiles(join(ARTWORK_FOLDER, '0-backgrounds'));
-    await expect(page.getByRole('alert').filter({ hasText: 'Use collection/layer/item.png directories' })).toBeVisible();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Use collection/layer/item.png directories' })
+    ).toBeVisible();
     await page.locator('#artwork-directory').setInputFiles(ARTWORK_FOLDER);
     await expect(page.getByText('4 files selected')).toBeVisible();
     await addStarterArtwork(page, daoId);

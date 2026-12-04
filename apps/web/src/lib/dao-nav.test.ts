@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeNavKey, canSellOnMarket, resolveDaoNav, resolveSlot3 } from './dao-nav';
+import { activeNavKey, canSellOnMarket, membersOnlyNav, resolveDaoNav, resolveSlot3 } from './dao-nav';
 
 const base = {
   auctionContractId: '',
@@ -122,5 +122,72 @@ describe('canSellOnMarket', () => {
     expect(canSellOnMarket({ ...live, marketplaceEnabled: false })).toBe(false);
     expect(canSellOnMarket({ ...live, status: 'pending' })).toBe(false);
     expect(canSellOnMarket({ ...live, tokenSettings: { transfersLocked: true } })).toBe(false);
+  });
+  it('offers Sell on a locked tribe whose market lists as its agent behind a resale gate', () => {
+    expect(canSellOnMarket({ ...live, tokenSettings: { transfersLocked: true, gatedResale: true } })).toBe(true);
+  });
+});
+
+describe('resolveDaoNav on a white-label site', () => {
+  const full = {
+    ...base,
+    auctionContractId: 'CA',
+    auctionEnabled: true,
+    marketplaceContractId: 'CM',
+    claimsContractId: 'CN'
+  };
+
+  it('shows only the sections the site enables, and only if the tribe has them', () => {
+    const nav = resolveDaoNav(
+      '~site',
+      { ...base, marketplaceContractId: 'CM' },
+      {
+        canManage: false,
+        site: { enabled: ['vote', 'market', 'claims', 'treasury'] }
+      }
+    );
+    // Claims is enabled by the site but the tribe has no claims module, so it stays hidden.
+    expect(keys(nav.rail)).toEqual(['home', 'vote', 'market', 'treasury']);
+    expect(nav.slot3).toBe('market');
+  });
+
+  it('moves slot 3 past a section the site hides, and drops tabs it hides', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false, site: { enabled: ['vote', 'market'] } });
+    expect(nav.slot3).toBe('market');
+    expect(keys(nav.tabs)).toEqual(['home', 'vote', 'market']);
+    expect(keys(nav.more)).toEqual([]);
+  });
+
+  it('keeps Home, Setup and Manage whatever the site enables', () => {
+    const nav = resolveDaoNav('~site', { ...full, status: 'pending' }, { canManage: true, site: { enabled: [] } });
+    expect(keys(nav.rail)).toEqual(['home']);
+    expect(keys(nav.railFooter)).toEqual(['setup', 'manage']);
+  });
+
+  it('uses the site labels and clean paths', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false, site: { labels: { vote: 'Decisions' } } });
+    expect(nav.rail.find((item) => item.key === 'vote')).toMatchObject({ label: 'Decisions', href: '/proposals' });
+    expect(nav.rail[0]).toMatchObject({ key: 'home', href: '/' });
+  });
+
+  it('matches the active item on clean paths', () => {
+    const nav = resolveDaoNav('~site', full, { canManage: false });
+    expect(activeNavKey('/proposals/3', nav.rail)?.key).toBe('vote');
+    expect(activeNavKey('/', nav.rail)?.key).toBe('home');
+  });
+});
+
+describe('membersOnlyNav', () => {
+  it('leaves a visitor on a members-only site only Home and claims', () => {
+    const full = { ...base, claimsContractId: 'CN', marketplaceContractId: 'CM' };
+    const nav = membersOnlyNav(
+      resolveDaoNav('~site', full, { canManage: false, site: { labels: { claims: 'Join' } } })
+    );
+    expect(keys(nav.rail)).toEqual(['home', 'claims']);
+    // Both are tabs on phones, so joining is never behind More.
+    expect(keys(nav.tabs)).toEqual(['home', 'claims']);
+    expect(nav.more).toEqual([]);
+    expect(nav.railFooter).toEqual([]);
+    expect(nav.rail.find((item) => item.key === 'claims')).toMatchObject({ label: 'Join', href: '/claims' });
   });
 });

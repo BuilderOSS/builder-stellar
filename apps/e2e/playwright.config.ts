@@ -47,31 +47,74 @@ const chainProjects: Project[] = chainSizes.map((size) => ({
   use: { ...VIEWPORTS[size], browserName: 'chromium' as const, colorScheme: 'dark' as const, theme: 'dark' as const }
 }));
 
+// PLAYWRIGHT_CHROMIUM_PATH points at an installed Chromium when Playwright's own build isn't downloaded.
+// The capture and sites projects use it.
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH?.trim();
+const siteLaunch = chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {};
+
 // Docs screenshots (`pnpm docs:capture`, docs/qa/SHOWCASE_TRIBE.md): only with E2E_CAPTURE=1, one
 // worker, a 2x desktop page that `snap` resizes to mobile. Reduced motion is forced on.
-const captureProjects: Project[] = process.env.E2E_CAPTURE === '1'
-  ? [
-      {
-        name: 'capture',
-        testDir: './capture',
-        testMatch: /.*\.capture\.ts$/,
-        workers: 1,
-        fullyParallel: false,
-        timeout: 60 * 60_000,
-        use: {
-          viewport: { width: 1440, height: 900 },
-          deviceScaleFactor: 2,
-          browserName: 'chromium' as const,
-          colorScheme: 'dark' as const,
-          reducedMotion: 'reduce' as const,
-          actionTimeout: 60_000,
-          theme: 'dark' as const
+const captureProjects: Project[] =
+  process.env.E2E_CAPTURE === '1'
+    ? [
+        {
+          name: 'capture',
+          testDir: './capture',
+          testMatch: /.*\.capture\.ts$/,
+          workers: 1,
+          fullyParallel: false,
+          timeout: 60 * 60_000,
+          use: {
+            viewport: { width: 1440, height: 900 },
+            deviceScaleFactor: 2,
+            ...siteLaunch,
+            browserName: 'chromium' as const,
+            colorScheme: 'dark' as const,
+            reducedMotion: 'reduce' as const,
+            actionTimeout: 60_000,
+            theme: 'dark' as const
+          }
         }
-      }
-    ]
-  : [];
+      ]
+    : [];
 
-const projects: Project[] = process.env.E2E_CAPTURE === '1' ? captureProjects : [...matrixProjects, ...chainProjects];
+// White-label site walkthroughs (W18 to W20, `@sites`): only with E2E_SITES=1, against the sites build
+// (`pnpm build:sites`), which indexes the builder Manager that owns the showcase tribes. Read only, so
+// they run at desktop (dark) and mobile (light).
+const siteProjects: Project[] =
+  process.env.E2E_SITES === '1'
+    ? [
+        {
+          name: 'sites-desktop-dark',
+          grep: /@sites/,
+          use: {
+            ...VIEWPORTS.desktop,
+            ...siteLaunch,
+            browserName: 'chromium' as const,
+            colorScheme: 'dark' as const,
+            theme: 'dark' as const
+          }
+        },
+        {
+          name: 'sites-mobile-light',
+          grep: /@sites/,
+          use: {
+            ...VIEWPORTS.mobile,
+            ...siteLaunch,
+            browserName: 'chromium' as const,
+            colorScheme: 'light' as const,
+            theme: 'light' as const
+          }
+        }
+      ]
+    : [];
+
+const projects: Project[] =
+  process.env.E2E_CAPTURE === '1'
+    ? captureProjects
+    : process.env.E2E_SITES === '1'
+      ? siteProjects
+      : [...matrixProjects, ...chainProjects];
 
 const id = runId();
 const reports = runDir(id);

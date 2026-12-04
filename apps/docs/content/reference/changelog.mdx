@@ -1,14 +1,60 @@
-Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 21 November 2026.
+Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 4 December 2026.
+
+## December 2026
+
+- **Release 2 on tribes.build (contracts 0.6.1).** Everything in this section reaches tribes.build with release 2, on 4 December 2026. The Manager was upgraded in place to 0.6.1, so every tribe keeps its address, history, and link, and new tribes start on 0.6.1, including tribes that vote with NQG scores. Existing tribes keep working as they are. They can upgrade each contract straight to 0.6.1 by vote from Manage → Contract upgrades, which shows the notes of every release in between: upgrade the treasury first, as its own proposal. See [Contract addresses](/reference/contract-addresses).
+- **Contracts 0.6.1: the security audit's fixes.** Every contract has a new release, 0.6.1, with the fixes from the security audit of 0.6.0, and new tribes start on it. Existing tribes can upgrade each of their contracts by vote from Manage → Contract upgrades, as with 0.6.0. No data moves and no migration is needed. Some limits are now stricter: a setting a tribe already has stays as it is, but a proposal that changes it must fit the new limit. The main changes:
+
+  - a launch drive's payments can't be moved by a platform upgrade while the drive is open or has met its goal, and the claims contract releases them only to a drive that met its goal;
+  - while a drive is open, the tribe's modules can't be added or removed and free claim lists are paused, and a drive can't open with settings that would stop it launching later;
+  - a proposal the treasury could never run is refused when it is made, a proposer can't cancel once anyone has voted, and quorum is at most 50%;
+  - the treasury can't vote or propose, and nobody can delegate votes to it;
+  - late bids extend an auction every time, and the late-bid window is at least 1 minute;
+  - a market listing lasts at most 180 days;
+  - NQG scores count only while a member holds a membership, the wait before new scores count is at least 1 day, and a tribe can always switch to another NQG contract;
+  - names, symbols, and artwork text can't contain hidden characters that change the direction of text, the renderer address must be http(s), and the artwork folder ipfs://;
+  - the platform's upgrade notice is at most 30 days, and at least 7 days on the public network, and the platform can withdraw an upgrade approval.
+
+  See [Upgrades](/concepts/upgrades) and [Limits and timings](/reference/limits-and-timings).
+
+- **Contracts 0.6.0.** All eight contracts have a new release, 0.6.0. It ran on dev.tribes.build only, and tribes.build goes from 0.5.0 straight to 0.6.1, which includes it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings, and funds stay as they are. The main changes:
+
+  - a proposal needs at most the votes members hold, so a proposal threshold set higher than that no longer stops new proposals;
+  - the payment asset of an auction, a market, or a market pool, and of a claims module when it is created, must be a Stellar asset (a Stellar Asset Contract);
+  - a module that holds membership tokens, such as the auction or the market, can't be removed until those tokens are returned;
+  - an auction that can no longer mint tokens settles and pauses instead of starting a new auction;
+  - if a later release changes how a contract stores its data, the contract refuses changes until that change is complete, and voting keeps working.
+
+  See [Upgrades](/concepts/upgrades).
+
+- **Choose who can join.** A tribe can let anyone bid and buy, only members, or only wallets on an approved list. It is set for the auction, for each market pool, and for resales, when the tribe is created or later by proposal. Needs contracts 0.6.0.
+- **Neural Quorum Governance (NQG).** A new tribe can count votes with NQG scores instead of one vote per membership. Each new NQG round is brought in from the app, and it counts after a wait the tribe chooses. See [Vote sources](/concepts/vote-sources). Needs contracts 0.6.0.
+- **Which NQG round counts.** In a tribe that votes with NQG scores, the home page, member profiles, the launch checklist, and Manage → Voting rules say which NQG round counts and how long ago it was copied in. A proposal that changes who holds a membership says that the scores need bringing in again once it runs. The launch checklist now offers **Copy scores again** for founders added after the first scores counted. See [NQG scores](/guides/setup/nqg-scores).
+- **NQG scores in storage renewal.** Renewing a tribe's storage, from Manage → Storage renewal, now also renews each member's stored NQG score, so members who haven't voted for a while keep their voting power. See [Storage and renewal](/concepts/storage-and-renewal).
+- **White-label sites.** A tribe can have its own website at its own address. The site shows only that tribe, in its own colours, with its own name and icon, and only the sections it uses. A site can also be members-only: visitors who aren't members see a welcome page and can still claim an invitation. The first sites are three showcases at `*.showcase.tribes.build`, each in its own colours. Members sign in on each site separately. See [White-label sites](/concepts/white-label-sites).
+- **Flag it, for testers.** Testers added by the platform team see a **Flag it** tab on every page. They can point at the part of the page they mean, add screenshots, and follow what happens to each report. See [Flag it](/guides/platform/flag-it).
+- **The claims code, before you pay.** During a launch drive, the drive card and the payment review show which release of the claims contract holds the payments, with its code hash. A drive can open only on the claims code the platform deploys now, or on a release it announced at least one upgrade notice earlier. See [Assurance drives](/guides/setup/assurance-drives).
+- **Memberships go to the auction and the market only through them.** A membership can't be sent directly to the auction or the market: the auction mints the membership it sells, and the market takes one when someone lists it. To give a membership back, send it to the treasury. A vote to remove the market also goes through when a seller cancels a listing it returns. See [Modules](/concepts/modules#removing-a-module).
+- **Updates that need a migration.** After a contract update whose storage migration hasn't run yet, each module refuses changes until it does, so it never writes data in a format it doesn't know. Voting keeps working, so the tribe can still finish the update by vote. See [Upgrades](/concepts/upgrades).
+
+- **Legal entity export for MIDAO or DAObox.** Manage → Legal entity export now asks who will receive the files: MIDAO or DAObox. For DAObox you also choose the legal form, such as a Marshall Islands DAO LLC, a Wyoming DUNA, or a Cayman Islands foundation company. A Marshall Islands DAO LLC also states how it is managed. Its export lays out each contract with its type, blockchain, and address, for the Certificate of Formation, and the operating agreement's details. A DAObox export also answers DAObox's formation checklist. See [Legal entity export](/guides/legal/export), and the new [Legal entities](/concepts/legal-entities) page, which compares the two providers.
+- **Close a claim list early.** A proposal can close one of the tribe's open claim lists, so its unclaimed tokens can no longer be minted. Before launch, the launch admin can close a free list directly. Closing needs a claims module release with `close_list`, and existing tribes can upgrade theirs by vote from Manage → Contract upgrades. See [Close a list early](/guides/claims/create#close-a-list-early).
+- **Founder supply.** The claims page and Manage → Membership show the unclaimed tokens on claim lists opened during setup that can still be minted. They are not in the token supply until someone claims them.
+- **Platform pages.** `/platform` is now an overview, with one status tile for each area, and a page for each: shared storage, tribes, the registry, and the factory and admin. The tribe list opens on the tribes that need renewal, can be searched by name, and no longer reorders while it loads. See [Running the platform](/guides/platform/operators).
+- **Dates with no end.** A listing, pool, or claim list that ends too far ahead to show as a date now reads as having no end date, instead of "Invalid Date". This includes the summary of a proposal action that opens a claim list or a pool.
 
 ## November 2026
 
-- **Release 1 on tribes.build (contracts 0.5.0).** Everything above and below reached tribes.build on 21 November 2026. The Manager was upgraded in place, so every tribe keeps its address, history and link. New tribes get Governor and Metadata 0.5.0. Existing tribes keep working as they are, and can upgrade their Governor by vote from Manage → Contract upgrades. See [Contract addresses](/reference/contract-addresses).
+- **Uploaded images show again.** A tribe image or artwork you upload shows straight away, while creating the tribe and after. The app now loads uploads through Pinata's public gateway first, and tries other IPFS gateways when one doesn't answer.
+- **Safer pages.** Images in proposals, comments, and tribe descriptions show only when stored on IPFS; an image from another address shows as a link, so its owner can't see who read the page. A proposal's discussion link must start with https://, http://, or ipfs://. Claims, transaction checks, and artwork accept a limited number of requests from one internet connection each minute; past it, the app asks you to wait a minute, and artwork may not load until then. Pages now refuse scripts the app did not send, and show a tribe or token image only from IPFS, Tribe Builder, or the tribe's earlier Tribe Builder address; an image stored elsewhere shows the tribe's monogram instead.
+- **Uploads need a funded account.** Uploading an image or artwork now needs a signed-in wallet whose account exists on the network, and each account can upload a limited number of files in a few minutes. See [Troubleshooting](/reference/troubleshooting#uploading-images-and-artwork).
+- **Release 1 on tribes.build (contracts 0.5.0).** Everything above and below reached tribes.build on 21 November 2026. The Manager was upgraded in place, so every tribe keeps its address, history, and link. New tribes get Governor and Metadata 0.5.0. Existing tribes keep working as they are, and can upgrade both by vote from Manage → Contract upgrades (the Metadata upgrade is maintenance only). See [Contract addresses](/reference/contract-addresses).
 - **Vote sources.** When creating a tribe, you can choose how votes are counted: by membership tokens, or by a vote source the platform has approved. See [Vote sources](/concepts/vote-sources).
 - **Legal entity export.** Manage → Legal entity export prepares a bundle of the tribe's details for a DAO registrar such as MIDAO. A second version follows MIDAO's published requirements more closely, including beneficial ownership by tokens owned. See [Legal entity export](/guides/legal/export).
 - **Clearer sign-in errors.** If you decline the sign-in request in your wallet, the app now says so, instead of a general error. Connecting again straight after declining no longer stays on "Check wallet".
 - **A calmer voice.** Copy across the app was rewritten to be clear and literal, for readers in any language. The theme menu moved to the top bar.
 - **dev.tribes.build.** A separate site, with its own Manager on testnet, where changes are tried first. See [Contract addresses](/reference/contract-addresses).
-- **These docs.** docs.tribes.build opened, with concepts, guides and reference pages.
+- **These docs.** docs.tribes.build opened, with concepts, guides, and reference pages.
 - **Platform page.** `/platform` shows the shared storage, every tribe's renewal state, and the contract registry. It is readable by anyone. See [Running the platform](/guides/platform/operators).
 - **Testnet protocol 30.** The app reads ledgers from Stellar protocol 30.
 
@@ -19,11 +65,11 @@ Changes that people using Tribe Builder can see, newest first. Changes reach [de
   - assurance drives, where a tribe launches only once enough people commit, and everyone can take their payment back if it doesn't ([Assurance drives](/guides/setup/assurance-drives));
   - claim lists, with an optional price ([Make a claim list](/guides/claims/create));
   - quick-buy pools in the market ([Marketplace pools](/guides/marketplace/pools));
-  - locked memberships, members-only delegation and DAO recovery, each turned on or off by vote.
+  - locked memberships, members-only delegation, and DAO recovery, each turned on or off by vote.
 - **Lower storage costs.** Contracts store less data, so renewing a tribe's storage costs less. See [Storage and renewal](/concepts/storage-and-renewal).
 - **Proposal composer.** You write the reason first, then choose actions by what you want to do. Each setting shows its current value. Every action reads as a sentence on the proposal page. See [Write a proposal](/guides/proposals/write).
-- **Modules after launch.** Add and remove auction, market and claims modules from Manage → Membership, by proposal.
-- **Manage pages.** Plain pages for artwork, founder tokens and claim lists, with CSV imports, and Storage renewal in the Manage menu.
+- **Modules after launch.** Add and remove auction, market, and claims modules from Manage → Membership, by proposal.
+- **Manage pages.** Plain pages for artwork, founder tokens, and claim lists, with CSV imports, and Storage renewal in the Manage menu.
 - **Treasury purchases.** The tribe can buy a listed membership through a proposal. See [Treasury purchases](/guides/marketplace/treasury-purchases).
 - **Find a tribe by contract.** Discover finds a tribe from any of its contract addresses.
 - **Comments.** Discussion on proposals, and comments on bids and listings.

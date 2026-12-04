@@ -316,20 +316,10 @@ test.describe('Lamplight: retakes', () => {
     }
   });
 
-  test('the platform page, scan finished', async ({ page }) => {
-    await page.goto('/platform');
-    await waitForUi(
-      'platform scan finished',
-      (timeout) =>
-        expect(
-          page
-            .getByText(/^Checked (\d+) of \1\b/)
-            .or(page.getByText(/^Checked all/))
-            .first()
-        ).toBeVisible({ timeout }),
-      { governingS: 300 }
-    ).catch(() => undefined);
-    await snap(page, 'platform/operators/02', { focus: page.getByRole('heading', { name: 'Shared storage' }) });
+  test('the platform shared storage page', async ({ page }) => {
+    await page.goto('/platform/storage');
+    await waitForVisible(page.getByText('Shared contract code').first(), 'shared storage status');
+    await snap(page, 'platform/operators/02', { top: true });
   });
 
   test('the next auction, after settling the ended one', async ({ page, wallet }) => {

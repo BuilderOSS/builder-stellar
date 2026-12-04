@@ -15,7 +15,11 @@ export function walletConnectEnabled(network: NetworkName) {
   return Boolean(process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim()) && network !== 'local';
 }
 
-export function initializeWalletKit(network: NetworkName) {
+/**
+ * `site` is the white-label site this page is on: wallets then show its name and logo (an absolute
+ * URL), not Tribe Builder's.
+ */
+export function initializeWalletKit(network: NetworkName, site?: { name: string; logo?: string } | null) {
   if (initialized) return;
 
   const modules = defaultModules();
@@ -25,10 +29,12 @@ export function initializeWalletKit(network: NetworkName) {
       new WalletConnectModule({
         projectId,
         metadata: {
-          name: SITE_NAME,
-          description: 'Build a tribe: a DAO on Stellar with a shared treasury and onchain votes.',
+          name: site?.name ?? SITE_NAME,
+          description: site
+            ? `${site.name}: a tribe on Stellar.`
+            : 'Build a tribe: a DAO on Stellar with a shared treasury and onchain votes.',
           url: window.location.origin,
-          icons: [`${window.location.origin}/icon.svg`]
+          icons: [site?.logo ?? `${window.location.origin}/icon.svg`]
         },
         allowedChains: [network === 'public' ? WalletConnectTargetChain.PUBLIC : WalletConnectTargetChain.TESTNET]
       })

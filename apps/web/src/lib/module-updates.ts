@@ -1,5 +1,5 @@
 import type { UpgradeModule } from '@/lib/admin-module-versions';
-import { releaseNote } from '@/lib/release-notes';
+import { releaseNotesText } from '@/lib/release-notes';
 
 /** What `readAdminModuleVersion` returns, reduced to what update decisions need. */
 export type ModuleVersionState = {
@@ -117,7 +117,8 @@ export function upgradeProposalMetadata(updates: ModuleUpdate[]) {
   const title =
     versions.length === 1 ? `Upgrade ${names} to ${versions[0]}` : `Upgrade ${names} to their latest releases`;
   const notes = actionable.map((update) => {
-    const note = releaseNote(update.module, update.next!.version) ?? 'No release notes for this version yet.';
+    const note =
+      releaseNotesText(update.module, update.current, update.next!.version) ?? 'No release notes for this version yet.';
     return actionable.length === 1
       ? note
       : `${MODULE_LABELS[update.module]} ${update.current} → ${update.next!.version}: ${note}`;

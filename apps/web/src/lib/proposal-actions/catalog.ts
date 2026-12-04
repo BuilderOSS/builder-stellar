@@ -27,6 +27,8 @@ export type SettingValues = {
   membership?: MembershipState;
   /** The market's config, with its payment asset's code ("XLM") when it is a known asset. */
   marketplace?: (MarketplaceConfig & { assetCode?: string }) | null;
+  /** Whether the tribe's ClaimMinter has `close_list`; releases up to 0.5.0 don't. */
+  claimsCanCloseLists?: boolean;
 };
 
 /** Where an action sits in the picker. "Elsewhere" actions are prepared on their own page and never picked. */
@@ -148,6 +150,7 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
   'set-artwork-renderer': { section: 'elsewhere', part: 'Membership', keywords: 'artwork renderer images' },
   'regenerate-token-traits': { section: 'elsewhere', part: 'Membership', keywords: 'seed traits' },
   'open-claim-list': { section: 'elsewhere', part: 'Membership', keywords: 'claims allowlist' },
+  'close-claim-list': { section: 'setting', part: 'Membership', keywords: 'claims allowlist end stop founder supply' },
   'set-voting-delay': {
     section: 'setting',
     part: 'Rules',
@@ -325,6 +328,10 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
   'open-pool': { section: 'elsewhere', part: 'Selling', keywords: 'quick buy pool' },
   'close-pool': { section: 'setting', part: 'Selling', keywords: 'pool' },
   'sweep-pool': { section: 'setting', part: 'Selling', keywords: 'pool unsold' },
+  // Who can join (docs/designs/private-sales.md).
+  'set-bid-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only auction' },
+  'set-pool-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only pool' },
+  'set-resale-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only resale' },
 
   // Advanced
   'upgrade-dao-module': { section: 'elsewhere', part: 'System', keywords: 'upgrade release contract' },
@@ -367,7 +374,8 @@ const AUCTION_TYPES = new Set<ProposalActionType>([
   'set-auction-time-buffer',
   'set-auction-min-bid-increment',
   'set-auction-payment-token',
-  'cancel-auction'
+  'cancel-auction',
+  'set-bid-gate'
 ]);
 const MARKET_TYPES = new Set<ProposalActionType>([
   'set-marketplace-payment-token',
@@ -377,7 +385,9 @@ const MARKET_TYPES = new Set<ProposalActionType>([
   'open-pool',
   'close-pool',
   'sweep-pool',
-  'treasury-buy-listing'
+  'treasury-buy-listing',
+  'set-pool-gate',
+  'set-resale-gate'
 ]);
 
 const MODULE_FIX: Pick<Availability & { available: false }, 'fixHref' | 'fixLabel'> = {
@@ -395,8 +405,15 @@ export function actionAvailability(
     return { available: false, reason: 'This tribe has no auction yet.', ...MODULE_FIX };
   if (MARKET_TYPES.has(type) && !config.marketplaceContractId)
     return { available: false, reason: 'This tribe has no market yet.', ...MODULE_FIX };
-  if (type === 'open-claim-list' && !config.claimsContractId)
+  if ((type === 'open-claim-list' || type === 'close-claim-list') && !config.claimsContractId)
     return { available: false, reason: 'This tribe has no claims module yet.', ...MODULE_FIX };
+  if (type === 'close-claim-list' && values.claimsCanCloseLists === false)
+    return {
+      available: false,
+      reason: 'This tribe’s claims module is an earlier release that cannot close lists. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
   if (type === 'dao-transfer' && values.membership && !values.membership.settings.daoRecovery)
     return {
       available: false,
@@ -404,6 +421,9 @@ export function actionAvailability(
       fixHref: ACTION_SOURCES.membership.href,
       fixLabel: ACTION_SOURCES.membership.label
     };
+  // Every Auction setter needs the pause; the bid gate too.
+  if (type === 'set-bid-gate' && values.auction && !values.auction.paused)
+    return { available: false, reason: 'Pause auctions first, earlier in this proposal.' };
   if (type === 'pause-auction' && values.auction?.paused)
     return { available: false, reason: 'Auctions are already paused.' };
   if (type === 'unpause-auction' && values.auction && !values.auction.paused)

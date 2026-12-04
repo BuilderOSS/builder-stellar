@@ -3,7 +3,7 @@
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
 import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import { Buffer } from 'buffer';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 
 import {
@@ -18,21 +18,28 @@ import {
   SegmentedControl
 } from '@/components/ui';
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { NetworkName } from '@/config/networks';
 import { useDaoContext } from '@/contexts/dao-context';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { downloadText } from '@/lib/download-text';
+import { formatDuration } from '@/lib/duration';
 import { parseMarketplaceAmount } from '@/lib/marketplace/amount';
 import { claimListAction } from '@/lib/minter/allocation-proposal';
 import { claimEntries, parseClaimCsv } from '@/lib/minter/claim-csv';
 import { claimMinterClient } from '@/lib/minter/client';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
-import { claimAmountLabel, claimAssetCode, formatClaimDate } from '@/lib/minter/display';
+import { claimAmountLabel, claimAssetCode, formatClaimDate, listPhase } from '@/lib/minter/display';
 import { claimFetch } from '@/lib/minter/hooks';
+import { type InviteEntry, inviteLinksCsv } from '@/lib/minter/invite';
 import { type ClaimListDraft, validateClaimListDraft } from '@/lib/minter/proposal-actions';
 import { buildClaimTree, type ClaimEntry, claimTreeJson, MAX_TREE_CLAIMS } from '@/lib/minter/tree';
 import type { ClaimState } from '@/lib/minter/types';
+import { nqgDriveTooShort } from '@/lib/nqg';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { uploadFile } from '@/lib/upload-image';
+import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
 import { combineDuplicates, walletRowsCsv } from '@/lib/wallet-csv';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -53,6 +60,8 @@ const fields = css({
 /** The Manager refuses a drive deadline further out than this (MAX_ASSURANCE_WINDOW). */
 const MAX_DRIVE_DAYS = 90;
 
+const longWait = (seconds: number) => formatDuration(seconds, { style: 'long' });
+
 function wholeDays(value: string, max: number, label: string) {
   const days = Number(value);
   if (!Number.isInteger(days) || days < 1 || days > max) throw new Error(`${label} must be 1 to ${max} days.`);
@@ -72,11 +81,12 @@ type Published = { root: string; list: number; treeUri: string; gatewayUrl: stri
  * publish the full list to IPFS, then open it.
  * - Setup, free: the launch admin grants the claims module an allowance and opens the list.
  * - Setup, launch drive: the launch admin opens it through the Manager, which hands every
- *   contract to the Treasury; the community launches once enough people claim.
+ *   contract to the Treasury; the community launches once enough people claim. Free lists pause
+ *   until launch (`ListsFrozen`), so founders claim theirs first.
  * - Live: the allowance grant and the list go into a proposal.
  */
 export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; onOpened: () => void }) {
-  const { daoConfig: config } = useDaoContext();
+  const { daoConfig: config, routeId } = useDaoContext();
   const session = useAuthSessionStore();
   const address = session.authStatus === 'authenticated' ? session.address : null;
   const { propose } = useProposeAction();
@@ -99,12 +109,26 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
   const [published, setPublished] = useState<Published | null>(null);
   const [root, setRoot] = useState('');
   const [confirmDrive, setConfirmDrive] = useState<DriveSummary | null>(null);
+  // Each invitee's proof from the last list opened or proposed here, for personal invitation links.
+  const builtClaims = useRef<Record<string, InviteEntry> | null>(null);
+  const [invites, setInvites] = useState<{
+    root: string;
+    claims: Record<string, InviteEntry>;
+    proposed: boolean;
+  } | null>(null);
   const deferredText = useDeferredValue(text);
   const parsed = useMemo(() => (deferredText.trim() ? parseClaimCsv(deferredText) : null), [deferredText]);
   const entries = parsed ? claimEntries(parsed) : null;
   const asset = state?.paymentAsset ?? '';
   // Once a drive opens, the Treasury holds every module and nothing else opens until launch.
   const driveOpen = Boolean(state && !state.live && state.lists.some((list) => list.assurance));
+  // An NQG tribe with no active scores: its first scores count only after the adapter's wait, so
+  // the Manager refuses a drive that ends sooner (NqgDriveTooShort).
+  const { voteSource } = useVoteSource(config);
+  const nqg = useNqgAdapter(config, mode === 'drive' && voteSource && !voteSource.isToken ? voteSource.address : null);
+  const nqgWait = nqg.data && nqg.data.activeEpoch === null ? nqg.data.activationDelay : null;
+  // Free lists with tokens left: a drive pauses them until launch, so founders claim theirs first.
+  const openFreeLists = state?.lists.filter((list) => !list.assurance && listPhase(list) === 'open').length ?? 0;
   const ready = Boolean(
     state?.claimsContractId &&
     state.claimsContractId === config.claimsContractId &&
@@ -123,6 +147,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     setSource(nextSource);
     setStages(null);
     setMessage('');
+    setInvites(null);
   }
 
   /** Build the tree, and publish it unless this exact list is already on IPFS. */
@@ -146,6 +171,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     };
     validateClaimListDraft(draft);
     setRoot(tree.merkleRoot);
+    builtClaims.current = tree.claims;
     stage('tree', 'done');
     stage('ipfs', 'active');
     let upload = published?.root === tree.merkleRoot && published.list === tree.list ? published : null;
@@ -183,8 +209,11 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
   async function openDrive(draft: ClaimListDraft) {
     const needed = Number(threshold);
     if (!Number.isInteger(needed) || needed < 1) throw new Error('Enter how many people must claim before launch.');
-    const deadline = Math.floor(Date.now() / 1000) + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
+    const now = Math.floor(Date.now() / 1000);
+    const deadline = now + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
     if (deadline > draft.expiresAt) throw new Error('Claims must stay open at least until the drive ends.');
+    const tooShort = nqgDriveTooShort(deadline, now, nqgWait, longWait);
+    if (tooShort) throw new Error(tooShort);
     const manager = new ManagerClient(walletClientOptions(config, address!, getDeploymentConfig().managerAddress));
     tx.start('Open the launch drive');
     const hash = await sendAndConfirm(
@@ -223,7 +252,16 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
       const closes = now + wholeDays(days, 365, 'Claims stay open') * DAY;
       const deadline = now + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
       if (deadline > closes) throw new Error('Claims must stay open at least until the drive ends.');
-      setConfirmDrive({ people, needed, tokens: parsed!.total, price: priceUnits, deadline });
+      const tooShort = nqgDriveTooShort(deadline, now, nqgWait, longWait);
+      if (tooShort) throw new Error(tooShort);
+      setConfirmDrive({
+        people,
+        needed,
+        tokens: parsed!.total,
+        price: priceUnits,
+        deadline,
+        freeLists: openFreeLists
+      });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Check the list and the drive terms.');
     }
@@ -253,6 +291,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           onAdded: () => stage('open', 'done')
         });
         if (result.outcome === 'invalid') throw new Error(result.message);
+        if (builtClaims.current) setInvites({ root: draft.root, claims: builtClaims.current, proposed: true });
         return;
       }
       if (mode === 'free') await openFree(draft, fresh.claimsContractId!);
@@ -260,6 +299,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
       stage('open', 'done');
       changeList('', null);
       setPublished(null);
+      if (builtClaims.current) setInvites({ root: draft.root, claims: builtClaims.current, proposed: false });
       onOpened();
     } catch (error) {
       setStages((current) => {
@@ -274,6 +314,30 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     }
   }
 
+  // Shown after a list opens or goes into a proposal, including once a launch drive is open.
+  const inviteLinks = invites ? (
+    <div className={css({ display: 'grid', gap: '2', justifyItems: 'start' })}>
+      <p className={intro}>
+        {invites.proposed ? 'Once members approve the proposal, send' : 'Send'} each person their invitation link. It
+        opens the claims page with their proof filled in, so they can claim even if the published list doesn&apos;t
+        load. A link only works for the wallet it was made for. Download them now: they can&apos;t be made again later.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          downloadText(
+            `invitation-links-${invites.root.slice(0, 8)}.csv`,
+            'text/csv',
+            inviteLinksCsv(window.location.origin, daoRoute(routeId, 'claims'), invites.claims)
+          )
+        }
+      >
+        Download invitation links
+      </Button>
+    </div>
+  ) : null;
+
   if (driveOpen)
     return (
       <div className={form}>
@@ -282,6 +346,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           The launch drive is open, so no other list can open now. Once the tribe launches, new lists go through a
           proposal.
         </p>
+        {inviteLinks}
       </div>
     );
 
@@ -301,7 +366,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
         <h2>Open a claim list</h2>
         <p className={intro}>
           {mode === 'free'
-            ? 'Listed wallets claim their tokens for free, before and after launch.'
+            ? 'Listed wallets claim their tokens for free, before and after launch. A launch drive pauses free lists until the tribe launches.'
             : mode === 'drive'
               ? 'People claim, and pay the price if there is one, while the tribe is still in setup. Once enough of them have claimed, anyone can launch it. If the drive ends first, everyone can take their payment back.'
               : 'Listed wallets claim their tokens themselves, paying the price if there is one. The list goes into a proposal members vote on.'}{' '}
@@ -327,6 +392,13 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           variant="warning"
           title="Opening a drive transfers control of the tribe to its Treasury now"
           description="Add your artwork and mint founder tokens first: after this you can't change settings, artwork, founder tokens or modules. The tribe launches once enough people claim, with the launch choices below. If not enough people claim, it does not launch and everyone who paid can take their payment back."
+        />
+      ) : null}
+      {mode === 'drive' && openFreeLists > 0 ? (
+        <Callout
+          variant="info"
+          title={`Claim from your free ${openFreeLists === 1 ? 'list' : 'lists'} first`}
+          description={`${openFreeLists === 1 ? 'A free claim list is' : `${openFreeLists} free claim lists are`} still open. During the drive ${openFreeLists === 1 ? 'it takes' : 'they take'} no claims, so founder tokens on ${openFreeLists === 1 ? 'it' : 'them'} wait until the tribe launches.`}
         />
       ) : null}
 
@@ -388,7 +460,12 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
                 disabled={busy}
                 onChange={(event) => setDriveDays(event.target.value.trim())}
               />
-              <FieldHelperText>At most {MAX_DRIVE_DAYS} days, and no later than claims close.</FieldHelperText>
+              <FieldHelperText>
+                At most {MAX_DRIVE_DAYS} days, and no later than claims close.
+                {nqgWait !== null
+                  ? ` Longer than ${longWait(nqgWait)}, because the tribe's first NQG scores count only after that wait.`
+                  : null}
+              </FieldHelperText>
             </Field>
           </>
         ) : null}
@@ -458,6 +535,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           ]}
         />
       ) : null}
+      {inviteLinks}
       {message ? (
         <p role="status" aria-live="polite" className={intro}>
           {message}
@@ -486,35 +564,73 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
         }
       >
         {confirmDrive ? (
-          <ul className={terms}>
-            <li>
-              {confirmDrive.people.toLocaleString()} {confirmDrive.people === 1 ? 'person' : 'people'} can claim{' '}
-              {confirmDrive.tokens.toLocaleString()} {confirmDrive.tokens === 1n ? 'token' : 'tokens'},{' '}
-              {confirmDrive.price === 0n
-                ? 'for free'
-                : `paying ${claimAmountLabel(config.name, asset, confirmDrive.price)} per token`}
-              .
-            </li>
-            <li>
-              The tribe launches once {confirmDrive.needed.toLocaleString()} of them claim, by{' '}
-              {formatClaimDate(confirmDrive.deadline)}
-              {launchAuction || launchMarketplace
-                ? `, and then ${[launchAuction ? 'auctions start' : null, launchMarketplace ? 'the market opens' : null].filter(Boolean).join(' and ')}`
-                : ''}
-              .
-            </li>
-            <li>
-              If that many people do not claim in time, the tribe does not launch
-              {confirmDrive.price === 0n ? '.' : ' and everyone who paid can take their payment back.'}
-            </li>
-            <li>
-              Control of the tribe, its settings and its modules moves to its Treasury now. You sign one transaction.
-            </li>
-          </ul>
+          <LaunchDriveTerms
+            drive={confirmDrive}
+            network={config.name}
+            asset={asset}
+            launchAuction={launchAuction}
+            launchMarketplace={launchMarketplace}
+          />
         ) : null}
       </Dialog>
     </div>
   );
 }
 
-type DriveSummary = { people: number; needed: number; tokens: bigint; price: bigint; deadline: number };
+type DriveSummary = {
+  people: number;
+  needed: number;
+  tokens: bigint;
+  price: bigint;
+  deadline: number;
+  /** Free lists still open, which the drive pauses until launch. */
+  freeLists?: number;
+};
+
+/** What opening the launch drive commits to, listed in its confirmation before the admin signs. */
+export function LaunchDriveTerms({
+  drive,
+  network,
+  asset,
+  launchAuction,
+  launchMarketplace
+}: {
+  drive: DriveSummary;
+  network: NetworkName;
+  asset: string;
+  launchAuction: boolean;
+  launchMarketplace: boolean;
+}) {
+  const by = formatClaimDate(drive.deadline);
+  return (
+    <ul className={terms}>
+      <li>
+        {drive.people.toLocaleString()} {drive.people === 1 ? 'person' : 'people'} can claim{' '}
+        {drive.tokens.toLocaleString()} {drive.tokens === 1n ? 'token' : 'tokens'},{' '}
+        {drive.price === 0n ? 'for free' : `paying ${claimAmountLabel(network, asset, drive.price)} per token`}.
+      </li>
+      <li>
+        The tribe launches once {drive.needed.toLocaleString()} of them claim
+        {by ? `, by ${by}` : ''}
+        {launchAuction || launchMarketplace
+          ? `, and then ${[launchAuction ? 'auctions start' : null, launchMarketplace ? 'the market opens' : null].filter(Boolean).join(' and ')}`
+          : ''}
+        .
+      </li>
+      <li>
+        If that many people do not claim in time, the tribe does not launch
+        {drive.price === 0n ? '.' : ' and everyone who paid can take their payment back.'}
+      </li>
+      {drive.freeLists ? (
+        <li>
+          {drive.freeLists === 1
+            ? 'The open free claim list pauses'
+            : `The ${drive.freeLists} open free claim lists pause`}{' '}
+          until the tribe launches. Claim any tokens you are owed on {drive.freeLists === 1 ? 'it' : 'them'} before you
+          sign.
+        </li>
+      ) : null}
+      <li>Control of the tribe, its settings and its modules moves to its Treasury now. You sign one transaction.</li>
+    </ul>
+  );
+}

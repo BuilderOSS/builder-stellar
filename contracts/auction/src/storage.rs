@@ -3,19 +3,13 @@
 //! This module defines the auction state machine, configuration parameters,
 //! and TTL management for the continuous auction system.
 
+use common::gate::SaleGate;
 use soroban_sdk::{contracttype, panic_with_error, Address, Env};
 
 use crate::error::AuctionError;
 
 /// Storage-layout version of this code (see `common::upgrade`).
 pub const STORAGE_VERSION: u32 = 1;
-
-/// Maximum number of time extensions allowed per auction.
-///
-/// Prevents DoS attacks where a malicious bidder repeatedly bids at the last
-/// moment to indefinitely extend the auction. Set to 10 as a reasonable balance
-/// between allowing legitimate last-minute competition and preventing abuse.
-pub const MAX_AUCTION_EXTENSIONS: u32 = 10;
 
 // Validation constants
 
@@ -28,7 +22,13 @@ pub const MIN_RESERVE_PRICE: i128 = common::MIN_RESERVE_PRICE;
 /// Prevents unreasonable increment requirements that would make bidding
 /// impossible. A 100% increment (doubling the bid) is the maximum allowed.
 pub const MAX_BID_INCREMENT_PERCENT: u32 = 100;
-/// Upper bound for `set_time_buffer` (one day, in seconds). The lower bound is 1.
+/// Lower bound for the time buffer (one minute, in seconds), in the
+/// constructor and `set_time_buffer`. A shorter buffer is close to the
+/// ledger close time (about 5 seconds), so a late bid would extend the
+/// auction only by chance.
+pub const MIN_TIME_BUFFER: u64 = common::MIN_AUCTION_TIME_BUFFER;
+/// Upper bound for the time buffer (one day, in seconds), in the
+/// constructor and `set_time_buffer`.
 pub const MAX_TIME_BUFFER: u64 = common::MAX_AUCTION_TIME_BUFFER;
 
 /// Denominator for percentage calculations.
@@ -52,18 +52,26 @@ pub enum DataKey {
     /// Current auction state (token ID, bids, timing, etc.). Absent until the
     /// first auction is created, which is how `has_auction` is derived.
     Auction,
+    /// The Manager that approves upgrades and performs the launch.
     Manager,
     /// Set by the first bid; the payment token can no longer change.
     PaymentTokenLocked,
     /// Persistent: refund owed to a bidder whose push refund failed (i128).
     PendingRefund(Address),
+    /// Instance: who may bid (`common::gate::SaleGate`); absent = Open
+    /// (docs/designs/private-sales.md).
+    Gate,
 }
 
 /// Auction configuration parameters.
 ///
 /// These settings control the behavior of all auctions. The admin can modify
-/// them when the contract is paused, but changes only apply to future auctions,
-/// not the currently active one.
+/// them only while the contract is paused, and a change reaches the running
+/// auction too: the reserve price applies from its next first bid (so only
+/// while nobody has bid), the increment and the time buffer from its next
+/// bid, the duration from the next auction, and the payment token only
+/// before any bid was ever placed. A pause that spans the end time gives the
+/// admin the same reach, so the terms are not snapshotted per auction.
 #[derive(Clone, Debug)]
 #[contracttype]
 pub struct AuctionConfig {
@@ -79,31 +87,32 @@ pub struct AuctionConfig {
     ///
     /// Standard auction window before time extensions. For example, 86400 = 24 hours.
     pub duration: u64,
-    /// Minimum first bid amount.
+    /// Minimum first bid amount: the first bid must be at least this.
     ///
-    /// Must be >= [`MIN_RESERVE_PRICE`]. Protects against dust auctions.
+    /// Must be >= [`MIN_RESERVE_PRICE`] (`InvalidBid` otherwise). Protects
+    /// against dust auctions.
     pub reserve_price: i128,
     /// Minimum bid increment as percentage (e.g., 10 = 10%).
     ///
     /// Each new bid must be at least `current_bid + (current_bid * increment / 100)`.
     /// Must be <= [`MAX_BID_INCREMENT_PERCENT`].
     pub min_bid_increment_percent: u32,
-    /// Time buffer in seconds.
+    /// Time buffer in seconds, [`MIN_TIME_BUFFER`] to [`MAX_TIME_BUFFER`].
     ///
-    /// If a bid arrives within this window of the auction end, the end time extends
-    /// by the buffer amount (up to [`MAX_AUCTION_EXTENSIONS`] times).
+    /// If a bid arrives with less than this left before the auction end, the
+    /// end time moves to the time of the bid plus the buffer, as many times as
+    /// late bids keep coming.
     pub time_buffer: u64,
-    /// SAC token address for payments.
-    ///
-    /// All auctions use this SAC token for bids and payments.
-    /// Native XLM payments are not supported.
+    /// The Stellar Asset Contract bids are paid in (for XLM, its native
+    /// asset contract). Any other contract is refused (`NotStellarAsset`).
     pub payment_token: Address,
 }
 
 /// Current state of an active auction.
 ///
-/// Tracks all dynamic auction data including bids, timing, and payment type.
-/// Updated on every bid and reset on settlement.
+/// Tracks all dynamic auction data: the lot, the leader, and the timing.
+/// Updated on every bid; settlement or cancellation marks it `settled`, and
+/// the next auction replaces it.
 #[derive(Clone, Debug)]
 #[contracttype]
 pub struct AuctionState {
@@ -116,7 +125,8 @@ pub struct AuctionState {
     pub token_id: u128,
     /// Current highest bid amount.
     ///
-    /// Initialized to 0 (no bids). Must exceed reserve price on first bid.
+    /// Initialized to 0 (no bids). The first bid must be at least the reserve
+    /// price.
     pub highest_bid: i128,
     /// Current highest bidder address.
     ///
@@ -128,22 +138,26 @@ pub struct AuctionState {
     pub start_time: u64,
     /// Unix timestamp when auction ends.
     ///
-    /// Can be extended if bids arrive within the time buffer (max 10 times).
+    /// Moves to `now + time_buffer` whenever a bid arrives with less than the
+    /// time buffer left. A pause does not move it.
     pub end_time: u64,
     /// Whether auction has been settled.
     ///
     /// `true` after `settle_auction()` or `settle_and_create_new()` completes.
     /// Prevents double-settlement.
     pub settled: bool,
-    /// Number of time extensions applied to this auction.
+    /// Number of times a late bid extended this auction (informational).
     ///
-    /// Increments when bids extend the end time. Capped at [`MAX_AUCTION_EXTENSIONS`]
-    /// to prevent DoS attacks.
+    /// Increments (saturating) each time a bid extends the end time. There is
+    /// no cap: every bid with less than the time buffer left extends the
+    /// auction, so a last-moment bid can always be answered.
     pub extension_count: u32,
 }
 
 // Storage helpers. Instance TTL follows `common::ttl` and is extended on
 // every state-changing entry point.
+/// The stored configuration. Panics `NotInitialized` before the constructor
+/// has run.
 pub fn get_config(e: &Env) -> AuctionConfig {
     e.storage()
         .instance()
@@ -151,6 +165,8 @@ pub fn get_config(e: &Env) -> AuctionConfig {
         .unwrap_or_else(|| panic_with_error!(e, AuctionError::NotInitialized))
 }
 
+/// Whether the first bid has locked the payment token, so
+/// `set_payment_token` refuses to change it.
 pub fn is_payment_token_locked(e: &Env) -> bool {
     e.storage()
         .instance()
@@ -158,12 +174,32 @@ pub fn is_payment_token_locked(e: &Env) -> bool {
         .unwrap_or(false)
 }
 
+/// Locks the payment token, at the first bid. It never unlocks.
 pub fn set_payment_token_locked(e: &Env) {
     e.storage()
         .instance()
         .set(&common::ns(e, DataKey::PaymentTokenLocked), &true);
 }
 
+/// Who may bid; `Open` when no gate was ever set.
+pub fn get_gate(e: &Env) -> SaleGate {
+    e.storage()
+        .instance()
+        .get(&common::ns(e, DataKey::Gate))
+        .unwrap_or(SaleGate::Open)
+}
+
+/// Writes the gate (`set_gate`). An Open gate removes the key.
+pub fn set_gate(e: &Env, gate: &SaleGate) {
+    let key = common::ns(e, DataKey::Gate);
+    if gate.is_open() {
+        e.storage().instance().remove(&key);
+    } else {
+        e.storage().instance().set(&key, gate);
+    }
+}
+
+/// Writes the configuration (constructor and the paused setters).
 pub fn set_config(e: &Env, config: &AuctionConfig) {
     e.storage()
         .instance()
@@ -178,6 +214,7 @@ pub fn get_auction(e: &Env) -> AuctionState {
         .unwrap_or_else(|| panic_with_error!(e, AuctionError::NotLaunched))
 }
 
+/// Writes the current auction's state.
 pub fn set_auction(e: &Env, auction: &AuctionState) {
     e.storage()
         .instance()
@@ -191,6 +228,8 @@ pub fn has_auction(e: &Env) -> bool {
 
 // `PendingRefund` entries use the shared long-lived persistent policy.
 
+/// The bidder's deferred refund, 0 when there is none; renews the entry's
+/// TTL when it exists.
 pub fn get_pending_refund(e: &Env, bidder: &Address) -> i128 {
     let key = common::ns(e, DataKey::PendingRefund(bidder.clone()));
     let v: Option<i128> = e.storage().persistent().get(&key);
@@ -211,6 +250,7 @@ pub fn add_pending_refund(e: &Env, bidder: &Address, amount: i128) -> i128 {
     total
 }
 
+/// Deletes the bidder's deferred refund, once `withdraw_refund` has paid it.
 pub fn clear_pending_refund(e: &Env, bidder: &Address) {
     e.storage()
         .persistent()
@@ -228,7 +268,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 5;
+    pub const VARIANTS: usize = 6;
 
     pub fn index(key: &DataKey) -> usize {
         match key {
@@ -237,6 +277,7 @@ pub(crate) mod key_samples {
             DataKey::Manager => 2,
             DataKey::PaymentTokenLocked => 3,
             DataKey::PendingRefund(_) => 4,
+            DataKey::Gate => 5,
         }
     }
 
@@ -251,6 +292,7 @@ pub(crate) mod key_samples {
             DataKey::Manager,
             DataKey::PaymentTokenLocked,
             DataKey::PendingRefund(a.clone()),
+            DataKey::Gate,
         ];
         common::testutils::assert_every_variant_sampled(
             "DataKey",

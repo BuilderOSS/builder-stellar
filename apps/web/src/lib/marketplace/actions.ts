@@ -18,10 +18,12 @@ import {
   parseMarketplaceAmount
 } from './amount';
 import { APPROVAL_EXPIRED } from './errors';
+import { legacyMarketplace, listsAsAgent, poolAdmission, proofBytes, requireAdmitted, resaleAdmission } from './gates';
 import { assertMarketplacePurchaseAuthorization, STALE_PURCHASE } from './purchase-authorization';
 import { assertSecondaryPurchaseCycle } from './purchase-cycle';
 import { MarketplaceError, marketplaceScope, matchesPoolSnapshot, matchesSnapshot } from './query';
 import { marketplaceAsset, marketplaceHorizon, marketplaceReadiness } from './readiness';
+import { MAX_LISTING_DAYS, MAX_LISTING_SECONDS } from './sell';
 import { marketplaceClient, marketplaceDao, marketplaceListing } from './service';
 import type { MarketplaceAction, MarketplaceApproval, MarketplaceListing, MarketplacePrepared } from './types';
 
@@ -141,12 +143,19 @@ export async function marketplaceApproval(
   const community = await marketplaceDao(daoId);
   if (!community.marketplaceContract) throw new MarketplaceError('This tribe has no marketplace.', 404);
   const token = tokenClient(community.tokenContract, actor.address);
+  // A locked tribe whose market is a transfer agent behind a resale gate lists without any
+  // approval: the member's signature on List moves the token (docs/designs/private-sales.md § 5).
+  const viaAgent = await listsAsAgent(
+    marketplaceClient(community, actor.address),
+    token,
+    community.marketplaceContract
+  );
   return {
     deploymentId: DEPLOYMENT_ID,
     daoId,
     address: actor.address,
     tokenId: String(tokenId),
-    approved: await marketplaceMayMove(token, actor.address, community.marketplaceContract, tokenId)
+    approved: viaAgent || (await marketplaceMayMove(token, actor.address, community.marketplaceContract, tokenId))
   };
 }
 
@@ -200,10 +209,15 @@ export async function prepareMarketplaceAction(
     paymentAsset = action.paymentAsset;
   } else if (action.action === 'approve' || action.action === 'list' || action.action === 'revoke') {
     const tokenId = Number(marketplaceId(action.tokenId, 'secondary'));
-    // A locked community refuses holder approvals and listings (TransfersLocked): say so before simulating.
-    if (action.action !== 'revoke' && (await token.transfers_locked()).result)
+    // A locked community refuses holder approvals and listings (TransfersLocked): say so before
+    // simulating. The exception: a market that lists as the tribe's transfer agent behind a resale
+    // gate takes a listing with no approval (docs/designs/private-sales.md § 5).
+    const viaAgent = action.action === 'list' && (await listsAsAgent(client, token, scope.contractId));
+    if (action.action !== 'revoke' && !viaAgent && (await token.transfers_locked()).result)
       throw new MarketplaceError(
-        'Memberships in this tribe are locked: tokens move only by sale from the tribe, by giving them back to the DAO or by a DAO vote.'
+        action.action === 'approve' && (await listsAsAgent(client, token, scope.contractId))
+          ? 'No approval is needed here: in this tribe you list with one signature, and only approved wallets can buy.'
+          : 'Memberships in this tribe are locked: tokens move only by sale from the tribe, by giving them back to the DAO or by a DAO vote.'
       );
     const { result: owner } = await token.owner_of({ token_id: tokenId });
     if (owner !== actor.address)
@@ -245,8 +259,9 @@ export async function prepareMarketplaceAction(
       const price = parseMarketplaceAmount(action.price);
       if (!/^\d{1,20}$/.test(action.expiresAt)) throw new MarketplaceError('Invalid expiry.');
       const expiry = BigInt(action.expiresAt);
-      if (expiry <= BigInt(Math.floor(Date.now() / 1000)) || expiry > (1n << 64n) - 1n)
-        throw new MarketplaceError('Choose a future expiry.');
+      const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
+      if (expiry <= nowSeconds || expiry > nowSeconds + BigInt(MAX_LISTING_SECONDS))
+        throw new MarketplaceError(`Choose an end in the future, at most ${MAX_LISTING_DAYS} days from now.`);
       const readiness = await marketplaceReadiness(actor.address, network.name, paymentAsset);
       if (!readiness.trustline || !readiness.authorized) throw new MarketplaceError(readiness.issues.join(' '));
       const fee = marketplaceFee(price.toString(), action.feeBps);
@@ -256,8 +271,9 @@ export async function prepareMarketplaceAction(
           'Your USDC trustline has insufficient capacity to receive these sale proceeds. Increase its limit before listing.'
         );
       }
-      // List moves the token with transfer_from, so the market needs a live permission first.
-      if (!(await marketplaceMayMove(token, actor.address, scope.contractId, tokenId)))
+      // List moves the token with transfer_from, so the market needs a live permission first
+      // (not on the agent path, where the seller's signature on List is the permission).
+      if (!viaAgent && !(await marketplaceMayMove(token, actor.address, scope.contractId, tokenId)))
         throw new MarketplaceError(APPROVAL_EXPIRED, 409);
       xdr = marketplaceTransactionXdr(
         await client.list(
@@ -314,11 +330,22 @@ export async function prepareMarketplaceAction(
       if (!pick) throw new MarketplaceError('Nothing is stocked in this pool right now. Restock it first.', 409);
       const asset = marketplaceAsset(network.name, paymentAsset);
       if (!asset) throw new MarketplaceError('Only verified XLM and USDC assets are supported.');
+      const admission = await poolAdmission(client, token, poolId, {
+        token: community.tokenContract,
+        address: actor.address
+      });
+      requireAdmitted(admission);
       purchasePrice = live.price;
-      const simulated = await client.buy_from_pool(
-        { pool_id: poolId, page: pick.page, token_id: pick.tokenId, buyer: actor.address, max_price: purchasePrice },
-        options
-      );
+      const args = {
+        pool_id: poolId,
+        page: pick.page,
+        token_id: pick.tokenId,
+        buyer: actor.address,
+        max_price: purchasePrice
+      };
+      const simulated = admission.legacy
+        ? await (await legacyMarketplace(scope.contractId, actor.address)).buy_from_pool(args, options)
+        : await client.buy_from_pool({ ...args, proof: proofBytes(admission.proof) }, options);
       xdr = marketplaceTransactionXdr<void>(simulated);
       assertMarketplacePurchaseAuthorization(
         xdr,
@@ -327,7 +354,8 @@ export async function prepareMarketplaceAction(
         actor.address,
         config.treasury,
         simulated.simulationData.result.auth,
-        pick
+        pick,
+        admission.legacy ? null : admission.proof
       );
       // Recheck: the same pool terms and the picked token still in stock on its page.
       await livePool(client, indexed, poolId);
@@ -355,10 +383,15 @@ export async function prepareMarketplaceAction(
       purchasePrice = live.price;
       const asset = marketplaceAsset(network.name, paymentAsset);
       if (!asset) throw new MarketplaceError('Only verified XLM and USDC SAC assets are supported.');
-      const simulated = await client.buy(
-        { token_id: Number(id), buyer: actor.address, max_price: purchasePrice },
-        options
-      );
+      const admission = await resaleAdmission(client, token, {
+        token: community.tokenContract,
+        address: actor.address
+      });
+      requireAdmitted(admission);
+      const args = { token_id: Number(id), buyer: actor.address, max_price: purchasePrice };
+      const simulated = admission.legacy
+        ? await (await legacyMarketplace(scope.contractId, actor.address)).buy(args, options)
+        : await client.buy({ ...args, proof: proofBytes(admission.proof) }, options);
       xdr = marketplaceTransactionXdr<void>(simulated);
       assertMarketplacePurchaseAuthorization(
         xdr,
@@ -366,7 +399,9 @@ export async function prepareMarketplaceAction(
         indexed,
         actor.address,
         config.treasury,
-        simulated.simulationData.result.auth
+        simulated.simulationData.result.auth,
+        undefined,
+        admission.legacy ? null : admission.proof
       );
       const creation = await prisma.marketplaceSecondaryListing.findFirst({
         where: { ...scope, tokenId: id, eventId: action.eventId },

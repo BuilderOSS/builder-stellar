@@ -9,6 +9,7 @@ import {
   validateCreationAssets
 } from './create-dao-schema';
 import { serializeProfile } from './dao-profile';
+import { NQG_VOTE_DECIMALS } from './nqg';
 export type { CreateDaoFormData } from './create-dao-schema';
 
 export function formDataToCreationParams(
@@ -72,22 +73,40 @@ export function formDataToCreationParams(
         members_only_delegation: data.tokenSettings.membersOnlyDelegation,
         dao_recovery: data.tokenSettings.daoRecovery
       },
-      // No built-in module kind is a transfer agent yet (the Circle will be).
-      transfer_agents: [],
+      // A private market lists members' resales through agent_transfer while memberships are
+      // locked, so only approved wallets can buy them (docs/designs/private-sales.md § 5).
+      transfer_agents: data.marketplace.enabled && data.marketplace.private ? ['marketplace'] : [],
       governance: {
         voting_delay: data.governance.votingDelay,
         voting_period: data.governance.votingPeriod,
         queue_delay: data.governance.queueDelay,
         quorum_bps: data.governance.quorumBps,
         // Entered in whole votes; a vote source with decimals counts in smaller units.
-        proposal_threshold:
-          BigInt(data.governance.proposalThreshold) *
-          10n ** BigInt(data.governance.voteSource ? (data.governance.voteSourceDecimals ?? 0) : 0),
-        // Token-weighted unless the creator chose an approved vote source.
-        vote_source: data.governance.voteSource || null
+        proposal_threshold: BigInt(data.governance.proposalThreshold) * 10n ** BigInt(voteDecimals(data.governance)),
+        // Token-weighted unless the creator chose NQG (the Manager deploys the tribe's adapter) or an
+        // approved vote source. The schema allows at most one of them.
+        vote_source: data.governance.nqgEnabled
+          ? {
+              tag: 'Nqg',
+              values: [
+                {
+                  source: data.governance.nqgSource,
+                  decimals: NQG_VOTE_DECIMALS,
+                  activation_delay: BigInt(data.governance.nqgActivationDelay)
+                }
+              ] as const
+            }
+          : data.governance.voteSource
+            ? { tag: 'Approved', values: [data.governance.voteSource] as const }
+            : { tag: 'Token', values: undefined }
       }
     }
   };
+}
+/** Decimal places of one vote for the chosen source: 0 for the token. */
+export function voteDecimals(governance: { voteSource?: string; voteSourceDecimals?: number; nqgEnabled?: boolean }) {
+  if (governance.nqgEnabled) return NQG_VOTE_DECIMALS;
+  return governance.voteSource ? (governance.voteSourceDecimals ?? 0) : 0;
 }
 export function generateNonce(): bigint {
   const bytes = new Uint32Array(2);

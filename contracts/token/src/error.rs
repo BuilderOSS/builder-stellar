@@ -16,7 +16,9 @@ pub enum TokenError {
     // shared Minter; codes are never reused.
     /// `batch_mint` exceeds the event budget (`common::batch_mint_fits`)
     BatchTooLarge = 7205,
-    /// The collection name contains `"`, `\` or a control character
+    /// The collection name or symbol is not safe text (`common::is_safe_text`):
+    /// it contains `"`, `\`, a control character (C0, DEL or C1) or a
+    /// bidirectional override or isolate
     InvalidName = 7207,
     /// The metadata contract address is missing from the instance
     MetadataNotSet = 7208,
@@ -25,7 +27,8 @@ pub enum TokenError {
     /// Only deployed Wasm contracts can be modules (not wallets, Stellar Asset
     /// Contracts or predicted addresses)
     NotAContract = 7210,
-    /// The kind is not a built-in kind or `custom_<name>`
+    /// The kind is not a built-in kind or `custom_<name>`, or a built-in
+    /// custody kind (`auction`, `marketplace`) was registered as voting
     InvalidKind = 7211,
     /// Another module already has this kind
     KindTaken = 7212,
@@ -49,4 +52,29 @@ pub enum TokenError {
     ModuleCustody = 7220,
     /// Members-only delegation: the delegatee holds no token or holds no votes
     DelegateNotMember = 7221,
+    /// `unregister_module` on a non-voting module that still holds tokens.
+    /// Empty it first (settle or cancel the auction, return listings, sweep
+    /// pools): once unregistered it is no longer DAO custody, so in a locked
+    /// DAO it could not move those tokens out
+    ModuleHoldsTokens = 7222,
+    /// The stored data layout is not the one this code expects: an upgrade
+    /// whose `migrate` has not run yet, or an upgrade to code with an older
+    /// layout. Every entry point that changes state refuses until `migrate`
+    /// (or, for an older layout, another `upgrade`) brings the two back in
+    /// step
+    StorageVersionMismatch = 7223,
+    /// A transfer or mint into a non-voting module that the module did not
+    /// make itself. Only the module, as the minter, the spender or the
+    /// transfer agent of the call, or another non-voting module handing it a
+    /// token with `transfer`, brings tokens into its custody, so a token sent
+    /// to it cannot keep it registered (`ModuleHoldsTokens`)
+    ModuleCustodyClosed = 7224,
+    /// `register_module` or `unregister_module` while the token is frozen:
+    /// still in Setup after the Manager's `open_assurance` handed the admin
+    /// to the Treasury. The registry stays as the assurance list opened with
+    /// until launch
+    Frozen = 7225,
+    /// `register_module` with the DAO's Treasury: the Treasury is core DAO
+    /// custody, never a module
+    TreasuryIsNotAModule = 7226,
 }

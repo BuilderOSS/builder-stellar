@@ -4,19 +4,41 @@ import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 
-import { Button, Callout, Chip, Crest, ListRow, Section, SegmentedControl, Skeleton } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  Card,
+  Chip,
+  Crest,
+  EmptyState,
+  ListRow,
+  ProgressBar,
+  SearchInput,
+  SegmentedControl,
+  Skeleton
+} from '@/components/ui';
 import { CLASS_LABELS } from '@/lib/chain-reads/renewal';
 import { daoAdminRoute, daoRouteId } from '@/lib/dao-routes';
-import { needsRenewal, sortTribeRows, type TribeRow, type usePlatformTribes } from '@/lib/platform/tribes';
+import {
+  needsRenewal,
+  rowsInCheckOrder,
+  sortTribeRows,
+  type TribeRow,
+  type usePlatformTribes
+} from '@/lib/platform/tribes';
 import type { TtlStatus } from '@/lib/ttl-expiry';
 
 import { whenLedger } from './format';
+import { listCard, muted, spinning } from './styles';
 
-const rows = css({ display: 'grid' });
-const muted = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
-const controls = css({ display: 'flex', alignItems: 'center', gap: '3', flexWrap: 'wrap' });
+const stack = css({ display: 'grid', gap: '4' });
+const controls = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3' });
+const search = css({ flex: '1 1 16rem', minW: '0' });
+const progress = css({ display: 'grid', gap: '2' });
 // Sized like a real row, so rows fill in without shifting the page.
 const rowSkeleton = css({ height: '14', borderRadius: 'control' });
+
+type Filter = 'attention' | 'all';
 
 export const TRIBE_STATUS: Record<TtlStatus, { label: string; tone: 'success' | 'warning' | 'danger' }> = {
   healthy: { label: 'Healthy', tone: 'success' },
@@ -30,6 +52,7 @@ function Row({ row, onRetry }: { row: TribeRow; onRetry: () => void }) {
   const media = <Crest name={tribe.name} seed={tribe.daoId} size="sm" />;
   const title = tribe.status === 'pending' ? `${tribe.name} · in setup` : tribe.name;
   if (row.state === 'loading') {
+    // Only a retried row: during the first pass, unchecked rows aren't listed.
     return (
       <ListRow
         media={media}
@@ -71,62 +94,101 @@ function Row({ row, onRetry }: { row: TribeRow; onRetry: () => void }) {
   );
 }
 
-/** Every tribe's storage, worst first, each linking to its own Renewal tab. */
+/**
+ * Every tribe's storage, each linking to its own Renewal tab. It opens on the tribes that need
+ * renewal. During the first pass of checks, finished rows only ever join the end of the list, so
+ * nothing on screen moves; once every check is in, the list sorts worst first.
+ */
 export function PlatformTribes({ tribes }: { tribes: ReturnType<typeof usePlatformTribes> }) {
-  const [filter, setFilter] = useState<'all' | 'attention'>('all');
-  const sorted = tribes.rows ? sortTribeRows(tribes.rows) : null;
-  const shown = sorted?.filter((row) => filter === 'all' || needsRenewal(row));
-  const busy = tribes.rows !== null && tribes.checked < tribes.total;
+  const [filter, setFilter] = useState<Filter>('attention');
+  const [query, setQuery] = useState('');
+  const busy = tribes.rows !== null && !tribes.settled;
+  const ordered = tribes.rows ? (busy ? rowsInCheckOrder(tribes.rows) : sortTribeRows(tribes.rows)) : null;
+  const flaggedCount = tribes.rows?.filter(needsRenewal).length ?? 0;
+  const needle = query.trim().toLowerCase();
+  const shown = ordered
+    ?.filter((row) => filter === 'all' || row.state === 'loading' || needsRenewal(row))
+    .filter((row) => !needle || row.tribe.name.toLowerCase().includes(needle));
+
+  const empty = needle
+    ? { title: `No tribe matches “${query.trim()}”`, body: 'Check the spelling, or search all tribes.' }
+    : filter === 'attention'
+      ? busy
+        ? { title: 'Nothing to renew so far', body: 'Tribes that need renewal appear here as they are checked.' }
+        : { title: 'No tribe needs renewal', body: 'Every tribe’s storage is healthy.' }
+      : { title: 'No tribes yet', body: undefined };
 
   return (
-    <Section
-      id="tribes"
-      title="Tribes"
-      description="Each tribe renews its own storage from Manage → Renewal; anyone can pay for it. Most urgent first."
-      action={
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void tribes.refresh()}>
-          <RefreshCw aria-hidden="true" />
-          Refresh
-        </Button>
-      }
-    >
+    <div className={stack}>
       <div className={controls}>
+        <div className={search}>
+          <SearchInput
+            label="Search tribes"
+            placeholder="Search tribes"
+            value={query}
+            onValueChange={setQuery}
+            autoComplete="off"
+          />
+        </div>
         <SegmentedControl
           label="Show"
           id="platform-tribes-filter"
           value={filter}
-          onValueChange={(value) => setFilter(value as 'all' | 'attention')}
+          onValueChange={(value) => setFilter(value as Filter)}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'attention', label: 'Needs renewal' }
+            { value: 'attention', label: `Needs renewal (${flaggedCount})` },
+            { value: 'all', label: `All (${tribes.total})` }
           ]}
         />
-        <p className={muted} aria-live="polite">
-          {tribes.rows === null
-            ? 'Loading tribes…'
-            : busy
-              ? `Checked ${tribes.checked} of ${tribes.total}`
-              : `${tribes.total} ${tribes.total === 1 ? 'tribe' : 'tribes'}`}
-        </p>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void tribes.refresh()}>
+          <RefreshCw aria-hidden="true" className={busy ? spinning : undefined} />
+          {busy ? 'Checking…' : 'Refresh'}
+        </Button>
       </div>
+
+      {busy ? (
+        <div className={progress}>
+          <p className={muted} aria-live="polite">
+            Checking storage: {tribes.checked} of {tribes.total} tribes
+          </p>
+          <ProgressBar value={tribes.checked} max={tribes.total} label="Tribes checked" />
+        </div>
+      ) : null}
+
       {tribes.listError ? (
         <Callout variant="error" title="The tribe list didn't load" description={tribes.listError} />
       ) : null}
-      {shown === null || shown === undefined ? (
-        <div className={rows}>
+
+      {shown === undefined ? (
+        <Card className={listCard}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className={rowSkeleton} />
           ))}
-        </div>
+        </Card>
       ) : shown.length ? (
-        <div className={rows}>
+        <Card className={listCard}>
           {shown.map((row) => (
             <Row key={row.tribe.daoId} row={row} onRetry={() => tribes.retry(row.tribe)} />
           ))}
-        </div>
+        </Card>
       ) : (
-        <p className={muted}>{filter === 'attention' ? 'No tribe needs renewal.' : 'No tribes yet.'}</p>
+        <EmptyState
+          title={empty.title}
+          action={
+            filter === 'attention' && !busy ? (
+              <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
+                Show all tribes
+              </Button>
+            ) : needle ? (
+              <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
+                Clear search
+              </Button>
+            ) : undefined
+          }
+        >
+          {empty.body}
+        </EmptyState>
       )}
-    </Section>
+    </div>
   );
 }

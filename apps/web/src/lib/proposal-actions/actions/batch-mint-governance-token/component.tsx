@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { HStack, Stack } from 'styled-system/jsx';
 
-import { Button, FieldHelperText, FieldLabel, HelpTip, IconButton, Input } from '@/components/ui';
+import { AddressInput, Button, FieldHelperText, FieldLabel, HelpTip, IconButton, Input } from '@/components/ui';
 import { CsvFileButton, SampleCsvLink } from '@/components/wallet-csv-import';
 import { MAX_BATCH_MINT, MAX_BATCH_RECIPIENTS } from '@/lib/batch-mint-budget';
 import { parseWalletCsv } from '@/lib/wallet-csv';
@@ -58,16 +58,14 @@ export function BatchMintGovernanceTokenForm({
               </IconButton>
             ) : null}
           </HStack>
-          <Input
+          <AddressInput
             id={`mint-recipient-${index}`}
             value={entry.recipient}
             aria-invalid={Boolean(fieldError(index, 'recipient')) || undefined}
             aria-describedby={fieldError(index, 'recipient') ? `mint-recipient-error-${index}` : undefined}
             disabled={disabled}
-            placeholder="G… or C…"
-            onChange={(event) =>
-              change(entries.map((row, i) => (i === index ? { ...row, recipient: event.target.value } : row)))
-            }
+            placeholder="G… or C…, or a name"
+            onChange={(recipient) => change(entries.map((row, i) => (i === index ? { ...row, recipient } : row)))}
           />
           {fieldError(index, 'recipient') ? (
             <FieldHelperText tone="error" id={`mint-recipient-error-${index}`}>

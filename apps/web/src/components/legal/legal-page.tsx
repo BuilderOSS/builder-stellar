@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { css } from 'styled-system/css';
 
-import { Callout } from '@/components/ui';
+import { ButtonLink, Callout } from '@/components/ui';
 import { Prose } from '@/components/ui/prose';
 import { DISCORD_URL } from '@/lib/site';
+import { currentSite } from '@/lib/site-config/server';
 
 export const LEGAL_UPDATED = '14 October 2026';
 
@@ -25,9 +26,26 @@ const summaryList = css({
 });
 
 /** Terms, privacy and the disclaimer: a plain-words summary first, then the numbered sections. */
-export function LegalPage({ title, summary, children }: { title: string; summary: ReactNode[]; children: ReactNode }) {
+export async function LegalPage({
+  title,
+  summary,
+  children
+}: {
+  title: string;
+  summary: ReactNode[];
+  children: ReactNode;
+}) {
+  // A tribe's own site shows these pages without its shell, so give the way back.
+  const site = await currentSite();
   return (
     <div className={page}>
+      {site ? (
+        <div>
+          <ButtonLink href="/" variant="ghost" size="sm">
+            Back to {site.name}
+          </ButtonLink>
+        </div>
+      ) : null}
       <header className={head}>
         <h1 className={heading}>{title}</h1>
         <p className={updated}>Last updated: {LEGAL_UPDATED}</p>

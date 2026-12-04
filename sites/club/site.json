@@ -1,0 +1,13 @@
+{
+  "id": "club",
+  "name": "Builder Claims",
+  "network": "testnet",
+  "daoId": "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW",
+  "hosts": ["club.showcase.tribes.build"],
+  "devHosts": ["club.localhost"],
+  "access": "members-only",
+  "sections": {
+    "enabled": ["vote", "claims", "treasury", "members"],
+    "labels": { "claims": "Join" }
+  }
+}

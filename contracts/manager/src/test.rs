@@ -293,14 +293,14 @@ fn test_create_dao_when_paused_fails() {
                 queue_delay: 1,
                 proposal_threshold: 1,
                 quorum_bps: 1,
-                vote_source: None,
+                vote_source: crate::storage::VoteSource::Token,
             },
             modules: soroban_sdk::vec![
                 &env,
                 crate::storage::ModuleSpec::Auction(crate::storage::AuctionConfig {
                     duration: 1,
                     reserve_price: 1,
-                    time_buffer: 1,
+                    time_buffer: common::MIN_AUCTION_TIME_BUFFER,
                     payment_asset: Address::generate(&env),
                 }),
                 crate::storage::ModuleSpec::Marketplace(crate::storage::MarketplaceConfig {
@@ -582,6 +582,35 @@ use crate::storage::{
 /// Platform upgrade notice used by these tests (short; a deploy-time choice).
 const TEST_UPGRADE_DELAY: u32 = 1_000;
 
+/// The code hash the test host gives every natively registered contract
+/// (the hash of empty WASM). `launch_dao` reads each contract's code from
+/// the host, so tests that launch native mocks register this hash.
+fn native_hash(env: &Env) -> BytesN<32> {
+    env.crypto().sha256(&Bytes::new(env)).into()
+}
+
+/// Register `native_hash` once, so DAOs built from native mocks can launch.
+/// It is registered as `ClaimMinter`, the only name `recover_claims` moves a
+/// drive's ClaimMinter to (along an approved path, so from the same name).
+fn register_native_hash(env: &Env, client: &ManagerContractClient) -> BytesN<32> {
+    let hash = native_hash(env);
+    if client.get_implementation(&hash).is_none() {
+        client.register_implementation(
+            &String::from_str(env, "ClaimMinter"),
+            &String::from_str(env, "1"),
+            &hash,
+        );
+    }
+    hash
+}
+
+/// A fresh Stellar Asset Contract: the only kind of payment asset the
+/// Manager accepts.
+fn test_asset(env: &Env) -> Address {
+    env.register_stellar_asset_contract_v2(Address::generate(env))
+        .address()
+}
+
 /// Minimal valid Soroban WASM exporting `__constructor(ctor_arity)` and one
 /// more function (`second`: name and arity), both returning void. Lets
 /// `create_dao` run its real deploy path without the full module WASMs (the
@@ -681,6 +710,7 @@ fn slug_for_nonce(env: &Env, nonce: u64) -> String {
 }
 
 fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
+    let asset = test_asset(env);
     DaoCreationParams {
         deployer: deployer.clone(),
         nonce,
@@ -697,18 +727,18 @@ fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
                 queue_delay: 300,
                 proposal_threshold: 1,
                 quorum_bps: 1000,
-                vote_source: None,
+                vote_source: crate::storage::VoteSource::Token,
             },
             modules: soroban_sdk::vec![
                 env,
                 ModuleSpec::Auction(AuctionConfig {
                     duration: 300,
                     reserve_price: 1000,
-                    time_buffer: 1,
-                    payment_asset: Address::generate(env),
+                    time_buffer: common::MIN_AUCTION_TIME_BUFFER,
+                    payment_asset: asset.clone(),
                 }),
                 ModuleSpec::Marketplace(MarketplaceConfig {
-                    payment_asset: Address::generate(env),
+                    payment_asset: asset,
                     secondary_fee_bps: 100,
                 }),
             ],
@@ -765,6 +795,14 @@ impl MockModule {
         e.storage().instance().get(&1u32).unwrap()
     }
     pub fn total_supply(_e: Env) -> i128 {
+        1
+    }
+    /// Unlocked unless a test set instance key 4.
+    pub fn transfers_locked(e: Env) -> bool {
+        e.storage().instance().get(&4u32).unwrap_or(false)
+    }
+    /// Everyone holds one token.
+    pub fn balance(_e: Env, _account: Address) -> u32 {
         1
     }
     pub fn launch(
@@ -1007,12 +1045,8 @@ fn test_pending_dao_launches_after_500_unrelated_create_dao() {
     register_stub_implementations(&env, &client);
 
     // Seed a PendingDao whose modules are mocks so launch_dao can complete.
-    // Mocks report the all-zero hash, which must be registered.
-    client.register_implementation(
-        &String::from_str(&env, "Mock"),
-        &String::from_str(&env, "1"),
-        &BytesN::from_array(&env, &[0u8; 32]),
-    );
+    // Mocks run the native hash, which must be registered.
+    register_native_hash(&env, &client);
     let launch_admin = Address::generate(&env);
     let token = env.register(MockModule, ());
     let governor = env.register(MockLaunchModule, ());
@@ -1125,7 +1159,9 @@ mod real_dao {
         env.ledger().set_timestamp(1_000);
         let manager = client.address.clone();
         let launch_admin = Address::generate(&env);
-        let hash = BytesN::from_array(&env, &[0u8; 32]);
+        // Every contract here is native, so its code is `native_hash`; the
+        // constructors record the same hash, so `wasm_hash()` agrees.
+        let hash = native_hash(&env);
 
         let auction_id = Address::generate(&env);
         let marketplace_id = Address::generate(&env);
@@ -1212,7 +1248,7 @@ mod real_dao {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                common::MIN_AUCTION_TIME_BUFFER,
                 payment.clone(),
                 manager.clone(),
                 hash.clone(),
@@ -1244,9 +1280,11 @@ mod real_dao {
             ),
         );
 
-        // The modules report the all-zero hash; launch_dao requires it registered.
+        // The modules run the native hash; launch_dao requires it registered.
+        // As `ClaimMinter`: `recover_claims` upgrades only to that name, and
+        // an approved path keeps the name of the code it starts from.
         client.register_implementation(
-            &String::from_str(&env, "Mock"),
+            &String::from_str(&env, "ClaimMinter"),
             &String::from_str(&env, "0.1.0"),
             &hash,
         );
@@ -1274,6 +1312,12 @@ mod real_dao {
                 &ManagerKey::PendingDao(addresses.token.clone()),
                 &pending,
             );
+            // The ClaimMinter runs the code the platform deploys now, as
+            // `set_current_implementations` records it (`open_assurance`
+            // checks it).
+            env.storage()
+                .instance()
+                .set(&common::ns(&env, ManagerKey::CurrentClaimsWasm), &hash);
         });
 
         RealDao {
@@ -1683,7 +1727,16 @@ mod real_dao {
         );
         assert_eq!(
             dao.marketplace
-                .try_open_pool(&100, &dao.payment, &10_000, &1, &1, &1, &60)
+                .try_open_pool(
+                    &100,
+                    &dao.payment,
+                    &10_000,
+                    &1,
+                    &1,
+                    &1,
+                    &60,
+                    &common::gate::SaleGate::Open
+                )
                 .err()
                 .unwrap()
                 .unwrap(),
@@ -1824,7 +1877,12 @@ mod real_dao {
         register_stub_implementations(&env, &client);
         let deployer = Address::generate(&env);
 
-        for (nonce, bad) in [(0u64, u64::MAX), (1, 86_401), (2, 0)] {
+        for (nonce, bad) in [
+            (0u64, u64::MAX),
+            (1, common::MAX_AUCTION_TIME_BUFFER + 1),
+            (2, 0),
+            (4, common::MIN_AUCTION_TIME_BUFFER - 1),
+        ] {
             let mut p = dao_params(&env, &deployer, nonce);
             let mut auction = auction_spec(&mut p);
             auction.time_buffer = bad;
@@ -1834,10 +1892,35 @@ mod real_dao {
                 ManagerError::InvalidTimeBuffer
             );
         }
-        let mut ok = dao_params(&env, &deployer, 3);
-        let mut auction = auction_spec(&mut ok);
-        auction.time_buffer = 86_400;
-        set_auction_spec(&mut ok, auction);
+        for (nonce, good) in [
+            (3u64, common::MAX_AUCTION_TIME_BUFFER),
+            (5, common::MIN_AUCTION_TIME_BUFFER),
+        ] {
+            let mut ok = dao_params(&env, &deployer, nonce);
+            let mut auction = auction_spec(&mut ok);
+            auction.time_buffer = good;
+            set_auction_spec(&mut ok, auction);
+            client.create_dao(&ok);
+        }
+    }
+
+    /// A quorum above 50% would let members who never vote block every
+    /// proposal, including the one that lowers it.
+    #[test]
+    fn create_dao_caps_quorum_at_half_the_voting_supply() {
+        let (env, client, _admin) = setup();
+        register_stub_implementations(&env, &client);
+        let deployer = Address::generate(&env);
+        for (nonce, bad) in [(0u64, common::MAX_QUORUM_BPS + 1), (1, 10_000)] {
+            let mut p = dao_params(&env, &deployer, nonce);
+            p.initial_config.governance.quorum_bps = bad;
+            assert_eq!(
+                client.try_create_dao(&p),
+                Err(Ok(ManagerError::InvalidQuorumBps))
+            );
+        }
+        let mut ok = dao_params(&env, &deployer, 2);
+        ok.initial_config.governance.quorum_bps = common::MAX_QUORUM_BPS;
         client.create_dao(&ok);
     }
 
@@ -1845,7 +1928,10 @@ mod real_dao {
     #[test]
     fn launch_dao_rejects_payment_asset_changed_during_setup() {
         let dao = build();
-        let other = Address::generate(&dao.env);
+        let other = dao
+            .env
+            .register_stellar_asset_contract_v2(Address::generate(&dao.env))
+            .address();
 
         // launch_admin swaps the auction payment token in setup.
         dao.auction.set_payment_token(&other);
@@ -2249,6 +2335,131 @@ mod real_dao {
         assert_eq!(recorded.deadline, now + 10 * DAY);
     }
 
+    fn drive_list(env: &Env) -> crate::storage::AssuranceListParams {
+        let now = env.ledger().timestamp();
+        crate::storage::AssuranceListParams {
+            root: BytesN::from_array(env, &[1; 32]),
+            tree_uri: String::from_str(env, "ipfs://bafytree"),
+            price: 10,
+            expires_at: now + 30 * DAY,
+            total: 2,
+            threshold_claimers: 2,
+            deadline: now + 10 * DAY,
+        }
+    }
+
+    /// The ClaimMinter holds members' payments, so a drive opens only on the
+    /// ClaimMinter code the platform deploys now. Code the launch admin
+    /// installed in Setup, registered and approved but neither current nor
+    /// announced, is refused, and nothing changes.
+    #[test]
+    fn open_assurance_refuses_claim_minter_code_that_is_not_current() {
+        use common::testutils::empty_wasm;
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let other = empty_wasm(env);
+        dao.client.register_implementation(
+            &String::from_str(env, "ClaimMinter"),
+            &String::from_str(env, "0.0.9"),
+            &other,
+        );
+        dao.client.approve_upgrade(&native_hash(env), &other);
+        // The launch admin's own Setup upgrade, which the registry allows.
+        dao.claims.upgrade(&native_hash(env), &other);
+        assert_eq!(
+            dao.claims.address.executable(),
+            Some(soroban_sdk::Executable::Wasm(other.clone()))
+        );
+        assert_eq!(
+            dao.client
+                .try_open_assurance(token, &drive_list(env), &cfg(env, true, true)),
+            Err(Ok(ManagerError::DriveCodeNotAllowed))
+        );
+        // Nothing changed: no drive, no slug, the launch admin still holds it.
+        assert!(dao.client.get_assurance(token).is_none());
+        assert_eq!(dao.token.admin(), dao.launch_admin);
+        // Announcing that code as the latest ClaimMinter starts its notice;
+        // until the notice has passed the drive still cannot open on it.
+        env.as_contract(&dao.client.address, || {
+            crate::storage::set_persistent(
+                env,
+                &ManagerKey::LatestImplementation(String::from_str(env, "ClaimMinter")),
+                &common::upgrade::LatestPointer {
+                    wasm_hash: other.clone(),
+                    set_ledger: env.ledger().sequence() as u64,
+                },
+            );
+        });
+        env.ledger()
+            .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY - 1);
+        assert_eq!(
+            dao.client
+                .try_open_assurance(token, &drive_list(env), &cfg(env, true, true)),
+            Err(Ok(ManagerError::DriveCodeNotAllowed))
+        );
+    }
+
+    /// Code announced as the latest ClaimMinter at least a notice ago opens a
+    /// drive even when it is not yet what `create_dao` deploys.
+    #[test]
+    fn open_assurance_accepts_the_latest_claim_minter_once_its_notice_has_passed() {
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        env.as_contract(&dao.client.address, || {
+            env.storage().instance().set(
+                &common::ns(env, ManagerKey::CurrentClaimsWasm),
+                &BytesN::from_array(env, &[9; 32]),
+            );
+            crate::storage::set_persistent(
+                env,
+                &ManagerKey::LatestImplementation(String::from_str(env, "ClaimMinter")),
+                &common::upgrade::LatestPointer {
+                    wasm_hash: native_hash(env),
+                    set_ledger: env.ledger().sequence() as u64,
+                },
+            );
+        });
+        assert_eq!(
+            dao.client
+                .try_open_assurance(token, &drive_list(env), &cfg(env, true, true)),
+            Err(Ok(ManagerError::DriveCodeNotAllowed))
+        );
+        env.ledger()
+            .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY);
+        drive(&dao, cfg(env, true, true));
+        assert_eq!(
+            dao.client.get_assurance(token).unwrap().claim_minter,
+            dao.claims.address
+        );
+    }
+
+    /// Register `to` under the running ClaimMinter's name, approve the path
+    /// from the native code, and announce `to` as latest: everything a
+    /// recovery needs except the notice.
+    fn announce_recovery(dao: &RealDao, to: &BytesN<32>) -> BytesN<32> {
+        let env = &dao.env;
+        let from = native_hash(env);
+        dao.client.register_implementation(
+            &String::from_str(env, "ClaimMinter"),
+            &String::from_str(env, "0.2.0"),
+            to,
+        );
+        dao.client.approve_upgrade(&from, to);
+        dao.client
+            .set_latest_implementation(&String::from_str(env, "ClaimMinter"), to);
+        from
+    }
+
+    /// Move the ledger on by `ledgers` and the clock to `timestamp`.
+    fn move_to(env: &Env, ledgers: u32, timestamp: u64) {
+        env.ledger().with_mut(|l| {
+            l.sequence_number += ledgers;
+            l.timestamp = timestamp;
+        });
+    }
+
     #[test]
     fn recover_claims_waits_for_a_failed_drive_and_needs_the_launch_admin() {
         use common::testutils::empty_wasm;
@@ -2256,14 +2467,9 @@ mod real_dao {
         let env = &dao.env;
         let token = &dao.addresses.token;
         let ((alice, pa), (bob, pb)) = drive(&dao, cfg(env, true, true));
-        let from = BytesN::from_array(env, &[0u8; 32]);
+        let deadline = dao.client.get_assurance(token).unwrap().deadline;
         let to = empty_wasm(env);
-        dao.client.register_implementation(
-            &String::from_str(env, "Mock"),
-            &String::from_str(env, "0.2.0"),
-            &to,
-        );
-        dao.client.approve_upgrade(&from, &to);
+        let from = announce_recovery(&dao, &to);
         // Neither while Open...
         assert_eq!(
             dao.client.try_recover_claims(token, &from, &to),
@@ -2280,8 +2486,11 @@ mod real_dao {
             dao.client.try_recover_claims(token, &from, &to),
             Err(Ok(ManagerError::AssuranceNotFailed))
         );
-        env.ledger()
-            .set_timestamp(env.ledger().timestamp() + 10 * DAY + 1);
+        move_to(
+            env,
+            recovery_notice_ledgers(),
+            deadline + recovery_window_seconds() + 1,
+        );
         let stranger = Address::generate(env);
         env.mock_auths(&[MockAuth {
             address: &stranger,
@@ -2295,6 +2504,394 @@ mod real_dao {
         assert!(dao.client.try_recover_claims(token, &from, &to).is_err());
         env.mock_all_auths();
         dao.client.recover_claims(token, &from, &to);
+        env.as_contract(&dao.claims.address, || {
+            assert_eq!(common::upgrade::current_hash(env), to);
+        });
+    }
+
+    /// A recovery target announced well before the deadline still waits the
+    /// whole notice after the drive fails, and members refund in that time
+    /// from the code they paid into.
+    #[test]
+    fn recovery_waits_out_the_notice_after_the_deadline_so_members_refund_first() {
+        use common::testutils::empty_wasm;
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let ((alice, pa), _) = drive(&dao, cfg(env, true, true));
+        dao.claims.claim(&0, &alice, &1, &1, &pa, &10);
+        let deadline = dao.client.get_assurance(token).unwrap().deadline;
+        let to = empty_wasm(env);
+        let from = announce_recovery(&dao, &to);
+
+        // The notice since the approval and announcement passes before the
+        // deadline; the drive then fails.
+        move_to(env, recovery_notice_ledgers(), deadline + 1);
+        assert_eq!(
+            dao.claims.assurance_state(&0),
+            common::modules::AssuranceState::Failed
+        );
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        // Members take their refunds during the notice.
+        let pay = soroban_sdk::token::TokenClient::new(env, &dao.payment);
+        assert_eq!(dao.claims.refund(&0, &alice), 10);
+        assert_eq!(pay.balance(&alice), 100);
+        // Still refused on the notice's last second...
+        move_to(env, 0, deadline + recovery_window_seconds());
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        // ...and applied after it.
+        move_to(env, 1, deadline + recovery_window_seconds() + 1);
+        dao.client.recover_claims(token, &from, &to);
+        env.as_contract(&dao.claims.address, || {
+            assert_eq!(common::upgrade::current_hash(env), to);
+        });
+    }
+
+    /// A drive opens only while every contract runs registered, active code:
+    /// members' money must not go into code the platform revoked.
+    #[test]
+    fn open_assurance_checks_the_code_every_contract_runs() {
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        dao.client.revoke_implementation(&native_hash(env));
+        let now = env.ledger().timestamp();
+        let list = crate::storage::AssuranceListParams {
+            root: BytesN::from_array(env, &[1u8; 32]),
+            tree_uri: String::from_str(env, "ipfs://bafytree"),
+            price: 10,
+            expires_at: now + 30 * DAY,
+            total: 2,
+            threshold_claimers: 2,
+            deadline: now + 10 * DAY,
+        };
+        assert_eq!(
+            dao.client
+                .try_open_assurance(token, &list, &cfg(env, true, true)),
+            Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation))
+        );
+        assert!(dao.client.get_assurance(token).is_none());
+        assert_eq!(dao.token.admin(), dao.launch_admin);
+    }
+
+    /// Lowering the upgrade notice long before the deadline does not shorten
+    /// the time members have to take their refunds.
+    #[test]
+    fn a_lowered_notice_still_leaves_members_the_refund_floor() {
+        use common::testutils::empty_wasm;
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let ((alice, pa), _) = drive(&dao, cfg(env, true, true));
+        dao.claims.claim(&0, &alice, &1, &1, &pa, &10);
+        let deadline = dao.client.get_assurance(token).unwrap().deadline;
+        let to = empty_wasm(env);
+        let from = announce_recovery(&dao, &to);
+        // The notice drops to nothing once the notice in force has passed,
+        // all before the deadline.
+        dao.client.set_upgrade_delay(&0);
+        move_to(env, TEST_UPGRADE_DELAY, deadline + 1);
+        assert_eq!(dao.client.upgrade_delay(), 0);
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        move_to(env, 0, deadline + crate::MIN_RECOVERY_REFUND_WINDOW);
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        assert_eq!(dao.claims.refund(&0, &alice), 10);
+        // The notice since the announcement has the same floor in ledgers.
+        move_to(
+            env,
+            crate::MIN_RECOVERY_NOTICE_LEDGERS - TEST_UPGRADE_DELAY - 1,
+            deadline + crate::MIN_RECOVERY_REFUND_WINDOW + 1,
+        );
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        move_to(env, 1, env.ledger().timestamp());
+        dao.client.recover_claims(token, &from, &to);
+
+        // A second target right after the first still waits the floor, with
+        // the notice at zero and the deadline long past: members refund with
+        // the first recovery's code in that time.
+        let next = BytesN::from_array(env, &[5u8; 32]);
+        dao.client.register_implementation(
+            &String::from_str(env, "ClaimMinter"),
+            &String::from_str(env, "0.3.0"),
+            &next,
+        );
+        dao.client.approve_upgrade(&to, &next);
+        dao.client
+            .set_latest_implementation(&String::from_str(env, "ClaimMinter"), &next);
+        assert_eq!(
+            dao.client.try_recover_claims(token, &to, &next),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+    }
+
+    /// A target registered after the drive failed applies only once it is
+    /// the announced latest and the notice has passed since the approval and
+    /// the announcement.
+    #[test]
+    fn a_newly_registered_recovery_target_waits_for_its_announcement_and_notice() {
+        use common::testutils::empty_wasm;
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        drive(&dao, cfg(env, true, true));
+        let deadline = dao.client.get_assurance(token).unwrap().deadline;
+        // Long after the failure, so only the approval and announcement count.
+        move_to(env, 0, deadline + recovery_window_seconds() + 1);
+
+        let name = String::from_str(env, "ClaimMinter");
+        let from = native_hash(env);
+        let to = empty_wasm(env);
+        dao.client
+            .register_implementation(&name, &String::from_str(env, "0.2.0"), &to);
+        dao.client.approve_upgrade(&from, &to);
+        // The announcement comes later than the approval; the notice counts
+        // from the later of the two.
+        move_to(env, 500, env.ledger().timestamp());
+        // Approved but never announced as latest.
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeNotLatest))
+        );
+        // Another hash announced as latest: still not this one.
+        dao.client.set_latest_implementation(&name, &from);
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeNotLatest))
+        );
+        dao.client.set_latest_implementation(&name, &to);
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        move_to(env, recovery_notice_ledgers() - 1, env.ledger().timestamp());
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        move_to(env, 1, env.ledger().timestamp());
+        dao.client.recover_claims(token, &from, &to);
+        env.as_contract(&dao.claims.address, || {
+            assert_eq!(common::upgrade::current_hash(env), to);
+        });
+    }
+
+    /// Give the pending DAO a Governor voting through `source`, as
+    /// `create_dao` would have built it for that vote source (a fresh
+    /// contract: a Governor's vote source is fixed at construction).
+    fn govern_with(dao: &RealDao, source: &Address) {
+        let env = &dao.env;
+        let governor = env.register(
+            governor::DaoGovernorContract,
+            (
+                dao.launch_admin.clone(),
+                source.clone(),
+                dao.addresses.treasury.clone(),
+                300_u32,
+                300_u32,
+                300_u32,
+                1_u128,
+                1_000_u32,
+                dao.client.address.clone(),
+                native_hash(env),
+            ),
+        );
+        let mut pending = dao.client.get_pending_dao(&dao.addresses.token).unwrap();
+        pending.addresses.governor = governor;
+        env.as_contract(&dao.client.address, || {
+            crate::storage::set_persistent(
+                env,
+                &ManagerKey::PendingDao(dao.addresses.token.clone()),
+                &pending,
+            );
+        });
+    }
+
+    /// The drive's freeze would make these launch checks unfixable, so
+    /// `open_assurance` runs them first and nothing changes on a refusal.
+    /// The supply checks are left to the launch: an NQG adapter with no
+    /// power yet still opens a drive.
+    #[test]
+    fn open_assurance_runs_the_launch_checks_the_freeze_would_make_unfixable() {
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let launch = cfg(env, true, true);
+        let refused = |expected: ManagerError| {
+            assert_eq!(
+                dao.client
+                    .try_open_assurance(token, &drive_list(env), &launch),
+                Err(Ok(expected))
+            );
+            assert!(dao.client.get_assurance(token).is_none());
+            assert!(dao.client.get_slug(token).is_none());
+            assert_eq!(dao.token.admin(), dao.launch_admin);
+        };
+
+        // A payment asset changed in Setup.
+        let other = env
+            .register_stellar_asset_contract_v2(Address::generate(env))
+            .address();
+        dao.auction.set_payment_token(&other);
+        refused(ManagerError::PaymentAssetMismatch);
+        dao.auction.set_payment_token(&dao.payment);
+
+        // A vote source the admin never approved.
+        let unapproved = super::mock_adapter(env);
+        govern_with(&dao, &unapproved.address);
+        refused(ManagerError::VoteSourceNotApproved);
+
+        // A source that gates by membership while the Token's transfers are
+        // unlocked.
+        let (gated, _) = super::nqg_adapter(env, token, &dao.addresses.treasury);
+        dao.client
+            .approve_vote_source(&gated.address, &true, &String::from_str(env, "NQG"));
+        govern_with(&dao, &gated.address);
+        refused(ManagerError::VoteSourceNeedsLockedToken);
+
+        // Locked: the drive opens, although the adapter has no power until
+        // its first epoch is synced.
+        dao.token.set_transfers_locked(&true);
+        assert_eq!(
+            common::clients::VoteSourceClient::new(env, &gated.address).get_total_supply(),
+            0
+        );
+        // The test host's shadow budget (auth recording) is cumulative over
+        // this test's calls.
+        env.cost_estimate().budget().reset_unlimited();
+        drive(&dao, launch.clone());
+        assert_eq!(
+            dao.client.get_assurance(token).unwrap().claim_minter,
+            dao.claims.address
+        );
+    }
+
+    /// A DAO voting through an NQG adapter with no power yet opens a drive
+    /// only when its deadline is later than now plus the adapter's
+    /// `activation_delay`: scores staged now could not activate sooner, and
+    /// launch needs voting power. A refusal changes nothing.
+    #[test]
+    fn open_assurance_refuses_an_nqg_drive_shorter_than_the_activation_delay() {
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let launch = cfg(env, true, true);
+        let (gated, _) = super::nqg_adapter(env, token, &dao.addresses.treasury);
+        dao.client
+            .approve_vote_source(&gated.address, &true, &String::from_str(env, "NQG"));
+        govern_with(&dao, &gated.address);
+        dao.token.set_transfers_locked(&true);
+        let delay = gated.config().activation_delay;
+        assert_eq!(delay, common::MIN_NQG_ACTIVATION_DELAY);
+        let now = env.ledger().timestamp();
+        let list = |deadline: u64| crate::storage::AssuranceListParams {
+            deadline,
+            ..drive_list(env)
+        };
+        // The test host's shadow budget (auth recording) is cumulative.
+        for short in [now + DAY / 2, now + delay, now + delay + DAY] {
+            env.cost_estimate().budget().reset_unlimited();
+            assert_eq!(
+                dao.client.try_open_assurance(token, &list(short), &launch),
+                Err(Ok(ManagerError::NqgDriveTooShort))
+            );
+            assert!(dao.client.get_assurance(token).is_none());
+            assert!(dao.client.get_slug(token).is_none());
+            assert_eq!(dao.token.admin(), dao.launch_admin);
+        }
+        // One second past the delay plus a day's margin is enough.
+        dao.metadata.add_properties(
+            &vec![env, String::from_str(env, "Background")],
+            &vec![
+                env,
+                metadata::ItemParam {
+                    property_id: 0,
+                    name: String::from_str(env, "Blue"),
+                    is_new_property: true,
+                },
+            ],
+            &metadata::IpfsGroup {
+                base_uri: String::from_str(env, "ipfs://art/"),
+                extension: String::from_str(env, ".png"),
+            },
+        );
+        env.cost_estimate().budget().reset_unlimited();
+        dao.client
+            .open_assurance(token, &list(now + delay + DAY + 1), &launch);
+        assert_eq!(
+            dao.client.get_assurance(token).unwrap().deadline,
+            now + delay + DAY + 1
+        );
+    }
+
+    /// A revoked approval stops a recovery; approving the path again
+    /// restarts the notice from the new approval. A recovery that applies
+    /// emits `ClaimsRecovered`.
+    #[test]
+    fn a_revoked_recovery_approval_refuses_and_a_new_one_restarts_the_notice() {
+        use common::testutils::empty_wasm;
+        use soroban_sdk::testutils::Events as _;
+        use soroban_sdk::Event as _;
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        drive(&dao, cfg(env, true, true));
+        let deadline = dao.client.get_assurance(token).unwrap().deadline;
+        let to = empty_wasm(env);
+        let from = announce_recovery(&dao, &to);
+        let half = recovery_notice_ledgers() / 2;
+
+        // The drive has failed and the refund time has passed.
+        move_to(env, half, deadline + recovery_window_seconds() + 1);
+        dao.client.revoke_upgrade(&from, &to);
+        assert!(!dao.client.is_upgrade_approved(&from, &to));
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::InvalidUpgradePath))
+        );
+
+        // Approved again: the notice counts from the new approval, so the
+        // ledger at which the first approval's notice ends is too early.
+        let again = env.ledger().sequence();
+        dao.client.approve_upgrade(&from, &to);
+        assert_eq!(
+            dao.client.upgrade_approved_ledger(&from, &to),
+            Some(again as u64)
+        );
+        move_to(
+            env,
+            recovery_notice_ledgers() - half,
+            env.ledger().timestamp(),
+        );
+        assert_eq!(
+            dao.client.try_recover_claims(token, &from, &to),
+            Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+        );
+        move_to(env, half, env.ledger().timestamp());
+        dao.client.recover_claims(token, &from, &to);
+        assert!(env.events().all().events().contains(
+            &crate::events::ClaimsRecovered {
+                token_address: token.clone(),
+                claim_minter: dao.claims.address.clone(),
+                from_hash: from.clone(),
+                to_hash: to.clone(),
+            }
+            .to_xdr(env, &dao.client.address)
+        ));
         env.as_contract(&dao.claims.address, || {
             assert_eq!(common::upgrade::current_hash(env), to);
         });
@@ -2369,6 +2966,56 @@ fn create_dao_emits_dao_created_with_module_wasm_hashes() {
     assert!(emitted.events().contains(&expected));
 }
 
+/// `revoke_upgrade` × a DAO module's `upgrade`: once the Manager withdraws
+/// the approval of a path, a module on that path is refused
+/// (`UpgradeNotApproved`) and keeps its code; approving it again re-opens it.
+#[test]
+fn a_revoked_path_refuses_a_module_upgrade() {
+    use common::testutils::empty_wasm;
+    use common::CommonError;
+    use marketplace::MarketplaceContractClient;
+
+    let (env, client, _admin) = setup();
+    let name = String::from_str(&env, "Marketplace");
+    let b = BytesN::from_array(&env, &[0xB; 32]);
+    let c = empty_wasm(&env);
+    client.register_implementation(&name, &String::from_str(&env, "0.2.0"), &b);
+    client.register_implementation(&name, &String::from_str(&env, "0.3.0"), &c);
+    let id = env.register(
+        marketplace::MarketplaceContract,
+        (
+            Address::generate(&env),
+            Address::generate(&env),
+            Address::generate(&env),
+            env.register_stellar_asset_contract_v2(Address::generate(&env))
+                .address(),
+            client.address.clone(),
+            b.clone(),
+            250u32,
+        ),
+    );
+    let m = MarketplaceContractClient::new(&env, &id);
+
+    client.approve_upgrade(&b, &c);
+    client.revoke_upgrade(&b, &c);
+    assert!(!client.is_upgrade_approved(&b, &c));
+    assert_eq!(
+        m.try_upgrade(&b, &c).err().unwrap().unwrap(),
+        CommonError::UpgradeNotApproved.into()
+    );
+    env.as_contract(&id, || {
+        assert_eq!(common::upgrade::current_hash(&env), b);
+    });
+    assert_eq!(m.version(), String::from_str(&env, "0.2.0"));
+
+    // Approved again, the same path works.
+    client.approve_upgrade(&b, &c);
+    m.upgrade(&b, &c);
+    env.as_contract(&id, || {
+        assert_eq!(common::upgrade::current_hash(&env), c);
+    });
+}
+
 /// Module on a REVOKED hash can still migrate to an approved active hash, and
 /// still answers `version()`; a revoked TARGET is rejected by the module.
 #[test]
@@ -2393,7 +3040,8 @@ fn module_on_revoked_hash_migrates_away_and_keeps_its_version() {
                 Address::generate(&env),
                 Address::generate(&env),
                 Address::generate(&env),
-                Address::generate(&env),
+                env.register_stellar_asset_contract_v2(Address::generate(&env))
+                    .address(),
                 client.address.clone(),
                 b.clone(),
                 250u32,
@@ -2530,6 +3178,31 @@ mod admin_auth {
     }
 
     #[test]
+    fn revoke_upgrade_requires_admin_auth() {
+        let (env, client, admin) = setup();
+        let name = String::from_str(&env, "Token");
+        let v = String::from_str(&env, "1");
+        let (from, to) = (h(&env, 1), h(&env, 2));
+        client.register_implementation(&name, &v, &from);
+        client.register_implementation(&name, &v, &to);
+        client.approve_upgrade(&from, &to);
+        check(
+            &env,
+            &client,
+            &admin,
+            "revoke_upgrade",
+            (from.clone(), to.clone()).into_val(&env),
+            || {
+                client
+                    .try_revoke_upgrade(&from, &to)
+                    .map(|_| ())
+                    .map_err(|_| ())
+            },
+        );
+        assert!(!client.is_upgrade_approved(&from, &to));
+    }
+
+    #[test]
     fn revoke_implementation_requires_admin_auth() {
         let (env, client, admin) = setup();
         let hash = h(&env, 1);
@@ -2630,8 +3303,6 @@ mod launch_revocation {
     use super::*;
     use crate::error::ManagerError;
 
-    const HASH: u8 = 0;
-
     struct Mocks {
         token: Address,
         all: [Address; 6],
@@ -2700,72 +3371,84 @@ mod launch_revocation {
         hash
     }
 
+    /// Have every mock report `hash` from its own `wasm_hash()`.
+    fn report(env: &Env, m: &Mocks, hash: &BytesN<32>) {
+        for module in &m.all {
+            env.as_contract(module, || env.storage().instance().set(&2u32, hash));
+        }
+    }
+
+    /// Run `contract` on `hash` without touching its storage, so its own
+    /// `wasm_hash()` no longer matches its code. `native_hash` swaps a mock
+    /// back to its native code.
+    fn swap_code(env: &Env, contract: &Address, hash: &BytesN<32>) {
+        env.as_contract(contract, || {
+            env.deployer().update_current_contract_wasm(hash.clone())
+        });
+    }
+
     #[test]
-    fn launch_rejects_revoked_hash_then_succeeds_after_upgrade_to_approved_hash() {
+    fn launch_checks_the_code_the_host_runs_not_the_hash_a_contract_reports() {
         let (env, client, _admin) = setup();
-        let old = register(&env, &client, HASH);
-        let new = register(&env, &client, 9);
+        let native = register_native_hash(&env, &client);
+        let reported = register(&env, &client, 9);
         let m = seed(&env, &client);
         let _ = &m.launch_admin;
-
-        client.revoke_implementation(&old);
-        let r = client.try_launch_dao(&m.token, &cfg(&env));
+        // Every contract reports a registered, active hash, but the code they
+        // run is revoked: launch is refused and nothing launches.
+        report(&env, &m, &reported);
+        client.revoke_implementation(&native);
         assert_eq!(
-            r.err().unwrap().unwrap(),
-            ManagerError::PendingDaoUsesRevokedImplementation
+            client.try_launch_dao(&m.token, &cfg(&env)),
+            Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation))
         );
-        // Nothing launched: the pending record is intact.
         assert!(client.get_pending_dao(&m.token).is_some());
 
-        // Upgrading only the token is not enough: every module ran the revoked hash.
-        env.as_contract(&m.token, || {
-            env.storage().instance().set(&2u32, &new);
-        });
-        assert_eq!(
-            client
-                .try_launch_dao(&m.token, &cfg(&env))
-                .err()
-                .unwrap()
-                .unwrap(),
-            ManagerError::PendingDaoUsesRevokedImplementation
-        );
-        // Pre-launch upgrade of every module to a non-revoked approved hash.
-        for module in &m.all {
-            env.as_contract(module, || {
-                env.storage().instance().set(&2u32, &new);
-            });
-        }
+        // The reverse: active code launches whatever the contracts report.
+        let (env, client, _admin) = setup();
+        register_native_hash(&env, &client);
+        let m = seed(&env, &client);
+        report(&env, &m, &BytesN::from_array(&env, &[77u8; 32]));
         client.launch_dao(&m.token, &cfg(&env));
         assert!(client.get_pending_dao(&m.token).is_none());
     }
 
     #[test]
-    fn launch_rejects_each_module_on_revoked_or_unregistered_hash() {
+    fn launch_rejects_each_contract_on_revoked_or_unregistered_code() {
         for i in 0..6 {
             let (env, client, _admin) = setup();
-            let old = register(&env, &client, HASH);
+            let native = register_native_hash(&env, &client);
             let m = seed(&env, &client);
-            // Unregistered current hash on module i.
-            env.as_contract(&m.all[i], || {
-                env.storage()
-                    .instance()
-                    .set(&2u32, &BytesN::from_array(&env, &[77u8; 32]));
-            });
-            let r = client.try_launch_dao(&m.token, &cfg(&env));
+            report(&env, &m, &native);
+            // Unregistered code on contract i, checked before any call into it.
+            let other = env.deployer().upload_contract_wasm(stub_wasm(
+                &env,
+                "swapped",
+                0,
+                ("initialize", 0),
+            ));
+            swap_code(&env, &m.all[i], &other);
             assert_eq!(
-                r.err().unwrap().unwrap(),
-                ManagerError::PendingDaoUsesRevokedImplementation
+                client.try_launch_dao(&m.token, &cfg(&env)),
+                Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation)),
+                "contract {i} on unregistered code"
             );
-            // Restoring it to the registered hash allows launch; revoking blocks it again.
-            env.as_contract(&m.all[i], || {
-                env.storage().instance().set(&2u32, &old);
-            });
-            client.revoke_implementation(&old);
-            let r = client.try_launch_dao(&m.token, &cfg(&env));
+            // Registered, then revoked: still refused.
+            client.register_implementation(
+                &String::from_str(&env, "Token"),
+                &String::from_str(&env, "2"),
+                &other,
+            );
+            client.revoke_implementation(&other);
             assert_eq!(
-                r.err().unwrap().unwrap(),
-                ManagerError::PendingDaoUsesRevokedImplementation
+                client.try_launch_dao(&m.token, &cfg(&env)),
+                Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation)),
+                "contract {i} on revoked code"
             );
+            // Back on registered, active code: the launch goes through.
+            swap_code(&env, &m.all[i], &native);
+            client.launch_dao(&m.token, &cfg(&env));
+            assert!(client.get_pending_dao(&m.token).is_none());
         }
     }
 }
@@ -2784,15 +3467,8 @@ fn params_with_slug(env: &Env, nonce: u64, slug: &str) -> DaoCreationParams {
 /// Seed a pending DAO backed by mock modules (so `launch_dao` completes)
 /// that requests `slug`. Returns its token address.
 fn seed_mock_pending(env: &Env, client: &ManagerContractClient, slug: &str) -> Address {
-    // Mocks report the all-zero hash, which launch_dao requires registered.
-    let zero = BytesN::from_array(env, &[0u8; 32]);
-    if client.get_implementation(&zero).is_none() {
-        client.register_implementation(
-            &String::from_str(env, "Mock"),
-            &String::from_str(env, "1"),
-            &zero,
-        );
-    }
+    // Mocks run the native hash, which launch_dao requires registered.
+    register_native_hash(env, client);
     let launch_admin = Address::generate(env);
     let token = env.register(MockModule, ());
     env.as_contract(&token, || {
@@ -3343,7 +4019,7 @@ fn manager_upgrade_waits_out_its_notice() {
 
 fn claims_spec(env: &Env) -> ModuleSpec {
     ModuleSpec::Claims(crate::storage::ClaimsConfig {
-        payment_asset: Address::generate(env),
+        payment_asset: test_asset(env),
     })
 }
 
@@ -3521,10 +4197,10 @@ fn a_lying_claim_minter_is_still_recovered_after_the_deadline() {
             },
         );
     });
-    let from = BytesN::from_array(&env, &[0u8; 32]);
+    let from = native_hash(&env);
     let to = BytesN::from_array(&env, &[9u8; 32]);
     client.register_implementation(
-        &String::from_str(&env, "Mock"),
+        &String::from_str(&env, "ClaimMinter"),
         &String::from_str(&env, "2"),
         &to,
     );
@@ -3551,11 +4227,29 @@ fn a_lying_claim_minter_is_still_recovered_after_the_deadline() {
         client.try_recover_claims(&token, &from, &BytesN::from_array(&env, &[8u8; 32])),
         Err(Ok(crate::ManagerError::InvalidUpgradePath))
     );
+    // The approved target applies once announced and its notice has passed.
+    client.set_latest_implementation(&String::from_str(&env, "ClaimMinter"), &to);
+    env.ledger().with_mut(|l| {
+        l.sequence_number += recovery_notice_ledgers();
+        l.timestamp = 2_000 + recovery_window_seconds() + 1;
+    });
     client.recover_claims(&token, &from, &to);
     assert_eq!(
         lying_client.recovered(),
         Some((to, String::from_str(&env, "2")))
     );
+}
+
+/// The refund time `recover_claims` measures from the drive's deadline, in
+/// seconds: the notice in seconds, never less than the floor.
+fn recovery_window_seconds() -> u64 {
+    (TEST_UPGRADE_DELAY as u64 * crate::SECONDS_PER_LEDGER).max(crate::MIN_RECOVERY_REFUND_WINDOW)
+}
+
+/// The notice, in ledgers, a recovery target waits after its approval and
+/// announcement: the notice, never less than the floor.
+fn recovery_notice_ledgers() -> u32 {
+    TEST_UPGRADE_DELAY.max(crate::MIN_RECOVERY_NOTICE_LEDGERS)
 }
 
 #[test]
@@ -3672,7 +4366,8 @@ fn create_dao_accepts_only_approved_vote_sources() {
     let adapter = mock_adapter(&env);
 
     let mut params = dao_params(&env, &deployer, 1);
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(adapter.address.clone());
     assert_eq!(
         client.try_create_dao(&params),
         Err(Ok(ManagerError::VoteSourceNotApproved))
@@ -3684,7 +4379,8 @@ fn create_dao_accepts_only_approved_vote_sources() {
     // Naming the DAO's own (predicted) token is token-weighted voting.
     let mut own = dao_params(&env, &deployer, 2);
     let predicted = client.predict_addresses(&deployer, &2);
-    own.initial_config.governance.vote_source = Some(predicted.token);
+    own.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(predicted.token);
     assert!(client.try_create_dao(&own).is_ok());
 }
 
@@ -3729,6 +4425,283 @@ fn launch_requires_an_approved_vote_source_with_votes() {
     client.launch_dao(&token, &launch_cfg(&env));
 }
 
+// A source gated by membership (the NQG adapter, nqg-compatibility.md §6)
+
+use nqg_votes::testutils::{NqgSourceMock, NqgSourceMockClient};
+use nqg_votes::{NqgVotes, NqgVotesClient};
+
+/// An NQG adapter gating by `token`, with the Treasury `admin`, the
+/// shortest activation delay, and a fresh NQG source at round 1.
+fn nqg_adapter(
+    env: &Env,
+    token: &Address,
+    admin: &Address,
+) -> (NqgVotesClient<'static>, NqgSourceMockClient<'static>) {
+    let nqg = env.register(NqgSourceMock, (Address::generate(env), 1u32));
+    let id = env.register(
+        NqgVotes,
+        (
+            &nqg,
+            token,
+            admin,
+            9u32,
+            common::MIN_NQG_ACTIVATION_DELAY,
+            String::from_str(env, "NQG votes"),
+        ),
+    );
+    (
+        NqgVotesClient::new(env, &id),
+        NqgSourceMockClient::new(env, &nqg),
+    )
+}
+
+#[test]
+fn create_dao_requires_a_gated_source_to_gate_by_its_locked_token() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let deployer = Address::generate(&env);
+    let name = String::from_str(&env, "NQG");
+    let predicted = client.predict_addresses(&deployer, &1);
+    let (adapter, _) = nqg_adapter(&env, &predicted.token, &predicted.treasury);
+    client.approve_vote_source(&adapter.address, &true, &name);
+
+    let mut params = dao_params(&env, &deployer, 1);
+    params.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(adapter.address.clone());
+    params.initial_config.token_settings.transfers_locked = false;
+    assert_eq!(
+        client.try_create_dao(&params),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+
+    // Gating some other token: refused even when this one is locked.
+    let (elsewhere, _) = nqg_adapter(&env, &Address::generate(&env), &predicted.treasury);
+    client.approve_vote_source(&elsewhere.address, &true, &name);
+    let mut wrong = params.clone();
+    wrong.initial_config.token_settings.transfers_locked = true;
+    wrong.initial_config.governance.vote_source =
+        crate::storage::VoteSource::Approved(elsewhere.address.clone());
+    assert_eq!(
+        client.try_create_dao(&wrong),
+        Err(Ok(ManagerError::VoteSourceWrongToken))
+    );
+
+    params.initial_config.token_settings.transfers_locked = true;
+    let created = client.create_dao(&params);
+    assert_eq!(created.token, predicted.token);
+}
+
+#[test]
+fn launch_rechecks_a_gated_sources_token_and_lock() {
+    let (env, client, _admin) = setup();
+    let name = String::from_str(&env, "NQG");
+    let token = seed_mock_pending(&env, &client, "nqg-dao");
+    let treasury = client.get_pending_dao(&token).unwrap().addresses.treasury;
+    let (adapter, nqg) = nqg_adapter(&env, &token, &treasury);
+    client.approve_vote_source(&adapter.address, &true, &name);
+    let token = {
+        // Point the seeded Governor at the adapter.
+        let pending = client.get_pending_dao(&token).unwrap();
+        env.as_contract(&pending.addresses.governor, || {
+            env.storage().instance().set(&3u32, &adapter.address);
+        });
+        token
+    };
+
+    // The Token's transfers were unlocked in Setup.
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+    env.as_contract(&token, || env.storage().instance().set(&4u32, &true));
+
+    // Locked, but no epoch yet: nobody could propose.
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::LaunchSupplyZero))
+    );
+
+    // Sync NQG round 1 into the first epoch, then launch.
+    let mut powers = soroban_sdk::Map::new(&env);
+    powers.set(
+        Address::generate(&env),
+        soroban_sdk::I256::from_i128(&env, 2_000_000_000_000_000_000),
+    );
+    nqg.set_voting_powers(&powers);
+    let epoch = adapter.open_epoch(&false);
+    adapter.stage(&epoch, &10);
+    {
+        use soroban_sdk::testutils::Ledger as _;
+        env.ledger()
+            .with_mut(|l| l.timestamp += common::MIN_NQG_ACTIVATION_DELAY + 1);
+    }
+    adapter.activate(&epoch);
+    client.launch_dao(&token, &launch_cfg(&env));
+}
+
+#[test]
+fn launch_refuses_a_gated_source_naming_another_token() {
+    let (env, client, _admin) = setup();
+    let (adapter, _) = nqg_adapter(&env, &Address::generate(&env), &Address::generate(&env));
+    client.approve_vote_source(&adapter.address, &true, &String::from_str(&env, "NQG"));
+    let token = seed_pending_with_source(&env, &client, "wrong-gate", &adapter.address);
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::VoteSourceWrongToken))
+    );
+}
+
+// NQG chosen at creation: the Manager deploys the adapter (VoteSource::Nqg)
+
+/// Register a stub `NqgVotes` implementation (six constructor arguments) and
+/// make it current; returns its hash.
+fn register_nqg_stub(env: &Env, client: &ManagerContractClient) -> BytesN<32> {
+    let hash =
+        env.deployer()
+            .upload_contract_wasm(stub_wasm(env, "NqgVotes", 6, ("initialize", 0)));
+    client.register_implementation(
+        &String::from_str(env, "NqgVotes"),
+        &String::from_str(env, "1"),
+        &hash,
+    );
+    hash
+}
+
+fn nqg_choice(env: &Env) -> crate::storage::VoteSource {
+    let nqg = env.register(NqgSourceMock, (Address::generate(env), 1u32));
+    crate::storage::VoteSource::Nqg(crate::storage::NqgVoteConfig {
+        source: nqg,
+        decimals: 9,
+        activation_delay: common::MIN_NQG_ACTIVATION_DELAY + 3 * 300,
+    })
+}
+
+#[test]
+fn set_current_nqg_votes_takes_only_an_active_nqg_votes_hash() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    assert_eq!(client.current_nqg_votes(), None);
+    let missing = BytesN::from_array(&env, &[7; 32]);
+    assert_eq!(
+        client.try_set_current_nqg_votes(&missing),
+        Err(Ok(ManagerError::ImplementationNotFound))
+    );
+    // A registered hash under another name.
+    let token = client.current_implementations().unwrap().token;
+    assert_eq!(
+        client.try_set_current_nqg_votes(&token),
+        Err(Ok(ManagerError::InvalidImplementationName))
+    );
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+    assert_eq!(client.current_nqg_votes(), Some(hash));
+}
+
+#[test]
+fn create_dao_with_nqg_deploys_the_adapter_at_its_predicted_address() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let deployer = Address::generate(&env);
+    let mut params = dao_params(&env, &deployer, 1);
+    params.initial_config.governance.vote_source = nqg_choice(&env);
+    params.initial_config.token_settings.transfers_locked = true;
+
+    // No NqgVotes implementation set yet.
+    assert_eq!(
+        client.try_create_dao(&params),
+        Err(Ok(ManagerError::CurrentImplementationsNotSet))
+    );
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+
+    let predicted = client.predict_vote_adapter(&deployer, &1);
+    client.create_dao(&params);
+    assert_eq!(
+        predicted.executable(),
+        Some(soroban_sdk::Executable::Wasm(hash.clone()))
+    );
+    // The NqgVotesDeployed event names the adapter and its source.
+    use soroban_sdk::testutils::Events as _;
+    let published = std::format!("{:?}", env.events().all());
+    assert!(
+        published.contains("nqg_votes_deployed"),
+        "NqgVotesDeployed emitted"
+    );
+
+    // Revoking the implementation stops new NQG DAOs.
+    client.revoke_implementation(&hash);
+    let mut again = dao_params(&env, &deployer, 2);
+    again.initial_config.governance.vote_source = nqg_choice(&env);
+    again.initial_config.token_settings.transfers_locked = true;
+    assert_eq!(
+        client.try_create_dao(&again),
+        Err(Ok(ManagerError::ImplementationNotFound))
+    );
+}
+
+#[test]
+fn create_dao_with_nqg_checks_the_token_and_the_config() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let hash = register_nqg_stub(&env, &client);
+    client.set_current_nqg_votes(&hash);
+    let deployer = Address::generate(&env);
+    let base = {
+        let mut p = dao_params(&env, &deployer, 1);
+        p.initial_config.governance.vote_source = nqg_choice(&env);
+        p.initial_config.token_settings.transfers_locked = true;
+        p
+    };
+    let with = |f: &dyn Fn(&mut crate::storage::NqgVoteConfig)| {
+        let mut p = base.clone();
+        if let crate::storage::VoteSource::Nqg(ref mut c) = p.initial_config.governance.vote_source
+        {
+            f(c);
+        }
+        p
+    };
+
+    let mut unlocked = base.clone();
+    unlocked.initial_config.token_settings.transfers_locked = false;
+    assert_eq!(
+        client.try_create_dao(&unlocked),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+    // `dao_params`' Governor cycle: voting delay, period and queue delay.
+    let cycle = 3 * 300;
+    for bad in [
+        with(&|c| c.decimals = 19),
+        with(&|c| c.activation_delay = common::MAX_NQG_ACTIVATION_DELAY + 1),
+        with(&|c| c.activation_delay = 0),
+        with(&|c| c.activation_delay = common::MIN_NQG_ACTIVATION_DELAY - 1),
+        // A day, but not a day more than the Governor's cycle.
+        with(&|c| c.activation_delay = common::MIN_NQG_ACTIVATION_DELAY),
+        with(&|c| c.activation_delay = common::MIN_NQG_ACTIVATION_DELAY + cycle - 1),
+        // A source that is not an NQG contract.
+        with(&|c| c.source = Address::generate(&env)),
+    ] {
+        assert_eq!(
+            client.try_create_dao(&bad),
+            Err(Ok(ManagerError::InvalidNqgConfig))
+        );
+    }
+    // A longer Governor cycle needs a longer delay: ten days of voting.
+    let mut slow = base.clone();
+    slow.nonce = 2;
+    slow.initial_config.slug = slug_for_nonce(&env, 2);
+    slow.initial_config.governance.voting_period = 10 * 86_400;
+    assert_eq!(
+        client.try_create_dao(&slow),
+        Err(Ok(ManagerError::InvalidNqgConfig))
+    );
+    if let crate::storage::VoteSource::Nqg(ref mut c) = slow.initial_config.governance.vote_source {
+        c.activation_delay = 300 + 10 * 86_400 + 300 + common::MIN_NQG_ACTIVATION_DELAY;
+    }
+    assert!(client.try_create_dao(&slow).is_ok());
+    // Exactly the cycle plus a day (`nqg_choice`) is enough.
+    assert!(client.try_create_dao(&base).is_ok());
+}
+
 #[test]
 fn launch_with_a_governor_older_than_vote_source_uses_the_token() {
     // seed_mock_pending's Governor has no vote source set, so its
@@ -3736,4 +4709,585 @@ fn launch_with_a_governor_older_than_vote_source_uses_the_token() {
     let (env, client, _admin) = setup();
     let token = seed_mock_pending(&env, &client, "old-governor");
     client.launch_dao(&token, &launch_cfg(&env));
+}
+
+// ============================================================================
+// Payment assets must be Stellar Asset Contracts
+// ============================================================================
+
+/// Addresses that are not Stellar Asset Contracts: a contract running its
+/// own code, an address with nothing deployed, and an account.
+fn lookalike_assets(env: &Env) -> [Address; 3] {
+    [
+        env.register(MockToggleModule, ()),
+        Address::generate(env),
+        Address::from_str(
+            env,
+            "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+        ),
+    ]
+}
+
+/// `params` with every module's payment asset set to `asset`.
+fn with_asset(env: &Env, params: &DaoCreationParams, asset: &Address) -> DaoCreationParams {
+    let mut params = params.clone();
+    params.initial_config.modules = soroban_sdk::vec![
+        env,
+        ModuleSpec::Auction(AuctionConfig {
+            duration: 300,
+            reserve_price: 1000,
+            time_buffer: common::MIN_AUCTION_TIME_BUFFER,
+            payment_asset: asset.clone(),
+        }),
+        ModuleSpec::Marketplace(MarketplaceConfig {
+            payment_asset: asset.clone(),
+            secondary_fee_bps: 100,
+        }),
+        ModuleSpec::Claims(crate::storage::ClaimsConfig {
+            payment_asset: asset.clone(),
+        }),
+    ];
+    params
+}
+
+#[test]
+fn create_dao_requires_a_stellar_asset_contract_for_every_payment_asset() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let deployer = Address::generate(&env);
+    let sac = test_asset(&env);
+    let base = with_asset(&env, &dao_params(&env, &deployer, 1), &sac);
+    for lookalike in lookalike_assets(&env) {
+        // Each module in turn priced in the lookalike, the others in the SAC.
+        for i in 0..base.initial_config.modules.len() {
+            let mut params = base.clone();
+            let spec = match params.initial_config.modules.get(i).unwrap() {
+                ModuleSpec::Auction(mut c) => {
+                    c.payment_asset = lookalike.clone();
+                    ModuleSpec::Auction(c)
+                }
+                ModuleSpec::Marketplace(mut c) => {
+                    c.payment_asset = lookalike.clone();
+                    ModuleSpec::Marketplace(c)
+                }
+                ModuleSpec::Claims(mut c) => {
+                    c.payment_asset = lookalike.clone();
+                    ModuleSpec::Claims(c)
+                }
+            };
+            params.initial_config.modules.set(i, spec);
+            assert_eq!(
+                client.try_create_dao(&params),
+                Err(Ok(ManagerError::InvalidPaymentAsset)),
+                "module {i} priced in a non-SAC asset"
+            );
+        }
+    }
+    // All three in the SAC: created.
+    let addresses = client.create_dao(&base);
+    let pending = client.get_pending_dao(&addresses.token).unwrap();
+    assert_eq!(pending.claims_payment_asset, Some(sac));
+}
+
+#[test]
+fn create_module_requires_a_stellar_asset_contract() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let token = seed_mock_pending(&env, &client, "mock-dao");
+    for lookalike in lookalike_assets(&env) {
+        let spec = ModuleSpec::Claims(crate::storage::ClaimsConfig {
+            payment_asset: lookalike,
+        });
+        assert_eq!(
+            client.try_create_module(&token, &spec, &0),
+            Err(Ok(ManagerError::InvalidPaymentAsset))
+        );
+    }
+    // Nothing was deployed or counted.
+    let claims = soroban_sdk::Symbol::new(&env, "claims");
+    assert_eq!(client.module_count(&token, &claims), 0);
+    client.create_module(&token, &claims_spec(&env), &0);
+}
+
+/// A ClaimMinter created with a contract asset before the creation check
+/// existed cannot open a drive priced in that asset.
+#[test]
+fn open_assurance_refuses_a_recorded_asset_that_is_not_a_stellar_asset_contract() {
+    use real_dao::*;
+    let dao = build();
+    let env = &dao.env;
+    let token = &dao.addresses.token;
+    let lookalike = env.register(MockToggleModule, ());
+    // The ClaimMinter as an older Manager could have built it, and the
+    // matching PendingDao record.
+    env.register_at(
+        &dao.claims.address,
+        minter::ClaimMinter,
+        (
+            dao.launch_admin.clone(),
+            token.clone(),
+            dao.addresses.treasury.clone(),
+            dao.client.address.clone(),
+            lookalike.clone(),
+            native_hash(env),
+        ),
+    );
+    let mut pending = dao.client.get_pending_dao(token).unwrap();
+    pending.claims_payment_asset = Some(lookalike);
+    env.as_contract(&dao.client.address, || {
+        crate::storage::set_persistent(env, &ManagerKey::PendingDao(token.clone()), &pending);
+    });
+    dao.metadata.add_properties(
+        &soroban_sdk::vec![env, String::from_str(env, "Background")],
+        &soroban_sdk::vec![
+            env,
+            metadata::ItemParam {
+                property_id: 0,
+                name: String::from_str(env, "Blue"),
+                is_new_property: true,
+            },
+        ],
+        &metadata::IpfsGroup {
+            base_uri: String::from_str(env, "ipfs://art/"),
+            extension: String::from_str(env, ".png"),
+        },
+    );
+    let now = env.ledger().timestamp();
+    let list = crate::storage::AssuranceListParams {
+        root: BytesN::from_array(env, &[1u8; 32]),
+        tree_uri: String::from_str(env, "ipfs://bafytree"),
+        price: 10,
+        expires_at: now + 30 * 86_400,
+        total: 2,
+        threshold_claimers: 2,
+        deadline: now + 10 * 86_400,
+    };
+    let launch = LaunchConfig {
+        launch_auction: true,
+        launch_marketplace: true,
+    };
+    assert_eq!(
+        dao.client.try_open_assurance(token, &list, &launch),
+        Err(Ok(ManagerError::InvalidPaymentAsset))
+    );
+    // Nothing changed: no drive, no slug, the launch admin still holds it.
+    assert!(dao.client.get_assurance(token).is_none());
+    assert_eq!(dao.token.admin(), dao.launch_admin);
+}
+
+/// After an `upgrade_manager` whose `migrate` has not run, every entry point
+/// that changes state refuses with the Manager's own error, apart from the
+/// path that upgrades the Manager again; the views stay open; anyone may run
+/// `migrate`, which brings everything back.
+#[test]
+fn a_skipped_migration_halts_the_manager_except_its_own_upgrade() {
+    use crate::error::ManagerError;
+    use common::assert_fails_with;
+    use soroban_sdk::testutils::Ledger as _;
+
+    let (env, client, admin) = setup();
+    let token_hash = BytesN::from_array(&env, &[1u8; 32]);
+    let token_name = String::from_str(&env, "Token");
+    let version = String::from_str(&env, "0.1.0");
+    client.register_implementation(&token_name, &version, &token_hash);
+    let stored = crate::storage::STORAGE_VERSION - 1;
+    common::testutils::set_stored_layout(&env, &client.address, stored);
+    let mismatch = ManagerError::StorageVersionMismatch;
+    let x = Address::generate(&env);
+    let other_hash = BytesN::from_array(&env, &[2u8; 32]);
+    let slug = String::from_str(&env, "a-slug");
+    let launch = LaunchConfig {
+        launch_auction: false,
+        launch_marketplace: false,
+    };
+    let list = crate::storage::AssuranceListParams {
+        root: BytesN::from_array(&env, &[1u8; 32]),
+        tree_uri: String::from_str(&env, "ipfs://bafytree"),
+        price: 10,
+        expires_at: 10_000,
+        total: 2,
+        threshold_claimers: 2,
+        deadline: 5_000,
+    };
+
+    // The registry, for any other name.
+    assert_fails_with!(
+        mismatch,
+        client.try_register_implementation(&token_name, &version, &other_hash)
+    );
+    assert_fails_with!(
+        mismatch,
+        client.try_set_latest_implementation(&token_name, &token_hash)
+    );
+    assert_fails_with!(
+        mismatch,
+        client.try_approve_upgrade(&token_hash, &other_hash)
+    );
+    assert_fails_with!(mismatch, client.try_revoke_implementation(&token_hash));
+    assert_fails_with!(
+        mismatch,
+        client.try_approve_vote_source(&x, &true, &token_name)
+    );
+    assert_fails_with!(
+        mismatch,
+        client.try_set_current_implementations(&placeholder_hashes(&env))
+    );
+    assert_fails_with!(mismatch, client.try_pause_factory());
+    assert_fails_with!(mismatch, client.try_unpause_factory());
+    // The factory, launch, drives and slugs.
+    assert_fails_with!(mismatch, client.try_create_dao(&dao_params(&env, &x, 1)));
+    assert_fails_with!(
+        mismatch,
+        client.try_create_module(
+            &x,
+            &crate::storage::ModuleSpec::Claims(crate::storage::ClaimsConfig {
+                payment_asset: x.clone()
+            }),
+            &0
+        )
+    );
+    assert_fails_with!(mismatch, client.try_update_pending_slug(&x, &slug));
+    assert_fails_with!(mismatch, client.try_launch_dao(&x, &launch));
+    assert_fails_with!(mismatch, client.try_open_assurance(&x, &list, &launch));
+    assert_fails_with!(mismatch, client.try_launch_when_ready(&x));
+    assert_fails_with!(mismatch, client.try_release_slug(&x));
+    assert_fails_with!(
+        mismatch,
+        client.try_recover_claims(&x, &token_hash, &other_hash)
+    );
+    assert_fails_with!(mismatch, client.try_change_slug(&x, &slug));
+    // Admin handover and the notice.
+    assert_fails_with!(mismatch, client.try_propose_admin(&x));
+    assert_fails_with!(mismatch, client.try_cancel_pending_admin());
+    assert_fails_with!(mismatch, client.try_accept_admin());
+    assert_fails_with!(mismatch, client.try_set_upgrade_delay(&1));
+
+    // The views stay open: every DAO's upgrade reads them.
+    assert_eq!(client.storage_version(), stored);
+    assert_eq!(
+        client.get_implementation_version(&token_hash),
+        Some(version.clone())
+    );
+    assert!(!client.is_upgrade_approved(&token_hash, &other_hash));
+    assert_eq!(client.get_admin(), Some(admin));
+    assert_eq!(client.upgrade_delay(), TEST_UPGRADE_DELAY);
+
+    // The recovery path: the admin can still register, announce, approve and
+    // install a fixed Manager, after the notice.
+    let manager = String::from_str(&env, "Manager");
+    let running = client.wasm_hash();
+    let fixed = common::testutils::empty_wasm(&env);
+    client.register_implementation(&manager, &version, &running);
+    client.register_implementation(&manager, &String::from_str(&env, "0.1.1"), &fixed);
+    client.set_latest_implementation(&manager, &fixed);
+    client.approve_upgrade(&running, &fixed);
+    env.ledger()
+        .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY + 1);
+    client.upgrade_manager(&running, &fixed);
+    assert_eq!(
+        client.address.executable(),
+        Some(soroban_sdk::Executable::Wasm(fixed))
+    );
+}
+
+/// `migrate` needs no authorization, refuses a current layout, and reopens
+/// the Manager.
+#[test]
+fn anyone_runs_the_managers_migration() {
+    use crate::error::ManagerError;
+    let (env, client, _admin) = setup();
+    assert_eq!(client.storage_version(), crate::storage::STORAGE_VERSION);
+    assert_eq!(
+        client.try_migrate().err().unwrap().unwrap(),
+        soroban_sdk::Error::from(common::CommonError::NothingToMigrate)
+    );
+    common::testutils::set_stored_layout(
+        &env,
+        &client.address,
+        crate::storage::STORAGE_VERSION - 1,
+    );
+    assert_eq!(
+        client.try_pause_factory().err().unwrap().unwrap(),
+        ManagerError::StorageVersionMismatch
+    );
+    env.set_auths(&[]);
+    client.migrate();
+    assert_eq!(client.storage_version(), crate::storage::STORAGE_VERSION);
+    env.mock_all_auths();
+    client.pause_factory();
+}
+
+/// A Manager deployed before storage versions were recorded holds none: it
+/// reads as layout 1 and keeps working after an upgrade to this code.
+#[test]
+fn a_manager_without_a_recorded_layout_reads_as_version_one() {
+    let (env, client, _admin) = setup();
+    env.as_contract(&client.address, || {
+        env.storage().instance().remove(&common::ns(
+            &env,
+            common::upgrade::UpgradeKey::StorageVersion,
+        ));
+    });
+    assert_eq!(client.storage_version(), 1);
+    client.pause_factory();
+    client.unpause_factory();
+}
+
+// ============================================================================
+// Audit 0.6.0: upgrade notice bounds, revoking an approval, registry checks
+// ============================================================================
+
+/// A Manager with `delay` as its upgrade notice, on `env`'s network.
+fn manager_with_delay(env: &Env, delay: u32) -> ManagerContractClient<'static> {
+    let id = env.register(
+        ManagerContract,
+        (
+            Address::generate(env),
+            BytesN::from_array(env, &[0u8; 32]),
+            String::from_str(env, "0.1.0"),
+            delay,
+        ),
+    );
+    ManagerContractClient::new(env, &id)
+}
+
+/// Make `env` report Stellar's public network.
+fn use_public_network(env: &Env) {
+    use soroban_sdk::testutils::Ledger as _;
+    let id: BytesN<32> = env
+        .crypto()
+        .sha256(&Bytes::from_slice(
+            env,
+            b"Public Global Stellar Network ; September 2015",
+        ))
+        .into();
+    env.ledger().with_mut(|l| l.network_id = id.to_array());
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7152)")]
+fn constructor_refuses_a_notice_of_u32_max() {
+    manager_with_delay(&Env::default(), u32::MAX);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7152)")]
+fn constructor_refuses_a_notice_above_thirty_days() {
+    manager_with_delay(&Env::default(), common::upgrade::MAX_UPGRADE_DELAY + 1);
+}
+
+#[test]
+fn constructor_takes_any_notice_up_to_thirty_days_on_a_test_network() {
+    for delay in [0, 1, TEST_UPGRADE_DELAY, common::upgrade::MAX_UPGRADE_DELAY] {
+        let env = Env::default();
+        assert_eq!(manager_with_delay(&env, delay).upgrade_delay(), delay);
+    }
+}
+
+#[test]
+fn set_upgrade_delay_refuses_a_notice_above_thirty_days() {
+    let (env, client, _admin) = setup();
+    let _ = &env;
+    for bad in [u32::MAX, common::upgrade::MAX_UPGRADE_DELAY + 1] {
+        assert_eq!(
+            client.try_set_upgrade_delay(&bad),
+            Err(Ok(ManagerError::InvalidUpgradeDelay))
+        );
+    }
+    assert_eq!(client.upgrade_delay(), TEST_UPGRADE_DELAY);
+    // A raise applies at once.
+    client.set_upgrade_delay(&common::upgrade::MAX_UPGRADE_DELAY);
+    assert_eq!(client.upgrade_delay(), common::upgrade::MAX_UPGRADE_DELAY);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #7152)")]
+fn constructor_refuses_a_short_notice_on_the_public_network() {
+    let env = Env::default();
+    use_public_network(&env);
+    manager_with_delay(&env, 720);
+}
+
+#[test]
+fn the_public_network_keeps_the_notice_between_seven_and_thirty_days() {
+    let env = Env::default();
+    env.mock_all_auths();
+    use_public_network(&env);
+    let week = common::upgrade::RECOMMENDED_UPGRADE_DELAY;
+    let client = manager_with_delay(&env, week);
+    assert_eq!(client.upgrade_delay(), week);
+    for bad in [0, 720, week - 1, common::upgrade::MAX_UPGRADE_DELAY + 1] {
+        assert_eq!(
+            client.try_set_upgrade_delay(&bad),
+            Err(Ok(ManagerError::InvalidUpgradeDelay))
+        );
+    }
+    client.set_upgrade_delay(&common::upgrade::MAX_UPGRADE_DELAY);
+    assert_eq!(client.upgrade_delay(), common::upgrade::MAX_UPGRADE_DELAY);
+}
+
+/// `revoke_upgrade` withdraws an approval: the Manager's own upgrade on that
+/// path is refused, and approving it again restarts the notice.
+#[test]
+fn revoke_upgrade_withdraws_an_approval_and_a_new_one_restarts_the_notice() {
+    use common::testutils::empty_wasm;
+    use soroban_sdk::testutils::{Events as _, Ledger as _};
+    use soroban_sdk::Event as _;
+    let (env, client, _admin) = setup();
+    let name = String::from_str(&env, "Manager");
+    let from = BytesN::from_array(&env, &[0u8; 32]);
+    let to = empty_wasm(&env);
+    client.register_implementation(&name, &String::from_str(&env, "0.1.0"), &from);
+    client.register_implementation(&name, &String::from_str(&env, "0.2.0"), &to);
+    assert_eq!(
+        client.try_revoke_upgrade(&from, &to),
+        Err(Ok(ManagerError::UpgradeApprovalNotFound))
+    );
+    client.approve_upgrade(&from, &to);
+    client.set_latest_implementation(&name, &to);
+    // The first approval's notice has passed when it is revoked.
+    env.ledger()
+        .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY);
+    let revoked_at = env.ledger().sequence();
+    client.revoke_upgrade(&from, &to);
+    assert_eq!(
+        env.events().all().events().last().unwrap(),
+        &crate::events::UpgradeApprovalRevoked {
+            from_hash: from.clone(),
+            to_hash: to.clone(),
+            ledger: revoked_at as u64,
+        }
+        .to_xdr(&env, &client.address)
+    );
+    assert!(!client.is_upgrade_approved(&from, &to));
+    assert_eq!(client.upgrade_approved_ledger(&from, &to), None);
+    assert_eq!(
+        client.try_upgrade_manager(&from, &to),
+        Err(Ok(ManagerError::InvalidUpgradePath))
+    );
+    assert_eq!(
+        client.try_revoke_upgrade(&from, &to),
+        Err(Ok(ManagerError::UpgradeApprovalNotFound))
+    );
+    // Approved again: a new approval ledger, and the notice starts over.
+    env.ledger().with_mut(|l| l.sequence_number += 1);
+    let again = env.ledger().sequence();
+    client.approve_upgrade(&from, &to);
+    assert_eq!(
+        client.upgrade_approved_ledger(&from, &to),
+        Some(again as u64)
+    );
+    assert_eq!(
+        client.try_upgrade_manager(&from, &to),
+        Err(Ok(ManagerError::UpgradeDelayNotElapsed))
+    );
+    env.ledger()
+        .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY);
+    client.upgrade_manager(&from, &to);
+}
+
+#[test]
+fn approve_upgrade_refuses_a_path_to_the_same_hash() {
+    let (env, client, _admin) = setup();
+    let hash = BytesN::from_array(&env, &[1u8; 32]);
+    client.register_implementation(
+        &String::from_str(&env, "Token"),
+        &String::from_str(&env, "1"),
+        &hash,
+    );
+    assert_eq!(
+        client.try_approve_upgrade(&hash, &hash),
+        Err(Ok(ManagerError::InvalidUpgradePath))
+    );
+    assert_eq!(client.upgrade_approved_ledger(&hash, &hash), None);
+}
+
+/// Withdrawing a vote source neither probes it nor needs a name; approving
+/// still needs both.
+#[test]
+fn withdrawing_a_vote_source_needs_no_name() {
+    let (env, client, _admin) = setup();
+    let adapter = mock_adapter(&env);
+    let empty = String::from_str(&env, "");
+    assert_eq!(
+        client.try_approve_vote_source(&adapter.address, &true, &empty),
+        Err(Ok(ManagerError::StringEmpty))
+    );
+    client.approve_vote_source(
+        &adapter.address,
+        &true,
+        &String::from_str(&env, "Mock adapter"),
+    );
+    client.approve_vote_source(&adapter.address, &false, &empty);
+    assert!(!client.is_vote_source_approved(&adapter.address));
+    // A contract without the interface can be withdrawn too.
+    let not_adapter = env.register(MockLaunchModule, ());
+    client.approve_vote_source(&not_adapter, &false, &empty);
+}
+
+/// `recover_claims` moves a failed drive's ClaimMinter only to code
+/// registered as `ClaimMinter`, even along an approved, announced path.
+#[test]
+fn recover_claims_moves_only_to_claim_minter_code() {
+    use soroban_sdk::testutils::Ledger as _;
+    let (env, client, _a) = setup();
+    env.ledger().set_timestamp(1_000);
+    let token = seed_mock_pending(&env, &client, "mock-dao");
+    let lying = env.register(LyingClaims, ());
+    env.as_contract(&client.address, || {
+        crate::storage::set_persistent(
+            &env,
+            &ManagerKey::Assurance(token.clone()),
+            &crate::storage::Assurance {
+                claim_minter: lying.clone(),
+                list_id: 0,
+                deadline: 2_000,
+                launch_config: launch_cfg(&env),
+            },
+        );
+    });
+    let name = String::from_str(&env, "Mock");
+    let from = BytesN::from_array(&env, &[3u8; 32]);
+    let to = BytesN::from_array(&env, &[4u8; 32]);
+    client.register_implementation(&name, &String::from_str(&env, "1"), &from);
+    client.register_implementation(&name, &String::from_str(&env, "2"), &to);
+    client.approve_upgrade(&from, &to);
+    client.set_latest_implementation(&name, &to);
+    env.ledger().with_mut(|l| {
+        l.sequence_number += recovery_notice_ledgers();
+        l.timestamp = 2_000 + recovery_window_seconds() + 1;
+    });
+    assert_eq!(
+        client.try_recover_claims(&token, &from, &to),
+        Err(Ok(ManagerError::InvalidImplementationName))
+    );
+    assert_eq!(LyingClaimsClient::new(&env, &lying).recovered(), None);
+}
+
+/// `create_module` checks an Auction's time buffer like `create_dao`.
+#[test]
+fn create_module_checks_the_auction_time_buffer() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let token = seed_mock_pending(&env, &client, "mock-dao");
+    let asset = test_asset(&env);
+    let auction = |time_buffer: u64| {
+        ModuleSpec::Auction(AuctionConfig {
+            duration: 300,
+            reserve_price: 1000,
+            time_buffer,
+            payment_asset: asset.clone(),
+        })
+    };
+    for bad in [
+        0,
+        common::MIN_AUCTION_TIME_BUFFER - 1,
+        common::MAX_AUCTION_TIME_BUFFER + 1,
+    ] {
+        assert_eq!(
+            client.try_create_module(&token, &auction(bad), &0),
+            Err(Ok(ManagerError::InvalidTimeBuffer))
+        );
+    }
+    client.create_module(&token, &auction(common::MIN_AUCTION_TIME_BUFFER), &0);
 }

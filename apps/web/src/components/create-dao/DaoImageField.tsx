@@ -1,12 +1,12 @@
 'use client';
 import { useRef, useState } from 'react';
 
-import { Button } from '@/components/ui';
+import { Button, FallbackImage } from '@/components/ui';
 import { UPLOADS_OFF_NOTE, uploadsEnabled } from '@/lib/uploads-enabled';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { DEFAULT_DAO_IMAGE_URL, LOCAL_DEFAULT_DAO_IMAGE_URL, useCreateDaoStore } from '@/stores/create-dao-store';
 
-import { prepareDaoImage, uploadDaoImage } from './dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from './dao-image-upload';
 import styles from './workspace-styles';
 
 export function DaoImageField() {
@@ -67,23 +67,26 @@ export function DaoImageField() {
         disabled={busy}
         onClick={() => input.current?.click()}
       >
-        {/* Data previews and gateway URLs are deliberately not passed through the Next image optimizer. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={preview || (image === DEFAULT_DAO_IMAGE_URL ? LOCAL_DEFAULT_DAO_IMAGE_URL : image)}
-          alt="Tribe image preview"
-          onError={(event) => {
-            if (!event.currentTarget.src.endsWith(LOCAL_DEFAULT_DAO_IMAGE_URL))
-              event.currentTarget.src = LOCAL_DEFAULT_DAO_IMAGE_URL;
-          }}
-        />
+        {preview ? (
+          // A local data preview, not a gateway URL: shown as it is, never through the Next image optimizer.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="Tribe image preview" />
+        ) : (
+          // An uploaded image tries every IPFS gateway before the default image: a gateway that refuses
+          // the file (a dedicated gateway answers only its allowed sites) is not the last word.
+          <FallbackImage
+            src={image === DEFAULT_DAO_IMAGE_URL ? LOCAL_DEFAULT_DAO_IMAGE_URL : image}
+            errorFallbackSrc={LOCAL_DEFAULT_DAO_IMAGE_URL}
+            alt="Tribe image preview"
+          />
+        )}
         <span>{preview ? 'Local preview' : 'Change image'}</span>
       </button>
       <input
         ref={input}
         type="file"
         hidden
-        accept="image/png,image/jpeg,image/webp"
+        accept={DAO_IMAGE_ACCEPT}
         onChange={(e) => {
           if (e.target.files?.[0]) void select(e.target.files[0]);
           e.target.value = '';

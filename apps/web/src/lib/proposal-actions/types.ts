@@ -40,6 +40,9 @@ export type ProposalActionType =
   | 'open-pool'
   | 'close-pool'
   | 'sweep-pool'
+  | 'set-bid-gate'
+  | 'set-pool-gate'
+  | 'set-resale-gate'
   | 'add-artwork-properties'
   | 'set-artwork-renderer'
   | 'update-dao-profile'
@@ -49,6 +52,7 @@ export type ProposalActionType =
   | 'treasury-authorize'
   | 'treasury-buy-listing'
   | 'open-claim-list'
+  | 'close-claim-list'
   | 'set-token-metadata'
   | 'transfer-dao-token'
   | 'change-dao-slug'
@@ -108,6 +112,10 @@ export interface FormContext {
   balancesError?: string;
   /** True once the auction has taken a bid, which fixes its payment asset; undefined when unknown. */
   auctionPaymentTokenLocked?: boolean;
+  /** Whether the tribe's ClaimMinter has `close_list` (after 0.5.0); undefined while it is read. */
+  claimsCanCloseLists?: boolean;
+  /** The read of `claimsCanCloseLists` failed. */
+  claimsCanCloseListsError?: boolean;
   // Allow custom extensions per action type
   [key: string]: any;
 }

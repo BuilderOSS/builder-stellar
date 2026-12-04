@@ -1,4 +1,5 @@
 import { Address, nativeToScVal, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Buffer } from 'buffer';
 
 import { marketplaceFee, marketplaceId } from './amount';
 import { MarketplaceError } from './query';
@@ -26,7 +27,9 @@ function callMatches(call: xdr.InvokeContractArgs, contract: string, method: str
  * The current contract requires buyer auth on the buy root, and SAC transfer leaves
  * beneath it. Delivery out of the marketplace's custody uses its own contract auth, not
  * buyer auth. Reject every additional buyer permission, even if total spend agrees.
- * A pool purchase also pins the stock page and token the server picked (`pick`).
+ * A pool purchase also pins the stock page and token the server picked (`pick`), and every
+ * purchase pins the allowlist proof the server built (`proof`; empty unless the gate is an
+ * invite list).
  */
 export function assertMarketplacePurchaseAuthorization(
   encoded: string,
@@ -35,7 +38,10 @@ export function assertMarketplacePurchaseAuthorization(
   buyer: string,
   treasury: string,
   simulatedAuth: xdr.SorobanAuthorizationEntry[],
-  pick?: { page: number; tokenId: number }
+  pick?: { page: number; tokenId: number },
+  /** The buyer's allowlist proof (hex): the trailing `proof` argument. `null` for a Marketplace
+   * on code older than sale gates, whose calls have no proof argument. */
+  proof: string[] | null = []
 ) {
   try {
     const transaction = TransactionBuilder.fromXDR(encoded, networkPassphrase);
@@ -63,6 +69,8 @@ export function assertMarketplacePurchaseAuthorization(
           maxPrice
         ]
       : [nativeToScVal(id, { type: 'u32' }), new Address(buyer).toScVal(), maxPrice];
+    if (proof !== null)
+      rootArgs.push(xdr.ScVal.scvVec(proof.map((hex) => xdr.ScVal.scvBytes(Buffer.from(hex, 'hex')))));
     if (!callMatches(operation.func.invokeContract, listing.contractId, method, rootArgs)) reject();
 
     // Exactly one source-account auth tree. Other credentials (including delegates)

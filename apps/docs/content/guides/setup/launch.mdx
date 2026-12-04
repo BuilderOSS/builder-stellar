@@ -4,11 +4,14 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
 ## Before you start
 
-- Complete the required steps in the launch checklist: [artwork](/guides/setup/artwork) and [founder tokens](/guides/setup/founders). If the checklist shows **Pick a new link** or **Upgrade your contracts**, finish those too. See [Set up: your link](/guides/setup/slug) and [Set up: contracts](/guides/setup/contracts).
+- Complete the required steps in the launch checklist: [artwork](/guides/setup/artwork) and [founder tokens](/guides/setup/founders). A tribe that votes with NQG scores also has **Bring in voting power**: after minting founder tokens, select **Bring in scores** and approve each step in your wallet. When the wait you chose has passed, come back and select **Finish bringing in scores**. See [Vote with NQG scores](/guides/setup/nqg-scores). If the checklist shows **Pick a new link** or **Upgrade your contracts**, finish those too. See [Set up: your link](/guides/setup/slug) and [Set up: contracts](/guides/setup/contracts).
 - Connect the launch admin wallet, sign in, and use the tribe's network.
 - If you want the tribe to launch only once enough people commit, read [Assurance drives](/guides/setup/assurance-drives) first. A drive replaces this step.
 
-<Callout title="Launching can't be undone" description="After launch, you no longer change settings directly. The treasury holds every contract, and changes require DAO governance: a proposal that members vote on." />
+<Callout
+  title="Launching can't be undone"
+  description="After launch, you no longer change settings directly. The treasury holds every contract, and changes require DAO governance: a proposal that members vote on."
+/>
 
 ## Steps
 
@@ -20,13 +23,16 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
    <Shot id="setup/launch/02" alt="The Review (optional) list with Auctions and Voting rules and their Edit buttons" />
 
-3. In the **Launch** card, under **What starts at launch**, choose what opens straight away:
+3. In the **Launch** card, under **What starts at launch**, choose what opens when the tribe launches:
    - **Start auctions**: the first token goes up for auction right away.
    - **Open the market**: members can list and buy tokens.
 
-   The switches start from the choices in your draft when the draft is in this browser. Check them before you launch. Anything you leave off stays closed until a vote opens it.
+   The card shows a switch for each of these modules your tribe has, and each switch starts on. Check them before you launch. Anything you leave off stays closed until a vote opens it.
 
-   <Shot id="setup/launch/03" alt="The Launch card with the Start auctions switch on and the list of what launching does" />
+   <Shot
+     id="setup/launch/03"
+     alt="The Launch card with the Start auctions switch on and the list of what launching does"
+   />
 
 4. Read **What launching does**. It lists the consequences: your setup admin rights pass to the tribe treasury, changes then go through proposals, and your link is claimed.
 
@@ -42,25 +48,31 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
+<Disclosure title="Contracts, fees, and waits">
   **Sign and launch** sends one transaction to the Tribe Builder factory contract (the Manager). Before it changes anything, the Manager checks that:
 
-  - the tribe has at least one vote held by a member (tokens held by the treasury or by a module do not count);
-  - your wallet is still the launch admin and the token's admin;
-  - no other tribe has claimed your link;
-  - every contract runs approved code that has not been withdrawn;
-  - each module still uses the payment asset chosen at creation.
+- the tribe has at least one vote held by a member (tokens held by the treasury or by a module do not count);
+- your wallet is still the launch admin and the token's admin;
+- no other tribe has claimed your link;
+- every contract runs approved code that has not been withdrawn;
+- each module still uses the payment asset chosen at creation.
 
-  If any check fails, nothing launches and the tribe stays in setup.
+If any check fails, nothing launches and the tribe stays in setup.
 
-  If every check passes, the Manager launches the token, the governor, the treasury, each module, and the artwork and profile contract. Each contract's admin becomes the treasury, and the Manager keeps no authority over the tribe. A started auction can mint one token per auction for as long as it runs. Other sales, such as quick-buy pools and claim lists, mint only what a vote allows them. The link is claimed for your tribe.
+If every check passes, the Manager launches the token, the Governor, the Treasury, each module, and the artwork and profile contract. Each contract's admin becomes the Treasury, and the Manager keeps no authority over the tribe. A started auction can mint one token per auction for as long as it runs. Other sales, such as quick-buy pools and claim lists, mint only what a vote allows them. The link is claimed for your tribe.
 
-  You pay the Stellar network fee, which your wallet shows before you sign. The launch is public on the network as soon as it confirms.
+You pay the Stellar network fee, which your wallet shows before you sign. The launch is public on the network as soon as it confirms.
+
 </Disclosure>
 
 ## If something goes wrong
 
 - **The launch button is unavailable.** Read the hint beside it, such as "Add your artwork first.", "Mint founder tokens first.", or "Connect the launch admin wallet to launch."
+- **"Bring in voting power first."** Your tribe votes with NQG scores and has none yet. Mint founder tokens, select **Bring in scores**, and finish once the wait has passed. See [Bringing in NQG scores](/concepts/vote-sources#bringing-in-nqg-scores).
+- **"None of your members has an NQG score yet."** No founder token is held by an account NQG has scored. Mint one to an account with a score, then try again.
+- **"Scores copied. They can count from …"** The wait you chose at creation hasn't passed. **Finish bringing in scores** turns on when it has.
+- **"No member had a score in NQG’s current round, so those scores can’t count."** The copy was dropped. Mint founder tokens to accounts that NQG has scored, then bring the scores in again. See [Vote with NQG scores](/guides/setup/nqg-scores).
+- **"No one could propose after launch"**. You can still launch, but members hold fewer votes than a proposal needs, and every change after launch needs a proposal. Mint more founder tokens, or lower the votes needed to propose in **Voting rules**.
 - **"We couldn't confirm your launch rights"**. The factory contract has a different launch admin for this tribe. Refresh the page and check you are using the right wallet.
 - **"Token admin has moved"**. The membership token is no longer controlled by the launch admin, so the launch would be refused.
 - **"Payment assets changed"**. An auction or market no longer uses the asset chosen at creation. Restore it before you launch.
@@ -71,5 +83,6 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
 - [Setup versus launched](/concepts/setup-and-launch)
 - [Assurance drives](/guides/setup/assurance-drives)
+- [Vote with NQG scores](/guides/setup/nqg-scores)
 - [Write a proposal](/guides/proposals/write)
 - [Bid in an auction](/guides/auctions/bid)

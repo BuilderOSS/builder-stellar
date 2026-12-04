@@ -12,11 +12,17 @@ Voting rules decide how proposals are timed and how they pass. This guide shows 
 
 1. **Open Voting rules.** Choose **Manage** in the tribe's navigation, then **Voting rules**. The line under the title says "Setup: change one rule at a time, directly." or "Requires DAO governance: change one rule at a time. Each change goes up for a vote."
 
-   <Shot id="manage/governance/01" alt="The Voting rules page with the Current rules card and the rule cards beneath it" />
+   <Shot
+     id="manage/governance/01"
+     alt="The Voting rules page with the Current rules card and the rule cards beneath it"
+   />
 
-2. **Read the current rules.** Each rule has its own card showing its live value. **Refresh** in the **Current rules** card reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created.
+2. **Read the current rules.** Each rule has its own card showing its live value. **Refresh** in the **Current rules** card reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created. For a tribe that votes with NQG scores, the card also names the NQG contract and the wait before new scores count, and has **Bring in new scores**: anyone with a connected wallet can bring in a new NQG round. See [Vote with NQG scores](/guides/setup/nqg-scores).
 
-   <Shot id="manage/governance/02" alt="The How votes are counted card, showing token-weighted votes, fixed at creation" />
+   <Shot
+     id="manage/governance/02"
+     alt="The How votes are counted card, showing token-weighted votes, fixed at creation"
+   />
 
 3. **Change a rule.** Edit the value in the rule's card. The five rules are:
 
@@ -30,11 +36,17 @@ Voting rules decide how proposals are timed and how they pass. This guide shows 
 
 4. **Apply or add to a proposal.** During setup, choose **Apply now** on the card. Your wallet opens to show the transaction. Review it, then sign. After launch, choose **Add to proposal**. The card then shows the new value with **In your proposal**, next to the value it has now.
 
-   <Shot id="manage/governance/04" alt="The Safety delay card showing the current value and the new value marked In your proposal" />
+   <Shot
+     id="manage/governance/04"
+     alt="The Safety delay card showing the current value and the new value marked In your proposal"
+   />
 
 5. **Submit the proposal.** After launch, open your draft from **Review proposal** at the top of the page, then add a title and a reason. You can change several rules in one proposal. See [Write a proposal](/guides/proposals/write/).
 
-   <Shot id="manage/governance/05" alt="The proposal draft bar at the top of the Manage page with the Review proposal button" />
+   <Shot
+     id="manage/governance/05"
+     alt="The proposal draft bar at the top of the Manage page with the Review proposal button"
+   />
 
 ### When a change takes effect
 
@@ -45,12 +57,13 @@ A change applies from the moment it is executed, and only to what happens next:
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
-  Each rule is a setting on the tribe's Governor contract: `set_voting_delay`, `set_voting_period`, `set_proposal_threshold`, `set_quorum_bps` and `set_queue_delay`. During setup, only the launch admin can call them. At launch, control passes to the tribe's Treasury, so after launch a change runs only as part of a proposal that passes and is executed.
+<Disclosure title="Contracts, fees, and waits">
+  Each rule is a setting on the tribe's Governor contract: `set_voting_delay`, `set_voting_period`, `set_proposal_threshold`, `set_quorum_bps`, and `set_queue_delay`. During setup, only the launch admin can call them. At launch, control passes to the tribe's Treasury, so after launch a change runs only as part of a proposal that passes and is executed.
 
-  The Governor rejects values outside its limits. The three timings must be between 300 seconds (5 minutes) and 2,592,000 seconds (30 days). The quorum is stored in basis points, from 1 (0.01%) to 10,000 (100%). It is worked out from the voting supply, which leaves out tokens held by the tribe's Treasury, Auction and Marketplace.
+The Governor rejects values outside its limits. The three timings must be between 300 seconds (5 minutes) and 2,592,000 seconds (30 days). The quorum is stored in basis points, from 1 (0.01%) to 5,000 (50%). A higher quorum would let members who never vote, or one lost key, block every proposal, including the one that would lower the quorum. A tribe created with a higher quorum keeps it until a proposal changes it. It is worked out from the voting supply, which leaves out tokens held by the tribe's Treasury, Auction, and Marketplace.
 
-  Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. The rules and every change to them are public on chain.
+Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. The rules and every change to them are public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

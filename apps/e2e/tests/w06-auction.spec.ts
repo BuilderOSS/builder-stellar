@@ -131,7 +131,10 @@ test.describe.serial('W06 auction', { tag: '@chain' }, () => {
     expect(body.auction, 'the fixture auction has launched').not.toBeNull();
     const head = await latestLedger();
     const fresh =
-      body.auction && !body.auction.settled && !body.auction.highest_bidder && Number(body.auction.end_time) > head.closeTime + 150;
+      body.auction &&
+      !body.auction.settled &&
+      !body.auction.highest_bidder &&
+      Number(body.auction.end_time) > head.closeTime + 150;
     if (!fresh) {
       // An earlier run's auction (ended, or with bids, or too close to its end): settle it first.
       const stale = body.auction!;
@@ -207,7 +210,9 @@ test.describe.serial('W06 auction', { tag: '@chain' }, () => {
     await expect.poll(async () => (await nativeStroops(ids[BIDDER_A])) - aAfterBid, { timeout: 30_000 }).toBe(firstBid);
 
     // Both bids are listed, newest first, with B's comment.
-    await waitForVisible(bidsSection(page).getByText(OUTBID_COMMENT), "B's comment in the bids list", { governingS: 30 });
+    await waitForVisible(bidsSection(page).getByText(OUTBID_COMMENT), "B's comment in the bids list", {
+      governingS: 30
+    });
     await expect(page.getByText("You're winning", { exact: true })).toBeVisible();
     await expect(bidsSection(page).getByRole('link')).toHaveCount(2);
   });
@@ -288,7 +293,10 @@ test.describe('W06 auction page', { tag: '@matrix' }, () => {
   test('signed out: the token, its figures and how to bid', async ({ page, theme }) => {
     await openAuction(page);
     expect(await appliedTheme(page)).toBe(theme);
-    await waitForVisible(page.getByRole('heading', { name: new RegExp(`^${tribe.tokenName} #\\d+$`) }), 'token heading');
+    await waitForVisible(
+      page.getByRole('heading', { name: new RegExp(`^${tribe.tokenName} #\\d+$`) }),
+      'token heading'
+    );
     await expect(page.getByText(/^(Live|Auction ended|Settled)$/).first()).toBeVisible();
     await expect(page.getByText(/^(Starting at|Top bid|Winning bid)$/)).toBeVisible();
     await expect(page.getByRole('img', { name: new RegExp(`^${tribe.tokenName} #\\d+$`) })).toBeVisible();
@@ -301,7 +309,10 @@ test.describe('W06 auction page', { tag: '@matrix' }, () => {
   test('signed in: a bid under the minimum is refused before the wallet opens', async ({ page, wallet }) => {
     await openAuction(page);
     await signInAs(page, wallet, 'e2e-founder');
-    await waitForVisible(page.getByRole('heading', { name: new RegExp(`^${tribe.tokenName} #\\d+$`) }), 'token heading');
+    await waitForVisible(
+      page.getByRole('heading', { name: new RegExp(`^${tribe.tokenName} #\\d+$`) }),
+      'token heading'
+    );
     const bid = bidInput(page);
     if (await page.getByText('Live', { exact: true }).isVisible()) {
       await bid.fill('0.0000001');
@@ -316,4 +327,3 @@ test.describe('W06 auction page', { tag: '@matrix' }, () => {
     await expectNoHorizontalScroll(page);
   });
 });
-

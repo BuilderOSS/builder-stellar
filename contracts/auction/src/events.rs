@@ -12,8 +12,9 @@
 //! Admin changes are `common::admin::AdminChanged`; pause state changes are
 //! OpenZeppelin's `Paused` / `Unpaused`.
 
-use soroban_sdk::{contractevent, Address, Env, String};
+use soroban_sdk::{contractevent, Address, BytesN, Env, String, Symbol};
 
+/// Emitted once by the constructor, with the starting configuration.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuctionInitialized {
@@ -28,6 +29,7 @@ pub struct AuctionInitialized {
     pub payment_token: Address,
 }
 
+/// A new auction opened for `token_id`, minted into the Auction's custody.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuctionCreated {
@@ -39,6 +41,8 @@ pub struct AuctionCreated {
     pub payment_token: Address,
 }
 
+/// A bid became the highest. `extended` is true when it moved the end time
+/// to `new_end_time`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BidPlaced {
@@ -53,6 +57,8 @@ pub struct BidPlaced {
     pub comment: String,
 }
 
+/// An auction settled: the token went to `winner` and `amount` to the
+/// Treasury, or the token went to the Treasury when `winner` is `None`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuctionSettled {
@@ -62,6 +68,7 @@ pub struct AuctionSettled {
     pub amount: i128,
 }
 
+/// `set_duration`: later auctions last `duration` seconds.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DurationUpdated {
@@ -69,6 +76,7 @@ pub struct DurationUpdated {
     pub changed_by: Address,
 }
 
+/// `set_reserve_price`: the smallest first bid of later auctions.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReservePriceUpdated {
@@ -76,6 +84,7 @@ pub struct ReservePriceUpdated {
     pub changed_by: Address,
 }
 
+/// `set_min_bid_increment`: the percentage a new bid must add.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MinBidIncrementUpdated {
@@ -83,6 +92,7 @@ pub struct MinBidIncrementUpdated {
     pub changed_by: Address,
 }
 
+/// `set_time_buffer`: the window in which a bid extends the end time.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TimeBufferUpdated {
@@ -90,6 +100,20 @@ pub struct TimeBufferUpdated {
     pub changed_by: Address,
 }
 
+/// `set_gate`: who may bid from now on (docs/designs/private-sales.md).
+/// `kind` is `open`, `holders` or `allowlist`; `root` is 32 zero bytes and
+/// `tree_uri` empty unless it is `allowlist`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BidGateChanged {
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
+    pub changed_by: Address,
+}
+
+/// `set_payment_token`: bids are now paid in `payment_token`, a Stellar
+/// Asset Contract.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaymentTokenUpdated {
@@ -107,6 +131,7 @@ pub struct AuctionLaunched {
     pub started: bool,
 }
 
+/// An outbid or cancelled bid was pushed back to `bidder`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BidRefunded {
@@ -138,6 +163,8 @@ pub struct RefundWithdrawn {
     pub amount: i128,
 }
 
+/// `cancel_auction`: the admin ended a running auction. The token went to
+/// the Treasury. `reason` is 0 (cancelled by the admin).
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuctionCancelled {
@@ -148,6 +175,8 @@ pub struct AuctionCancelled {
 }
 
 // Event publishing helpers
+/// Publishes `AuctionInitialized` from the constructor, with the starting
+/// configuration.
 pub fn emit_auction_initialized(
     e: &Env,
     admin: &Address,
@@ -172,6 +201,8 @@ pub fn emit_auction_initialized(
     .publish(e);
 }
 
+/// Publishes `AuctionCreated` when `create_auction` mints the next token into
+/// custody and opens its auction.
 pub fn emit_auction_created(
     e: &Env,
     token_id: u128,
@@ -190,6 +221,8 @@ pub fn emit_auction_created(
     .publish(e);
 }
 
+/// Publishes `BidPlaced` when `create_bid` makes a bid the highest, with
+/// whether it extended the end time.
 pub fn emit_bid_placed(
     e: &Env,
     token_id: u128,
@@ -210,6 +243,8 @@ pub fn emit_bid_placed(
     .publish(e);
 }
 
+/// Publishes `AuctionSettled` at settlement: the winner and amount, or no
+/// winner and 0 when the token went to the Treasury.
 pub fn emit_auction_settled(e: &Env, token_id: u128, winner: &Option<Address>, amount: i128) {
     AuctionSettled {
         token_id,
@@ -219,6 +254,7 @@ pub fn emit_auction_settled(e: &Env, token_id: u128, winner: &Option<Address>, a
     .publish(e);
 }
 
+/// Publishes `DurationUpdated` from `set_duration`.
 pub fn emit_duration_updated(e: &Env, duration: u64, changed_by: &Address) {
     DurationUpdated {
         duration,
@@ -227,6 +263,7 @@ pub fn emit_duration_updated(e: &Env, duration: u64, changed_by: &Address) {
     .publish(e);
 }
 
+/// Publishes `ReservePriceUpdated` from `set_reserve_price`.
 pub fn emit_reserve_price_updated(e: &Env, reserve_price: i128, changed_by: &Address) {
     ReservePriceUpdated {
         reserve_price,
@@ -235,6 +272,7 @@ pub fn emit_reserve_price_updated(e: &Env, reserve_price: i128, changed_by: &Add
     .publish(e);
 }
 
+/// Publishes `MinBidIncrementUpdated` from `set_min_bid_increment`.
 pub fn emit_min_bid_increment_updated(
     e: &Env,
     min_bid_increment_percent: u32,
@@ -247,6 +285,7 @@ pub fn emit_min_bid_increment_updated(
     .publish(e);
 }
 
+/// Publishes `TimeBufferUpdated` from `set_time_buffer`.
 pub fn emit_time_buffer_updated(e: &Env, time_buffer: u64, changed_by: &Address) {
     TimeBufferUpdated {
         time_buffer,
@@ -255,6 +294,18 @@ pub fn emit_time_buffer_updated(e: &Env, time_buffer: u64, changed_by: &Address)
     .publish(e);
 }
 
+/// Publishes `BidGateChanged` from `set_gate`.
+pub fn emit_bid_gate_changed(e: &Env, gate: &common::gate::SaleGate, changed_by: &Address) {
+    BidGateChanged {
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
+        changed_by: changed_by.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `PaymentTokenUpdated` from `set_payment_token`.
 pub fn emit_payment_token_updated(e: &Env, payment_token: &Address, changed_by: &Address) {
     PaymentTokenUpdated {
         payment_token: payment_token.clone(),
@@ -263,6 +314,8 @@ pub fn emit_payment_token_updated(e: &Env, payment_token: &Address, changed_by: 
     .publish(e);
 }
 
+/// Publishes `AuctionLaunched` once, from the Manager's `launch`, with whether
+/// the first auction started.
 pub fn emit_launched(e: &Env, treasury: &Address, started: bool) {
     AuctionLaunched {
         treasury: treasury.clone(),
@@ -271,6 +324,8 @@ pub fn emit_launched(e: &Env, treasury: &Address, started: bool) {
     .publish(e);
 }
 
+/// Publishes `BidRefunded` when an outbid or cancelled bid is pushed back to
+/// its bidder.
 pub fn emit_bid_refunded(e: &Env, token_id: u128, bidder: &Address, amount: i128) {
     BidRefunded {
         token_id,
@@ -280,6 +335,7 @@ pub fn emit_bid_refunded(e: &Env, token_id: u128, bidder: &Address, amount: i128
     .publish(e);
 }
 
+/// Publishes `AuctionCancelled` from `cancel_auction`.
 pub fn emit_auction_cancelled(e: &Env, token_id: u128, reason: u32, cancelled_by: &Address) {
     AuctionCancelled {
         token_id,
@@ -289,6 +345,8 @@ pub fn emit_auction_cancelled(e: &Env, token_id: u128, reason: u32, cancelled_by
     .publish(e);
 }
 
+/// Publishes `RefundDeferred` when a refund push fails and the amount is
+/// credited to the bidder's `PendingRefund` instead.
 pub fn emit_refund_deferred(e: &Env, token_id: u128, bidder: &Address, amount: i128) {
     RefundDeferred {
         token_id,
@@ -298,6 +356,8 @@ pub fn emit_refund_deferred(e: &Env, token_id: u128, bidder: &Address, amount: i
     .publish(e);
 }
 
+/// Publishes `RefundWithdrawn` when a bidder pulls a deferred refund with
+/// `withdraw_refund`.
 pub fn emit_refund_withdrawn(e: &Env, bidder: &Address, amount: i128) {
     RefundWithdrawn {
         bidder: bidder.clone(),

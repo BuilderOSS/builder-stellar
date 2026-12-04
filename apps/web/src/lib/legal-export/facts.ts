@@ -5,7 +5,7 @@ import useSWR from 'swr';
 
 import { useGovernorSettings } from '@/lib/admin-queries';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { daoRoute } from '@/lib/dao-routes';
+import { daoRoute, daoRouteId } from '@/lib/dao-routes';
 import { getExplorerContractUrl } from '@/lib/explorer-links';
 import { directoryFetch, directoryKey } from '@/lib/member-directory/hooks';
 import type { DirectoryMember, DirectoryPage, OwnedToken } from '@/lib/member-directory/types';
@@ -13,7 +13,7 @@ import { siteHref } from '@/lib/site';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
 import { useVoteSource } from '@/lib/vote-source';
 
-import type { ChainFacts, Holder } from './bundle';
+import type { ChainFacts, ContractType, Holder } from './bundle';
 
 /**
  * Holders read for the beneficial-ownership check, ranked once by tokens owned and once by voting
@@ -35,27 +35,27 @@ export function mergeHolders(...pages: Array<DirectoryMember[] | undefined>): Ho
   return [...byAddress.values()];
 }
 
-const CONTRACT_ROLES: Array<[keyof DaoNetworkConfig, string]> = [
-  ['tokenContractId', 'Token (membership and DAO ID)'],
-  ['governorContractId', 'Governor (proposals and votes)'],
-  ['treasuryContractId', 'Treasury (holds funds, executes passed proposals)'],
-  ['metadataContractId', 'Metadata (profile and artwork)'],
-  ['auctionContractId', 'Auction'],
-  ['marketplaceContractId', 'Marketplace'],
-  ['claimsContractId', 'Claim lists']
+const CONTRACT_ROLES: Array<[keyof DaoNetworkConfig, ContractType, string]> = [
+  ['tokenContractId', 'Token', 'Token (membership and DAO ID)'],
+  ['governorContractId', 'Governance', 'Governor (proposals and votes)'],
+  ['treasuryContractId', 'Treasury', 'Treasury (holds funds, executes passed proposals)'],
+  ['metadataContractId', 'Metadata', 'Metadata (profile and artwork)'],
+  ['auctionContractId', 'Auction', 'Auction'],
+  ['marketplaceContractId', 'Marketplace', 'Marketplace'],
+  ['claimsContractId', 'Claims', 'Claim lists']
 ];
 
 export function contractList(config: DaoNetworkConfig) {
-  return CONTRACT_ROLES.flatMap(([key, role]) => {
+  return CONTRACT_ROLES.flatMap(([key, type, role]) => {
     const address = config[key];
     return typeof address === 'string' && address
-      ? [{ role, address, explorerUrl: getExplorerContractUrl(config.name, address) }]
+      ? [{ type, role, address, explorerUrl: getExplorerContractUrl(config.name, address) }]
       : [];
   });
 }
 
 /** Everything the bundle takes from the chain and the index; each part loads and fails on its own. */
-export function useLegalFacts(config: DaoNetworkConfig, daoId: string, routeId: string) {
+export function useLegalFacts(config: DaoNetworkConfig, daoId: string) {
   const holderPage = (by: 'votes' | 'tokens') =>
     directoryFetch<DirectoryPage<DirectoryMember>>(
       `/api/dao/${encodeURIComponent(daoId)}/members?limit=${HOLDER_PAGE}&offset=0&order=desc&by=${by}`
@@ -95,7 +95,8 @@ export function useLegalFacts(config: DaoNetworkConfig, daoId: string, routeId: 
       tribe: {
         name: config.label || config.tokenName,
         daoId,
-        url: siteHref(daoRoute(routeId)),
+        // The tribe's page on tribes.build, also when exported from its own site.
+        url: siteHref(daoRoute(daoRouteId({ daoId, slug: config.slug }))),
         status: config.status,
         links: config.profile.links
       },

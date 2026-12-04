@@ -1,6 +1,6 @@
 # Who pays for storage
 
-Builder DAOs live on Stellar, where every stored entry pays rent for the time it stays on the ledger. This page
+Tribe Builder DAOs live on Stellar, where every stored entry pays rent for the time it stays on the ledger. This page
 answers, role by role, what you write, what you pay, what you have to renew, and what happens if you do not.
 The full key-by-key reference is [TTL_ECONOMICS.md](TTL_ECONOMICS.md); the design is [STORAGE_DIET.md](STORAGE_DIET.md).
 
@@ -13,8 +13,8 @@ per transaction). Mainnet rates differ; the Renewal tab and `renew-code-ttl.mjs 
 | Contract code | ~0.05 XLM per KB per day (514 stroops per byte-day), about five times data |
 | Longest lifetime one renewal can buy | 180 days (`max_entry_ttl`) |
 
-Rent is linear in time: renewing for 180 days twice costs the same as renewing for 30 days twelve times, minus
-eleven transactions. Longer is never dearer per year.
+Rent is linear in time: renewing for 180 days twice costs the same as renewing for 30 days twelve times, with ten
+fewer transactions. A longer renewal never costs more per year ([rent](TTL_ECONOMICS.md#rent)).
 
 ## The short version
 
@@ -28,7 +28,7 @@ eleven transactions. Longer is never dearer per year.
 | **Voter** | Your vote record; the tally, if you vote first | ~0.005 XLM | Nothing | Nothing |
 | **Proposal executor** | Whatever the actions write | The rent of what the proposal writes (usually 0 to 1 XLM) | Nothing | Nothing |
 | **Bidder** | Nothing in the normal case | 0; ~0.25 XLM if your bid has to park a refund for the previous bidder | Nothing | Nothing |
-| **Seller / buyer** | The listing (seller, ~250 B, 30 days) | ~0.01 XLM | Relist after 30 days | An expired listing is cleared by anyone; the token goes back to the seller |
+| **Seller / buyer** | The listing (seller, ~250 B, 30 days) | ~0.01 XLM | Nothing: the DAO sweep renews it while it is there; a listing runs at most 180 days | An expired listing is cleared by anyone with `expire`; the token goes back to the seller and the sweep stops renewing it |
 | **Claimer** | Your claim marker | ~0.35 XLM | Nothing | Nothing |
 
 ## Platform operator
@@ -39,7 +39,7 @@ minter: each DAO mints only through its own modules. Code is the expensive part:
 
 | | Size | 170 days | Per year |
 |---|---|---|---|
-| All eight contracts, one version each | 231 KB | ~2,020 XLM | ~4,330 XLM |
+| All eight contracts, one version each (measured before the NqgVotes adapter; its code is a ninth entry) | 231 KB | ~2,020 XLM | ~4,330 XLM |
 | One extra Governor version still run by older DAOs | 37 KB | ~325 XLM | ~700 XLM |
 | Registry records and the Manager instance | a few KB | under 10 XLM | under 20 XLM |
 
@@ -53,12 +53,12 @@ node scripts/renew-code-ttl.mjs deploys/builder-testnet-manager.json --days 170 
 node scripts/renew-code-ttl.mjs deploys/builder-testnet-manager.json --days 170             # pay
 ```
 
-It finds every hash from chain (current, latest, running on the Manager, and running on every known
-DAO), simulates each extension, and splits any that would exceed 300 XLM in one transaction. New code is extended
-to 170 days at upload by `deploy-manager.mjs` and `upgrade-contract.mjs`.
+It finds every running hash from chain and splits any extension that would exceed 300 XLM. New code is extended
+to 170 days at upload by `deploy-manager.mjs` and `upgrade-contract.mjs`. The `/platform` dashboard does the same
+from the browser. How the hashes are found and paid for: [the platform's renewal](TTL_ECONOMICS.md#who-renews-what).
 
 **If you lapse.** Contracts bump their own code only from 2 to 4 days, so a member's transaction pays at most a
-few days of code rent (about 4 XLM for a 37 KB module) instead of the 300 XLM that used to be the trap. A
+few days of code rent (about 4 XLM for a 37 KB module) instead of the 300 XLM a caller could once be charged. A
 transaction that touches several contracts pays several bumps: `launch_dao` touches all seven, so during a lapse
 a launch can cost tens of XLM and can trip the app's 50 XLM guard until the platform renews. If no transaction
 lands in those days the code archives, and every DAO on it stops until someone submits a `RestoreFootprint` for
@@ -66,10 +66,13 @@ the hash (which costs roughly a renewal). `renew-code-ttl.mjs` refuses to run wh
 itself (its code or instance archived): restore the Manager first.
 
 **Your upgrades are on notice.** The Manager's own upgrade applies only `upgrade_delay()` ledgers after you
-approve it (set at deployment with `upgradeDelayLedgers`; 7 days recommended on a public network). You can
-lengthen the notice at once; shortening it waits out the notice in force. No DAO depends on a platform minter, so
-a Manager upgrade does not change who can mint for a DAO. Every DAO still relies on the Manager's registry to
-approve its own upgrades, so it trusts you for that registry. Pick the notice with that in mind.
+approve it (set at deployment with `upgradeDelayLedgers`). The notice has bounds ([SECURITY_MODEL.md § Upgrade path
+and migrations](SECURITY_MODEL.md#upgrade-path-and-migrations)); the constructor and `set_upgrade_delay` refuse
+anything outside them. You can lengthen
+the notice at once; shortening it waits out the notice in force. No DAO depends on a platform minter, so a
+Manager upgrade does not change who can mint for a launched DAO. A pending DAO still trusts the Manager's code
+until launch, and every DAO relies on the Manager's registry to approve its own upgrades, so it trusts you for
+that registry. You can withdraw an approval with `revoke_upgrade`.
 
 ## DAO creator (launch admin)
 
@@ -92,14 +95,19 @@ it while the DAO has no link), so a setup that takes longer than 180 days is ren
 ## The DAO: renewing
 
 **What is renewed.** Everything the DAO owns, listed from chain by the app: the six instances, the artwork, the
-latest supply and quorum checkpoints, live proposals, open listings, the link, the claim round, and the tokens and
-funds the Treasury, Auction and Marketplace hold. Members' own records are not the DAO's (see below).
+latest supply and quorum checkpoints, live proposals, listings until they are cleared, the link, the claim lists that
+are still open (and the assurance list, which refunds need), the two latest checkpoints of an NQG vote adapter and
+their epochs, each member's NQG score in the round that counts (and in the round before while a live proposal still
+reads it), and the tokens and funds the Treasury, Auction and Marketplace hold. A claim list that has expired or
+been closed is left out, so the DAO stops paying for it. An expired listing is renewed until anyone clears it with
+`expire`. Members' other records are not the DAO's (see below): NQG scores are the exception, because a member who
+never votes never renews their own, and the tribe's quorum counts them.
 
-**How.** Manage → Storage renewal shows each class with its earliest expiry, quotes 30, 90 or 180 days (the
-default) by simulation, shows what a year costs at that rate, and renews everything in **one transaction with one
-signature**. Archived entries are restored first, in the same flow. Anyone may renew; the wallet that signs pays.
-A DAO that wants to reimburse the renewer does so by proposal (the Treasury cannot submit a renewal itself, since
-the extension is a transaction-level operation, not a contract call). The same runs from the command line:
+**How.** Manage → Storage renewal quotes 30, 90 or 180 days (the default) by simulation and renews everything in
+**one transaction with one signature**, restoring archived entries first in the same flow (the full flow is in
+[Who renews what](TTL_ECONOMICS.md#who-renews-what)). Anyone may renew; the wallet that signs pays. A DAO that
+wants to reimburse the renewer does so by proposal (the Treasury cannot submit a renewal itself, since the
+extension is a transaction-level operation, not a contract call). The same runs from the command line:
 
 ```bash
 node scripts/renew-dao.mjs --network testnet --token C... --days 180 --source <identity> --dry-run
@@ -109,9 +117,10 @@ node scripts/renew-dao.mjs --network testnet --token C... --days 180 --source <i
 
 | DAO | Sweep | Per 180 days | Per year |
 |---|---|---|---|
-| Reference (500 tokens, 304 items, 10 live proposals) | 32 KB, 62 entries | ~57 XLM | ~115 XLM |
+| Reference (500 tokens, 304 items, 10 live proposals) | 32 KB, 59 entries ([measured](TTL_ECONOMICS.md#the-reference-dao)) | ~57 XLM | ~115 XLM |
 | Larger (5,000 tokens, same artwork) | ~110 KB, ~130 entries | ~195 XLM | ~390 XLM |
 | Per 1,000 extra tokens | +17 KB | +30 XLM | +60 XLM |
+| Per 100 scored NQG members | +18 KB | +33 XLM | +66 XLM |
 
 A sweep up to about 200 KB and 400 entries (roughly 9,000 tokens) fits one transaction; beyond that the app
 signs two.
@@ -130,18 +139,18 @@ page restores before signing). To keep it alive in the sweep, pass it to the CLI
 
 ## Members
 
-**What is yours.** Your token ownership entries, your balance and delegation records, your vote checkpoints, your
-pending auction refund, your claim markers. Each is renewed for 30 days whenever you act (vote, transfer, bid,
-delegate, claim), by the library that owns it, and the rent for those 30 days is in your transaction fee: about
-0.02 XLM for a holder with one token.
+**What is yours.** Your token ownership entries, your balance and delegation records, and your vote checkpoints
+are renewed for 30 days whenever you act (vote, transfer, bid, delegate, claim), by the library that owns it, and
+the rent for those 30 days is in your transaction fee: about 0.02 XLM for a holder with one token. Your pending
+auction refund and claim markers are kept for up to 180 days and extended again when you touch them.
 
 **After a quiet month.** Your records archive. They are not lost: before your next action the app shows
 "Restoring your archived records first", asks for one extra signature on a small restore transaction (about 0.03
 XLM), waits for it, and then continues. Your tokens keep rendering in the meantime: `token_uri` does not depend on
 your ownership entry.
 
-**Voting.** A vote writes your `HasVoted` record (~150 B) and, for the first voter on a proposal, the tally
-(~200 B): about 0.005 XLM. Vote weight comes from the snapshot ledger, so archived history never changes a result.
+**Voting.** A vote writes your `HasVoted` record (~150 B, kept for 31 days, longer than the longest voting
+period) and, for the first voter on a proposal, the tally (~200 B): about 0.005 XLM. Vote weight comes from the snapshot ledger, so archived history never changes a result.
 
 ## Proposers and executors
 
@@ -153,28 +162,32 @@ it. Live proposals are in the DAO sweep; ended ones archive, and that is by desi
 If an action reads something archived (a Treasury balance in an asset the sweep does not know, an old upgrade
 approval), the proposal page restores it first with one extra signature. The executor pays for that too:
 a renderer or profile update writes only instance data (negligible); `add_properties` rewrites one item page
-(~1 XLM); `set_merkle_root` writes the root and round (~1 XLM); an upgrade writes the instance only. The app shows
+(~1 XLM); `open_list` on the ClaimMinter writes the list (root, `tree_uri`, and terms, ~1 XLM); an upgrade writes the instance only. The app shows
 the simulated fee before you sign.
 
 ## Bidders, sellers, buyers
 
 **Bidding** writes nothing persistent in the normal case: the auction lives in the Auction instance and the
 payment moves between balances you already have. If the previous bidder's refund cannot be pushed (their account
-refuses the asset), your bid parks it as a `PendingRefund` entry for them (~0.25 XLM for 180 days).
+refuses the asset), your bid parks it as a `PendingRefund` entry for them (~0.25 XLM for 180 days). That rent is
+yours to pay, each time it happens; it is an accepted cost of never letting one bidder freeze an auction.
 
 **Selling** writes the listing (~250 B) for 30 days: about 0.01 XLM. The approval is temporary and expires with
-the listing. An expired listing is cleared by anyone; the token returns to you. A listing's own `expires_at` can be
-set further out than 30 days; past the storage lifetime the listing is covered by the DAO's sweep while open, and if
-that lapses too the escrowed token waits until someone restores the listing entry.
+the listing. A listing runs at most 180 days (`InvalidExpiry` beyond that); to sell for longer, list again. Past
+the entry's own 30 days the DAO's sweep renews it while it is there; the sweep reads only instance storage, so it
+does not check the expiry. An expired listing is cleared by anyone with `expire`, or by you with `cancel`; the
+token returns to you and the sweep stops renewing it. If the entry has archived by then, that
+call restores it first, at the caller's cost.
 
 **Buying** writes only your own ownership and balance records (a member's 0.02 XLM). A primary purchase mints the
 token's traits (~17 B).
 
 ## Claimers
 
-A merkle claim writes your claim marker (~200 B) for 180 days: about 0.35 XLM, paid with the claim. The DAO pays
-for the claim round itself (root and `tree_uri`, ~1 XLM, by proposal). An archived marker is not a second chance:
-archived entries are restored, not deleted, so a claim in the same round still fails once it is back.
+A merkle claim writes your claim marker (~200 B) for 180 days: about 0.35 XLM, paid with the claim. Whoever opens
+the claim list pays for its `List` entry (root, `tree_uri`, and terms, ~1 XLM): the launch admin in setup, the DAO by
+proposal once live. Archiving a marker does not allow a second claim: archived entries are restored, not deleted, so
+a claim beyond your leaf on the same list still fails once it is back.
 
 ## Questions
 
@@ -194,7 +207,8 @@ screen allowed to exceed that, with the price shown first.
 for about the rent it would have cost to keep.
 
 **Does a bigger DAO cost more?** Only in what it stores: about 17 bytes per token and 35 bytes per artwork item.
-Proposals and auctions do not accumulate (ended proposals and old checkpoints leave the sweep).
+Proposals, auctions, listings, and claim lists do not accumulate: ended proposals, old checkpoints (the DAO's and an
+NQG adapter's), and expired or closed claim lists leave the sweep, and a listing leaves it once it is cleared.
 
 **What about mainnet?** The same mechanics; different rates. Re-measure with the Renewal tab's quote and a
 `--dry-run` before quoting anyone a price.

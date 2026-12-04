@@ -82,6 +82,8 @@ const supported = {
     'set_payment_token',
     'set_min_bid_increment',
     'cancel_auction',
+    // Who may bid (docs/designs/private-sales.md); needs the auction paused, like every setter.
+    'set_gate',
     'upgrade',
     'migrate'
   ],
@@ -98,13 +100,17 @@ const supported = {
     'buy',
     'set_payment_asset',
     'set_secondary_fee_bps',
+    // Who may buy from a pool or buy a resale (docs/designs/private-sales.md).
+    'set_pool_gate',
+    'set_resale_gate',
     'pause',
     'unpause',
     'upgrade',
     'migrate'
   ],
-  // The DAO's ClaimMinter: open a claim list (after granting it an allowance), upgrade it.
-  claims: ['open_list', 'upgrade', 'migrate']
+  // The DAO's ClaimMinter: open a claim list (after granting it an allowance), close one early
+  // (releases after 0.5.0), upgrade it.
+  claims: ['open_list', 'close_list', 'upgrade', 'migrate']
 } as const;
 
 type ContractRole = keyof typeof supported;

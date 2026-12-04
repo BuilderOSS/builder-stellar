@@ -26,6 +26,7 @@ vi.mock('@/lib/minter/direct', () => ({
 
 import {
   currentChanges,
+  isPublicNetwork,
   normalizeHash,
   platformActions,
   validateCurrent,
@@ -114,11 +115,21 @@ describe('validation', () => {
     expect(currentChanges({ ...choice }, { ...choice, token: h('b') }, registered)).toEqual(['Token 0.4.0 → 0.5.0']);
   });
 
-  it('bounds the upgrade notice', () => {
+  it('bounds the upgrade notice as the Manager does', () => {
     expect(validateUpgradeDelay(120_960)).toBeNull();
+    expect(validateUpgradeDelay(720)).toBeNull();
+    expect(validateUpgradeDelay(518_400)).toBeNull();
     expect(validateUpgradeDelay(0)).not.toBeNull();
     expect(validateUpgradeDelay(1.5)).not.toBeNull();
-    expect(validateUpgradeDelay(10_000_000)).toBe('At most a year.');
+    expect(validateUpgradeDelay(518_401)).toBe('At most 30 days.');
+    expect(validateUpgradeDelay(10_000_000)).toBe('At most 30 days.');
+    // The public network keeps at least 7 days.
+    expect(validateUpgradeDelay(720, { publicNetwork: true })).toBe('At least 7 days on the public network.');
+    expect(validateUpgradeDelay(120_959, { publicNetwork: true })).not.toBeNull();
+    expect(validateUpgradeDelay(120_960, { publicNetwork: true })).toBeNull();
+    expect(validateUpgradeDelay(518_401, { publicNetwork: true })).toBe('At most 30 days.');
+    expect(isPublicNetwork(config)).toBe(false);
+    expect(isPublicNetwork({ passphrase: 'Public Global Stellar Network ; September 2015' })).toBe(true);
   });
 });
 
@@ -152,6 +163,7 @@ describe('each Manager call encodes against the contract spec', () => {
         })
     ],
     ['approve_upgrade', () => platformActions.approveUpgrade(config, ADMIN, h('a'), h('b'))],
+    ['revoke_upgrade', () => platformActions.revokeUpgrade(config, ADMIN, h('a'), h('b'))],
     ['revoke_implementation', () => platformActions.revoke(config, ADMIN, registered[0]!)],
     ['pause_factory', () => platformActions.pauseFactory(config, ADMIN)],
     ['unpause_factory', () => platformActions.unpauseFactory(config, ADMIN)],

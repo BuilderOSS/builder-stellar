@@ -4,7 +4,7 @@ import { proposalThresholdWarning } from '@/lib/proposal-threshold-warning';
 export type StepStatus = 'done' | 'todo' | 'blocked' | 'loading';
 
 export type LaunchStep = {
-  id: 'artwork' | 'founders' | 'slug' | 'contracts';
+  id: 'artwork' | 'founders' | 'votes' | 'slug' | 'contracts' | 'gates';
   title: string;
   status: StepStatus;
   /** One line under the title: what's there, or what to do. */
@@ -46,13 +46,19 @@ export function buildLaunchPlan({
   readiness,
   artwork,
   launchAdmin,
-  withdrawnContracts = 0
+  withdrawnContracts = 0,
+  privateGates = []
 }: {
   readiness: LaunchReadiness | undefined;
   artwork: ArtworkState;
   launchAdmin: string;
   /** Modules still on a revoked release: the Manager refuses to launch until they're updated. */
   withdrawnContracts?: number;
+  /**
+   * Gates the creator chose to keep for approved wallets that are still open (null while they are
+   * read): launch is blocked until they are set (docs/designs/private-sales.md § 4).
+   */
+  privateGates?: Array<'bid' | 'resale'> | null;
 }): LaunchPlan {
   if (readiness?.live)
     return {
@@ -98,6 +104,25 @@ export function buildLaunchPlan({
   };
 
   const required = [artworkStep, foundersStep];
+  // A tribe voting through another source (NQG) launches only once that source reports voting power.
+  const sourceSupply = readiness?.voteSourceSupply ?? null;
+  if (readiness?.voteSourceUnread)
+    required.push({
+      id: 'votes',
+      title: 'Bring in voting power',
+      status: 'blocked',
+      detail: 'We couldn’t read voting power from your vote source. Refresh to try again.'
+    });
+  else if (sourceSupply !== null)
+    required.push({
+      id: 'votes',
+      title: 'Bring in voting power',
+      status: sourceSupply > 0n ? 'done' : 'todo',
+      detail:
+        sourceSupply > 0n
+          ? 'Members have voting power from the vote source.'
+          : 'Your vote source has no voting power yet. For NQG, mint founder tokens first, then bring in its scores and wait for them to count.'
+    });
   if (readiness?.slugTaken && readiness.pending)
     required.push({
       id: 'slug',
@@ -112,6 +137,19 @@ export function buildLaunchPlan({
       title: 'Upgrade your contracts',
       status: 'blocked',
       detail: `${plural(withdrawnContracts, 'contract is', 'contracts are')} on a withdrawn version. Launch is blocked until they're upgraded.`
+    });
+
+  if (privateGates === null || privateGates.length)
+    required.push({
+      id: 'gates',
+      title: 'Choose who can join',
+      status: privateGates === null ? 'loading' : 'blocked',
+      detail:
+        privateGates === null
+          ? 'Checking who can bid and buy.'
+          : `You chose approved wallets only. Set ${privateGates
+              .map((target) => (target === 'bid' ? 'who can bid' : 'who can buy resales'))
+              .join(' and ')} below before launch.`
     });
 
   const blockers: LaunchBlocker[] = [];
@@ -138,7 +176,7 @@ export function buildLaunchPlan({
   }
 
   // Fix-up steps (link, contracts) only appear when there is a problem; they don't count as progress.
-  const counted = required.filter((step) => step.id !== 'slug' && step.id !== 'contracts');
+  const counted = required.filter((step) => step.id !== 'slug' && step.id !== 'contracts' && step.id !== 'gates');
   const doneCount = counted.filter((step) => step.status === 'done').length;
   const firstOpen = required.find((step) => step.status !== 'done');
   const canLaunch = Boolean(readiness) && !firstOpen && blockers.length === 0;
@@ -148,13 +186,19 @@ export function buildLaunchPlan({
       ? 'Upgrade your contracts first.'
       : firstOpen?.id === 'slug'
         ? 'Pick a new link first.'
-        : firstOpen?.id === 'founders'
-          ? 'Mint founder tokens first.'
-          : firstOpen?.id === 'artwork'
-            ? 'Add your artwork first.'
-            : blockers.length
-              ? 'Fix the problem above first.'
-              : '';
+        : firstOpen?.id === 'gates'
+          ? 'Choose who can join first.'
+          : firstOpen?.id === 'founders'
+            ? 'Mint founder tokens first.'
+            : firstOpen?.id === 'votes'
+              ? readiness.voteSourceUnread
+                ? 'Refresh to check voting power first.'
+                : 'Bring in voting power first.'
+              : firstOpen?.id === 'artwork'
+                ? 'Add your artwork first.'
+                : blockers.length
+                  ? 'Fix the problem above first.'
+                  : '';
 
   return {
     live: false,

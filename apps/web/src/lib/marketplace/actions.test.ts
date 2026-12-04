@@ -9,6 +9,7 @@ import {
   TransactionBuilder
 } from '@stellar/stellar-sdk';
 import type { AssembledTransaction } from '@stellar/stellar-sdk/contract';
+import { Buffer } from 'buffer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -27,6 +28,8 @@ const mocks = vi.hoisted(() => ({
     list: vi.fn(),
     cancel: vi.fn(),
     expire: vi.fn(),
+    pool_gate: vi.fn(),
+    resale_gate: vi.fn(),
     secondaryListingCreatedEventFilter: vi.fn(),
     parseEvent: vi.fn()
   },
@@ -35,7 +38,9 @@ const mocks = vi.hoisted(() => ({
     approve: vi.fn(),
     transfers_locked: vi.fn(),
     get_approved: vi.fn(),
-    is_approved_for_all: vi.fn()
+    is_approved_for_all: vi.fn(),
+    balance: vi.fn(),
+    transfer_agents: vi.fn()
   },
   launch: vi.fn(),
   creation: vi.fn(),
@@ -43,6 +48,10 @@ const mocks = vi.hoisted(() => ({
   horizonAccount: vi.fn()
 }));
 vi.mock('@/config/deployments.generated', () => ({ DEPLOYMENT_ID: 'deployment-a' }));
+// Invite lists are fetched from IPFS; in tests no gateway answers.
+vi.mock('@/lib/minter/claim-list', () => ({
+  fetchJson: () => Promise.reject(new Error("The published list couldn't be loaded from IPFS."))
+}));
 vi.mock('@/lib/deployment-config', () => ({
   getDeploymentConfig: () => ({
     name: 'testnet',
@@ -74,6 +83,8 @@ vi.mock('@builder-stellar/token-bindings', () => ({
     transfers_locked = mocks.token.transfers_locked;
     get_approved = mocks.token.get_approved;
     is_approved_for_all = mocks.token.is_approved_for_all;
+    balance = mocks.token.balance;
+    transfer_agents = mocks.token.transfer_agents;
   }
 }));
 
@@ -98,6 +109,7 @@ import {
   purchaseFixture,
   purchaseFixtureClient
 } from './purchase-authorization.fixtures';
+import { MAX_LISTING_SECONDS } from './sell';
 import type { MarketplaceAction, MarketplaceListing } from './types';
 
 const buyer = Keypair.random().publicKey();
@@ -180,6 +192,10 @@ beforeEach(() => {
   mocks.client.pool_purchases.mockResolvedValue({ result: 0 });
   mocks.token.owner_of.mockResolvedValue({ result: buyer });
   mocks.token.transfers_locked.mockResolvedValue({ result: false });
+  mocks.token.balance.mockResolvedValue({ result: 0 });
+  mocks.token.transfer_agents.mockResolvedValue({ result: [] });
+  mocks.client.pool_gate.mockResolvedValue({ result: { tag: 'Open', values: undefined } });
+  mocks.client.resale_gate.mockResolvedValue({ result: { tag: 'Open', values: undefined } });
   mocks.token.get_approved.mockResolvedValue({ result: PURCHASE_MARKET });
   mocks.token.is_approved_for_all.mockResolvedValue({ result: false });
   mocks.horizonAccount.mockResolvedValue(new Account(buyer, '1'));
@@ -290,7 +306,7 @@ describe('authenticated marketplace preparation lifecycle', () => {
       eventId: 'pool-event'
     });
     expect(mocks.client.buy_from_pool).toHaveBeenCalledWith(
-      { pool_id: 4, page: 1, token_id: 21, buyer, max_price: 10000001n },
+      { pool_id: 4, page: 1, token_id: 21, buyer, max_price: 10000001n, proof: [] },
       { timeoutInSeconds: 180 }
     );
     expect(mocks.client.buy).not.toHaveBeenCalled();
@@ -299,6 +315,63 @@ describe('authenticated marketplace preparation lifecycle', () => {
     expect(result.summary).toContain('token #21 from pool 4');
     expect(result.address).toBe(buyer);
     expect(result.fee).toBe('100');
+  });
+  it('a members-only pool refuses a wallet with no membership before simulating', async () => {
+    mocks.listing.mockResolvedValue(poolListing);
+    mocks.client.pool_gate.mockResolvedValue({ result: { tag: 'Holders', values: undefined } });
+    await expect(
+      prepareMarketplaceAction('dao-a', actor, { action: 'buy', kind: 'pool', id: '4', eventId: 'pool-event' })
+    ).rejects.toThrow('open to members only');
+    expect(mocks.client.buy_from_pool).not.toHaveBeenCalled();
+    mocks.token.balance.mockResolvedValue({ result: 1 });
+    await prepareMarketplaceAction('dao-a', actor, { action: 'buy', kind: 'pool', id: '4', eventId: 'pool-event' });
+    expect(mocks.client.buy_from_pool).toHaveBeenCalledWith(expect.objectContaining({ proof: [] }), {
+      timeoutInSeconds: 180
+    });
+  });
+  it('a resale behind an invite list refuses a wallet that is not on the list', async () => {
+    mocks.client.resale_gate.mockResolvedValue({
+      result: { tag: 'Allowlist', values: [{ root: Buffer.from('ab'.repeat(32), 'hex'), tree_uri: 'ipfs://bafy' }] }
+    });
+    // No gateway answers in tests: the wallet is refused with that reason, and nothing is simulated.
+    await expect(
+      prepareMarketplaceAction('dao-a', actor, { action: 'buy', kind: 'secondary', id: '7', eventId: 'listing-event' })
+    ).rejects.toThrow("couldn't be loaded");
+    expect(mocks.client.buy).not.toHaveBeenCalled();
+  });
+  it('a locked tribe whose market lists as its agent behind a resale gate lists with no approval', async () => {
+    mocks.token.transfers_locked.mockResolvedValue({ result: true });
+    mocks.client.resale_gate.mockResolvedValue({ result: { tag: 'Holders', values: undefined } });
+    mocks.token.transfer_agents.mockResolvedValue({ result: [PURCHASE_MARKET] });
+    mocks.token.get_approved.mockResolvedValue({ result: null });
+    mocks.token.owner_of.mockResolvedValue({ result: buyer });
+    await prepareMarketplaceAction('dao-a', actor, {
+      action: 'list',
+      tokenId: '7',
+      price: '1.0000001',
+      expiresAt: expiry.toString(),
+      paymentAsset: xlm,
+      feeBps: 500
+    });
+    expect(mocks.client.list).toHaveBeenCalled();
+    // The Allow step is not needed, and says so.
+    await expect(prepareMarketplaceAction('dao-a', actor, { action: 'approve', tokenId: '7' })).rejects.toThrow(
+      'No approval is needed'
+    );
+    // Not an agent: listing on a locked tribe is refused as before.
+    mocks.token.transfer_agents.mockResolvedValue({ result: [] });
+    mocks.client.list.mockClear();
+    await expect(
+      prepareMarketplaceAction('dao-a', actor, {
+        action: 'list',
+        tokenId: '7',
+        price: '1.0000001',
+        expiresAt: expiry.toString(),
+        paymentAsset: xlm,
+        feeBps: 500
+      })
+    ).rejects.toThrow('locked');
+    expect(mocks.client.list).not.toHaveBeenCalled();
   });
   it('refuses a pool purchase past the per-wallet cap, with no stock, or after the token left the page', async () => {
     mocks.listing.mockResolvedValue(poolListing);
@@ -349,7 +422,7 @@ describe('authenticated marketplace preparation lifecycle', () => {
       eventId: 'cycle-one'
     });
     expect(mocks.client.buy).toHaveBeenCalledWith(
-      { token_id: 7, buyer, max_price: 10000001n },
+      { token_id: 7, buyer, max_price: 10000001n, proof: [] },
       { timeoutInSeconds: 180 }
     );
     expect(mocks.client.buy_from_pool).not.toHaveBeenCalled();
@@ -382,6 +455,31 @@ describe('authenticated marketplace preparation lifecycle', () => {
     );
     expect(list.summary).toContain('5% resale fee');
     expect(list.summary).not.toMatch(/bps|escrow|ledger|\d{4}-\d{2}-\d{2}T/i);
+  });
+  it('refuses a listing that ends more than 180 days from now, before simulating', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+      const now = Math.floor(Date.now() / 1000);
+      const list = (expiresAt: number) =>
+        prepareMarketplaceAction('dao-a', actor, {
+          action: 'list',
+          tokenId: '7',
+          price: '1',
+          expiresAt: String(expiresAt),
+          paymentAsset: xlm,
+          feeBps: 500
+        });
+      await expect(list(now + MAX_LISTING_SECONDS + 1)).rejects.toThrow('at most 180 days from now');
+      expect(mocks.client.list).not.toHaveBeenCalled();
+      await list(now + MAX_LISTING_SECONDS);
+      expect(mocks.client.list).toHaveBeenCalledWith(
+        expect.objectContaining({ token_id: 7, expires_at: BigInt(now + MAX_LISTING_SECONDS) }),
+        { timeoutInSeconds: 180 }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('the Allow step checks only the token, not the price, end or fee', async () => {
     const config = (await mocks.client.get_config()).result;

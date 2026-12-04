@@ -194,7 +194,9 @@ test.describe.serial('W12 claims', { tag: '@chain' }, () => {
     // The list isn't pinned (see above), so the server can't check it and says so in words (BUG-W06-1).
     await expect(card.getByText('Claim list unavailable')).toBeVisible();
     await expect(
-      card.getByText("The published list couldn't be loaded from IPFS. You can still claim with a proof file from the organizer.")
+      card.getByText(
+        "The published list couldn't be loaded from IPFS. You can still claim with a proof file from the organizer."
+      )
     ).toBeVisible();
 
     await reviewProof(page, tree!.claims[ids[CLAIMER]]);
@@ -219,8 +221,7 @@ test.describe.serial('W12 claims', { tag: '@chain' }, () => {
       {
         label: 'the claim in past claims',
         path: `${api}/claims/history?page=0`,
-        predicate: (history) =>
-          history.items.some((item) => item.list_id === listId && item.recipient === ids[CLAIMER])
+        predicate: (history) => history.items.some((item) => item.list_id === listId && item.recipient === ids[CLAIMER])
       },
       { governingS: 0 }
     );
@@ -265,7 +266,9 @@ test.describe.serial('W12 claims', { tag: '@chain' }, () => {
       await reviewProof(page, proofs[ids[CLAIMER]]);
       const review = page.getByRole('region', { name: 'Claim transaction review' });
       await waitForVisible(review, 'drive claim review', { governingS: 30 });
-      await expect(review.getByText(/^You pay 1(\.0+)? XLM, held by the claims module until the tribe launches\./)).toBeVisible();
+      await expect(
+        review.getByText(/^You pay 1(\.0+)? XLM, held by the claims module until the tribe launches\./)
+      ).toBeVisible();
       await signClaim(page, wallet, CLAIMER);
     });
 
@@ -327,10 +330,7 @@ test.describe('W12 claims pages', { tag: '@matrix' }, () => {
     await expectNoHorizontalScroll(page);
   });
 
-  test('the launch admin sees the list form, and a bad row is caught before publishing', async ({
-    page,
-    wallet
-  }) => {
+  test('the launch admin sees the list form, and a bad row is caught before publishing', async ({ page, wallet }) => {
     await openClaims(page, adminPath);
     await signInAs(page, wallet, ADMIN);
     await waitForVisible(page.getByRole('heading', { name: 'Open a claim list' }), 'the list form');

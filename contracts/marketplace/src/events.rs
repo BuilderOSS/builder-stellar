@@ -1,5 +1,9 @@
-use soroban_sdk::{contractevent, Address, Env, String};
+//! Events published by the Marketplace contract. Admin changes are
+//! `common::admin::AdminChanged`.
 
+use soroban_sdk::{contractevent, Address, BytesN, Env, String, Symbol};
+
+/// Emitted once by the constructor, with the starting configuration.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketplaceInitialized {
@@ -22,6 +26,8 @@ pub struct MarketplaceLaunched {
     pub opened: bool,
 }
 
+/// Publishes `MarketplaceLaunched` once, from the Manager's `launch`, with
+/// whether the marketplace opened.
 pub fn emit_launched(e: &Env, treasury: &Address, opened: bool) {
     MarketplaceLaunched {
         treasury: treasury.clone(),
@@ -43,6 +49,33 @@ pub struct PoolOpened {
     pub max_per_buyer: u32,
     pub max_sold_per_period: u32,
     pub period_secs: u64,
+}
+
+/// `open_pool` with a gate other than Open (after `PoolOpened`), or
+/// `set_pool_gate`: who may buy from the pool from now on
+/// (docs/designs/private-sales.md). `kind` is `open`, `holders` or
+/// `allowlist`; `root` is 32 zero bytes and `tree_uri` empty unless it is
+/// `allowlist`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PoolGateChanged {
+    #[topic]
+    pub pool_id: u32,
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
+    pub changed_by: Address,
+}
+
+/// `set_resale_gate`: who may buy a resale from now on. Fields as in
+/// `PoolGateChanged`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResaleGateChanged {
+    pub kind: Symbol,
+    pub root: BytesN<32>,
+    pub tree_uri: String,
+    pub changed_by: Address,
 }
 
 /// `count` tokens from `first_token_id` minted into the pool's custody.
@@ -88,6 +121,7 @@ pub struct PoolSwept {
     pub pages_left: u32,
 }
 
+/// `list`: `token_id` is escrowed here on the captured terms.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SecondaryListingCreated {
@@ -100,6 +134,8 @@ pub struct SecondaryListingCreated {
     pub payment_asset: Address,
 }
 
+/// `buy`: `buyer` paid `price` (of which `fee` went to the Treasury) and
+/// received `token_id`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ListingPurchased {
@@ -113,6 +149,8 @@ pub struct ListingPurchased {
     pub payment_asset: Address,
 }
 
+/// The listing ended and `token_id` went back to `seller`: the seller's
+/// `cancel`, or the admin's `return_listing`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ListingCancelled {
@@ -121,6 +159,7 @@ pub struct ListingCancelled {
     pub seller: Address,
 }
 
+/// `expire`: an expired listing's token went back to `seller`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ListingExpired {
@@ -141,6 +180,7 @@ pub struct ListingCommented {
     pub body: String,
 }
 
+/// `set_payment_asset`: new listings are priced in `payment_asset`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaymentAssetUpdated {
@@ -149,6 +189,7 @@ pub struct PaymentAssetUpdated {
     pub changed_by: Address,
 }
 
+/// `set_secondary_fee_bps`: the fee new listings capture.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SecondaryFeeUpdated {
@@ -157,6 +198,7 @@ pub struct SecondaryFeeUpdated {
     pub changed_by: Address,
 }
 
+/// The marketplace paused: no new listings, purchases, or pools.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketplacePaused {
@@ -165,6 +207,7 @@ pub struct MarketplacePaused {
     pub changed_by: Address,
 }
 
+/// The marketplace reopened.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketplaceUnpaused {
@@ -173,6 +216,8 @@ pub struct MarketplaceUnpaused {
     pub changed_by: Address,
 }
 
+/// Publishes `MarketplaceInitialized` from the constructor, with the wiring
+/// and the default secondary fee.
 pub fn emit_marketplace_initialized(
     e: &Env,
     token: &Address,
@@ -191,6 +236,8 @@ pub fn emit_marketplace_initialized(
     .publish(e);
 }
 
+/// Publishes `SecondaryListingCreated` from `list`, with the terms the
+/// listing keeps: price, expiry, fee and payment asset.
 pub fn emit_secondary_created(e: &Env, token_id: u32, listing: &crate::storage::Listing) {
     SecondaryListingCreated {
         token_id,
@@ -199,6 +246,34 @@ pub fn emit_secondary_created(e: &Env, token_id: u32, listing: &crate::storage::
         expires_at: listing.expires_at,
         fee_bps: listing.fee_bps,
         payment_asset: listing.payment_asset.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `PoolGateChanged`.
+pub fn emit_pool_gate_changed(
+    e: &Env,
+    pool_id: u32,
+    gate: &common::gate::SaleGate,
+    changed_by: &Address,
+) {
+    PoolGateChanged {
+        pool_id,
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
+        changed_by: changed_by.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `ResaleGateChanged`.
+pub fn emit_resale_gate_changed(e: &Env, gate: &common::gate::SaleGate, changed_by: &Address) {
+    ResaleGateChanged {
+        kind: gate.kind(e),
+        root: gate.root(e),
+        tree_uri: gate.tree_uri(e),
+        changed_by: changed_by.clone(),
     }
     .publish(e);
 }

@@ -504,18 +504,18 @@ test('pipeline generator renders the current deployment and scripts', { skip: !e
   assert.match(yaml, /CAST\(NULL AS BIGINT\) AS operation_index/);
   assert.match(yaml, /CAST\(NULL AS BIGINT\) AS event_index/);
   assert.match(yaml, /contract_role/);
-  for (const table of ['dao_tokens', 'dao_metadata', 'dao_auctions', 'dao_governors', 'dao_treasuries', 'dao_marketplaces', 'dao_claims', 'dao_circles', 'dao_modules']) {
+  for (const table of ['dao_tokens', 'dao_metadata', 'dao_auctions', 'dao_governors', 'dao_treasuries', 'dao_marketplaces', 'dao_claims', 'dao_circles', 'dao_vote_adapters', 'dao_modules']) {
     assert.match(yaml, new RegExp(`${table}:`));
     assert.match(yaml, new RegExp(`dynamic_table_check\\('${table}', contract_id\\)`));
   }
   assert.ok(!/MINTER_CONTRACT_ID|THEN 'minter'/.test(yaml), 'no shared Minter role');
-  for (const role of ['manager', 'claims', 'circle', 'module', 'token', 'metadata', 'auction', 'governor', 'treasury', 'marketplace']) {
+  for (const role of ['manager', 'claims', 'circle', 'nqg_votes', 'module', 'token', 'metadata', 'auction', 'governor', 'treasury', 'marketplace']) {
     assert.match(yaml, new RegExp(`THEN '${role}'`));
   }
   // System events (executable_update) and diagnostics are not contract events, and a
   // failed call's events are not state.
   assert.match(yaml, /AND type = 'contract'\n\s+AND in_successful_contract_call\n\s+AND \(/);
-  assert.equal((yaml.match(/AND in_successful_contract_call/g) || []).length, 10, 'the four core allowlists, the five module allowlists and dao_events');
+  assert.equal((yaml.match(/AND in_successful_contract_call/g) || []).length, 11, 'the four core allowlists, the five module allowlists, the vote adapters and dao_events');
   assert.match(yaml, /topics LIKE '%dao_created%'/);
   assert.doesNotMatch(yaml, /topics LIKE '%dao_registered%'/);
   assert.match(yaml, /function invoke\(data\)/);
@@ -1084,7 +1084,8 @@ test('role fallback classifies new events when contract_role is unknown', () => 
     ['RefundDeferred', 'auction'], ['RefundWithdrawn', 'auction'], ['PoolPurchased', 'marketplace'], ['PoolOpened', 'marketplace'],
     ['ListOpened', 'claims'], ['Claimed', 'claims'], ['ClaimMinterLaunched', 'claims'], ['ModuleCreated', 'manager'], ['AssuranceOpened', 'manager'], ['SlugReleased', 'manager'],
     ['DaoTransfer', 'token'], ['DaoRecoveryChanged', 'token'], ['TransfersLockChanged', 'token'], ['AgentTransfer', 'token'], ['ModuleRegistered', 'token'], ['Execute', 'treasury'], ['TokenLaunched', 'token'], ['TreasuryLaunched', 'treasury'], ['ProposalScheduled', 'governor'],
-    ['SlugClaimed', 'manager'], ['PendingSlugUpdated', 'manager'], ['LatestImplementationSet', 'manager'], ['Migrated', 'unknown'], ['UpgradeDelayChanged', 'unknown']]) {
+    ['SlugClaimed', 'manager'], ['PendingSlugUpdated', 'manager'], ['LatestImplementationSet', 'manager'], ['Migrated', 'unknown'], ['UpgradeDelayChanged', 'unknown'],
+    ['NqgVotesDeployed', 'manager'], ['CurrentNqgVotesUpdated', 'manager'], ['EpochOpened', 'nqg_votes'], ['EpochPruned', 'nqg_votes'], ['SourceSet', 'nqg_votes'], ['ActivationDelaySet', 'nqg_votes']]) {
     const decoded = decodeEvent({ topics: JSON.stringify([S(name)]), data: JSON.stringify(dm({})) });
     assert.equal(decoded.contract_role, role, name);
   }
@@ -1261,4 +1262,22 @@ test('public feed carries the story events, not their side effects', () => {
     'listing_expired', 'pool_opened', 'pool_purchased', 'pool_closed', 'assurance_opened', 'slug_released', 'transfers_lock_changed', 'dao_recovery_changed', 'dao_transfer', 'upgraded'])
     assert.equal(visibility(name), 'public', name);
   for (const name of ['proposal_created', 'vote_cast', 'proposal_executed']) assert.equal(visibility(name), 'governance', name);
+});
+
+test('sale gates: who may bid, buy from a pool and buy a resale', () => {
+  const zero = { bytes: '00'.repeat(32) };
+  const gate = (kind, extra = {}) => ({ kind: { symbol: kind }, root: zero, tree_uri: { string: '' }, changed_by: A('CTRE'), ...extra });
+  const bid = run('auction', 'AUC', 'BidGateChanged', [], gate('allowlist', { root: { bytes: 'ab'.repeat(32) }, tree_uri: { string: 'ipfs://bafyinvited' } }));
+  assert.equal(bid.activity.kind, 'auction.bid_gate_changed');
+  assert.equal(bid.activity.visibility, 'public');
+  assert.equal(bid.activity.actor, 'CTRE');
+  assert.equal(bid.activity.summary, 'Bidding is now open to invited wallets only');
+  const pool = run('marketplace', 'MKT', 'PoolGateChanged', [{ u32: 3 }], gate('holders'));
+  assert.deepEqual(topicsOf(pool.decoded), { pool_id: 3 });
+  assert.equal(pool.activity.kind, 'marketplace.pool_gate_changed');
+  assert.equal(pool.activity.summary, 'Pool 3 is now open to members only');
+  const resale = run('marketplace', 'MKT', 'ResaleGateChanged', [], gate('open'));
+  assert.equal(resale.activity.kind, 'marketplace.resale_gate_changed');
+  assert.equal(resale.activity.visibility, 'public');
+  assert.equal(resale.activity.summary, 'Resales are now open to everyone');
 });

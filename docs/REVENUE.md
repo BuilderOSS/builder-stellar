@@ -1,7 +1,11 @@
 # Revenue: paying for the platform
 
-Status: PROPOSED (2026-10-13). Nothing here is implemented. Builds on
-[membership-models](designs/membership-models.md) (modules, allowances, ClaimMinter, pools, the assurance launch),
+Status: PROPOSED (2026-10-13). Nothing here is implemented.
+
+Update (2026-12-04): contracts 0.6.x shipped without fee terms, so a fee would now arrive as a new module version
+that each tribe adopts by an upgrade and `migrate`, by vote.
+
+Builds on [membership-models](designs/membership-models.md) (modules, allowances, ClaimMinter, pools, the assurance launch),
 [savings-circle](designs/savings-circle.md) and [locked-tokens](designs/locked-tokens.md). Testnet rent figures come
 from [STORAGE_COSTS](STORAGE_COSTS.md) and [TTL_ECONOMICS](TTL_ECONOMICS.md); mainnet figures are measured below.
 
@@ -45,7 +49,7 @@ protocol 29, so re-read the settings with a current CLI before quoting a price.
 
 | Cost | Size | Per year | Per year, USD |
 |---|---|---|---|
-| Contract code, 8 contracts after membership-models (measured: `feat/membership-models` 089d259 release build) | 301,748 bytes | 802 XLM | $160 |
+| Contract code, 8 contracts after membership-models (measured at commit 089d259, release build) | 301,748 bytes | 802 XLM | $160 |
 | Plus the Circle (**estimated** 35–60 KB, not written yet) | | 95–165 XLM | $20–33 |
 | Code, latest and previous version of each | | ~1,800–1,930 XLM | **~$360–385** |
 | Same, if mainnet rent rises to testnet's level | | ~12,200–13,100 XLM | ~$2,430–2,620 |
@@ -86,7 +90,7 @@ On testnet multiply by 6.8. Rent is not a reason for a DAO to avoid Tribe Builde
 | Secondary sale (`buy`) | 2.5% of the price, on top of the DAO's own fee | seller and Treasury, as today |
 | Free claims, founder mints, Circle `join` | none | |
 
-The assurance drive is the Kickstarter model: a community pays only if it launches.
+The assurance drive is all or nothing: a community pays only if it launches.
 
 A DAO can avoid the fee by registering its own sale module by vote. That is intended: Tribe Builder is an open protocol.
 The fee is the price of using maintained, renewable, indexed modules, and should stay low enough that writing your
@@ -140,8 +144,8 @@ revenue, but the realistic way the first year is paid for while lines 1–3 grow
   indexable.
 - **Fee vault:** a small platform contract (`contracts/fee_vault`) that receives fees in any asset and lets the
   platform multisig withdraw. It holds no DAO authority. Its balance entries join the platform's renewal in
-  `renew-code-ttl.mjs`. Assets whose issuer requires authorization can still refuse a contract holder; the web already
-  shows an asset's flags next to the price.
+  `renew-code-ttl.mjs`. Assets whose issuer requires authorisation can still refuse a contract holder; the web would need to show an
+  asset's flags next to the price.
 
 ## Unit economics
 
@@ -197,8 +201,8 @@ So two things matter more than the exact fee rate:
 2. **Indexer cost per community.** Before mainnet, find out what drives the Goldsky bill (today ~$100/month) and how it
    grows per community and per event, so pricing can stay ahead of it.
 3. **Indexer and web.** Decode `ProtocolFeePaid` and `FeeTermsChanged` (one fixture each in
-   `test/every-event.test.mjs`); a `platform.protocol_fees` view; the fee on every confirmation ("2.5% protocol fee:
-   1.25 XLM"); a public revenue page, which is the first piece of the `/platform` dashboard in TODOS.md.
+   `packages/goldsky/test/every-event.test.mjs`); a `platform.protocol_fees` view; the fee on every confirmation ("2.5% protocol fee:
+   1.25 XLM"); a public revenue page on the `/platform` dashboard.
 4. **Operations.** The managed-renewal keeper on `renew-dao.mjs`; the older-versions rule in the renewal inventory
    (`apps/web/src/lib/chain-reads/`, `renew-dao.mjs`) and in `renew-code-ttl.mjs`.
 5. **Docs.** SECURITY_MODEL (fee terms and the vault), CONTRACT_UPGRADES (RV-5), STORAGE_COSTS (mainnet rates, the

@@ -12,9 +12,20 @@
 //!   payments stay in escrow until the DAO launches or the drive fails.
 //! - **After launch**: the Treasury opens lists by proposal; payments go to
 //!   the Treasury.
-//! - **Allowance**: every mint spends this module's Token allowance.
+//! - **Allowance**: every mint spends this module's Token allowance. All
+//!   lists share it, but during a drive (Setup, admin handed to the Treasury)
+//!   lists without assurance terms refuse claims (`ListsFrozen`) until
+//!   launch, so only the drive draws on the allowance `open_assurance`
+//!   granted for it.
+//! - **Escrow**: `release` pays a list's escrow only to the wired Treasury,
+//!   and `refund` only to the claimer who paid it. Assets sent to this
+//!   contract outside `claim` are in no escrow, and nothing moves them. An
+//!   upgrade replaces this code and could change these rules.
+//! - **Hashing**: leaves and nodes are told apart by length, not by a tag;
+//!   see the module docs of `contract.rs` and `test-vectors/merkle-v1.json`.
 //! - **Upgrades**: `common::upgrade` with the DAO admin, plus the Manager's
-//!   `recovery_upgrade` for a failed, frozen drive.
+//!   `recovery_upgrade` for a failed, frozen drive, which this contract
+//!   allows only after a failed drive and `MIN_RECOVERY_REFUND_WINDOW`.
 
 #![no_std]
 

@@ -1,21 +1,35 @@
+//! Typed errors shared by the modules, the error-code block of every crate,
+//! and [`require`].
+
 use soroban_sdk::contracterror;
 
 /// Error-code blocks, one per crate. Every project error code lives in
-/// `7000..=7899`, outside every OpenZeppelin `stellar-contracts` range
+/// `7000..=7999`, outside every OpenZeppelin `stellar-contracts` range
 /// (0-414, 1000-1001, 1300-1302, 1400-1403, 1500-1502, 2000-2203, 3000-3603,
 /// 4000-4104, 5000-5023, 6000-6001), so a code identifies its crate without
 /// knowing which contract raised it. Each crate numbers its errors from
 /// `block + 1`. The e2e suite asserts every enum stays inside its block.
 pub mod codes {
+    /// `common` (`CommonError`).
     pub const COMMON: u32 = 7000;
+    /// `manager`.
     pub const MANAGER: u32 = 7100;
+    /// `token`.
     pub const TOKEN: u32 = 7200;
+    /// `metadata`.
     pub const METADATA: u32 = 7300;
+    /// `auction`.
     pub const AUCTION: u32 = 7400;
+    /// `governor` (its own errors; OpenZeppelin's keep their 5000s codes).
     pub const GOVERNOR: u32 = 7500;
+    /// `treasury`.
     pub const TREASURY: u32 = 7600;
+    /// `marketplace`.
     pub const MARKETPLACE: u32 = 7700;
+    /// `minter` (the ClaimMinter).
     pub const MINTER: u32 = 7800;
+    /// `nqg-votes` (the NQG vote adapter).
+    pub const NQG_VOTES: u32 = 7900;
     /// Size of each block.
     pub const BLOCK_SIZE: u32 = 100;
 }
@@ -51,6 +65,9 @@ pub enum CommonError {
     NothingToMigrate = 7012,
     /// `StorageVersion` missing from storage.
     StorageVersionNotSet = 7013,
+    /// `migrate` called on a stored layout older than the running code can
+    /// migrate from (more than one step back for `upgrade::migrate`).
+    MigrationUnsupported = 7014,
 }
 
 /// Unwrap `v` or abort the invocation with `err`.

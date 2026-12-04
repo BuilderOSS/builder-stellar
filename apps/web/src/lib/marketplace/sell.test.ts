@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LISTING_END,
   formatListingEnd,
+  latestListingEnd,
   listedTokenIds,
+  listingEndInputBounds,
   listingEndSeconds,
   type ListTerms,
+  MAX_LISTING_SECONDS,
   parseSellParam,
   PENDING_TIMEOUT_MS,
   pendingListing,
@@ -69,13 +72,31 @@ describe('listing end presets', () => {
     expect(listingEndSeconds('custom', '', NOW)).toBeNull();
     expect(listingEndSeconds('custom', 'not a date', NOW)).toBeNull();
     expect(listingEndSeconds('custom', '2020-01-01T10:00', NOW)).toBeNull();
-    const future = listingEndSeconds('custom', '2030-03-03T10:00', NOW);
-    expect(future).toBe(Math.floor(new Date('2030-03-03T10:00').getTime() / 1000));
+    const future = listingEndSeconds('custom', '2027-03-03T10:00', NOW);
+    expect(future).toBe(Math.floor(new Date('2027-03-03T10:00').getTime() / 1000));
+  });
+  it('refuses a custom end more than 180 days away, as the contract does', () => {
+    expect(MAX_LISTING_SECONDS).toBe(180 * 86_400);
+    expect(latestListingEnd(NOW)).toBe(NOW / 1000 + MAX_LISTING_SECONDS - 60);
+    expect(listingEndSeconds('custom', '2030-03-03T10:00', NOW)).toBeNull();
+    const { min, max } = listingEndInputBounds(NOW);
+    expect(listingEndSeconds('custom', max, NOW)).not.toBeNull();
+    expect(Math.floor(new Date(max).getTime() / 1000)).toBeLessThanOrEqual(latestListingEnd(NOW));
+    expect(new Date(min).getTime()).toBeLessThanOrEqual(NOW);
+    expect(min).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
   });
   it('shows the end as a readable date, not an ISO time', () => {
     const text = formatListingEnd(NOW / 1000 + 86_400, 'en-GB');
     expect(text).toContain('November 2026');
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+  });
+  it('has no date for an end past what a Date can hold, such as u64::MAX', () => {
+    // The contract takes any future u64; the read model caps one past the bigint range at its maximum.
+    expect(formatListingEnd('18446744073709551615', 'en-GB')).toBeNull();
+    expect(formatListingEnd('9223372036854775807', 'en-GB')).toBeNull();
+    expect(formatListingEnd(8_640_000_000_001, 'en-GB')).toBeNull();
+    expect(formatListingEnd('soon', 'en-GB')).toBeNull();
+    expect(formatListingEnd(8_640_000_000_000, 'en-GB')).toContain('275760');
   });
 });
 

@@ -298,8 +298,7 @@ function test_annotate(type: string, description: string) {
 /* ---------- The composer ---------- */
 
 export type ComposeAction =
-  | { kind: 'pay'; to: string; amount: string; summary: RegExp }
-  | { kind: 'toggle'; setting: string; summary: RegExp };
+  { kind: 'pay'; to: string; amount: string; summary: RegExp } | { kind: 'toggle'; setting: string; summary: RegExp };
 
 const visibleButton = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name }).filter({ visible: true }).first();

@@ -12,6 +12,8 @@
 
 use soroban_sdk::{contractevent, Address, BytesN, Env, String};
 
+/// Emitted once, by the constructor, with every setting the Governor starts
+/// with. `token_contract` is the vote source (the Token or an adapter).
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GovernorInitialized {
@@ -43,6 +45,14 @@ pub struct ProposalScheduled {
     pub quorum_votes: u128,
 }
 
+/// Emitted by `queue`. `eta` is the unix time (seconds) from which
+/// `treasury.execute` can run the proposal, until 14 days after it.
+///
+/// The name is OpenZeppelin's (`ProposalQueued { proposal_id, eta: u32 }`,
+/// a ledger number), but this event's `eta` is a `u64` timestamp in
+/// seconds. OpenZeppelin's event is never emitted by this contract; decode
+/// this one with this contract's spec. Kept rather than renamed, as indexers
+/// already read it.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProposalQueued {
@@ -51,6 +61,7 @@ pub struct ProposalQueued {
     pub eta: u64,
 }
 
+/// Emitted by `set_queue_delay` (seconds). `changed_by` is the admin.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QueueDelayChanged {
@@ -60,6 +71,7 @@ pub struct QueueDelayChanged {
     pub new_value: u32,
 }
 
+/// Emitted by `set_voting_delay` (seconds). `changed_by` is the admin.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VotingDelayChanged {
@@ -69,6 +81,7 @@ pub struct VotingDelayChanged {
     pub new_value: u32,
 }
 
+/// Emitted by `set_voting_period` (seconds). `changed_by` is the admin.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VotingPeriodChanged {
@@ -78,6 +91,7 @@ pub struct VotingPeriodChanged {
     pub new_value: u32,
 }
 
+/// Emitted by `set_proposal_threshold` (votes). `changed_by` is the admin.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProposalThresholdChanged {
@@ -87,6 +101,11 @@ pub struct ProposalThresholdChanged {
     pub new_value: u128,
 }
 
+/// Emitted by `set_quorum_bps` (basis points). `changed_by` is the admin.
+///
+/// OpenZeppelin's `set_quorum`, which the setter calls, also emits its own
+/// `QuorumChanged { old_quorum, new_quorum }` with the same values as `u128`,
+/// so one change produces both events. Indexers should read one of them.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QuorumBpsChanged {
@@ -96,7 +115,8 @@ pub struct QuorumBpsChanged {
     pub new_value: u32,
 }
 
-/// A comment on a proposal. Event-only: the body is never stored on-chain.
+/// Emitted by `comment`: a comment on a proposal, by an author who
+/// authorized it. Event-only: the body is never stored on-chain.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProposalCommented {
@@ -115,6 +135,8 @@ pub struct GovernorLaunched {
     pub treasury: Address,
 }
 
+/// Publishes `GovernorInitialized` from the constructor, with the starting
+/// settings.
 pub fn emit_governor_initialized(
     e: &Env,
     admin: &Address,
@@ -139,6 +161,8 @@ pub fn emit_governor_initialized(
     .publish(e);
 }
 
+/// Publishes `ProposalScheduled` from `propose`: when voting opens and
+/// closes, the snapshot ledger, and the quorum fixed for the proposal.
 pub fn emit_proposal_scheduled(
     e: &Env,
     proposal_id: &BytesN<32>,
@@ -157,6 +181,7 @@ pub fn emit_proposal_scheduled(
     .publish(e);
 }
 
+/// Publishes `ProposalCommented` from `comment`. The body is event-only.
 pub fn emit_proposal_commented(e: &Env, proposal_id: &BytesN<32>, author: &Address, body: &String) {
     ProposalCommented {
         proposal_id: proposal_id.clone(),
@@ -166,6 +191,7 @@ pub fn emit_proposal_commented(e: &Env, proposal_id: &BytesN<32>, author: &Addre
     .publish(e);
 }
 
+/// Publishes `QueueDelayChanged` from `set_queue_delay`.
 pub fn emit_queue_delay_changed(e: &Env, changed_by: &Address, old_value: u32, new_value: u32) {
     QueueDelayChanged {
         changed_by: changed_by.clone(),
@@ -175,6 +201,7 @@ pub fn emit_queue_delay_changed(e: &Env, changed_by: &Address, old_value: u32, n
     .publish(e);
 }
 
+/// Publishes `VotingDelayChanged` from `set_voting_delay`.
 pub fn emit_voting_delay_changed(e: &Env, changed_by: &Address, old_value: u32, new_value: u32) {
     VotingDelayChanged {
         changed_by: changed_by.clone(),
@@ -184,6 +211,7 @@ pub fn emit_voting_delay_changed(e: &Env, changed_by: &Address, old_value: u32, 
     .publish(e);
 }
 
+/// Publishes `VotingPeriodChanged` from `set_voting_period`.
 pub fn emit_voting_period_changed(e: &Env, changed_by: &Address, old_value: u32, new_value: u32) {
     VotingPeriodChanged {
         changed_by: changed_by.clone(),
@@ -193,6 +221,7 @@ pub fn emit_voting_period_changed(e: &Env, changed_by: &Address, old_value: u32,
     .publish(e);
 }
 
+/// Publishes `ProposalThresholdChanged` from `set_proposal_threshold`.
 pub fn emit_proposal_threshold_changed(
     e: &Env,
     changed_by: &Address,
@@ -207,6 +236,7 @@ pub fn emit_proposal_threshold_changed(
     .publish(e);
 }
 
+/// Publishes `QuorumBpsChanged` from `set_quorum_bps`.
 pub fn emit_quorum_bps_changed(e: &Env, changed_by: &Address, old_value: u32, new_value: u32) {
     QuorumBpsChanged {
         changed_by: changed_by.clone(),
@@ -216,6 +246,8 @@ pub fn emit_quorum_bps_changed(e: &Env, changed_by: &Address, old_value: u32, ne
     .publish(e);
 }
 
+/// Publishes `ProposalQueued` from `queue`, with the earliest time the
+/// Treasury may execute the proposal.
 pub fn emit_proposal_queued(e: &Env, proposal_id: &BytesN<32>, eta: u64) {
     ProposalQueued {
         proposal_id: proposal_id.clone(),
@@ -224,6 +256,7 @@ pub fn emit_proposal_queued(e: &Env, proposal_id: &BytesN<32>, eta: u64) {
     .publish(e);
 }
 
+/// Publishes `GovernorLaunched` once, from the Manager's `launch`.
 pub fn emit_launched(e: &Env, treasury: &Address) {
     GovernorLaunched {
         treasury: treasury.clone(),

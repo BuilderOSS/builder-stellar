@@ -4,9 +4,10 @@ import { RefreshCw } from 'lucide-react';
 import { css } from 'styled-system/css';
 import useSWR from 'swr';
 
+import { NqgEpochNote } from '@/components/admin/nqg-epoch-note';
 import { readLaunchReadiness } from '@/components/create-dao/launch-readiness';
 import { SlugRename } from '@/components/create-dao/SlugRename';
-import { Address, ButtonLink, Callout, IconButton } from '@/components/ui';
+import { Address, ButtonLink, Callout, GuideLink, IconButton } from '@/components/ui';
 import { card, muted, title } from '@/components/ui/panel-styles';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useGovernorSettings } from '@/lib/admin-queries';
@@ -19,11 +20,17 @@ import { daoAdminRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { formatDuration } from '@/lib/duration';
 import { buildLaunchPlan } from '@/lib/launch-steps';
+import { useTribeGates } from '@/lib/sale-gates/client';
+import { openPrivateGates, privateIntentOf } from '@/lib/sale-gates/launch-gates';
 import { useModuleUpdates } from '@/lib/use-module-updates';
+import { useNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
+import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { LaunchCard, LaunchDriveCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
+import { NqgScoresAction } from './nqg-scores-action';
+import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
 
 const page = css({ display: 'grid', gap: '5' });
@@ -53,11 +60,16 @@ export function useLaunchPlan(daoId: string, config: DaoNetworkConfig) {
     session.address,
     Boolean(session.address && session.address === config.launchAdmin)
   );
+  // A tribe created as "Approved wallets only" in this browser can't launch with a chosen gate open.
+  const drafts = useCreateDaoStore((state) => state.drafts);
+  const intent = privateIntentOf(drafts, daoId);
+  const gates = useTribeGates(config, intent.bid || intent.resale);
   const plan = buildLaunchPlan({
     readiness: readiness.data,
     artwork: artwork.data,
     launchAdmin: config.launchAdmin,
-    withdrawnContracts: updates.plan.withdrawn.length
+    withdrawnContracts: updates.plan.withdrawn.length,
+    privateGates: openPrivateGates(intent, gates.data ?? undefined)
   });
   return { readiness, artwork, plan, updates };
 }
@@ -70,6 +82,9 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
   const { routeId } = useDaoContext();
   const session = useAuthSessionStore();
   const { readiness, artwork, plan, updates } = useLaunchPlan(daoId, config);
+  // An NQG tribe brings its scores in from here, and once they count can copy them again for members
+  // minted since; another vote source only gets the guide link.
+  const nqg = useNqgAdapter(config, readiness.data?.voteSource ?? null).data;
   const optionalUpdates = updates.plan.actionable.filter((update) => update.status === 'available');
   const isAdmin = Boolean(session.address && session.address === config.launchAdmin);
   const auction = useSWR(
@@ -179,9 +194,27 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
                   >
                     {step.status === 'done' ? 'Mint more' : 'Mint founder tokens'}
                   </ButtonLink>
+                ) : step.id === 'votes' && step.status === 'todo' ? (
+                  <GuideLink path="concepts/vote-sources#bringing-in-nqg-scores" label="How it works" />
                 ) : null
               }
             >
+              {/* Done but not yet launched: offers "Copy scores again" for members who joined since. */}
+              {step.id === 'votes' &&
+              (step.status === 'todo' || step.status === 'done') &&
+              nqg &&
+              readiness.data?.voteSource ? (
+                <>
+                  <NqgEpochNote config={config} adapter={readiness.data.voteSource} copyInProgress={false} />
+                  <NqgScoresAction
+                    config={config}
+                    token={daoId}
+                    adapter={readiness.data.voteSource}
+                    nqgSource={nqg.source}
+                    onSynced={() => void readiness.mutate()}
+                  />
+                </>
+              ) : null}
               {step.id === 'slug' && readiness.data?.pending ? (
                 <SlugRename
                   daoId={daoId}
@@ -228,6 +261,7 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               }
             />
           ) : null}
+          {session.address ? <SetupGates config={config} address={session.address} /> : null}
           <LaunchStepRow
             status="done"
             title="Voting rules"

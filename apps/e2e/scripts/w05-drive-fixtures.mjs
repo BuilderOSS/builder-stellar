@@ -34,20 +34,24 @@ const OUT = resolve(root, 'apps/e2e/fixtures/w05-drives.json');
 
 const network = JSON.parse(readFileSync(resolve(root, NETWORK_CONFIG), 'utf8'));
 if (network.network !== 'testnet') throw new Error('Testnet only.');
-const manager = JSON.parse(readFileSync(resolve(root, `deploys/${network.label}-testnet-manager.json`), 'utf8')).manager;
+const manager = JSON.parse(
+  readFileSync(resolve(root, `deploys/${network.label}-testnet-manager.json`), 'utf8')
+).manager;
 const identity = (role) => `e2e-${timeline}-${role}`;
-const address = (role) =>
-  execFileSync('stellar', ['keys', 'address', identity(role)], { encoding: 'utf8' }).trim();
+const address = (role) => execFileSync('stellar', ['keys', 'address', identity(role)], { encoding: 'utf8' }).trim();
 
 function nextNonce(taken = new Set()) {
   for (let nonce = 301; ; nonce += 1)
-    if (!taken.has(nonce) && !existsSync(resolve(root, `deploys/${network.label}-testnet-dao-${nonce}.json`))) return nonce;
+    if (!taken.has(nonce) && !existsSync(resolve(root, `deploys/${network.label}-testnet-dao-${nonce}.json`)))
+      return nonce;
 }
 
 /** Leaf and node hashing as contracts/minter (sha256(scval_xdr(address) || u128_be(amount)), sorted pairs). */
 function leaf(recipient, amount) {
   const be128 = Buffer.from(BigInt(amount).toString(16).padStart(32, '0'), 'hex');
-  return createHash('sha256').update(Buffer.concat([new Address(recipient).toScVal().toXDR(), be128])).digest();
+  return createHash('sha256')
+    .update(Buffer.concat([new Address(recipient).toScVal().toXDR(), be128]))
+    .digest();
 }
 function twoLeafTree(a, b) {
   const [la, lb] = [leaf(a, 1), leaf(b, 1)];
@@ -108,9 +112,24 @@ function makeDrive(kind, nonce) {
     deadline: { u64: String(deadline) }
   };
   run('stellar', [
-    'contract', 'invoke', '--id', manager, '--source-account', identity('founder'), '--network', 'testnet', '--send', 'yes',
-    '--', 'open_assurance', '--token_address', daoId, '--list', JSON.stringify(list),
-    '--launch_config', JSON.stringify({ launch_auction: false, launch_marketplace: false })
+    'contract',
+    'invoke',
+    '--id',
+    manager,
+    '--source-account',
+    identity('founder'),
+    '--network',
+    'testnet',
+    '--send',
+    'yes',
+    '--',
+    'open_assurance',
+    '--token_address',
+    daoId,
+    '--list',
+    JSON.stringify(list),
+    '--launch_config',
+    JSON.stringify({ launch_auction: false, launch_marketplace: false })
   ]);
   return {
     daoId,
@@ -124,7 +143,10 @@ function makeDrive(kind, nonce) {
     priceStroops: String(PRICE),
     threshold: 2,
     proofs: Object.fromEntries(
-      Object.entries(members).map(([role, member]) => [role, { address: member, amount: '1', proof: tree.proofs[member] }])
+      Object.entries(members).map(([role, member]) => [
+        role,
+        { address: member, amount: '1', proof: tree.proofs[member] }
+      ])
     )
   };
 }

@@ -15,7 +15,7 @@ const ALL_ON: TokenSettings = TokenSettings {
 
 /// A factory DAO ("locked-dao") with `settings`, all three modules, and
 /// `agents` named as transfer agents at creation. One founder token, Setup.
-fn locked_factory(settings: TokenSettings, agents: &[&str]) -> DaoFixture {
+pub(super) fn locked_factory(settings: TokenSettings, agents: &[&str]) -> DaoFixture {
     let e = Env::default();
     e.mock_all_auths();
     e.ledger().set_sequence_number(100);
@@ -55,7 +55,22 @@ fn locked_factory(settings: TokenSettings, agents: &[&str]) -> DaoFixture {
 
 /// Propose, vote (the founder), queue and execute `actions` in one
 /// proposal, executing with nothing but the Treasury's own authorization.
-fn pass_proposal(f: &DaoFixture, actions: &[(&Address, &str, Vec<Val>)], description: &str) {
+pub(super) fn pass_proposal(
+    f: &DaoFixture,
+    actions: &[(&Address, &str, Vec<Val>)],
+    description: &str,
+) {
+    pass_proposal_with(f, actions, description, || {});
+}
+
+/// `pass_proposal`, running `during_vote` after the proposal is made and
+/// before it executes, for what others do while it is open.
+pub(super) fn pass_proposal_with(
+    f: &DaoFixture,
+    actions: &[(&Address, &str, Vec<Val>)],
+    description: &str,
+    during_vote: impl FnOnce(),
+) {
     let e = &f.e;
     let governor = DaoGovernorContractClient::new(e, &f.dao.governor);
     let mut targets = Vec::new(e);
@@ -77,6 +92,7 @@ fn pass_proposal(f: &DaoFixture, actions: &[(&Address, &str, Vec<Val>)], descrip
         l.sequence_number += 10;
     });
     governor.cast_vote(&id, &1, &String::from_str(e, "yes"), &f.deployer);
+    during_vote();
     e.ledger().with_mut(|l| {
         l.timestamp = now + 601;
         l.sequence_number += 10;
@@ -93,7 +109,7 @@ fn pass_proposal(f: &DaoFixture, actions: &[(&Address, &str, Vec<Val>)], descrip
     e.mock_all_auths();
 }
 
-fn locked() -> soroban_sdk::Error {
+pub(super) fn locked() -> soroban_sdk::Error {
     soroban_sdk::Error::from_contract_error(7216)
 }
 
@@ -166,6 +182,7 @@ fn a_locked_dao_sells_and_approves_but_refuses_resale_until_unlocked() {
         &lot.token_id,
         &10_000_000,
         &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
     );
     e.ledger().with_mut(|l| {
         l.timestamp += 400;
@@ -185,12 +202,20 @@ fn a_locked_dao_sells_and_approves_but_refuses_resale_until_unlocked() {
         &1,
         &2,
         &3_600,
+        &common::gate::SaleGate::Open,
     );
     market.restock(&pool);
     let buyer = Address::generate(e);
     sac.mint(&buyer, &10_000);
     let picked = market.pool_stock(&pool, &0).get(0).unwrap();
-    market.buy_from_pool(&pool, &0, &picked, &buyer, &1_000);
+    market.buy_from_pool(
+        &pool,
+        &0,
+        &picked,
+        &buyer,
+        &1_000,
+        &soroban_sdk::vec![&market.env],
+    );
     assert_eq!(token.owner_of(&picked), buyer);
 
     // Resale, holder approvals and listings are refused.

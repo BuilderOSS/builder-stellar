@@ -1,5 +1,7 @@
 # Design: governance adapter (the Governor's vote source)
 
+Status: built. The NQG option (§4a) shipped with contracts 0.6.0; §4a notes what changed in contracts 0.6.1.
+
 This document covers the SCF #44 Tranche 2 deliverable "Governance adapter interface and configuration schema". Its sign-off text is: "Governance adapter interface is documented and exercised with at least one mock governor; DAO-level configuration for advanced governors is visible in the UI."
 
 The Governor no longer assumes that its voting power is the DAO's NFT. It reads votes from a **vote source**. By default that is the DAO's Token (token-weighted voting). It can instead be an adapter the platform approved, for example a mock in tests, or Neural Quorum Governance (NQG) once an NQG adapter exists. The Token remains the DAO's identity and its membership and auction NFT either way.
@@ -31,7 +33,7 @@ The first three methods are OpenZeppelin's `Votes` reads, with the same names an
 ### Semantics an adapter must keep
 
 1. **Ledger-keyed and past-only.** Every read describes the state at the end of `ledger`. A read at the current or a future ledger panics, as OZ `FutureLookup` does. An adapter with rounds or epochs, as NQG has, maps each ledger to the epoch active at that ledger and keeps its own snapshots for that purpose (`nqg-compatibility.md` §4).
-2. **One supply.** `voting_supply_at_previous_ledger()` must equal `get_total_supply_at_checkpoint(current_ledger - 1)`. The Governor fixes a proposal's quorum from the first and weighs each voter with the second (contract review H1, D40). If the two describe different supplies, a proposal could pass a quorum that its own voters never reached.
+2. **One supply.** `voting_supply_at_previous_ledger()` must equal `get_total_supply_at_checkpoint(current_ledger - 1)`. The Governor fixes a proposal's quorum from the first and weighs each voter with the second (D40). If the two describe different supplies, a proposal could pass a quorum that its own voters never reached.
 3. **Unsigned, bounded units.** Weights and supply are `u128`. Clamp anything negative to 0 and scale fixed-point scores to `decimals()`. Thresholds and quorum are stated in these units: a threshold of `1 * 10^9` means a score of 1.0 at 9 decimals.
 4. **No delegation contract.** The Governor never calls `delegate` or `get_delegate`. An adapter that has no delegation leaves it out, and the web then hides token delegation for that tribe.
 
@@ -41,16 +43,16 @@ The first three methods are OpenZeppelin's `Votes` reads, with the same names an
 
 | Where | Field | Values |
 |---|---|---|
-| Manager `create_dao` | `GovernanceConfig.vote_source: Option<Address>` | `None`, or the DAO's own predicted token: token-weighted. Otherwise an approved vote source |
+| Manager `create_dao` | `GovernanceConfig.vote_source: VoteSource` | `Token`, or `Approved(address)` (the DAO's own predicted token is token-weighted), or `Nqg(NqgVoteConfig { source, decimals, activation_delay })`: the Manager deploys the DAO's NQG adapter (§4a) |
 | Governor | the OZ token-contract slot, read through `vote_source()` (and OZ `get_token_contract()`) | the token or the adapter |
 | `GovernorInitialized` event | `token_contract` | the vote source (the field keeps its OZ name) |
 | Read model | `governance.settings.vote_source` | the vote source; equals `dao_id` for a token-weighted tribe (migration 0011) |
 | Web draft | `governance.voteSource` | `''` for the token, else the adapter's `C…` address; older drafts are token-weighted |
-| CLI (`scripts/deploy-dao.mjs`) | `governance.voteSource` | optional `C…` address |
+| CLI (`scripts/deploy-dao.mjs`) | `governance.voteSource`, or `governance.nqg` | an optional approved `C…` address, or `{ source, decimals, activationDelay }` for NQG (the two are exclusive) |
 
-**Storage.** The source sits in the Governor's existing OpenZeppelin token-contract slot. The Manager passes `vote_source.unwrap_or(token)` as the constructor's `token_contract` argument. That gives three properties:
+**Storage.** The source sits in the Governor's existing OpenZeppelin token-contract slot. The Manager passes the token, the approved source, or the NQG adapter it just deployed as the constructor's `token_contract` argument. That gives three properties:
 
-- No new key, no constructor change and no event change, and default tribes store nothing extra (`docs/STORAGE_DIET.md` rule 2).
+- No new key, no constructor change, and no event change, and default tribes store nothing extra (`docs/STORAGE_DIET.md` rule 2).
 - OZ's `set_token_contract` refuses a second write, so the source is permanent at no cost.
 - Governors already on testnet (0.4.0) hold their token in that slot, so upgraded ones behave exactly as before. There is no storage-version bump and no `migrate` step.
 
@@ -68,13 +70,30 @@ A tribe that needs a different source creates a new tribe.
 
 ## 4. Who may name a source: the Manager allowlist
 
-Because the source is permanent and is consulted on every proposal and vote, an unreviewed adapter is a single point of failure for the tribe. If its own admin can rewrite weights, that admin controls the tribe. If its code is swapped for code that panics, the tribe freezes for good: no proposal can pass, not even one to recover the Treasury. So the Manager keeps an allowlist (owner decision D3, 2026-11-18):
+Because the source is permanent and is consulted on every proposal and vote, an unreviewed adapter is a single point of failure for the tribe. If its own admin can rewrite weights, that admin controls the tribe. If its code is swapped for code that panics, the tribe freezes for good: no proposal can pass, not even one to recover the Treasury. So the Manager keeps an allowlist (owner decision, 2026-11-18):
 
 - `approve_vote_source(source, approved, name)`, Manager admin only. Approving probes every read the Governor makes, plus `decimals` (the two checkpoint reads at `seq - 1`), and fails with `InvalidVoteSource` when any of them doesn't answer. Launch reads the source's `get_total_supply` through `try_`, so a source that stops answering fails launch with `InvalidVoteSource`, not a trap. Each call emits `VoteSourceApproved { #[topic] source, approved, name }`. The approval is a persistent `ApprovedVoteSource(source) -> name` record, which `scripts/renew-code-ttl.mjs` renews (with `--vote-source` or the indexer's `manager.vote_sources`).
 - `is_vote_source_approved(source)` is the chain's answer.
 - `create_dao` refuses an unapproved source with `VoteSourceNotApproved`.
-- `launch_pending`, which every launch path goes through, re-checks approval (D6) and requires the source's `get_total_supply() > 0`, next to the Token's own supply check, which stays. A withdrawn approval therefore stops pending tribes from launching too. An assurance drive in that position fails at its deadline and refunds, as for any other launch-time revert. Tribes already launched keep their source.
+- A source that gives power only to members answers `membership_token()` (`common::clients::GatedVoteSourceApi`; the NQG adapter does). The Manager probes it with `try_`: if it answers, it must name the DAO's own Token (`VoteSourceWrongToken`, 7149) and that Token must have `transfers_locked` (`VoteSourceNeedsLockedToken`, 7150). `create_dao` checks the requested settings and launch checks the Token's current lock, since the launch admin can change it in Setup. A source that doesn't answer is ungated and passes, as the mock does.
+- `launch_pending`, which every launch path goes through, re-checks approval and requires the source's `get_total_supply() > 0`, next to the Token's own supply check, which stays. A withdrawn approval therefore stops pending tribes from launching too. An assurance drive in that position fails at its deadline and refunds, as for any other launch-time revert. Tribes already launched keep their source.
 - A Governor older than `vote_source()` (0.4.0) is treated as token-weighted at launch.
+
+### 4a. NQG adapters the Manager deploys
+
+An NQG adapter (`contracts/nqg-votes`) belongs to one tribe: it gates by that tribe's Token and is governed by its Treasury. Approving each one by address would put the platform admin in every NQG tribe's creation. So the Manager deploys it instead (owner decision, 2026-12-03):
+
+- `register_implementation("NqgVotes", version, hash)` then `set_current_nqg_votes(hash)`, both Manager admin only. The hash must be registered under `NqgVotes` and not revoked (`ImplementationNotFound`, `InvalidImplementationName`). `current_nqg_votes()` reads it, and `CurrentNqgVotesUpdated` records the change. This is what a platform does once to offer NQG.
+- `create_dao` with `VoteSource::Nqg { source, decimals, activation_delay }` refuses an unlocked Token (`VoteSourceNeedsLockedToken`, 7150). It also refuses `decimals` above 18, a delay below 1 day, below the Governor's voting delay plus voting period plus queue delay plus 1 day, or above 30 days, or a `source` that does not answer `get_current_round` (`InvalidNqgConfig`, 7151), and refuses when no `NqgVotes` implementation is current (`CurrentImplementationsNotSet`). Otherwise it deploys the adapter at `predict_vote_adapter(deployer, nonce)` with `(source, token, treasury, decimals, activation_delay, token_name)` and emits `NqgVotesDeployed { #[topic] token_address, adapter, source, wasm_hash }`.
+- Launch accepts a source that is approved **or** is an NQG adapter for this tribe: it runs a registered, non-revoked `NqgVotes` implementation, as the host reports its code (`executable()`), and its `admin()` is the tribe's Treasury. The admin check means a hand-deployed adapter with another admin, approved and then withdrawn, can't launch on its code alone (e2e `launch_refuses_nqg_code_with_another_admin`). The membership-gate check and the nonzero total still apply. Revoking the `NqgVotes` hash therefore stops new NQG tribes and pending ones, just as a withdrawn approval does. Tribes already launched keep their adapter.
+- What members trust is the NQG contract (`source`), whose admin sets every score. The Manager doesn't vet it. The create flow names it, with its current round and how many accounts it scored, before the founder signs. SCF's NQG contract has no view of its admin, so the create flow says that the contract's administrator sets every score instead of naming them (nqg-compatibility.md §7).
+
+**Changed in contracts 0.6.1.** Two deliberate changes, recorded here because code cites this section:
+
+- `create_dao` now refuses an `activation_delay` below 1 day, or below the Governor's voting delay plus voting period plus queue delay plus 1 day (`InvalidNqgConfig`, 7151), as the second bullet above says. In 0.6.0 only the 30-day upper bound applied.
+- `open_assurance` refuses a drive for an NQG tribe whose adapter has no voting power yet unless the deadline is later than now plus the adapter's `activation_delay` plus 1 day (`NqgDriveTooShort`, 7154), so a drive that is Met can still launch.
+
+Error codes are listed in [SECURITY_MODEL](../SECURITY_MODEL.md#error-codes).
 
 **Approval policy.** Approval names an address, not the code behind it. Approve only sources that meet three conditions:
 
@@ -96,20 +115,21 @@ Checklist:
 4. Return `u128` units at your `decimals()`.
 5. Make the admin the tribe's Treasury, or have none, so that configuration changes go through proposals.
 6. Keep your own storage alive (§6), or document who renews it.
-7. Get it approved by the Manager admin, then create tribes with `vote_source` set to it.
+7. Get it approved by the Manager admin, then create tribes with `vote_source: Approved(address)`. An NQG tribe doesn't need this step: the Manager deploys its adapter (§4a).
 
 Tests that drive the interface end to end: the `governor` tests `adapter_*`, the `manager` tests `*vote_source*`, and `contracts/e2e/src/vote_adapter.rs`, where a tribe is created through the Manager on the built WASMs with the mock as its source and passes and executes a proposal on adapter weights alone.
 
 ## 6. Renewal
 
-The DAO sweep (`lib/chain-reads/renewal.ts`) renews the adapter's **instance**, read from the Governor's token-contract slot, together with the DAO's own keys. Code and the `ApprovedVoteSource` record are platform state (`renew-code-ttl.mjs`). An adapter's per-voter and epoch storage is the adapter's own concern. A shared adapter serving many tribes is renewed by whoever runs it, and a per-tribe adapter may expose `renewal_keys(cursor, limit)` like an external module. For NQG this means keeping the active epoch and the previous one alive (`nqg-compatibility.md` §4.3).
+The DAO sweep (`lib/chain-reads/renewal.ts`) renews the adapter's **instance**, read from the Governor's token-contract slot, together with the DAO's own keys. Code and the `ApprovedVoteSource` record are platform state (`renew-code-ttl.mjs`). An adapter's per-voter and epoch storage is the adapter's own concern. A shared adapter serving many tribes is renewed by whoever runs it, and a per-tribe adapter may expose `renewal_keys(cursor, limit)` like an external module. For NQG this means keeping the active epoch and the previous one alive (`nqg-compatibility.md` §4.3). A tribe's own NQG adapter is the exception: the sweep reads its checkpoint count and renews its two latest checkpoints, their epochs, and members' power ([TTL economics](../TTL_ECONOMICS.md#nqg-vote-adapter)).
 
 ## 7. Flow
 
 ```
 create_dao(GovernanceConfig { vote_source })
-  │  None or the predicted token ──────────────► token-weighted
-  │  Some(adapter): is_vote_source_approved? ─no─► VoteSourceNotApproved
+  │  Token, or Approved(predicted token) ──────► token-weighted
+  │  Approved(adapter): is_vote_source_approved? ─no─► VoteSourceNotApproved
+  │  Nqg { … } ──────────────────────────────────► deploy the tribe's adapter (§4a)
   ▼
 Governor __constructor(…, token_contract = vote_source, …)   (OZ slot, set once)
   ▼
@@ -126,11 +146,13 @@ cast_vote ─► votes(e).get_votes_at_checkpoint(voter, snapshot) > 0
 
 ## 8. Web
 
-- **Create flow, Voting step.** "How are votes counted?" offers **Token-weighted** (the default) and **Neural Quorum Governance (NQG)**, which is shown but disabled with "Coming once NQG is available on Stellar." When the Manager has approved sources, Advanced settings lists them. The list comes from the indexer's `manager.vote_sources` and is re-checked with `is_vote_source_approved`; when nothing is approved, nothing is shown. Choosing a source shows that it is permanent, and Review names it. The `create_dao` simulation re-checks approval before signing.
+- **Create flow, Voting step.** "How are votes counted?" offers **Token-weighted** (the default) and **Neural Quorum Governance (NQG)**. NQG can be chosen for locked memberships once the Manager has a current `NqgVotes` implementation; until then it is shown disabled with "Coming once NQG is available on this network." When the Manager has approved sources, Advanced settings lists them. The list comes from the indexer's `manager.vote_sources` and is re-checked with `is_vote_source_approved`; when nothing is approved, nothing is shown. Choosing a source shows that it is permanent, and Review names it. The `create_dao` simulation re-checks approval before signing.
 - **Governance page.** A "How votes are counted" card reads `governor.vote_source()`.
-- **Voting power.** `useVoteSource` feeds voting power, proposal eligibility, the vote panel, the you sheet, the membership card and the member pages. They read the source and format by its `decimals()`, and token delegation is hidden for adapter tribes. Only a Governor without `vote_source()` counts as token-weighted: any other read failure is an error, and delegation stays hidden until the source is known. The create flow takes the proposal threshold in whole votes and scales it by the chosen source's `decimals()`. The NQG spec adds two constraints for later: offer NQG only on locked Tokens, and show the epoch's age.
+- **Voting power.** `useVoteSource` feeds voting power, proposal eligibility, the vote panel, the you sheet, the membership card, and the member pages. They read the source and format by its `decimals()`, and token delegation is hidden for adapter tribes. Only a Governor without `vote_source()` counts as token-weighted: any other read failure is an error, and delegation stays hidden until the source is known. The create flow takes the proposal threshold in whole votes and scales it by the chosen source's `decimals()`. The create flow offers NQG only on locked Tokens, once the Manager has a current `NqgVotes` implementation, and sends `Nqg { source, decimals: 9, activation_delay }`. The launch checklist reads the source's `get_total_supply` and, while it is zero, offers **Bring in scores**: the keeper's sync run from the founder's wallet (`apps/web/src/lib/nqg-sync.ts`), stopping at the activation delay. After launch, the vote source card on Manage → Voting rules offers the same for each new NQG round. Showing the epoch's age is left for later.
 
-## 9. Rollout (testnet; get sign-off first)
+## 9. Rollout (record)
+
+Carried out by [the contracts 0.6.0 plan](../plans/release-dev-contracts-0.6.0.md).
 
 The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR, so the web app and the Manager must match:
 
@@ -139,7 +161,9 @@ The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR,
 3. Upgrade existing tribes' Governors by proposal whenever convenient. They stay token-weighted.
 4. To demo an adapter tribe: deploy `vote_adapter_mock` (testnet only), approve it, and create a tribe that picks it under Advanced settings.
 
+**The NQG option (`VoteSource::Nqg`).** It changes `GovernanceConfig` again: `vote_source` goes from `Option<Address>` to the `VoteSource` enum. The web app, `scripts/deploy-dao.mjs`, and the Manager must again ship together, behind a paused factory. The Manager adds an instance key (`CurrentNqgVotesWasm`) that old data simply lacks, so there is no storage-version bump. To offer NQG, the release then uploads `nqg_votes.wasm`, runs `register_implementation("NqgVotes", …)` and `set_current_nqg_votes`, and adds `nqg_votes` to the release manifests (`releases/contracts.json`, `releases/hashes.json`). Until it does, NQG tribes are refused with `CurrentImplementationsNotSet`, and nothing else changes. `scripts/nqg-demo.mjs` does these steps on a throwaway testnet Manager.
+
 ## 10. Follow-ups
 
-- **The NQG adapter** (`NqgVotes`, `nqg-compatibility.md` §4) and enabling the NQG choice. This is tracked in TODOS.md.
-- **Approval by code hash.** Per-tribe NQG adapters would each need an address approval. A Manager-deployed adapter factory, or approval of a WASM hash, would remove that step.
+- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and `nqg-keeper.mjs all` brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
+- **Approval by code hash** is done for NQG: the Manager deploys each tribe's adapter from the current `NqgVotes` implementation (§4a). Other adapter kinds still need an address approval.

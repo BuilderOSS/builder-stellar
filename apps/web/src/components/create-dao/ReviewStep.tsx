@@ -5,11 +5,15 @@ import { Disclosure, Input } from '@/components/ui';
 import { membershipRulesOf, membershipTypeOf, votingPaceOf } from '@/lib/create-dao-presets';
 import { configuredCreationNetwork, creationAssets } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
+import { nqgWaitPhrase } from '@/lib/nqg';
 import { useApprovedVoteSources } from '@/lib/vote-source';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { CreationField, fieldAccessibility } from './CreationField';
 import styles from './workspace-styles';
+
+/** C…XXXX for an address; 'not set' when empty. */
+const short = (address: string) => (address ? `${address.slice(0, 4)}…${address.slice(-4)}` : 'not set');
 
 export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) {
   const [metadataOpen, setMetadataOpen] = useState(false);
@@ -46,10 +50,22 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
     ],
     [
       'Votes counted by',
-      voteSource
-        ? `${sourceName ?? 'An approved vote source'} (${voteSource.slice(0, 4)}…${voteSource.slice(-4)}). Cannot be changed after creation.`
-        : "The tribe's token: one membership, one vote."
+      governance.nqgEnabled
+        ? `NQG scores from ${short(governance.nqgSource)}, for members only. Each new round counts ${nqgWaitPhrase(governance.nqgActivationDelay, (t) => formatDuration(t, { style: 'long' }))}. The tribe's NQG vote source is created with it.`
+        : voteSource
+          ? `${sourceName ?? 'An approved vote source'} (${short(voteSource)}). Cannot be changed after creation.`
+          : "The tribe's token: one membership, one vote."
     ],
+    ...(auction.enabled || market.enabled
+      ? [
+          [
+            'Who can join',
+            auction.private || market.private
+              ? 'Approved wallets only. Choose members only or an invite list in Setup, before launch.'
+              : 'Anyone with a Stellar wallet.'
+          ]
+        ]
+      : []),
     ['Voting pace', votingPaceOf(governance)?.title ?? 'Custom'],
     [
       'Auctions',
@@ -60,7 +76,7 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
     [
       'Market',
       market.enabled
-        ? `On at launch. Prices in ${assetName(market.paymentAsset)}, ${market.secondaryFeeBps / 100}% fee on resales${tokenSettings.transfersLocked ? ' (resale stays closed while memberships are locked)' : ''}.`
+        ? `On at launch. Prices in ${assetName(market.paymentAsset)}, ${market.secondaryFeeBps / 100}% fee on resales${tokenSettings.transfersLocked ? (market.private ? ' (members resell only to approved wallets)' : ' (resale stays closed while memberships are locked)') : ''}.`
         : 'None. A vote can add a market later.'
     ],
     [

@@ -9,11 +9,23 @@
 //!    can cast it.
 //!
 //! Listings, auctions, settlements and pool restocks move a token into or out
-//! of a non-voting holder with `transfer` or `batch_mint`, the only paths the
-//! Token sees, so random transfers and mints between wallets and the three
-//! system holders cover them. A vault module that holds tokens is registered
-//! (non-voting) and unregistered at random, and members delegate to it too
-//! (modules can be delegates, review 2 C3). The membership switches
+//! of a non-voting holder with `transfer`, `transfer_from` or a mint, the only
+//! paths the Token sees, so random transfers and mints between wallets and the
+//! three system holders cover them. A token reaches a non-voting module only
+//! when the module makes the call (`ModuleCustodyClosed`), or when the
+//! Auction or Marketplace transfers it there (an auction settled to, or a
+//! listing returned to, a module registered after it bid or listed); the
+//! custom vault module gets no such exception. Any other
+//! direct send or another minter's mint to one is refused and moves nothing,
+//! and the module then pulls the token in itself, as the Marketplace does
+//! when it lists one, or the Auction and Marketplace mint to themselves. A
+//! vault module that holds tokens is registered (non-voting) and
+//! unregistered at random, and members delegate to it too while it is not
+//! registered (modules can be delegates, review 2 C3); while it is custody
+//! the delegation is refused (`DelegateNotMember`) and moves nothing, and
+//! delegations made before stay. Unregistering the vault while it holds
+//! tokens is refused and moves nothing, so the sequence empties it first.
+//! The membership switches
 //! (docs/designs/locked-tokens.md) flip at random: locked transfers, members-only
 //! delegation and recovery, with `dao_transfer` and `agent_transfer` in the mix;
 //! a movement or delegation the switches refuse must move nothing. The
@@ -127,15 +139,14 @@ impl World {
         for (kind, module) in [("auction", &auction), ("marketplace", &marketplace)] {
             token.register_module(&soroban_sdk::Symbol::new(&e, kind), module, &true);
         }
+        // The Auction and Marketplace mint lots and pool stock to themselves.
+        let grant = |module: &Address| common::modules::MintGrant {
+            module: module.clone(),
+            allowance: u32::MAX,
+        };
         token.launch(
             &treasury,
-            &vec![
-                &e,
-                common::modules::MintGrant {
-                    module: minter.clone(),
-                    allowance: u32::MAX,
-                },
-            ],
+            &vec![&e, grant(&minter), grant(&auction), grant(&marketplace)],
         );
         // The stub minter is also the DAO's transfer agent (as the Circle is).
         token.set_transfer_agent(&minter, &true);
@@ -164,6 +175,23 @@ impl World {
     /// Tokens held here carry no votes.
     fn non_voting(&self, holder: &Address) -> bool {
         self.system.contains(holder) || (self.vault_registered && *holder == self.vault)
+    }
+
+    /// A registered non-voting module (not the Treasury): a token reaches it
+    /// only when it makes the call itself.
+    fn custody_module(&self, holder: &Address) -> bool {
+        self.non_voting(holder) && *holder != self.system[0]
+    }
+
+    /// The Auction or the Marketplace: the only modules whose own `transfer`
+    /// puts a token straight into another module's custody.
+    fn builtin_custody(&self, holder: &Address) -> bool {
+        self.system[1..].contains(holder)
+    }
+
+    /// `code`, the error a refused call returned, as a contract error.
+    fn refused(code: u32) -> soroban_sdk::Error {
+        soroban_sdk::Error::from_contract_error(code)
     }
 
     fn any_holder(&self, rng: &mut Lcg) -> Address {
@@ -215,6 +243,17 @@ impl World {
         match rng.below(11) {
             0 => {
                 let to = self.any_holder(rng);
+                if self.custody_module(&to) {
+                    // Another minter's mint into custody is refused.
+                    let err = self.token.try_mint(&self.minter, &to).err().unwrap();
+                    assert_eq!(err.unwrap(), Self::refused(7224));
+                    assert_eq!(self.token.minted(), minted);
+                    if to == self.system[1] || to == self.system[2] {
+                        self.token.mint(&to, &to);
+                        return "module mints to itself";
+                    }
+                    return "mint into custody refused";
+                }
                 self.token.mint(&self.minter, &to);
                 "mint"
             }
@@ -225,6 +264,16 @@ impl World {
                 for _ in 0..n {
                     recipients.push_back(self.any_holder(rng));
                     amounts.push_back(1 + rng.below(3) as u128);
+                }
+                if recipients.iter().any(|r| self.custody_module(&r)) {
+                    let err = self
+                        .token
+                        .try_batch_mint(&self.minter, &recipients, &amounts)
+                        .err()
+                        .unwrap();
+                    assert_eq!(err.unwrap(), Self::refused(7224));
+                    assert_eq!(self.token.minted(), minted);
+                    return "batch_mint into custody refused";
                 }
                 self.token.batch_mint(&self.minter, &recipients, &amounts);
                 "batch_mint"
@@ -242,6 +291,41 @@ impl World {
                 if to == from {
                     return "skip self-transfer";
                 }
+                let locked = self.token.transfers_locked();
+                if self.custody_module(&to) && self.builtin_custody(&from) {
+                    // The Auction or Marketplace hands the token to another
+                    // custody module (a settlement or a returned listing): no
+                    // vote moves. The vault, a custom module, is refused below.
+                    self.token.transfer(&from, &to, &id);
+                    return "custody module to custody module";
+                }
+                if self.custody_module(&to) {
+                    // A direct send into custody is refused: by the lock first
+                    // for a holder, by the custody rule otherwise.
+                    let err = self.token.try_transfer(&from, &to, &id).err().unwrap();
+                    let code = if locked && !self.non_voting(&from) {
+                        7216
+                    } else {
+                        7224
+                    };
+                    assert_eq!(err.unwrap(), Self::refused(code));
+                    assert_eq!(self.token.owner_of(&id), from);
+                    // The module pulls it in itself. Under the lock a holder
+                    // may approve only the Treasury, which moves nothing.
+                    let expiry = self.e.ledger().sequence() + 100;
+                    return match self.token.try_approve(&from, &to, &id, &expiry) {
+                        Ok(_) => {
+                            self.token.transfer_from(&to, &from, &to, &id);
+                            "pull into custody"
+                        }
+                        Err(err) => {
+                            assert_eq!(err.unwrap(), Self::refused(7216));
+                            assert!(locked);
+                            assert_eq!(self.token.owner_of(&id), from);
+                            "transfer refused"
+                        }
+                    };
+                }
                 // On a locked token only DAO-controlled paths pass; a refused
                 // movement moves nothing.
                 match self.token.try_transfer(&from, &to, &id) {
@@ -257,7 +341,8 @@ impl World {
             4 => {
                 let account = self.wallets[rng.below(self.wallets.len())].clone();
                 // Half the delegations go to a wallet, a quarter to the vault
-                // and a quarter to an outsider who never holds a token.
+                // (refused while it is custody) and a quarter to an outsider
+                // who never holds a token.
                 let delegatee = match rng.below(4) {
                     0 | 1 => self.wallets[rng.below(self.wallets.len())].clone(),
                     2 => self.vault.clone(),
@@ -274,10 +359,13 @@ impl World {
                 );
                 match self.token.try_delegate(&account, &delegatee) {
                     Ok(_) => "delegate",
-                    // A delegation the members-only rule refuses moves no votes.
+                    // A delegation to custody, or one the members-only rule
+                    // refuses, moves no votes.
                     Err(err) => {
                         assert_eq!(err.unwrap(), soroban_sdk::Error::from_contract_error(7221));
-                        assert!(self.token.members_only_delegation());
+                        assert!(
+                            self.token.members_only_delegation() || self.non_voting(&delegatee)
+                        );
                         let after = (
                             self.token.get_delegate(&account),
                             self.token.get_votes(&delegatee),
@@ -289,18 +377,45 @@ impl World {
                 }
             }
             // Register the vault (moving the votes of what it holds out of the
-            // supply) or unregister it (self-delegating it, moving them back).
+            // supply) or unregister it. A vault that still holds tokens is
+            // refused, moving nothing; it then hands its tokens to wallets (it
+            // is custody, so even a locked token may leave) and unregisters.
             5 => {
                 let kind = soroban_sdk::Symbol::new(&self.e, "custom_vault");
                 let holding = self.token.balance(&self.vault) > 0;
                 if self.vault_registered {
+                    if !holding {
+                        self.token.unregister_module(&self.vault);
+                        self.vault_registered = false;
+                        return "unregister";
+                    }
+                    let before = (
+                        self.token.balance(&self.vault),
+                        self.token.total_supply(),
+                        self.token.modules().len(),
+                    );
+                    let refused = self.token.try_unregister_module(&self.vault);
+                    assert_eq!(
+                        refused.err().unwrap().unwrap(),
+                        soroban_sdk::Error::from_contract_error(7222)
+                    );
+                    let after = (
+                        self.token.balance(&self.vault),
+                        self.token.total_supply(),
+                        self.token.modules().len(),
+                    );
+                    assert_eq!(before, after, "a refused unregister changed state");
+                    // Recipients follow the id, so emptying draws nothing from
+                    // the generator and the rest of the sequence is unchanged.
+                    for id in 0..minted {
+                        if self.token.owner_of(&id) == self.vault {
+                            let to = self.wallets[id as usize % self.wallets.len()].clone();
+                            self.token.transfer(&self.vault, &to, &id);
+                        }
+                    }
                     self.token.unregister_module(&self.vault);
                     self.vault_registered = false;
-                    if holding {
-                        "unregister holding"
-                    } else {
-                        "unregister"
-                    }
+                    "unregister refused, then emptied"
                 } else {
                     self.token.register_module(&kind, &self.vault, &true);
                     self.vault_registered = true;
@@ -365,6 +480,17 @@ impl World {
                 if to == from {
                     return "skip self-transfer";
                 }
+                if self.custody_module(&to) {
+                    // The agent is not the module, so custody refuses it.
+                    let err = self
+                        .token
+                        .try_agent_transfer(&self.minter, &from, &to, &id)
+                        .err()
+                        .unwrap();
+                    assert_eq!(err.unwrap(), Self::refused(7224));
+                    assert_eq!(self.token.owner_of(&id), from);
+                    return "agent_transfer into custody refused";
+                }
                 self.token.agent_transfer(&self.minter, &from, &to, &id);
                 "agent_transfer"
             }
@@ -381,7 +507,10 @@ impl World {
 fn voting_units_match_balances_and_checkpoints_add_up() {
     let mut ran: std::collections::BTreeMap<&'static str, u32> = Default::default();
     let mut held_by_vault = 0u32;
-    for seed in [1_u64, 7, 42, 2026] {
+    // Ten seeds: an unregister empties the vault, and a registered vault
+    // gains tokens only by pulling them in, so a vault holding tokens comes
+    // up less often per run than it did when either was looser.
+    for seed in [1_u64, 7, 42, 2026, 3, 99, 512, 4096, 8191, 65_537] {
         let mut world = World::new();
         let mut rng = Lcg(seed);
         world.assert_invariant(0, "launch");
@@ -412,6 +541,12 @@ fn voting_units_match_balances_and_checkpoints_add_up() {
         ("dao_transfer", 10),
         ("dao_transfer refused", 10),
         ("agent_transfer", 20),
+        ("pull into custody", 10),
+        ("custody module to custody module", 3),
+        ("module mints to itself", 5),
+        ("mint into custody refused", 5),
+        ("batch_mint into custody refused", 10),
+        ("agent_transfer into custody refused", 10),
     ] {
         assert!(
             ran.get(op).copied().unwrap_or(0) >= at_least,
@@ -424,7 +559,7 @@ fn voting_units_match_balances_and_checkpoints_add_up() {
         "transfer",
         "delegate",
         "register holding",
-        "unregister holding",
+        "unregister refused, then emptied",
     ] {
         assert!(
             ran.get(op).copied().unwrap_or(0) >= 20,
