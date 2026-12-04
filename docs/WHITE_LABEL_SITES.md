@@ -2,7 +2,7 @@
 
 A white-label site is one tribe on its own host, such as `tribe.example.org`. The tribe lives at the root (`/`, `/proposals`, `/treasury`), with none of the platform's pages around it: no Discover, no Create, no other tribes. Every site runs the same app as tribes.build; a site is a configuration file, not a fork.
 
-This page covers routing, links, sign-in, a site's look (its colours, name, icons, and share cards), presets, members-only sites, and invitation links.
+This page covers routing, links, sign-in, a site's look (its colours, name, icons, and share cards), presets, members-only sites, invitation links, and custom domains.
 
 ## Configure a site
 
@@ -35,6 +35,8 @@ Each site is one folder under `sites/` at the repository root:
 | `sections.enabled` | The sections the site shows: `vote`, `auction`, `market`, `treasury`, `members`, `claims`. Unset shows every section. |
 | `sections.labels` | Menu labels to use instead of the defaults. |
 | `access` | `public` (the default) or `members-only`. See [Members-only sites](#members-only-sites). |
+| `connectOrigins` | Optional. Extra origins the site's pages call, such as `https://api.example.org`. See [Custom domains and origins](#custom-domains-and-origins). |
+| `imageOrigins` | Optional. Extra origins the tribe's images load from, such as `https://images.example.org`. See [Custom domains and origins](#custom-domains-and-origins). |
 
 A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. Home, Setup (before launch), and Manage (for people who can manage) are always available.
 
@@ -178,8 +180,29 @@ The links are built and read in `apps/web/src/lib/minter/invite.ts`. On a site t
 
 There are two ways to serve sites, from the same code:
 
-- **One deployment, many hosts.** With `SITE_ID` unset, the app serves tribes.build on every host not listed in `sites/`, and each listed host as its site. Add the host to the deployment (for example as a Vercel domain), to the site's `hosts`, and to the WalletConnect (Reown) project's allowed domains, or mobile wallets will flag the site as unverified. This is how the showcase runs.
+- **One deployment, many hosts.** With `SITE_ID` unset, the app serves tribes.build on every host not listed in `sites/`, and each listed host as its site. Add the host to the deployment (for example as a Vercel domain), to the site's `hosts`, and, for a custom domain, to the WalletConnect (Reown) project's allowed domains, or mobile wallets will flag the site as unverified (see [Custom domains and origins](#custom-domains-and-origins)). This is how the showcase runs.
 - **One deployment per site.** With `SITE_ID` set, the app serves that one site on every host. Set `APP_URL` and `NEXT_PUBLIC_SITE_URL` to the site's origin. An unknown `SITE_ID` fails every page, so a wrong value can't quietly show the platform.
+
+## Custom domains and origins
+
+A site on `*.showcase.tribes.build` shares the platform's origins, so it needs nothing extra. A site on a customer's own domain (`tribe.example.org`) is a new origin. Codegen derives what the build needs from every `site.json`, on every network, and writes it to `apps/web/src/config/site-origins.generated.mjs` (not committed), next to `sites.generated.ts`:
+
+| Origin | Where it goes |
+| --- | --- |
+| Each custom domain in `hosts`, as `https://<host>` | The page policy's `img-src`, and the image optimiser's `images.remotePatterns` for `/images/**` and `/api/render/**` on that host, as for the platform's own site. A host on `tribes.build` (or the old host) adds nothing. |
+| `connectOrigins` | The page policy's `connect-src`. |
+| `imageOrigins` | The page policy's `img-src`, and `images.remotePatterns` for any path on that host. |
+
+`connectOrigins` and `imageOrigins` take https origins only: a scheme and host, with no path, port, or trailing slash, lowercased. One leading `*.` is allowed (`https://*.cdn.example.org` covers its subdomains), and the host needs at least two labels, so `https://*.org` fails. Anything else fails codegen, naming the file. The lists apply on every page of the deployment, not only the site's own, because the tribe's images also show on tribes.build. Keep them short: each entry widens the page policy (see [the security model](SECURITY_MODEL.md), "Response headers").
+
+To add a custom domain:
+
+1. Add the host to the site's `hosts`, and any services or image hosts its pages need to `connectOrigins` and `imageOrigins`.
+2. Run `pnpm --dir apps/web codegen` and check the new origins in `apps/web/src/config/site-origins.generated.mjs`.
+3. Run `pnpm sites:walletconnect-origins`. It prints each custom domain's origin, one per line (or says there are none), and writes nothing. Add each one to the WalletConnect (Reown) project's allowed domains in its dashboard; the build can't, because the allowlist lives there.
+4. Add the domain to the deployment (for example as a Vercel domain), with its DNS records.
+
+`siteOrigins()` in `src/lib/site-config/schema.ts` derives the lists; `src/lib/site-config/registry.test.ts` checks that the generated file matches `sites/`.
 
 ## How a request is served
 

@@ -3,7 +3,11 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { SITE_CONNECT_ORIGINS, SITE_DOMAIN_ORIGINS, SITE_IMAGE_ORIGINS } from '@/config/site-origins.generated.mjs';
+import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '@/lib/site';
+
 import { hostNameOf, parseSites, registeredSites, siteForHost } from './registry';
+import { siteOrigins } from './schema';
 
 const DAO = `C${'A'.repeat(55)}`;
 const OTHER_DAO = `C${'B'.repeat(55)}`;
@@ -136,6 +140,77 @@ describe('every site in sites/', () => {
   it('gives every site its own tribe', () => {
     const daoIds = registeredSites().map((site) => site.daoId);
     expect(new Set(daoIds).size, daoIds.join(', ')).toBe(daoIds.length);
+  });
+
+  it('matches the origins codegen generated', () => {
+    const origins = siteOrigins(registeredSites(), [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN]);
+    expect(origins.domains).toEqual(SITE_DOMAIN_ORIGINS);
+    expect(origins.connect).toEqual(SITE_CONNECT_ORIGINS);
+    expect(origins.images).toEqual(SITE_IMAGE_ORIGINS);
+  });
+});
+
+describe('site origins', () => {
+  const PLATFORM = [PRODUCTION_SITE_ORIGIN, LEGACY_SITE_ORIGIN];
+
+  it('accepts https origins, lowercased, with one leading wildcard', () => {
+    const [site] = parseSites([
+      source('lantern', {
+        connectOrigins: ['https://API.example.org'],
+        imageOrigins: ['https://*.cdn.example.org']
+      })
+    ]);
+    expect(site.connectOrigins).toEqual(['https://api.example.org']);
+    expect(site.imageOrigins).toEqual(['https://*.cdn.example.org']);
+  });
+
+  it.each([
+    'http://api.example.org',
+    'wss://api.example.org',
+    'https://api.example.org/',
+    'https://api.example.org/path',
+    'https://api.example.org:8443',
+    'https://*',
+    'https://*.org',
+    'https://**.example.org',
+    'https://api.*.example.org',
+    'https:',
+    'api.example.org'
+  ])('refuses %s, naming the file', (origin) => {
+    for (const field of ['connectOrigins', 'imageOrigins']) {
+      expect(() => parseSites([source('lantern', { [field]: [origin] })])).toThrow(
+        new RegExp(`sites/lantern/site\\.json: ${field}\\.0 Use an https origin`)
+      );
+    }
+  });
+
+  it('adds nothing for sites on platform domains', () => {
+    const sites = parseSites([source('lantern', { hosts: ['lantern.showcase.tribes.build'] })]);
+    expect(siteOrigins(sites, PLATFORM)).toEqual({ domains: [], connect: [], images: [] });
+  });
+
+  it("derives a custom domain's origin from its host, and collects each site's extra origins once", () => {
+    const sites = parseSites([
+      source('lantern', {
+        hosts: ['lantern.example.org', 'lantern.showcase.tribes.build'],
+        devHosts: ['lantern.localhost'],
+        connectOrigins: ['https://api.example.org'],
+        imageOrigins: ['https://images.example.org']
+      }),
+      {
+        ...source('harbour', {
+          daoId: OTHER_DAO,
+          network: 'public',
+          hosts: ['harbour.example.net'],
+          imageOrigins: ['https://images.example.org']
+        })
+      }
+    ]);
+    expect(siteOrigins(sites, PLATFORM)).toEqual({
+      domains: ['https://harbour.example.net', 'https://lantern.example.org'],
+      connect: ['https://api.example.org'],
+      images: ['https://images.example.org']
+    });
   });
 });
 

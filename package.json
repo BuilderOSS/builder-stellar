@@ -27,7 +27,8 @@
     "deploy:manager": "node scripts/deploy-manager.mjs",
     "deploy:dao": "node scripts/deploy-dao.mjs",
     "deploy:upgrade": "node scripts/upgrade-contract.mjs",
-    "deploy:showcase": "node scripts/recreate-showcase.mjs"
+    "deploy:showcase": "node scripts/recreate-showcase.mjs",
+    "sites:walletconnect-origins": "node scripts/generate-site-registry.mjs --walletconnect-origins"
   },
   "workspaces": [
     "apps/*",
