@@ -14,6 +14,8 @@
 
 use super::*;
 use minter::{ClaimMinterClient, ClaimMinterError};
+use nqg_votes::testutils::{NqgSourceMock, NqgSourceMockClient};
+use nqg_votes::NqgVotesClient;
 use soroban_sdk::{xdr::ToXdr, Executable};
 
 mod dev_manager {
@@ -123,6 +125,19 @@ fn version(e: &Env, contract: &Address) -> String {
 
 /// The seven contracts of a tribe the dev Manager created with every module.
 fn contracts_of(dao: &dev_manager::DaoAddresses) -> [Address; 7] {
+    [
+        dao.token.clone(),
+        dao.metadata.clone(),
+        dao.auction.clone().expect("created with an auction"),
+        dao.governor.clone(),
+        dao.treasury.clone(),
+        dao.marketplace.clone().expect("created with a market"),
+        dao.claims.clone().expect("created with a claims module"),
+    ]
+}
+
+/// `contracts_of` for a tribe the upgraded Manager created.
+fn contracts_of_new(dao: &manager::DaoAddresses) -> [Address; 7] {
     [
         dao.token.clone(),
         dao.metadata.clone(),
@@ -580,10 +595,14 @@ fn release_0_6_0_upgrades_dev_in_place() {
         manager.try_create_dao(&slug_params(&e, &newcomer, 1, "dev-new", &lookalike)),
         Err(Ok(manager::ManagerError::InvalidPaymentAsset))
     );
-    // Sent with the deployed Manager's argument types, as a web client built for it would: this
-    // release changes none of them.
-    let created = old.create_dao(&dev_params(&e, &newcomer, "dev-new", &asset));
-    for (contract, hash) in contracts_of(&created).iter().zip(&new_hashes) {
+    // This release changes `create_dao`'s vote source argument (`Option<Address>` becomes the
+    // `VoteSource` enum), so a client built for the deployed Manager is refused: the web app that
+    // sends the new shape ships with the upgrade (docs/plans/release-dev-contracts-0.6.0.md).
+    assert!(old
+        .try_create_dao(&dev_params(&e, &newcomer, "dev-new", &asset))
+        .is_err());
+    let created = manager.create_dao(&slug_params(&e, &newcomer, 1, "dev-new", &asset));
+    for (contract, hash) in contracts_of_new(&created).iter().zip(&new_hashes) {
         assert_eq!(code(contract), *hash);
     }
     set_up(&e, &created.token, &created.metadata, &newcomer);
@@ -599,6 +618,58 @@ fn release_0_6_0_upgrades_dev_in_place() {
     assert_eq!(created_governor.vote_source(), created.token);
     e.ledger().set_sequence_number(e.ledger().sequence() + 1);
     assert_eq!(created_governor.votes_needed_to_propose(), 1);
+
+    // --- NQG: the new NqgVotes code, then a tribe that votes with NQG scores -------------------
+    assert_eq!(manager.current_nqg_votes(), None);
+    let nqg_hash = upload(&e, &built("nqg_votes"));
+    manager.register_implementation(&s(&e, "NqgVotes"), &s(&e, RELEASE), &nqg_hash);
+    manager.set_current_nqg_votes(&nqg_hash);
+    assert_eq!(manager.current_nqg_votes(), Some(nqg_hash.clone()));
+
+    let nqg = NqgSourceMockClient::new(
+        &e,
+        &e.register(NqgSourceMock, (Address::generate(&e), 1u32)),
+    );
+    let nqg_founder = Address::generate(&e);
+    let mut params = slug_params_with(&e, &nqg_founder, 1, "dev-nqg", Vec::new(&e));
+    params.initial_config.token_settings.transfers_locked = true;
+    params.initial_config.governance.vote_source =
+        manager::VoteSource::Nqg(manager::NqgVoteConfig {
+            source: nqg.address.clone(),
+            decimals: 9,
+            activation_delay: 300,
+        });
+    params.initial_config.governance.proposal_threshold = 1_000_000_000; // a score of 1.0
+    let adapter_id = manager.predict_vote_adapter(&nqg_founder, &1);
+    let nqg_dao = manager.create_dao(&params);
+    assert_eq!(adapter_id.executable(), Some(Executable::Wasm(nqg_hash)));
+    let adapter = NqgVotesClient::new(&e, &adapter_id);
+    assert_eq!(adapter.config().admin, nqg_dao.treasury);
+
+    // Founders mint, the round is copied in and counts after the wait, and the tribe launches.
+    let member = Address::generate(&e);
+    DaoTokenContractClient::new(&e, &nqg_dao.token).mint(&nqg_founder, &member);
+    let mut powers = soroban_sdk::Map::new(&e);
+    powers.set(
+        member.clone(),
+        soroban_sdk::I256::from_i128(&e, 2_000_000_000_000_000_000),
+    );
+    nqg.set_voting_powers(&powers);
+    let epoch = adapter.open_epoch(&false);
+    while adapter.stage(&epoch, &40) > 0 {}
+    e.ledger().set_timestamp(e.ledger().timestamp() + 300);
+    adapter.activate(&epoch);
+    manager.launch_dao(
+        &nqg_dao.token,
+        &manager::LaunchConfig {
+            launch_auction: false,
+            launch_marketplace: false,
+        },
+    );
+    let nqg_governor = DaoGovernorContractClient::new(&e, &nqg_dao.governor);
+    assert_eq!(nqg_governor.vote_source(), adapter_id);
+    e.ledger().set_sequence_number(e.ledger().sequence() + 1);
+    assert_eq!(adapter.get_votes(&member), 2_000_000_000);
 }
 
 /// The built WASM for `name`, from `stellar contract build`.
