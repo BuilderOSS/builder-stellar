@@ -1,7 +1,8 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **in progress since 2026-12-04.** Phases 1 to 5 are done (records below); phase 6 waits for the `dev` →
-`main` PR. Contracts 0.6.1 are proven on dev.tribes.build
+Status: **live on tribes.build since 2026-12-04** (#185, the web app at 16:04 UTC; the factory reopened at
+16:08 UTC). Phases 1 to 6 are done except phase 6's Freighter check (the user) and the `builder-auctions` upgrade
+(records below). Contracts 0.6.1 are proven on dev.tribes.build
 (`docs/plans/release-dev-contracts-0.6.1.md`, phases 1 to 6; the dev NQG tribe's launch follows on 2026-12-05 and
 doesn't block this release). Phase 2's checks are in `deploys/release-2/phase-2-checks.md`. Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
 fixes (#168, `docs/audit/README.md` "Audit 0.6.0 fixes"); 0.6.0 is never registered there. Every step marked
@@ -151,6 +152,22 @@ them. The factory stays paused until phase 6, step 3.
 5. Upgrade `builder-auctions` by proposal: the Treasury alone first, then every other module, so the
    Governor's new proposal check applies from its upgrade on (`docs/CONTRACT_UPGRADES.md`, "Treasury before
    Governor").
+
+### Phase 6 record (2026-12-04)
+
+| Step | Result |
+|---|---|
+| Promotion | #184 (this release's record and changelog) merged into `dev` at 15:59 UTC, then #185 (`dev` → `main`) at 16:00 |
+| Build | `builder-stellar-web` production deploy Ready at 16:04, aliased to www.tribes.build. Its log: "Web deployment set to manager:CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD (builder-testnet-manager.json)". `/api/health` healthy |
+| Smoke test | No console errors anywhere. Home lists the tribes. Contract upgrades on `builder-auctions` shows six upgrades to 0.6.1 with both release notes (Governor and Metadata from 0.5.0), and on `test` six from 0.4.0. The proposal list and a proposal page, `builder-market`'s Market, and the create flow load. Tribe links by name work (`/dao/builder-auctions`). market, auctions, and club.showcase.tribes.build each show their tribe in their own theme (club its members-only page), and the activity feed shows "Manager upgraded to version 0.6.1 (was 0.5.0)". Sign-in and voting need a wallet: step 4 |
+| Unpause | `unpause_factory` at 16:08 UTC, [`b943a77c…`](https://stellar.expert/explorer/testnet/tx/b943a77c5af5b61f5d28d234d24e6d3efcfe5d6c5e0dc50d59386660701e8370); `FactoryPaused` reads `false` |
+| `create_dao` | Simulated, not sent, with the 0.6.1 dev plan's configs (`configs/release-0.6.1-token-dao.json`, `configs/release-0.6.1-nqg-dao.json`, deployer `testnet-dev`): both succeed. The token-weighted one deploys and registers its modules. The NQG one emits `NqgVotesDeployed` (adapter `CAEMCACR…`) and `DaoCreated`. Neither tribe exists on chain afterwards |
+| Freighter check | Open: the user, on a real device |
+| `builder-auctions` | Open: needs its founder key (`GCLGEIQB…U6CO`), Treasury first. The proposal payloads are in `deploys/release-2/` |
+
+`deploy-dao.mjs` has no simulate mode. The simulation ran it with a `stellar` wrapper first on `PATH` that adds
+`--send no` to every `contract invoke`, so its `create_dao` step stops after the simulation: the pending tribe it
+then reads doesn't exist.
 
 ## Phase 7: NQG showcase site (after the release; doesn't block it)
 
