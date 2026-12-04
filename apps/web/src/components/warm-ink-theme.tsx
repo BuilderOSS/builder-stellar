@@ -10,6 +10,7 @@ import {
 import { useEffect, useSyncExternalStore } from 'react';
 
 import {
+  documentThemeSettings,
   isWarmInkPreference,
   WARM_INK_DEFAULT_PREFERENCE,
   WARM_INK_THEME_KEY,
@@ -22,12 +23,15 @@ function subscribe(listener: () => void) {
 }
 
 function getPreference(): WarmInkPreference {
-  return currentThemePreference(WARM_INK_DEFAULT_PREFERENCE);
+  return currentThemePreference(documentThemeSettings().defaultPreference);
 }
 
-/** Saves to the shared cookie and this app's localStorage key, then applies. */
+/**
+ * Saves to this app's localStorage key and the theme cookie, then applies. On tribes.build the cookie
+ * is shared with the docs; on a white-label site it is the site's own, on its host only.
+ */
 export function setThemePreference(next: WarmInkPreference) {
-  saveThemePreference(next);
+  saveThemePreference(next, documentThemeSettings().store);
 }
 
 export function useThemePreference(): WarmInkPreference {
@@ -45,10 +49,10 @@ export function WarmInkThemeRuntime() {
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key !== WARM_INK_THEME_KEY && event.key !== null) return;
-      applyTheme(isWarmInkPreference(event.newValue) ? event.newValue : WARM_INK_DEFAULT_PREFERENCE);
+      applyTheme(isWarmInkPreference(event.newValue) ? event.newValue : documentThemeSettings().defaultPreference);
     };
     const onFocus = () => {
-      const shared = readThemeCookie(document.cookie);
+      const shared = readThemeCookie(document.cookie, documentThemeSettings().store.cookie);
       if (shared && shared !== getPreference()) applyTheme(shared);
     };
     applyTheme(getPreference());

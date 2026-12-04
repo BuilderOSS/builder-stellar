@@ -7,6 +7,7 @@ import { BRASS, DUSK, PAPER, PAPER_MUTED, STATUS, type StatusTone } from '@/lib/
 import { identityHue, initials } from '@/lib/identity-hue';
 
 import { shareCardFonts } from './fonts';
+import { type CardSite, SITE_TRIBE_FALLBACK_SUBTITLE, TRIBE_FALLBACK_SUBTITLE } from './site';
 
 export const SHARE_CARD_SIZE = { width: 1200, height: 630 };
 export const SHARE_CARD_CONTENT_TYPE = 'image/png';
@@ -34,7 +35,26 @@ export type ShareCardProps = {
   badge?: { name: string; seed: string; art?: string | null };
   /** The brand card: the big mark instead of art. */
   brand?: boolean;
+  /** The white-label site the card is for; its name replaces Tribe Builder's in the header. */
+  site?: CardSite | null;
 };
+
+/** The header of every card: Tribe Builder and tribes.build, or the site's name and host. */
+export function cardHeading(site: CardSite | null | undefined): { name: string; host: string; mark: boolean } {
+  return site
+    ? { name: site.name, host: site.host, mark: false }
+    : { name: 'Tribe Builder', host: 'tribes.build', mark: true };
+}
+
+/** A card's props for a site: its header, and no mention of the platform in the copy. */
+export function forSite(props: ShareCardProps, site: CardSite | null | undefined): ShareCardProps {
+  if (!site) return props;
+  return {
+    ...props,
+    site,
+    subtitle: props.subtitle === TRIBE_FALLBACK_SUBTITLE ? SITE_TRIBE_FALLBACK_SUBTITLE : props.subtitle
+  };
+}
 
 const BACKGROUND = `linear-gradient(180deg, ${DUSK[0]} 0%, ${DUSK[1]} 60%, ${DUSK[2]} 100%)`;
 
@@ -153,10 +173,11 @@ function Tally({ tally }: { tally: NonNullable<ShareCardProps['tally']> }) {
 }
 
 function Card(props: ShareCardProps) {
-  const { title, subtitle, chips = [], stats = [], art, crest, tokens, tally, brand, badge } = props;
+  const { title, subtitle, chips = [], stats = [], art, crest, tokens, tally, brand, badge, site } = props;
+  const heading = cardHeading(site);
   const hasSide = Boolean(brand || art || crest || tokens?.length);
   const wide = !hasSide;
-  const heading = clamp(title, 90);
+  const headline = clamp(title, 90);
   return (
     <div
       style={{
@@ -173,13 +194,21 @@ function Card(props: ShareCardProps) {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <Mark size={48} joined={Boolean(tokens?.length)} />
-          <div style={{ display: 'flex', gap: 10, fontFamily: 'Bricolage Grotesque', fontSize: 32 }}>
-            <span>Tribe</span>
-            <span style={{ color: PAPER_MUTED }}>Builder</span>
-          </div>
+          {heading.mark ? (
+            <>
+              <Mark size={48} joined={Boolean(tokens?.length)} />
+              <div style={{ display: 'flex', gap: 10, fontFamily: 'Bricolage Grotesque', fontSize: 32 }}>
+                <span>Tribe</span>
+                <span style={{ color: PAPER_MUTED }}>Builder</span>
+              </div>
+            </>
+          ) : (
+            <div style={{ display: 'flex', fontFamily: 'Bricolage Grotesque', fontSize: 32 }}>
+              {clamp(heading.name, 40)}
+            </div>
+          )}
         </div>
-        <span style={{ fontSize: 24, color: PAPER_MUTED }}>tribes.build</span>
+        <span style={{ fontSize: 24, color: PAPER_MUTED }}>{heading.host}</span>
       </div>
 
       <div style={{ display: 'flex', flex: 1, alignItems: 'center', gap: 56, marginTop: 24 }}>
@@ -215,12 +244,12 @@ function Card(props: ShareCardProps) {
             style={{
               display: 'flex',
               fontFamily: 'Bricolage Grotesque',
-              fontSize: titleSize(heading, wide),
+              fontSize: titleSize(headline, wide),
               lineHeight: 1.04,
               letterSpacing: '-0.02em'
             }}
           >
-            {heading}
+            {headline}
           </div>
           {subtitle ? (
             <div
@@ -306,14 +335,14 @@ function cacheFor(response: Response, seconds: number, extra?: Record<string, st
 
 export const BRAND_SUBTITLE = 'A DAO on Stellar: shared treasury, onchain votes, NFT membership.';
 
-/** The brand card, also the fallback when a page's data can't be loaded. */
-export function brandCard(section?: string): Promise<Response> {
-  return shareCard({
-    title: 'Build a tribe.',
-    subtitle: BRAND_SUBTITLE,
-    chips: section ? [{ label: section }] : [],
-    brand: true
-  });
+/**
+ * The brand card, also the fallback when a page's data can't be loaded. On a site it names the site
+ * instead: no Tribe Builder mark or platform pitch.
+ */
+export function brandCard(section?: string, site?: CardSite | null): Promise<Response> {
+  const chips = section ? [{ label: section }] : [];
+  if (site) return shareCard({ title: site.name, subtitle: SITE_TRIBE_FALLBACK_SUBTITLE, chips, site });
+  return shareCard({ title: 'Build a tribe.', subtitle: BRAND_SUBTITLE, chips, brand: true });
 }
 
 /**
@@ -323,7 +352,12 @@ export function brandCard(section?: string): Promise<Response> {
  */
 export async function shareCardOr(
   load: () => Promise<ShareCardProps>,
-  { section, maxAge = 3600, timeoutMs = 9000 }: { section?: string; maxAge?: number; timeoutMs?: number } = {}
+  {
+    section,
+    maxAge = 3600,
+    timeoutMs = 9000,
+    site
+  }: { section?: string; maxAge?: number; timeoutMs?: number; site?: CardSite | null } = {}
 ): Promise<Response> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -333,10 +367,10 @@ export async function shareCardOr(
         timer = setTimeout(() => reject(new Error('Share card data timed out')), timeoutMs);
       })
     ]);
-    return cacheFor(await shareCard(props), props.maxAge ?? maxAge);
+    return cacheFor(await shareCard(forSite(props, site)), props.maxAge ?? maxAge);
   } catch (error) {
     console.warn('Share card fell back to the brand card', error instanceof Error ? error.message : error);
-    return cacheFor(await brandCard(section), 60, { 'X-Share-Card': 'fallback' });
+    return cacheFor(await brandCard(section, site), 60, { 'X-Share-Card': 'fallback' });
   } finally {
     clearTimeout(timer);
   }

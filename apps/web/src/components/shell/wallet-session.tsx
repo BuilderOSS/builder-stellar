@@ -5,6 +5,7 @@ import { KitEventType } from '@creit.tech/stellar-wallets-kit/types';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
+import { useSite } from '@/contexts/site-context';
 import { activeNetworkName } from '@/lib/active-network';
 import {
   createClientAuthMessage,
@@ -91,9 +92,7 @@ async function validateWalletNetwork(
       status: 'Wallet network validation unavailable',
       walletNetworkPassphrase: '',
       walletNetworkIssue:
-        error instanceof Error
-          ? error.message
-          : "This wallet can't report its network, so Tribe Builder can't check it."
+        error instanceof Error ? error.message : "This wallet can't report its network, so this app can't check it."
     });
   }
 }
@@ -105,6 +104,7 @@ async function validateWalletNetwork(
  */
 export function WalletSessionProvider({ children }: { children: ReactNode }) {
   const network = useMemo(() => deploymentNetwork(), []);
+  const site = useSite();
   const session = useAuthSessionStore();
   const updateSession = useAuthSessionStore((state) => state.updateSession);
   const setAuthStatus = useAuthSessionStore((state) => state.setAuthStatus);
@@ -144,7 +144,7 @@ export function WalletSessionProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    initializeWalletKit(network.name);
+    initializeWalletKit(network.name, site);
 
     let disposed = false;
     const handleWalletAddress = (address: string) => {
@@ -179,7 +179,7 @@ export function WalletSessionProvider({ children }: { children: ReactNode }) {
       onStateUpdated();
       onDisconnect();
     };
-  }, [invalidateAuth, network.name, resetAuth]);
+  }, [invalidateAuth, network.name, resetAuth, site]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

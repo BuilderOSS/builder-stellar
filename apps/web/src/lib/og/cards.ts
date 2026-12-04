@@ -9,12 +9,12 @@ import { prisma } from '@/lib/prisma';
 import { readProposalChainState } from '@/lib/proposal-chain-state';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
 import { proposalStateFromLabel, proposalStateLabel } from '@/lib/proposal-state';
-import { SITE_NAME } from '@/lib/site';
 import { parseTokenId } from '@/lib/token-id';
 
 import { remoteArt, tokenArt } from './art';
 import { formatCardAmount, formatTimeLeft, proposalChip, shortAddress } from './format';
 import type { ShareCardProps } from './share-card';
+import { TRIBE_FALLBACK_SUBTITLE } from './site';
 
 async function tribe(routeId: string) {
   const config = await getDaoNetworkConfigById(await resolveDaoId(routeId));
@@ -34,7 +34,7 @@ export async function tribeCard(routeId: string, section?: string): Promise<Shar
   if (config.status === 'pending') chips.push({ label: 'In setup', tone: 'warning' });
   return {
     title: name,
-    subtitle: plainSummary(config.profile.description, 120) || `A tribe on ${SITE_NAME}.`,
+    subtitle: plainSummary(config.profile.description, 120) || TRIBE_FALLBACK_SUBTITLE,
     chips,
     stats: members ? [{ label: members.total === 1 ? 'member' : 'members', value: String(members.total) }] : [],
     art,

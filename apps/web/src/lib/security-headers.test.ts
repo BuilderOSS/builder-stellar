@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { config as middlewareConfig, middleware } from '@/middleware';
 
-import { API_CONTENT_SECURITY_POLICY, HSTS_VALUE, securityHeaderRules } from '../../security-headers.mjs';
+import {
+  API_CONTENT_SECURITY_POLICY,
+  HSTS_VALUE,
+  securityHeaderRules,
+  SITE_ASSET_CONTENT_SECURITY_POLICY
+} from '../../security-headers.mjs';
 import { buildContentSecurityPolicy, cspMode } from './content-security-policy';
 
 async function nextConfig(): Promise<NextConfig> {
@@ -47,6 +52,13 @@ describe('baseline headers (next.config.mjs)', () => {
     expect((await configHeaders('https://tribes.build/api/render/x/1')).get('content-security-policy')).toBe(
       API_CONTENT_SECURITY_POLICY
     );
+  });
+
+  it("sandboxes white-label site images, so an SVG opened on its own can't run script", async () => {
+    const headers = await configHeaders('https://tribes.build/site-assets/example/logo.svg');
+    expect(headers.get('content-security-policy')).toBe(SITE_ASSET_CONTENT_SECURITY_POLICY);
+    expect(SITE_ASSET_CONTENT_SECURITY_POLICY).toMatch(/\bsandbox\b/);
+    expect(SITE_ASSET_CONTENT_SECURITY_POLICY).not.toMatch(/script-src/);
   });
 
   it.each(['enforce', 'report-only'])('sends no page CSP of its own with CSP_MODE=%s', async (mode) => {

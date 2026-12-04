@@ -12,7 +12,16 @@
  */
 
 /** Paths served as they are on a site host: the API, build output, public files and legal pages. */
-const PASS_THROUGH_PREFIXES = ['/api/', '/_next/', '/images/', '/assets/', '/samples/', '/pwa-icons/', '/dao/'];
+const PASS_THROUGH_PREFIXES = [
+  '/api/',
+  '/_next/',
+  '/images/',
+  '/assets/',
+  '/site-assets/',
+  '/samples/',
+  '/pwa-icons/',
+  '/dao/'
+];
 const PASS_THROUGH_PATHS = new Set([
   '/favicon.ico',
   '/icon.svg',

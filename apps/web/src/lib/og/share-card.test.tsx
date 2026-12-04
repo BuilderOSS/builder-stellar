@@ -1,7 +1,8 @@
 import React from 'react';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import { shareCard, shareCardOr } from './share-card';
+import { cardHeading, forSite, shareCard, shareCardOr } from './share-card';
+import { TRIBE_FALLBACK_SUBTITLE } from './site';
 
 // The existing Vitest config uses classic JSX, while Next uses the automatic runtime.
 vi.stubGlobal('React', React);
@@ -47,5 +48,35 @@ describe('share cards', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const response = await shareCardOr(() => new Promise(() => {}), { timeoutMs: 20 });
     expect(response.headers.get('X-Share-Card')).toBe('fallback');
+  });
+
+  it('draws a site card and a site fallback', async () => {
+    const site = { name: 'Lantern Club', host: 'lantern.example.org' };
+    const response = await shareCard({ title: 'Lantern Club', site });
+    expect([...(await bytes(response)).slice(0, 4)]).toEqual(PNG);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fallback = await shareCardOr(() => Promise.reject(new Error('down')), { site });
+    expect(fallback.headers.get('X-Share-Card')).toBe('fallback');
+  });
+});
+
+describe('share cards on a white-label site', () => {
+  const site = { name: 'Lantern Club', host: 'lantern.example.org' };
+
+  it("heads the card with the site's name and host instead of Tribe Builder's", () => {
+    expect(cardHeading(site)).toEqual({ name: 'Lantern Club', host: 'lantern.example.org', mark: false });
+    expect(cardHeading(null)).toEqual({ name: 'Tribe Builder', host: 'tribes.build', mark: true });
+  });
+
+  it('never names the platform in the copy', () => {
+    expect(forSite({ title: 'Lantern', subtitle: TRIBE_FALLBACK_SUBTITLE }, site)).toEqual({
+      title: 'Lantern',
+      subtitle: 'A tribe on Stellar.',
+      site
+    });
+    expect(forSite({ title: 'Lantern', subtitle: 'Our own words.' }, site).subtitle).toBe('Our own words.');
+    expect(forSite({ title: 'Lantern', subtitle: TRIBE_FALLBACK_SUBTITLE }, null).subtitle).toBe(
+      TRIBE_FALLBACK_SUBTITLE
+    );
   });
 });

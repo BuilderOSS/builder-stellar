@@ -84,6 +84,39 @@ describe('parseSites', () => {
   });
 });
 
+describe('parseSites with a theme and assets', () => {
+  it('attaches a valid theme.json', () => {
+    const [site] = parseSites([
+      { ...source('lantern'), theme: { file: 'sites/lantern/theme.json', config: { defaultMode: 'light' } } }
+    ]);
+    expect(site.theme).toEqual({ defaultMode: 'light' });
+  });
+
+  it('refuses a bad theme.json, naming that file', () => {
+    const bad = { ...source('lantern'), theme: { file: 'sites/lantern/theme.json', config: { light: { logo: 'x' } } } };
+    expect(() => parseSites([bad])).toThrow(/sites\/lantern\/theme\.json: light /);
+    expect(() => parseSites([bad])).toThrow(/logo/);
+  });
+
+  it('attaches assets served from the site’s own folder', () => {
+    const assets = {
+      logo: '/site-assets/lantern/logo.svg?v=0a1b2c3d4e',
+      appleIcon: '/site-assets/lantern/apple-icon.png'
+    };
+    const [site] = parseSites([{ ...source('lantern'), assets }]);
+    expect(site.assets).toEqual(assets);
+  });
+
+  it.each([
+    ['an unknown kind', { banner: '/site-assets/lantern/logo.svg' }, /unknown asset "banner"/],
+    ['another site’s folder', { logo: '/site-assets/harbour/logo.svg' }, /asset "logo"/],
+    ['a file of the wrong kind', { logo: '/site-assets/lantern/icon.svg' }, /asset "logo"/],
+    ['a URL elsewhere', { icon: 'https://evil.example/icon.svg' }, /asset "icon"/]
+  ])('refuses %s', (_label, assets, message) => {
+    expect(() => parseSites([{ ...source('lantern'), assets }])).toThrow(message);
+  });
+});
+
 describe('every site in sites/', () => {
   it('is valid', () => {
     expect(() => registeredSites()).not.toThrow();

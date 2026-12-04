@@ -2,7 +2,7 @@
 
 A white-label site is one tribe on its own host, such as `tribe.example.org`. The tribe lives at the root (`/`, `/proposals`, `/treasury`), with none of the platform's pages around it: no Discover, no Create, no other tribes. Every site runs the same app as tribes.build; a site is a configuration file, not a fork.
 
-This page covers routing, links, and sign-in. Theming, per-site metadata, presets, and members-only pages follow in later changes.
+This page covers routing, links, sign-in, and a site's look: its colours, name, icons, and share cards. Presets and members-only pages follow in a later change.
 
 ## Configure a site
 
@@ -37,9 +37,59 @@ Each site is one folder under `sites/` at the repository root:
 
 A section appears in the menu only if the site enables it **and** the tribe has the module for it on chain. A site can hide a section; it can't show one the tribe doesn't have. For now `sections` controls the menu only: a hidden section's pages still open from a direct link. Home, Setup (before launch), and Manage (for people who can manage) are always available.
 
-`pnpm --dir apps/web codegen` checks every `site.json` and collects them into `apps/web/src/config/sites.generated.ts` (`scripts/generate-site-registry.mjs`, using `parseSiteSources()` in `src/lib/site-config/schema.ts`). A bad file stops codegen, so it fails the build before it can reach a request; `src/lib/site-config/registry.test.ts` checks the sites again in CI. Ids and hosts must be unique, no site may claim the platform's own host, and under `tribes.build` sites may use only `*.showcase.tribes.build` names (other subdomains, such as `dev.tribes.build`, belong to the platform).
+A site folder can also hold a theme and images; see [Look and feel](#look-and-feel).
+
+`pnpm --dir apps/web codegen` checks every `site.json` (and any `theme.json` and `assets/`) and collects them into `apps/web/src/config/sites.generated.ts` (`scripts/generate-site-registry.mjs`, using `parseSiteSources()` in `src/lib/site-config/schema.ts`). A bad file stops codegen, so it fails the build before it can reach a request; `src/lib/site-config/registry.test.ts` checks the sites again in CI. Ids and hosts must be unique, no site may claim the platform's own host, and under `tribes.build` sites may use only `*.showcase.tribes.build` names (other subdomains, such as `dev.tribes.build`, belong to the platform).
 
 To try a site locally, add a dev host, run codegen, start the app and open `http://<dev host>:<port>/`. Browsers resolve every `*.localhost` name to this computer.
+
+## Look and feel
+
+A site looks like its tribe, not like tribes.build. Everything here is optional: a site with no theme or images uses Warm Ink and the platform's icons, with its own name.
+
+```text
+sites/lantern/
+  site.json
+  theme.json          optional: colours and the default appearance
+  assets/             optional
+    logo.svg          the site's logo (logo.png or logo.webp also work), square works best
+    icon.svg          the browser tab icon (or icon.png), also the app icon
+    apple-icon.png    the iOS home-screen icon, 180 × 180
+```
+
+### Colours
+
+`theme.json` overrides colour tokens, separately for the light and dark appearances:
+
+```json
+{
+  "defaultMode": "light",
+  "light": { "canvas": "#EEF4F1", "ink.muted": "#3F5A4F", "primary": "#0B6E4F" },
+  "dark": { "canvas": "#0E1714", "signal": "#3DCB98" }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `defaultMode` | `light`, `dark` or `system`: the appearance a first visit gets. Unset, it is dark, as on tribes.build. |
+| `light`, `dark` | Colours by token name, as hex: `#RRGGBB`, or `#RRGGBBAA` for the translucent tokens only (washes, edges, `scrim`, `skeleton`, `imageEdge`). Any token not listed keeps its Warm Ink value. |
+
+The keys are the semantic colour tokens in `DESIGN.md` and `packages/design-tokens/src/colors.ts`: `canvas`, `surface`, `raised`, `hover`, `rule`, `rule.strong`, `ink`, `ink.muted`, `ink.faint`, `signal` (and `.wash`, `.edge`), `primary` (and `.hover`, `.fg`), `brass`, `success`, `warning`, `danger` (each with `.wash`, `.edge`), `scrim`, `skeleton`, and `imageEdge`. The schema takes them from the design-tokens package, so an unknown name fails, and a new token is allowed as soon as it exists.
+
+The root layout adds the overrides to every page as one `<style>` (with the request's CSP nonce) that sets the token variables under `[data-theme=light]` and `[data-theme=dark]`. Components don't change: they already use tokens. Hex values belong in `theme.json` only, never in components. Browser chrome (`theme-color`) and the web manifest follow the site's `canvas`.
+
+**Contrast.** `src/lib/site-config/theme.test.ts` checks every site's colours, merged over Warm Ink, in both appearances: `ink` and `ink.muted` on `canvas`, `surface` and `raised`; `ink` on `hover`; `signal` on `canvas` and `surface`; and `primary.fg` on `primary` and `primary.hover`. Each must reach WCAG AA (4.5:1). A palette that misses fails CI, naming the pair and its ratio.
+
+**Appearance choice.** On tribes.build the visitor's choice is a `tribes-theme` cookie shared with the docs across `.tribes.build`. A site keeps its own: a host-only `tribes-site-theme` cookie, so a site on a tribes.build subdomain neither reads nor changes the platform's choice. With nothing stored, the site's `defaultMode` applies.
+
+### Name, icons and share cards
+
+On a site host:
+
+- Page titles read `<page> · <site name>`, and the site's name is the app name and the share `siteName`. Share links and images use the site's own origin: the host the visitor used when it is one of the site's hosts (with the scheme of `APP_URL`, and never a port from the request; dev hosts keep theirs), else `APP_URL`.
+- The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. Middleware serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because middleware doesn't run for it.
+- Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site. A site host serves only its own tribe's images: another tribe's (or a slug's) image path there is a 404, so no one can dress another tribe in the site's name.
+- The rail's home link shows the site's logo (else the tribe's art) and name, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
 
 ## Deploy
 

@@ -1,13 +1,16 @@
 import { z } from 'zod';
 
+// Type only: erased when Node runs this file, so it adds no import at runtime.
+import type { SiteTheme } from './theme';
+
 /**
  * A white-label site: one tribe on its own host, with only the sections it uses.
  * Each lives in `sites/<id>/site.json` at the repository root; `scripts/generate-site-registry.mjs`
  * checks them with parseSiteSources() below and collects them into `src/config/sites.generated.ts`
  * at codegen. See docs/WHITE_LABEL_SITES.md.
  *
- * This file imports nothing but zod: the generator runs it directly with Node, so it can't use
- * the app's path aliases.
+ * This file imports nothing but zod at runtime: the generator runs it directly with Node, so it
+ * can't use the app's path aliases or relative imports. The theme parser (theme.ts) is passed in.
  */
 
 export type NetworkName = 'testnet' | 'public' | 'local';
@@ -64,13 +67,67 @@ export const siteConfigSchema = z
   })
   .strict();
 
-export type SiteConfig = z.infer<typeof siteConfigSchema>;
+/**
+ * Optional images in `sites/<id>/assets/`, by file name. Codegen copies them to
+ * `public/site-assets/<id>/` and records their URLs here (see scripts/generate-site-registry.mjs).
+ */
+export const SITE_ASSET_FILES = {
+  /** The site's logo, shown at the top of the tribe's menu. Square works best. */
+  logo: ['logo.svg', 'logo.png', 'logo.webp'],
+  /** The browser tab icon, also the manifest's icon. */
+  icon: ['icon.svg', 'icon.png'],
+  /** The home-screen icon on iOS: a 180 × 180 PNG. */
+  appleIcon: ['apple-icon.png']
+} as const;
+export type SiteAssetKind = keyof typeof SITE_ASSET_FILES;
+export type SiteAssets = Partial<Record<SiteAssetKind, string>>;
+
+/** A site as the app uses it: site.json, plus its theme.json and assets when it has them. */
+export type SiteConfig = z.infer<typeof siteConfigSchema> & { theme?: SiteTheme; assets?: SiteAssets };
 
 /** What the browser needs to know about the site it is on. */
-export type PublicSite = Pick<SiteConfig, 'id' | 'name' | 'daoId' | 'sections'>;
+export type PublicSite = Pick<SiteConfig, 'id' | 'name' | 'daoId' | 'sections'> & {
+  /** The site's logo as an absolute URL, when it has one. */
+  logo?: string;
+};
 
-export function publicSite(site: SiteConfig): PublicSite {
-  return { id: site.id, name: site.name, daoId: site.daoId, sections: site.sections };
+/**
+ * `origin` is the site's origin for this request: the logo is handed to the browser as an absolute
+ * URL, the form image components and wallets accept.
+ */
+export function publicSite(site: SiteConfig, origin: URL): PublicSite {
+  return {
+    id: site.id,
+    name: site.name,
+    daoId: site.daoId,
+    sections: site.sections,
+    ...(site.assets?.logo ? { logo: new URL(site.assets.logo, origin).href } : {})
+  };
+}
+
+/** One site as codegen collected it (scripts/generate-site-registry.mjs). */
+export type SiteSource = {
+  file: string;
+  config: unknown;
+  /** sites/<id>/theme.json, when the site has one. */
+  theme?: { file: string; config: unknown };
+  /** URLs of the files codegen copied from sites/<id>/assets/, by kind. */
+  assets?: Record<string, string>;
+};
+
+/** Checks the asset URLs codegen recorded: known kinds, served from this site's own folder. */
+export function parseSiteAssets(file: string, id: string, assets: Record<string, string>): SiteAssets {
+  const parsed: SiteAssets = {};
+  for (const [kind, url] of Object.entries(assets)) {
+    if (!Object.hasOwn(SITE_ASSET_FILES, kind)) throw new Error(`${file}: unknown asset "${kind}".`);
+    const names: readonly string[] = SITE_ASSET_FILES[kind as SiteAssetKind];
+    const match = /^\/site-assets\/([a-z0-9-]+)\/([a-z-]+\.[a-z]+)(?:\?v=[0-9a-f]+)?$/.exec(url);
+    if (!match || match[1] !== id || !names.includes(match[2])) {
+      throw new Error(`${file}: asset "${kind}" must be one of ${names.join(', ')} in sites/${id}/assets/.`);
+    }
+    parsed[kind as SiteAssetKind] = url;
+  }
+  return parsed;
 }
 
 /**
@@ -82,12 +139,13 @@ export const SHOWCASE_SUBDOMAIN = 'showcase';
 /**
  * Parses every site and checks that ids and hosts are unique and that no site claims a platform
  * host: one of `platformOrigins`, or any name under it except `*.showcase.<platform domain>`.
- * Throws with the site's file on the first problem, so a bad site.json fails codegen and the
- * build, never a request.
+ * Throws with the site's file on the first problem, so a bad site.json, theme.json or asset fails
+ * codegen and the build, never a request. `parseTheme` is `parseSiteTheme` from theme.ts.
  */
 export function parseSiteSources(
-  sources: ReadonlyArray<{ file: string; config: unknown }>,
-  platformOrigins: readonly string[]
+  sources: ReadonlyArray<SiteSource>,
+  platformOrigins: readonly string[],
+  parseTheme: (file: string, config: unknown) => SiteTheme
 ): SiteConfig[] {
   const sites: SiteConfig[] = [];
   const seenIds = new Map<string, string>();
@@ -103,13 +161,13 @@ export function parseSiteSources(
     return null;
   };
 
-  for (const { file, config } of sources) {
+  for (const { file, config, theme, assets } of sources) {
     const parsed = siteConfigSchema.safeParse(config);
     if (!parsed.success) {
       const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`);
       throw new Error(`${file}: ${issues.join('; ')}`);
     }
-    const site = parsed.data;
+    const site: SiteConfig = parsed.data;
     const folder = file.split('/').at(-2);
     if (folder && folder !== site.id) throw new Error(`${file}: id "${site.id}" must match its folder "${folder}".`);
     if (seenIds.has(site.id)) throw new Error(`${file}: id "${site.id}" is also used by ${seenIds.get(site.id)}.`);
@@ -120,6 +178,8 @@ export function parseSiteSources(
       if (seenHosts.has(host)) throw new Error(`${file}: host "${host}" is also used by ${seenHosts.get(host)}.`);
       seenHosts.set(host, file);
     }
+    if (theme) site.theme = parseTheme(theme.file, theme.config);
+    if (assets && Object.keys(assets).length) site.assets = parseSiteAssets(file, site.id, assets);
     sites.push(site);
   }
   return sites;

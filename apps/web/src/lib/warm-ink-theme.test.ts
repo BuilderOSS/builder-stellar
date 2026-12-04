@@ -1,15 +1,22 @@
 import { runInNewContext } from 'node:vm';
 
-import { readThemeCookie, themeCookie } from '@builder-stellar/design-tokens/theme';
-import { describe, expect, it } from 'vitest';
+import {
+  PLATFORM_THEME_STORE,
+  readThemeCookie,
+  SITE_THEME_STORE,
+  themeCookie
+} from '@builder-stellar/design-tokens/theme';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isWarmInkPreference, warmInkBootScript } from './warm-ink-theme';
+import { documentThemeSettings, isWarmInkPreference, themeBootScriptFor, themeSettings } from './warm-ink-theme';
+
+const platformBootScript = themeBootScriptFor(themeSettings(null));
 
 describe('Warm Ink first paint', () => {
   function boot(stored: string | null, dark: boolean, denied = false, cookie?: string) {
     const dataset: Record<string, string> = {};
     const documentElement = { dataset };
-    runInNewContext(warmInkBootScript, {
+    runInNewContext(platformBootScript, {
       document:
         cookie === undefined
           ? { documentElement }
@@ -71,5 +78,61 @@ describe('Shared theme cookie', () => {
     expect(readThemeCookie('x=1; tribes-theme=system')).toBe('system');
     expect(readThemeCookie('tribes-theme=auto')).toBeNull();
     expect(readThemeCookie(undefined)).toBeNull();
+  });
+});
+
+describe('White-label site theme', () => {
+  const site = themeSettings({ theme: { defaultMode: 'light' } });
+
+  function boot(script: string, cookie: string, stored: string | null = null) {
+    const dataset: Record<string, string> = {};
+    runInNewContext(script, {
+      document: { documentElement: { dataset }, cookie },
+      localStorage: { getItem: () => stored },
+      matchMedia: () => ({ matches: true })
+    });
+    return dataset;
+  }
+
+  it("starts from the site's default mode, else dark", () => {
+    expect(site).toMatchObject({ scope: 'site', defaultPreference: 'light' });
+    expect(themeSettings({}).defaultPreference).toBe('dark');
+    expect(themeSettings(null)).toMatchObject({ scope: 'platform', defaultPreference: 'dark' });
+    expect(boot(themeBootScriptFor(site), '').theme).toBe('light');
+  });
+
+  it("ignores the platform's shared cookie, so a tribes.build subdomain keeps its own choice", () => {
+    expect(boot(themeBootScriptFor(site), 'tribes-theme=dark').theme).toBe('light');
+    expect(boot(themeBootScriptFor(site), 'tribes-theme=dark; tribes-site-theme=dark').theme).toBe('dark');
+    expect(boot(themeBootScriptFor(themeSettings(null)), 'tribes-site-theme=light').theme).toBe('dark');
+  });
+
+  it('keeps its cookie on its own host, even under tribes.build', () => {
+    expect(themeCookie('dark', 'showcase.tribes.build', true, SITE_THEME_STORE)).toBe(
+      'tribes-site-theme=dark; path=/; max-age=31536000; samesite=lax; secure'
+    );
+    expect(themeCookie('dark', 'lantern.example.org', true, SITE_THEME_STORE)).not.toContain('domain=');
+    expect(readThemeCookie('tribes-theme=dark; tribes-site-theme=light', SITE_THEME_STORE.cookie)).toBe('light');
+  });
+});
+
+describe('documentThemeSettings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const onPage = (dataset: Record<string, string>) => vi.stubGlobal('document', { documentElement: { dataset } });
+
+  it("reads the site's scope and default mode from <html>, so the site keeps its own cookie", () => {
+    onPage({ themeScope: 'site', themeDefault: 'light' });
+    expect(documentThemeSettings()).toEqual({ scope: 'site', defaultPreference: 'light', store: SITE_THEME_STORE });
+  });
+
+  it('falls back to dark for an unknown default, and to the platform without a site scope', () => {
+    onPage({ themeScope: 'site', themeDefault: 'sepia' });
+    expect(documentThemeSettings()).toMatchObject({ scope: 'site', defaultPreference: 'dark' });
+    onPage({});
+    expect(documentThemeSettings()).toEqual({
+      scope: 'platform',
+      defaultPreference: 'dark',
+      store: PLATFORM_THEME_STORE
+    });
   });
 });

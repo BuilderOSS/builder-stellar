@@ -8,7 +8,8 @@ import { DaoProvider } from '@/contexts/dao-context';
 import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { isDaoNotFound, resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
-import { SITE_NAME } from '@/lib/site';
+import { SITE_TRIBE_FALLBACK_SUBTITLE, TRIBE_FALLBACK_SUBTITLE } from '@/lib/og/site';
+import { siteNameFor } from '@/lib/site-config/metadata';
 import { cleanPathFor } from '@/lib/site-config/routing';
 import { currentSite, requestedSitePath } from '@/lib/site-config/server';
 
@@ -21,15 +22,17 @@ export async function generateMetadata({ params }: { params: Promise<{ daoId: st
   const { daoId: routeId } = await params;
 
   try {
-    const daoConfig = await getDaoNetworkConfigById(await resolveDaoId(routeId));
+    const [daoConfig, site] = await Promise.all([resolveDaoId(routeId).then(getDaoNetworkConfigById), currentSite()]);
     const title = daoConfig.tokenName || 'Tribe';
     // First line of the verified profile description, as plain text.
-    const description = plainSummary(daoConfig.profile.description) || 'A tribe on Tribe Builder.';
+    const description =
+      plainSummary(daoConfig.profile.description) || (site ? SITE_TRIBE_FALLBACK_SUBTITLE : TRIBE_FALLBACK_SUBTITLE);
     return {
       title,
       description,
       // Share previews show the tribe, not the site name; the image comes from opengraph-image.tsx.
-      openGraph: { title, description, siteName: SITE_NAME, type: 'website' }
+      // siteName is the white-label site's own name on its host.
+      openGraph: { title, description, siteName: siteNameFor(site), type: 'website' }
     };
   } catch {
     return {
