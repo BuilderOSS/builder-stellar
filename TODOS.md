@@ -214,18 +214,6 @@
 **Priority:** P3
 **Depends on:** invitation links (presets PR)
 
-### Members-only check when the indexer is behind or the tribe votes through an adapter
-
-**What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
-
-**Why:** `siteAccess()` (`apps/web/src/lib/site-config/access.ts`) uses `useDaoMembership().isMember`, which reads the indexed token count and voting power. A lookup error or lag shows a member the landing page ("The connected wallet doesn't hold a membership") until it refreshes, and a tribe with a custom vote source counts token holders only. It is a landing page, not data protection, so nothing leaks; the cost is a confusing page for a real member.
-
-**Context:** Options: show a retry on a lookup error, refresh the member query after a claim confirms, or read the token balance on chain for the check.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** members-only sites (presets PR)
-
 ## App server
 
 ### A shared store for upload budget, rate limits, replay, and session revocation
@@ -267,6 +255,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Members-only check when the indexer is behind or the tribe votes through an adapter (2026-12-04)
+
+A members-only site no longer shows a real member the landing page because the index is behind or failed. When the index doesn't count the signed-in wallet, the tribe shell reads the Token's `balance` on chain (`useChainMembership`), and shows the landing page only when the wallet holds no token. Holding a token is the membership, so this also covers tribes that vote through an adapter such as NQG. If the chain can't be read either, the shell says it couldn't check the membership and offers **Try again**. A confirmed claim refreshes both the member lookup and the on-chain check (`lib/minter/refresh.ts`). The decision is `siteAccess()` and `chainCheckNeeded()` in `apps/web/src/lib/site-config/access.ts`, with tests.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 
