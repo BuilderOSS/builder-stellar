@@ -3,14 +3,14 @@
  *
  * Every project contract error code is unique: each crate owns a block of 100 codes in
  * 7000-7999 (common 7000, manager 7100, token 7200, metadata 7300, auction 7400, governor 7500,
- * treasury 7600, marketplace 7700, minter 7800: the ClaimMinter, nqg-votes 7900: the NQG adapter, not
- * mapped here until the app calls it), outside every OpenZeppelin range. A code
+ * treasury 7600, marketplace 7700, minter 7800: the ClaimMinter, nqg-votes 7900: a tribe's NQG vote source),
+ * outside every OpenZeppelin range. A code
  * therefore identifies its contract on its own, even when it surfaces through a cross-contract
  * call. The OpenZeppelin codes users commonly hit (governor lifecycle, pausable) are included.
  * Source of truth: contracts/*\/src/{error,errors}.rs and contracts/common/src/error.rs.
  */
 export type ContractName =
-  'manager' | 'token' | 'governor' | 'treasury' | 'auction' | 'marketplace' | 'metadata' | 'minter';
+  'manager' | 'token' | 'governor' | 'treasury' | 'auction' | 'marketplace' | 'metadata' | 'minter' | 'nqgVotes';
 
 /** Error-code block owned by each contract (common errors live in 7000-7099). */
 export const ERROR_CODE_BLOCKS: Record<ContractName | 'common', number> = {
@@ -22,7 +22,8 @@ export const ERROR_CODE_BLOCKS: Record<ContractName | 'common', number> = {
   governor: 7500,
   treasury: 7600,
   marketplace: 7700,
-  minter: 7800
+  minter: 7800,
+  nqgVotes: 7900
 };
 
 const ERRORS: Record<number, string> = {
@@ -257,6 +258,25 @@ const ERRORS: Record<number, string> = {
   7834: 'This claim list is paused during the launch drive. Claim once the tribe launches (ListsFrozen).',
   7835: 'A claim list needs a real list root, not all zeros (InvalidRoot).',
   7836: 'A claim list with a price must use a Stellar asset (NotStellarAsset).',
+  // nqg-votes (a tribe's NQG vote source)
+  7901: 'A vote count was read for the current or a future ledger (FutureLookup).',
+  7902: 'The NQG vote source allows at most 18 decimal places (InvalidDecimals).',
+  7903: 'The wait before new scores count must be between 1 day and 30 days (InvalidActivationDelay).',
+  7904: 'A copy of scores is already in progress. Continue it, or finish or drop it before copying another round (EpochPending).',
+  7905: 'That copy is not the one in progress: it may have counted already, or been dropped. Refresh and try again (EpochNotPending).',
+  7906: "That step doesn't fit where the copy stands. Refresh to continue from the right step (WrongEpochState).",
+  7907: "NQG's current round is not newer than the round that counts now, so the tribe is up to date (RoundNotNewer).",
+  7908: "NQG hasn't published scores for its current round, or didn't answer. Try again once the round is calculated (SourceUnavailable).",
+  7909: 'NQG changed its round or its scores while they were being copied. Drop this copy and start again (SourceChanged).',
+  7910: "NQG's current round has no scores. Try again once NQG publishes a round with scores (EmptyRound).",
+  7911: 'A step holds too many accounts, or none. Use smaller batches (InvalidBatch).',
+  7912: 'Memberships are not locked, so scores cannot be copied, made to count, or restored. Lock memberships by a vote first (MembershipUnlocked).',
+  7913: 'An NQG score or the total of scores is too large to record (Overflow).',
+  7914: "The wait before these scores count hasn't passed yet. Come back at the time shown (ActivationTooEarly).",
+  7915: 'No member has voting power in this copy, so it can never count. Drop it, mint memberships to scored accounts, and copy again (EmptyEpoch).',
+  7917: 'Votes cannot be delegated in a tribe that votes with NQG scores. Each member votes with their own score (ActionNotSupported).',
+  7918: 'Other scores already started to count in this ledger. Try again a few seconds later (ActivatedThisLedger).',
+  7919: 'That round cannot be restored: it never counted, or it counts now (EpochNotReinstatable).',
   // OpenZeppelin (shared library codes)
   1000: 'This contract is paused.',
   1001: 'This contract is not paused.',
