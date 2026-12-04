@@ -32,8 +32,7 @@ The web predev and prebuild hooks build all eight clients (`bindings:build` in
 `apps/web/package.json`). Proposal arguments are encoded by target ABI in
 [`proposal-supported-calls.ts`](../apps/web/src/lib/proposal-supported-calls.ts);
 unsupported calls are not submitted. Token `batch_mint` uses recipient and amount
-vectors, and each call must fit the event budget (`300 × tokens + 450 × recipients
-≤ 13,500`: 43 tokens to one recipient, or 18 recipients with one token each).
+vectors, and each call must fit the event budget ([batch minting](SECURITY_MODEL.md#batch-minting)).
 Every DAO contract exposes `admin()` (no `owner()` or `get_owner()`), `migrate()`, and
 `storage_version()`. Marketplace `list` takes `max_fee_bps` and `payment_asset`;
 `buy` and `buy_from_pool` take `max_price` and the buyer's allowlist `proof` (empty unless the gate is an

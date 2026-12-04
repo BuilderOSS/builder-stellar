@@ -72,8 +72,8 @@ transaction together with its row in `public.schema_migrations` (name + SHA-256)
 | `0013_u64_view_casts` | `chain.u64_bigint` (text to bigint, values past the bigint range read as its maximum); `marketplace.pools` (`expires_at`, `period_secs`), `marketplace.secondary_listings` (`expires_at`) and `claims.lists` (`expires_at`, `deadline`) read through it, so a far expiry chosen on chain no longer stops the views |
 | `0014_claim_list_closed` | `claims.lists` reads ClaimMinter `list_closed`: `closed`, `closed_ledger`, `closed_at` and `effective_expires_at` (when claims stop), and `opened_in_setup` (opened before the ClaimMinter launched), added after the existing columns |
 | `0015_known_role_owner` | `manager.created_modules` (every module the Manager created, with the DAO it created it for); `manager.manager_modules` reads it; `manager.module_registrations` gives a known role only when the registering DAO is the one the module was created for, so a DAO that registers another DAO's module sees it as role `module` |
-| `0017_sale_gates` | Sale gates ([private sales](../docs/designs/private-sales.md)): `marketplace.pools` keeps 0013's columns and adds `gate_kind`, `gate_root`, `gate_tree_uri` from the pool's latest `pool_gate_changed`; `marketplace.resale_gates` and `auction.bid_gates` hold each module's latest gate. The web still loads before it runs: pools read without the gate columns and every gate reads as open (`src/lib/schema-guard.ts`) |
 | `0016_condition_casts` | `chain.try_numeric` (text to numeric, NULL for anything that is not a whole number of at most 78 digits); `governance.proposals` reads `proposal_scheduled` for role `governor` only, through the safe casts, so a reader's filter on `vote_start_seconds` or `quorum_votes` no longer meets an outside module's value; `claims.claimers` matches refunds by `list_id` through `chain.u64_bigint` ([Casts in conditions](../docs/DATABASE_SCHEMA.md#casts-in-conditions)) |
+| `0017_sale_gates` | Sale gates ([private sales](../docs/designs/private-sales.md)): `marketplace.pools` keeps 0013's columns and adds `gate_kind`, `gate_root`, `gate_tree_uri` from the pool's latest `pool_gate_changed`; `marketplace.resale_gates` and `auction.bid_gates` hold each module's latest gate. The web still loads before it runs: pools read without the gate columns and every gate reads as open (`src/lib/schema-guard.ts`) |
 
 Launch model: every module emits its own launch event (`token_launched`,
 `governor_launched`, ...) and hands its admin to the Treasury (`admin_changed`,
@@ -83,12 +83,10 @@ at `dao_created` and claimed at launch (`manager.daos`).
 
 Rules:
 
-- These files are the 2026-10-13 baseline (pre-mainnet): the database is reset
-  on every redeploy, so the schema is kept as one clean set of files and edited
-  in place (`reset-database.sh`, then `migrate.sh`). Once a database must be
-  preserved, migrations become **append-only**: `migrate.sh` aborts if an
-  applied file's checksum changed, so add the next numbered file instead of
-  editing.
+- Migrations are **append-only**: production's database has been preserved
+  since release 1 (21 November 2026), and `migrate.sh` aborts if an applied
+  file's checksum changed. Add the next numbered file instead of editing one.
+  0001-0010 are the 2026-10-13 baseline.
 - No `CONCURRENTLY`, no grants. Roles and privileges live in `grant-permissions.sh`.
 - Every migration has a matching `rollback/NNNN_name_rollback.sql`.
 - Views never reference roles or deployment ids; they work for any deployment.
@@ -215,7 +213,7 @@ and are refilled from the replayed events (`DaoCreated`, `ModuleCreated`,
 `ModuleRegistered`), so rows from an earlier run stay
 (harmless: an obsolete address only lets its events through the filter; nothing
 downstream reads these tables). If the Manager address changed, drop that schema too
-(`DROP SCHEMA streamling CASCADE`) while the pipeline is stopped, or the old DAOs'
+(`DROP SCHEMA streamling CASCADE`, as `goldsky_writer`, which owns it) while the pipeline is stopped, or the old DAOs'
 events keep flowing in under the new deployment id.
 
 That command is destructive and applies only to a confirmed obsolete dynamic-table
@@ -226,7 +224,7 @@ CLI prerequisite/compatibility caveat is in [the Goldsky README](../packages/gol
 
 ```bash
 ./db/test-migrations.sh                                   # static
-TEST_DATABASE_URL=postgres://admin@localhost:5432/postgres ./db/test-migrations.sh   # full
+TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:55432/postgres ./db/test-migrations.sh   # full
 ```
 
 The full run needs a superuser on a throwaway server (it creates a scratch

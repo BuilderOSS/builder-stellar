@@ -59,7 +59,7 @@ The timestamp helper accepts epoch milliseconds, epoch seconds, ISO timestamps, 
 
 - A launched DAO has one `DaoLaunched`, one `SlugClaimed` and, per module, one `<Module>Launched` (`TokenLaunched`, `GovernorLaunched`, …) and one `AdminChanged` (launch admin -> Treasury), all in the launch transaction. `admin_changed` is also the Manager's own admin event: key events by (emitter, name). A missing module event is an indexing gap; a later module `admin_changed` is impossible by design and should alert.
 - `Migrated` should follow `Upgraded` for releases that change storage. Manager `AdminProposed` / `AdminChanged` / `LatestImplementationSet` are rare, high-privilege changes worth alerting on.
-- `governor.execute` always fails with `UseTreasuryExecute` (7507). Error codes are unique across contracts (one block of 100 per crate, 7000-7899), so a code alone identifies its contract.
+- `governor.execute` always fails with `UseTreasuryExecute` (7507). Error codes are unique across contracts ([error codes](SECURITY_MODEL.md#error-codes)), so a code alone identifies its contract.
 - Successful execution has Governor `ProposalExecuted` and one Treasury `Execute` per action in one transaction. Failure emits no surviving execution events. The app validates complete ordered receipts; confirmed execution and unavailable receipt are separate states.
 - Deferred refunds: sum `RefundDeferred` minus `RefundWithdrawn` per bidder. `BidRefunded` records a successful push.
 - Primary/secondary sale identifiers differ. An open listing past sale expiry may await permissionless cleanup; it is not purchasable merely because the index still says open.
@@ -109,7 +109,7 @@ incident.
 
 | Alert | Signal | Fires when | Response |
 | --- | --- | --- | --- |
-| Manager admin call | Manager events `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`, `current_implementations_updated`, `latest_implementation_set`, `upgrade_delay_changed`, `vote_source_approved`, `current_nqg_votes_updated`, `manager_upgraded` | Any event not in the record of planned changes | [Admin key compromise](INCIDENT_RUNBOOK.md#manager-admin-key-compromise) |
+| Manager admin call | Manager events `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`, `current_implementations_updated`, `latest_implementation_set`, `upgrade_approval_revoked`, `upgrade_delay_changed`, `vote_source_approved`, `current_nqg_votes_updated`, `manager_upgraded` | Any event not in the record of planned changes | [Admin key compromise](INCIDENT_RUNBOOK.md#manager-admin-key-compromise) |
 | Implementation registered or revoked | `implementation_registered`, `implementation_revoked` | Any hash that is not a published release hash | The same |
 | Upgrade approved | `upgrade_approved` (`from_hash`, `to_hash`) | Any approval not in the record; any target that is not a published release hash | The same; warn tribes not to pass upgrades to the target |
 | Factory paused | `factory_paused`, `factory_unpaused` | Every time | [Pausing the factory](INCIDENT_RUNBOOK.md#pausing-the-factory); tell the launch admins of pending tribes |
@@ -134,8 +134,8 @@ incident.
   WHERE deployment_id = 'manager:<Manager contract address>'
     AND contract_role = 'manager'
     AND event_name IN ('admin_proposed', 'admin_proposal_cancelled', 'admin_changed', 'current_implementations_updated',
-      'latest_implementation_set', 'upgrade_delay_changed', 'vote_source_approved', 'current_nqg_votes_updated',
-      'manager_upgraded',
+      'latest_implementation_set', 'upgrade_approval_revoked', 'upgrade_delay_changed', 'vote_source_approved',
+      'current_nqg_votes_updated', 'manager_upgraded',
       'implementation_registered', 'implementation_revoked', 'upgrade_approved', 'factory_paused', 'factory_unpaused')
     AND ledger_sequence > <last ledger checked>
   ORDER BY ledger_sequence;

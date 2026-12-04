@@ -25,7 +25,7 @@ Questions, ideas, and problems: join the [Tribe Builder Discord](https://discord
 - Manager is a factory and implementation registry. `create_dao` only requests a slug; `launch_dao` claims it (unique per Manager); a launched DAO can move to a new slug by vote. Manager deletes pending setup state at launch, keeps the claimed slug-to-DAO mappings, and has no DAO enumeration API.
 - Every DAO contract has one admin: the launch admin during Setup and the Treasury after launch (`admin()`; no ownership transfer or renounce). Launch requires a nonzero **voting** supply (tokens held by the Treasury, Auction, and Marketplace carry no votes) and hands every contract's admin, including the Treasury's, to the Treasury.
 - Proposals are created, voted on, and queued through Governor. Any wallet can execute a ready proposal through **Treasury**, which consumes it on Governor and dispatches the actions in order.
-- With the Manager, that makes eight deployable contracts; there is no shared platform minter. `common` and `dao-e2e` are support and test crates, `vote-adapter-mock` is a Governor vote source for tests and testnet only, and `nqg-votes` is the vote source that gives a tribe Neural Quorum Governance scores.
+- With the Manager, that makes eight contracts in every release, plus `nqg-votes`, the vote source the Manager deploys for a tribe that votes with Neural Quorum Governance scores; there is no shared platform minter. `common` and `dao-e2e` are support and test crates, and `vote-adapter-mock` is a Governor vote source for tests and testnet only.
 - Goldsky writes events to PostgreSQL landing tables. Views provide discovery and history; the web app reads them through Prisma and the read-only app role.
 
 [Architecture](docs/ARCHITECTURE.md) explains how these parts fit together.
@@ -68,7 +68,7 @@ cp apps/web/.env.example apps/web/.env
 pnpm dev
 ```
 
-`contracts:bindings` builds the WASMs, regenerates the eight client packages, and runs `pnpm install`. The web app's `predev` and `prebuild` hooks (`pnpm --dir apps/web codegen`) generate the deployment selection and the Prisma client, build the bindings, and generate Panda CSS. The development server uses port **4242**. Tribe data needs a configured, indexed database. A local draft does not create an on-chain DAO.
+`contracts:bindings` builds the WASMs, regenerates the eight client packages, and runs `pnpm install`. The web app's `predev` and `prebuild` hooks (`pnpm --dir apps/web codegen`) generate the deployment selection, the white-label site registry, and the Prisma client, build the bindings, and generate Panda CSS. The development server uses port **4242**. Tribe data needs a configured, indexed database. A local draft does not create an on-chain DAO.
 
 ## Commands
 
@@ -86,9 +86,10 @@ Run from the repository root unless noted. Deployment and generation commands ha
 | `pnpm indexer:test` | Run Goldsky package tests; DB assertions need a test database |
 | `pnpm db:test` | Migration static checks; also DB tests if `TEST_DATABASE_URL` is set |
 | `pnpm --dir apps/web test` | Run web Vitest tests |
-| `pnpm --dir apps/web codegen` | Generate the web deployment selection, Prisma client, and styles, and build the bindings |
+| `pnpm --dir apps/web codegen` | Generate the web deployment selection, site registry, Prisma client, and styles, and build the bindings |
 | `pnpm lint` / `pnpm typecheck` / `pnpm build` | Web lint, type check, and production build |
 | `pnpm docs:dev` / `pnpm docs:build` / `pnpm docs:check` | Run, build, and check the docs site ([docs site](docs/DOCS_SITE.md)) |
+| `pnpm feedback` | Read and update tester reports from the command line ([Flag it](docs/FLAG_IT.md)) |
 | `pnpm docs:capture` | Run the screenshot capture story on testnet, after `pnpm --dir apps/e2e build:capture` ([showcase tribe](docs/qa/SHOWCASE_TRIBE.md)) |
 | `pnpm deploy:manager configs/testnet-manager.json` | Deploy or resume the Manager and register the contract implementations ([Manager deployment](docs/MANAGER_DEPLOYMENT.md)) |
 | `pnpm deploy:dao --validate-only configs/testnet-builder-dao.json` | Validate the CLI DAO configuration without deployment |
