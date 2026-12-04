@@ -16,7 +16,7 @@ It opens a card that never blocks the page:
 
 - **New flag:** the kind, what happened, **Point at it** (tap parts of the page to pin numbered
   marks, each with a note), **Screenshot** (the screen without the card) or **Image** (up to
-  three), and **Send flag**. The card keeps the draft through a reload; screenshots last until
+  three), and **Send flag**. The card keeps the draft through a reload. An empty draft follows the page you are on; its first words, mark or screenshot fix it to that page, and opened elsewhere the card says so and offers to move it (dropping its marks and screenshots); screenshots last until
   the page reloads.
 - **Your flags:** the tester's own reports with their status and the admin's note. A dot on the
   tab means a status changed since the card was last opened.
