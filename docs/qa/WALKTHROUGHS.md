@@ -881,7 +881,7 @@ Each site's first check is its look: its `theme.json` colours in the appearance 
 | `w20-site-club` | The plum theme following the device's setting, then the members-only landing on every tribe page for a signed-out visitor, a menu of Home and Join only, the open claims page and an invitation link (`/claims?list=0`), and the claims API still answering without a session |
 
 They skip against a preview deployment (`E2E_BASE_URL`), where `*.localhost` names don't reach it.
-After a testnet reset the tribes must be recreated and the sites' `daoId` rewritten first (`TODOS.md`).
+After a testnet reset, recreate the tribes and rewrite the sites' `daoId` first with `pnpm deploy:showcase` ([docs/WHITE_LABEL_SITES.md](../WHITE_LABEL_SITES.md#after-a-testnet-reset)).
 
 ## When something fails
 

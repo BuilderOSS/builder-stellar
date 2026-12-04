@@ -125,9 +125,32 @@ Three sites in `sites/` show the presets on testnet, each on one tribe of the bu
 
 Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 from the `nqg` preset (`docs/plans/release-main-2.md`, phase 7).
 
-The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreating them is a TODO (`TODOS.md`, White-label sites). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
+The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreate them as in [After a testnet reset](#after-a-testnet-reset). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
 
 The walkthroughs W18 to W20 open each site by its dev host ([docs/qa/WALKTHROUGHS.md](qa/WALKTHROUGHS.md)).
+
+### After a testnet reset
+
+A testnet reset removes every contract, so the showcase sites would name Token addresses that no longer exist. `pnpm deploy:showcase` (`scripts/recreate-showcase.mjs`) recreates the three tribes and points the sites at them:
+
+1. If the reset removed the builder Manager, redeploy it first ([Manager deployment](MANAGER_DEPLOYMENT.md)). The script never deploys a Manager; it uses the one that the network config names (`--network-config`, default `configs/testnet-manager.json`, so `deploys/builder-testnet-manager.json`).
+2. Check the plan without sending anything:
+
+   ```bash
+   pnpm deploy:showcase --dry-run
+   ```
+
+   It prints, for each site, the preset, the config it would write, the nonce, the `deploys/` artifact, and the phases left, and checks each config with `pnpm deploy:dao --validate-only`. It makes no network call and writes no files.
+3. Run it as the presets' deployer and launch admin (`DEPLOY_IDENTITY`, default `testnet-admin`):
+
+   ```bash
+   pnpm deploy:showcase
+   ```
+
+   For each site it writes `configs/testnet-builder-<name>-dao.json` from the preset's `dao.json` with a fresh nonce (one above every nonce in `deploys/` and `presets/`), runs `pnpm deploy:dao` create, checklist, and launch, reads the new Token address from `deploys/builder-testnet-dao-<nonce>.json`, and sets `daoId` in `sites/<site>/site.json`. A preset site template that named an old showcase tribe (including the `nqg` template, which names Builder Auctions) gets the new address too.
+4. Run `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen` and the walkthroughs W18 to W20, then commit the configs, artifacts, and site files. The script prints these steps when it finishes.
+
+`--only market,club` recreates some of the sites, and `--nonce <n>` sets the first fresh nonce. If a run stops part way, run it again: a tribe whose artifact belongs to the current Manager keeps its nonce and runs only the phases left, and a launched one is skipped.
 
 ## Members-only sites
 

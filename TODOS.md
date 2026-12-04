@@ -155,21 +155,6 @@
 
 ## White-label sites
 
-### Recreate the showcase tribes after a testnet reset
-
-**What:** A script that recreates the three showcase tribes (Builder Market, Builder Auctions, and Builder Claims) from `presets/*/dao.json` after a testnet reset, and rewrites `daoId` in `sites/market`, `sites/auctions`, and `sites/club` to the new Token addresses.
-
-**Why:** A testnet reset removes every contract, so the showcase sites (`*.showcase.tribes.build`) would point at Token addresses that no longer exist, and the W18 to W20 walkthroughs would fail. Today recreating them is three manual `pnpm deploy:dao` runs (create, checklist, launch) and three hand edits.
-
-**Context:**
-- `scripts/deploy-dao.mjs` creates and launches a tribe from a config and writes `deploys/<network>-dao-<n>.json`; the script reads the new Token address from that file.
-- The configs need a fresh `nonce` and the builder testnet Manager (`deploys/builder-testnet-manager.json`), which itself may need redeploying first (`docs/MANAGER_DEPLOYMENT.md`).
-- After rewriting the sites, run `pnpm --dir apps/web codegen` and the sites walkthroughs (`docs/qa/WALKTHROUGHS.md`).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** the showcase sites (presets PR)
-
 ### NQG showcase site
 
 **What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
@@ -255,6 +240,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Recreate the showcase tribes after a testnet reset (2026-12-04)
+
+`pnpm deploy:showcase` (`scripts/recreate-showcase.mjs`) recreates Builder Market, Builder Auctions, and Builder Claims from their presets on the Manager that the network config names, and sets `daoId` in `sites/market`, `sites/auctions`, and `sites/club` (and in any preset site template that named an old tribe). It writes each config with a fresh nonce, runs `deploy-dao.mjs` create, checklist, and launch, reads the Token address from the `deploys/` artifact, resumes a tribe already on the current Manager, and never deploys the Manager itself. `--dry-run` prints the plan and validates the configs without a network call. The steps are in `docs/WHITE_LABEL_SITES.md` (After a testnet reset); a fourth showcase, such as NQG, is one more entry in `SHOWCASES`.
 
 ### Members-only check when the indexer is behind or the tribe votes through an adapter (2026-12-04)
 
