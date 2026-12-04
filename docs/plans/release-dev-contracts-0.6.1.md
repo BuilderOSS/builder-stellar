@@ -1,6 +1,6 @@
 # Release plan: contracts 0.6.1 on dev.tribes.build
 
-Status: **phase 1 in progress.** Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
+Status: **phases 1 to 5 done on 2026-12-04; phase 6 (the proof on dev.tribes.build) next.** The Manager runs 0.6.1, the seven modules and NqgVotes 0.6.1 are current, and every dev tribe has an approved path from 0.4.0 and 0.6.0 (`deploys/dev-release-0.6.1/post-release-state.json`). The one 0.4.1 module (e2e-w16's Metadata) has none. Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
 (#168, merged into `dev` on 2026-12-04; `docs/audit/README.md` "Audit 0.6.0 fixes"). dev.tribes.build runs 0.6.0 since 2026-12-04
 (`docs/plans/release-dev-contracts-0.6.0.md`). tribes.build gets 0.6.1 with release 2
 (`docs/plans/release-main-2.md`), straight from 0.5.0, so 0.6.0 is never registered there. Every step marked
