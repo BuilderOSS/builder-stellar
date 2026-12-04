@@ -8,8 +8,15 @@ import { Button, Callout, Checkbox, FieldHelperText, Heading, Skeleton } from '@
 import { Sheet } from '@/components/ui/sheet';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { MODULE_COPY, type ModuleKind } from '@/lib/modules/kinds';
-import { actionCount, buildDetachPlan, type PlanStep } from '@/lib/modules/plans';
-import { moduleReadiness, planEmptiesModule, type ReadinessRow } from '@/lib/modules/readiness';
+import { actionCount, buildDetachPlan, type PlanStep, poolNeedsCleanup } from '@/lib/modules/plans';
+import {
+  type Cleanup,
+  type CleanupChoices,
+  type ModuleFacts,
+  moduleReadiness,
+  planEmptiesModule,
+  type ReadinessRow
+} from '@/lib/modules/readiness';
 import { planActions } from '@/lib/modules/requests';
 import { checkDetach, useModuleFacts } from '@/lib/modules/use-module-reads';
 import type { ActionRequest } from '@/lib/proposal-actions/action-request';
@@ -38,10 +45,23 @@ const warn = css({ color: 'warning', width: '5', height: '5', mt: '0.5' });
 const review = css({ display: 'grid', gap: '1' });
 const delay = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 
-function cleanupLabel(row: ReadinessRow, pools: number) {
-  return row.cleanup === 'pools'
-    ? `Also close ${pools === 1 ? 'the pool' : 'the pools'} and sweep the memberships back to the treasury`
-    : 'Pause and cancel the running auction first';
+const ALL_CHOSEN: CleanupChoices = { pools: true, auction: true, listings: true, strays: true };
+
+function cleanupLabel(row: ReadinessRow, facts: ModuleFacts) {
+  switch (row.cleanup) {
+    case 'pools': {
+      const pools = facts.pools.filter(poolNeedsCleanup).length;
+      return `Also close ${pools === 1 ? 'the pool' : 'the pools'} and sweep the memberships back to the treasury`;
+    }
+    case 'auction':
+      return facts.paused ? 'Cancel the running auction first' : 'Pause and cancel the running auction first';
+    case 'listings':
+      return facts.listedTokens?.length === 1
+        ? 'Pause the market and return the listed membership to its seller'
+        : 'Pause the market and return each listed membership to its seller';
+    default:
+      return `Send ${facts.strayTokens?.length === 1 ? 'it' : 'them'} to the treasury`;
+  }
 }
 
 export function RemoveModuleSheet({
@@ -72,8 +92,7 @@ export function RemoveModuleSheet({
       : null,
     address
   );
-  const [sweep, setSweep] = useState(true);
-  const [cancel, setCancel] = useState(true);
+  const [choices, setChoices] = useState<CleanupChoices>(ALL_CHOSEN);
   const [result, setResult] = useState<{ key: string; value: CheckState } | null>(null);
   const [submitError, setSubmitError] = useState('');
 
@@ -82,31 +101,36 @@ export function RemoveModuleSheet({
     onOpenChange(next);
     if (next) return;
     setTimeout(() => {
-      setSweep(true);
-      setCancel(true);
+      setChoices(ALL_CHOSEN);
       setSubmitError('');
     }, 250);
   }
 
   const checklist = useMemo(() => (read.facts ? moduleReadiness(read.facts) : []), [read.facts]);
-  const hasPools = checklist.some((row) => row.cleanup === 'pools');
-  const hasAuction = checklist.some((row) => row.cleanup === 'auction');
+  // A clean-up the module doesn't need counts as chosen; one it needs is the person's choice.
+  const chosen = useMemo((): CleanupChoices => {
+    const offered = new Set(checklist.map((row) => row.cleanup).filter(Boolean));
+    const pick = (cleanup: Cleanup) => !offered.has(cleanup) || choices[cleanup];
+    return { pools: pick('pools'), auction: pick('auction'), listings: pick('listings'), strays: pick('strays') };
+  }, [checklist, choices]);
   const steps = useMemo((): PlanStep[] | null => {
     if (!module || !read.facts) return null;
+    const facts = read.facts;
     return buildDetachPlan({
       kind: module.kind,
       address: module.address,
-      pools: hasPools && sweep ? read.facts.pools : [],
-      cancelAuction: hasAuction && cancel
+      pools: chosen.pools ? facts.pools : [],
+      cancelAuction: facts.auctionRunning && chosen.auction,
+      listings: chosen.listings ? (facts.listedTokens ?? []) : [],
+      strays: chosen.strays ? (facts.strayTokens ?? []) : [],
+      paused: facts.paused
     });
-  }, [module, read.facts, hasPools, sweep, hasAuction, cancel]);
+  }, [module, read.facts, chosen]);
 
   const moduleAddress = module?.address ?? '';
   // The Token removes a module without votes only once it is empty, so the check depends on whether
   // the chosen clean-up empties it.
-  const emptiedByPlan = read.facts
-    ? planEmptiesModule(read.facts, { sweep: hasPools ? sweep : true, cancel: hasAuction ? cancel : true })
-    : false;
+  const emptiedByPlan = read.facts ? planEmptiesModule(read.facts, chosen) : false;
   const checkKey = open && moduleAddress && read.facts ? `${moduleAddress}:${address ?? ''}:${emptiedByPlan}` : '';
   useEffect(() => {
     if (!checkKey) return;
@@ -200,12 +224,11 @@ export function RemoveModuleSheet({
                     {row.cleanup ? (
                       <div className={itemControl}>
                         <Checkbox
-                          label={cleanupLabel(
-                            row,
-                            read.facts?.pools.filter((pool) => pool.open || pool.inStock > 0).length ?? 0
-                          )}
-                          checked={row.cleanup === 'pools' ? sweep : cancel}
-                          onCheckedChange={row.cleanup === 'pools' ? setSweep : setCancel}
+                          label={cleanupLabel(row, read.facts!)}
+                          checked={choices[row.cleanup]}
+                          onCheckedChange={(checked) =>
+                            setChoices((current) => ({ ...current, [row.cleanup!]: checked }))
+                          }
                         />
                       </div>
                     ) : null}

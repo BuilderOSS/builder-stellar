@@ -9,6 +9,7 @@ import { useAuctionStatus } from '@/lib/auction-status';
 import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
+import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
 import { useNqgAdapter, useNqgEpochs, useVoteSource } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -31,6 +32,7 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
   const nqgAddress = voteSource && !voteSource.isToken ? voteSource.address : null;
   const nqgAdapter = useNqgAdapter(config, nqgAddress);
   const nqgEpochs = useNqgEpochs(config, nqgAdapter.data ? nqgAddress : null);
+  const saleGates = useMarketHasSaleGates(config);
 
   const values = useMemo<SettingValues>(
     () => ({
@@ -51,7 +53,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
           ? null
           : nqgAdapter.data && nqgAddress
             ? { ...nqgAdapter.data, address: nqgAddress, epochs: nqgEpochs.data ?? null }
-            : undefined
+            : undefined,
+      marketHasSaleGates: saleGates.data
     }),
     [
       governor.data,
@@ -64,7 +67,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       voteSource?.isToken,
       nqgAdapter.data,
       nqgAddress,
-      nqgEpochs.data
+      nqgEpochs.data,
+      saleGates.data
     ]
   );
   return { values, loading: governor.isLoading || auction.isLoading || membership.isLoading };

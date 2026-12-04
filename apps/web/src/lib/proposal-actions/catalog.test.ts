@@ -96,6 +96,18 @@ describe('action catalog', () => {
     expect(actionAvailability('pause-auction', config, values)).toEqual({ available: true });
   });
 
+  it('asks for a market upgrade before a pool or market gate when the market has no sale gates', () => {
+    for (const type of ['open-pool', 'set-pool-gate', 'set-resale-gate'] as const) {
+      expect(actionAvailability(type, config, { marketHasSaleGates: false })).toMatchObject({
+        available: false,
+        fixHref: 'admin/upgrades'
+      });
+      expect(actionAvailability(type, config, { marketHasSaleGates: true })).toEqual({ available: true });
+      expect(actionAvailability(type, config, {})).toEqual({ available: true });
+    }
+    expect(actionAvailability('close-pool', config, { marketHasSaleGates: false })).toEqual({ available: true });
+  });
+
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {
     const recoveryOn = valuesAfterDraft(values, [{ type: 'set-dao-recovery', enabled: true }]);
     expect(actionAvailability('dao-transfer', config, recoveryOn)).toEqual({ available: true });

@@ -104,6 +104,7 @@ The wallet that submits each transaction pays the Stellar network fee in XLM. Tr
 - **"Pools sell only from a launched, unpaused marketplace."** The market is paused. Purchases resume when a vote reopens it.
 - **"Connect your wallet. Pools can be proposed once the tribe has launched."** on Manage → Market. Connect and sign in, and check that the tribe has launched.
 - **"The market has to take XLM or USDC before a pool can be priced."** Change the market payment asset first.
+- **"Upgrade the market first"** on Manage → Market. The tribe's market is an earlier release without sale gates, so it can't open a pool. Upgrade the market by vote in Manage → Contract upgrades, then propose the pool. The proposal composer says the same for **Open a quick-buy pool**, **Change who can buy from a pool**, and **Change who can buy resales**.
 - **"The market is paused."** on Manage → Market. A pool can't open while the market is paused. Add **Reopen the market** before the pool in the same proposal, or wait until a reopening is executed.
 - **"Choose a closing time in the future, allowing time for the vote and execution."** Pick a later closing time. If the time passes before the proposal is executed, opening the pool fails.
 - **"Pool #3 is still open: close it first, then sweep it."** Close the pool in one proposal, then sweep it once it is closed.

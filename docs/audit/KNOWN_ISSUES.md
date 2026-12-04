@@ -94,7 +94,7 @@ Only For and Abstain votes count toward quorum, so an abstainer helps a proposal
 
 **Behaviour.** A proposal id is the hash of its actions and description, not of its proposer, so someone else with enough votes can submit an identical proposal first. Two rules limit what that copy can do (mitigated in audit 0.6.0):
 
-- A proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 5009). Once members have voted, a copy can no longer be withdrawn.
+- A proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 4209). Once members have voted, a copy can no longer be withdrawn.
 - A description that ends with `#proposer=<address>` (the 56-character strkey, 66 bytes in all) can be proposed only by that address (`ProposerMismatch`, 7519). The suffix is opt-in, and it is part of the description and its hash. The web app adds it to every proposal it creates.
 
 A description without the suffix can still be copied. The honest proposer then votes on the copy, or changes the description and proposes again.

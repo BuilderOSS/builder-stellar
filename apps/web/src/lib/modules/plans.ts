@@ -96,6 +96,11 @@ export type PoolState = {
   id: string;
   /** Still selling: the Marketplace refuses to sweep a pool until it is closed or has expired. */
   open: boolean;
+  /**
+   * Closed with `close_pool`. A pool past its closing time is not `open` but still needs closing before
+   * it can be swept (PoolOpen). Defaults to `!open`.
+   */
+  closed?: boolean;
   /** Memberships minted into the pool and not yet sold or swept. */
   inStock: number;
   /**
@@ -114,32 +119,63 @@ export function sweepsFor(pool: PoolState): number {
   return Math.max(1, Math.ceil(stock / MAX_SWEEP));
 }
 
+const isClosed = (pool: PoolState) => pool.closed ?? !pool.open;
+
+/** A pool the removal must close or sweep: not closed yet, or still holding stock. */
+export const poolNeedsCleanup = (pool: PoolState) => !isClosed(pool) || pool.inStock > 0;
+
 /**
- * Removing a module. `pools` are only the market's pools to clean up, and `cancelAuction` is only
- * for a running auction; each is the person's choice in the checklist.
+ * Removing a module. Every clean-up is the person's choice in the checklist: `pools` are only the
+ * market's pools to clean up, `cancelAuction` is only for a running auction, `listings` are the token
+ * ids of open resale listings to return to their sellers, and `strays` are tokens the module holds that
+ * no listing, pool, or running auction records, to send to the treasury. `paused` is whether the
+ * auction is paused already: pausing a paused auction fails, while the market's pause does nothing then.
  */
 export function buildDetachPlan({
   kind,
   address,
   pools = [],
-  cancelAuction = false
+  cancelAuction = false,
+  listings = [],
+  strays = [],
+  paused = false
 }: {
   kind: ModuleKind;
   address: string;
   pools?: PoolState[];
   cancelAuction?: boolean;
+  listings?: number[];
+  strays?: number[];
+  paused?: boolean;
 }): PlanStep[] {
   const steps: PlanStep[] = [];
-  if (kind === 'marketplace')
+  if (kind === 'marketplace') {
+    // `return_listing` and `recover_token` run only while the market is paused (NotPaused).
+    if (listings.length || strays.length)
+      steps.push({
+        type: 'pause-marketplace',
+        values: {},
+        title: 'Pause the market',
+        detail: 'No new listings or sales. Returning listings and recovering tokens need this.'
+      });
+    for (const tokenId of listings)
+      steps.push({
+        type: 'return-listing',
+        values: { address, tokenId: String(tokenId) },
+        title: `Return membership #${tokenId} to its seller`,
+        detail: 'Its listing ends. No payment moves.'
+      });
     for (const pool of pools) {
-      if (pool.open)
+      if (!isClosed(pool))
         steps.push({
           type: 'close-pool',
           values: { poolId: pool.id },
           title: `Close pool ${pool.id}`,
           detail: 'No more buying from it.'
         });
-      if (pool.open || pool.inStock > 0) {
+      // `recover_token` refuses while any pool is not swept empty (PoolOpen), so recovering sweeps
+      // every pool the market still lists.
+      if (poolNeedsCleanup(pool) || strays.length) {
         // The Token refuses to remove a market that still holds a token, and one sweep returns at most
         // 25, so the plan sweeps as often as the largest stock needs. Extra sweeps return 0.
         const sweeps = sweepsFor(pool);
@@ -155,21 +191,32 @@ export function buildDetachPlan({
           });
       }
     }
-  if (kind === 'auction' && cancelAuction)
-    steps.push(
-      {
+  }
+  if (kind === 'auction') {
+    // `cancel_auction` and `recover_token` run only while auctions are paused, and pausing twice fails.
+    if ((cancelAuction || strays.length) && !paused)
+      steps.push({
         type: 'pause-auction',
         values: {},
         title: 'Pause auctions',
-        detail: 'The running auction stops taking bids.'
-      },
-      {
+        detail: cancelAuction ? 'The running auction stops taking bids.' : 'No new auction starts.'
+      });
+    if (cancelAuction)
+      steps.push({
         type: 'cancel-auction',
         values: {},
         title: 'Cancel the running auction',
         detail: 'Refunds the top bid and sends the token to the treasury.'
-      }
-    );
+      });
+  }
+  if (kind === 'auction' || kind === 'marketplace')
+    for (const tokenId of strays)
+      steps.push({
+        type: 'recover-token',
+        values: { kind, address, tokenId: String(tokenId) },
+        title: `Send membership #${tokenId} to the treasury`,
+        detail: `It was sent to ${MODULE_COPY[kind].noun} directly, and nothing records it.`
+      });
   steps.push({
     type: 'unregister-module',
     values: { kind, address },

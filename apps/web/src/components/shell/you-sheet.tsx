@@ -20,7 +20,7 @@ import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
-import { useOwnsName } from '@/lib/names/use-name-lookup';
+import { useAddressName } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
@@ -33,6 +33,14 @@ import { formatXlmBalance, useWalletSession } from './wallet-session';
 const block = css({ display: 'grid', gap: '3', py: '4', borderBottomWidth: '1px', borderColor: 'rule' });
 const identity = css({ display: 'flex', alignItems: 'center', gap: '3' });
 const stat = css({ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '3' });
+const nameLine = css({
+  textStyle: 'body',
+  fontWeight: '600',
+  m: '0',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
+});
 const statLabel = css({ textStyle: 'caption', color: 'ink.muted' });
 const statValue = css({ textStyle: 'body', fontWeight: '600', fontVariantNumeric: 'tabular-nums' });
 const heading = css({ textStyle: 'label', color: 'ink.muted', m: '0' });
@@ -227,9 +235,9 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const preference = useThemePreference();
   // Only the live Manager admin sees the link; the page itself is readable by anyone.
   const isPlatformAdmin = useIsPlatformAdmin(wallet.isAuthenticated ? wallet.address : null);
-  // Only asked where the hint could show. Hidden until the answer is a clear "no name", so it never
-  // flashes in and stays away when the check fails.
-  const ownsName = useOwnsName(wallet.isAuthenticated && !site ? wallet.address : null);
+  // The name shows above the address. The "Get a .xlm name" hint waits for a clear "no name", so it
+  // never flashes in and stays away when the lookup fails.
+  const addressName = useAddressName(wallet.isAuthenticated ? wallet.address : null);
 
   return (
     <Sheet
@@ -277,6 +285,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <div className={identity}>
             <Avatar address={wallet.address} size="lg" />
             <div className={css({ minW: '0', flex: '1' })}>
+              {addressName.name ? <p className={nameLine}>{addressName.name}</p> : null}
               <Address value={wallet.address} copyLabel="Copy address" />
             </div>
           </div>
@@ -312,9 +321,9 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
               How wallets work
             </Button>
           </div>
-          {/* Only for an address that owns no .xlm name; never on white-label sites, which carry no
-              third-party pointers (as with Guides and Discord). */}
-          {site || ownsName !== false ? null : (
+          {/* Only for an address with no .xlm name of its own; never on white-label sites, which carry
+              no third-party pointers (as with Guides and Discord). */}
+          {site || !addressName.known || addressName.name ? null : (
             <p className={nameHint}>
               <a href={GET_A_NAME_HREF} target="_blank" rel="noopener noreferrer">
                 Get a .xlm name for this address

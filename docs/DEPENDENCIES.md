@@ -24,6 +24,22 @@ docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.6.0 scan source 
   parent package pins a version with an advisory. Each override names a lower bound, so it stays within the same major version.
   Remove an override once its parent ships the fix itself.
 
+## Updated on 4 December 2026 (contracts 0.7.0)
+
+Held back until a contract release, because each changes every contract hash
+([reproducible builds](REPRODUCIBLE_BUILDS.md)):
+
+| Package | From | To | How |
+| --- | --- | --- | --- |
+| `soroban-sdk` (and `soroban-env-*`, `soroban-spec*`, `stellar-xdr`) | 27.0.6 | 28.0.0 | `Cargo.toml`, with the OpenZeppelin move ([OpenZeppelin pin](OPENZEPPELIN_PIN.md)) |
+| OpenZeppelin `stellar-contracts` crates | `fbfde38` (0.7.1) | `v0.8.0` | `Cargo.toml` |
+| `serde_with` | 3.20.0 | 3.25.0 | `cargo update -p serde_with`. Fixes GHSA-7gcf-g7xr-8hxj |
+| `serde_json` | 1.0.150 | 1.0.154 | `cargo update -p serde_json`, from Dependabot's grouped Cargo update (#186) |
+
+`proptest` stays at 1.6.0: 1.12.0 (#186) changes its random generator, so the fixed-seed property tests
+in `contracts/e2e/src/audit_properties.rs` generate other sequences and their coverage floors need
+retuning. It is a test dependency only and changes no contract hash.
+
 ## Updated on 25 November 2026
 
 | Package | From | To | How |
@@ -60,7 +76,6 @@ version, the parent package has to adopt it, or the update needs its own change 
 | Crate | Advisory | Fixed in | Comes from | In the contract WASM |
 | --- | --- | --- | --- | --- |
 | `heapless` 0.8.0 | RUSTSEC-2026-0574 to RUSTSEC-2026-0582 | 0.9.4 | `soroban-sdk` → `stellar-strkey` | Yes. `stellar-strkey` uses `heapless::String` and `heapless::Vec`; eight of the nine advisories name other types (`FindMutView`, `Spsc`, `IndexMap`, `SortedLinkedList`, `Deque`, and the Treiber stack). RUSTSEC-2026-0577 (a panicking `Drop` implementation) is not assessed here. The fix needs a `stellar-strkey` release that soroban-sdk adopts |
-| `serde_with` 3.20.0 | GHSA-7gcf-g7xr-8hxj | 3.21.0 | `stellar-xdr`, used by the SDK's macros and by test snapshots | No: compile time and tests only. Updating it changes every contract hash, so it ships with the next contract release |
 | `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387 | 0.7.6 | `soroban-env-host` → `elliptic-curve` | No: the native test host only |
 | `paste` 1.0.15 | RUSTSEC-2024-0436 (unmaintained) | None | Procedural macro used by `wasmi` and `ark-ff` in the test host | No |
 | `chrono` 0.4.44 | RUSTSEC-2026-0543 (unmaintained) | None | Listed in `Cargo.lock`; `cargo tree` finds no workspace crate that builds it | No |

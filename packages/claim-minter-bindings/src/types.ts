@@ -4,7 +4,7 @@ import {Address, xdr} from '@stellar/stellar-sdk';
  * ClaimMinter errors (block `common::error::codes::MINTER`). Errors raised by
  * the token during a mint (`AllowanceExceeded`, the batch budget) propagate
  * unchanged with the token's code. Codes of the retired shared Minter (7802,
- * 7804, 7811, 7813, 7814) are not reused.
+ * 7804, 7805, 7806, 7811, 7813, 7814) are not reused.
  */
 export const ClaimMinterError = {
   /**

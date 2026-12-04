@@ -34,11 +34,12 @@ import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { largestBuyerShare } from '@/lib/marketplace/pool-share';
 import { ACTION_SOURCES, planBundle } from '@/lib/proposal-actions/action-request';
 import { ACTION_CATALOG, actionAvailability, getActionMeta, type SettingValues } from '@/lib/proposal-actions/catalog';
-import { gateFromAction } from '@/lib/proposal-actions/gate-actions';
+import { gateFromAction, MARKET_NEEDS_SALE_GATES } from '@/lib/proposal-actions/gate-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import type { ActionHandler, ProposalQueuedAction } from '@/lib/proposal-actions/types';
 import { useEditingAction } from '@/lib/proposal-actions/use-editing-action';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
+import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import styles from './marketplace-styles';
@@ -71,6 +72,8 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
     gate: OPEN_GATE_DRAFT
   });
   const [poolId, setPoolId] = useState('');
+  // A market released before private sales takes no pool gate: it is upgraded before a pool opens.
+  const marketNeedsUpgrade = useMarketHasSaleGates(daoConfig).data === false;
   const [message, setMessage] = useState('');
   const editing = useEditingAction({
     accepts: (action) =>
@@ -107,6 +110,7 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
     if (!enabled || !data) return setMessage('Connect your wallet. Pools can be proposed once the tribe has launched.');
     try {
       if (kind === 'open') {
+        if (marketNeedsUpgrade) throw new Error(MARKET_NEEDS_SALE_GATES);
         if (!data.config || !['XLM', 'USDC'].includes(marketplaceAssetLabel(data.network, data.config.paymentAsset))) {
           throw new Error('The market has to take XLM or USDC before a pool can be priced.');
         }
@@ -213,6 +217,19 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
               A pool sells new tokens at a fixed price. Anyone can stock it once it opens; buyers take one token at a
               time, within the per-wallet and per-period limits. Choose a closing time that allows time for the vote.
             </p>
+            {marketNeedsUpgrade ? (
+              <Callout
+                variant="warning"
+                title="Upgrade the market first"
+                description="This tribe’s market is an earlier release without sale gates, so it cannot open a pool. Upgrade it by vote, then propose the pool."
+              >
+                <div>
+                  <ButtonLink href={daoRoute(routeId, ACTION_SOURCES.upgrades.href)} variant="secondary" size="sm">
+                    Contract upgrades
+                  </ButtonLink>
+                </div>
+              </Callout>
+            ) : null}
             {data?.config?.paused ? (
               <p className={styles.notice}>
                 The market is paused. Add a Reopen the market action before this one in the same proposal, or wait until
@@ -294,7 +311,7 @@ export function AdminMarketplaceView({ daoId }: { daoId: string }) {
                   direct={false}
                   what="the pool"
                   editing={Boolean(editing.editing)}
-                  disabled={!enabled}
+                  disabled={!enabled || marketNeedsUpgrade}
                   onClick={() => queue('open')}
                 />
               </div>

@@ -51,7 +51,8 @@ fn launch_checks_the_code_each_contract_runs() {
     let registered = probe.wasm_hash();
     let swap = |hash: &BytesN<32>| {
         e.as_contract(&auction, || {
-            e.deployer().update_current_contract_wasm(hash.clone())
+            e.deployer()
+                .update_current_contract(soroban_sdk::ContractExecutable::Wasm(hash.clone()))
         })
     };
 

@@ -31,7 +31,7 @@ export function isMemberItem(item: GoldskyMemberItem | null | undefined) {
  */
 export function useDaoMembership(config: DaoNetworkConfig) {
   const address = useAuthSessionStore((state) => state.address);
-  const { data, isLoading } = useGoldskyMember(config.tokenContractId, address);
+  const { data, isLoading, mutate } = useGoldskyMember(config.tokenContractId, address);
   const isLaunchAdmin = useIsLaunchAdmin(config.launchAdmin);
   const { voteSource } = useVoteSource(config);
   const custom = Boolean(voteSource && !voteSource.isToken);
@@ -44,6 +44,8 @@ export function useDaoMembership(config: DaoNetworkConfig) {
     member,
     isMember,
     isLoading: Boolean(address) && isLoading,
+    /** Asks the index again (a members-only site's Retry). */
+    refresh: () => mutate(),
     isLaunchAdmin,
     // In setup only the launch admin can change anything (there are no votes yet), so a founder holding
     // a token isn't offered Manage (BUG-CAP-12). After launch, members propose changes.

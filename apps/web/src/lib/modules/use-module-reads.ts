@@ -12,8 +12,10 @@ import { adminReadOptions } from '@/lib/admin-surfaces';
 import { describeContractError } from '@/lib/contract-errors';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
-import { marketplaceFetchKey, marketplaceKey } from '@/lib/marketplace/hooks';
+import { marketplaceFetch } from '@/lib/marketplace/hooks';
 import type { DaoMarketplace } from '@/lib/marketplace/types';
+import { directoryFetch } from '@/lib/member-directory/hooks';
+import type { DirectoryPage, OwnedToken } from '@/lib/member-directory/types';
 
 import { MAX_MODULES, type ModuleConfigs, type ModuleKind, specValue } from './kinds';
 import type { PoolState } from './plans';
@@ -147,43 +149,56 @@ export async function checkDetach({
 
 const num = (value: bigint | number) => Number(value);
 
-/** What the Remove sheet reads about one module: its holdings, pools, auction, lists and listings. */
+/** What the chain says about a module, and the tokens its own records account for. */
+export type ChainFacts = Omit<ModuleFacts, 'listedTokens' | 'strayTokens'> & {
+  /** Token ids a pool's stock or the running auction records: never listings or strays. */
+  recorded: number[];
+};
+
+/** What the Remove sheet reads about one module: its holdings, pools, auction, lists and pause. */
 export async function readModuleFacts(
   config: DaoNetworkConfig,
   module: { kind: ModuleKind; address: string; allowance: number; transferAgent: boolean },
   address?: string | null
-): Promise<Omit<ModuleFacts, 'openListings'>> {
+): Promise<ChainFacts> {
   const token = new TokenClient(adminReadOptions(config, config.tokenContractId, address));
   const [balance, votes] = await Promise.all([
     token.balance({ account: module.address }),
     token.get_votes({ account: module.address })
   ]);
-  const facts = {
+  const facts: ChainFacts = {
     kind: module.kind,
     allowance: module.allowance,
     balance: balance.result,
     votes: votes.result,
     transferAgent: module.transferAgent,
     pools: [] as PoolState[],
+    paused: false,
     auctionRunning: false,
-    openLists: null as number | null
+    openLists: null as number | null,
+    recorded: []
   };
   if (module.kind === 'marketplace') {
     const market = new MarketplaceClient(adminReadOptions(config, module.address, address));
-    const slots = (await market.open_pools()).result;
+    const [slots, marketConfig] = await Promise.all([market.open_pools(), market.get_config()]);
+    facts.paused = marketConfig.result.paused;
     const now = BigInt(Math.floor(Date.now() / 1000));
     facts.pools = await Promise.all(
-      slots.map(async (slot): Promise<PoolState> => {
+      slots.result.map(async (slot): Promise<PoolState> => {
         const [pool, ...pages] = await Promise.all([
           market.get_pool({ pool_id: slot.pool_id }),
           ...Array.from({ length: slot.pages }, (_, page) => market.pool_stock({ pool_id: slot.pool_id, page }))
         ]);
         const live = pool.result;
-        const open = Boolean(live && !live.closed && live.expires_at > now);
-        const inStock = pages.reduce((sum, stock) => sum + stock.result.length, 0);
+        const closed = Boolean(live?.closed);
+        const open = Boolean(live && !closed && live.expires_at > now);
+        const stock = pages.flatMap((page) => page.result);
+        facts.recorded.push(...stock);
+        const inStock = stock.length;
         return {
           id: String(slot.pool_id),
           open,
+          closed,
           inStock,
           // Anyone may restock an open pool until the proposal closes it.
           maxStock: open && live ? Math.max(inStock, live.size - live.sold) : inStock
@@ -193,8 +208,10 @@ export async function readModuleFacts(
   }
   if (module.kind === 'auction') {
     const auction = new AuctionClient(adminReadOptions(config, module.address, address));
-    const state = (await auction.get_auction()).result;
-    facts.auctionRunning = !state.settled && num(state.end_time) > 0;
+    const [state, paused] = await Promise.all([auction.get_auction(), auction.paused()]);
+    facts.paused = paused.result;
+    facts.auctionRunning = !state.result.settled && num(state.result.end_time) > 0;
+    if (facts.auctionRunning) facts.recorded.push(num(state.result.token_id));
   }
   if (module.kind === 'claims') {
     const claims = new ClaimMinterClient(adminReadOptions(config, module.address, address));
@@ -208,7 +225,80 @@ export async function readModuleFacts(
   return facts;
 }
 
-/** Facts for the Remove sheet, with the open resale listings from the index. */
+/** Pages read from the index before giving up: far more than a market or auction holds. */
+const MAX_PAGES = 50;
+
+/** Token ids of the tribe's open resale listings, every page, from the index. */
+async function indexedListings(daoId: string): Promise<number[]> {
+  const ids: number[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const read = await marketplaceFetch<DaoMarketplace>(
+      `/api/dao/${encodeURIComponent(daoId)}/marketplace?kind=secondary&status=open&page=${page}`
+    );
+    for (const listing of read.listings)
+      if (listing.kind === 'secondary' && listing.tokenId !== null) ids.push(Number(listing.tokenId));
+    if (!read.hasMore) return ids;
+  }
+  throw new Error('There are too many listings to read.');
+}
+
+/** Token ids the index says `owner` holds, every page. */
+async function indexedHoldings(daoId: string, owner: string): Promise<number[]> {
+  const ids: number[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const read = await directoryFetch<DirectoryPage<OwnedToken>>(
+      `/api/dao/${encodeURIComponent(daoId)}/tokens?owner=${encodeURIComponent(owner)}&limit=100&offset=${page * 100}`
+    );
+    ids.push(...read.items.map((item) => item.tokenId));
+    if (!read.hasMore || read.items.length === 0) return ids;
+  }
+  throw new Error('This module holds too many tokens to read.');
+}
+
+/**
+ * The listings to return and the stray tokens to recover. Candidates come from the index (open
+ * listings, and what it says the module holds); each is then checked on the chain, since the index can
+ * lag: the module must hold it, and the market's own listing record decides listing or stray.
+ */
+export async function readHoldings(
+  config: DaoNetworkConfig,
+  daoId: string,
+  module: { kind: ModuleKind; address: string },
+  chain: ChainFacts,
+  address?: string | null
+): Promise<Pick<ModuleFacts, 'listedTokens' | 'strayTokens'>> {
+  if (module.kind === 'claims') return { listedTokens: [], strayTokens: [] };
+  const recorded = new Set(chain.recorded);
+  // Everything it holds is pool stock or the running auction's token: nothing else to read.
+  if (chain.balance <= recorded.size) return { listedTokens: [], strayTokens: [] };
+  const [listed, held] = await Promise.all([
+    module.kind === 'marketplace' ? indexedListings(daoId) : Promise.resolve([]),
+    indexedHoldings(daoId, module.address)
+  ]);
+  const candidates = [...new Set([...listed, ...held])].filter((id) => !recorded.has(id)).sort((a, b) => a - b);
+  const token = new TokenClient(adminReadOptions(config, config.tokenContractId, address));
+  const market =
+    module.kind === 'marketplace' ? new MarketplaceClient(adminReadOptions(config, module.address, address)) : null;
+  const read = await Promise.all(
+    candidates.map(async (id) => {
+      try {
+        if ((await token.owner_of({ token_id: id })).result !== module.address) return null;
+      } catch {
+        return null;
+      }
+      const listing = market ? (await market.get_listing({ token_id: id })).result : null;
+      return { id, listed: Boolean(listing) };
+    })
+  );
+  const confirmed = read.filter((entry): entry is { id: number; listed: boolean } => entry !== null);
+  return {
+    listedTokens:
+      module.kind === 'marketplace' ? confirmed.filter((entry) => entry.listed).map((entry) => entry.id) : [],
+    strayTokens: confirmed.filter((entry) => !entry.listed).map((entry) => entry.id)
+  };
+}
+
+/** Facts for the Remove sheet: the chain's, with the listings and stray tokens checked against it. */
 export function useModuleFacts(
   config: DaoNetworkConfig,
   daoId: string,
@@ -220,27 +310,29 @@ export function useModuleFacts(
     () => readModuleFacts(config, module!, address),
     { revalidateOnFocus: false }
   );
-  const wantsListings = module?.kind === 'marketplace';
-  const listings = useSWR<DaoMarketplace>(
-    wantsListings
-      ? marketplaceKey(daoId, 'dao', `/api/dao/${encodeURIComponent(daoId)}/marketplace?kind=secondary&status=open`)
+  const holdings = useSWR(
+    module && chain.data
+      ? ['module-holdings', config.tokenContractId, config.rpcUrl, daoId, module.address, chain.data.balance]
       : null,
-    marketplaceFetchKey,
+    () => readHoldings(config, daoId, module!, chain.data!, address),
     { shouldRetryOnError: false, revalidateOnFocus: false }
   );
-  // Another kind has no resale listings. For a market, `null` means the index could not be read.
-  const openListings = !wantsListings
-    ? 0
-    : listings.error
-      ? null
-      : listings.data
-        ? listings.data.listings.length
-        : undefined;
+  // When the index or a check fails, `null` says the listings and strays are unknown.
+  const read = holdings.error ? { listedTokens: null, strayTokens: null } : holdings.data;
   return {
-    isLoading: chain.isLoading || openListings === undefined,
+    isLoading: chain.isLoading || (Boolean(chain.data) && !read),
     error: chain.error as Error | undefined,
-    facts:
-      chain.data && openListings !== undefined ? ({ ...chain.data, openListings } satisfies ModuleFacts) : undefined,
-    mutate: chain.mutate
+    facts: chain.data && read ? ({ ...withoutRecorded(chain.data), ...read } satisfies ModuleFacts) : undefined,
+    mutate: async () => {
+      await chain.mutate();
+      await holdings.mutate();
+    }
   };
+}
+
+function withoutRecorded({
+  recorded: _recorded,
+  ...facts
+}: ChainFacts): Omit<ModuleFacts, 'listedTokens' | 'strayTokens'> {
+  return facts;
 }

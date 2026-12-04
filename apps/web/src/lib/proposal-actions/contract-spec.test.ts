@@ -545,6 +545,30 @@ const FIXTURES: Fixture[] = [
     fn: 'unregister_module',
     expected: { address: config.marketplaceContractId }
   },
+  // Clean-up before a module is removed (Manage → Membership → Remove).
+  {
+    type: 'return-listing',
+    draft: { address: config.marketplaceContractId, tokenId: '12' },
+    target: 'marketplace',
+    fn: 'return_listing',
+    expected: { token_id: 12 }
+  },
+  {
+    type: 'recover-token',
+    name: 'recover-token (market)',
+    draft: { kind: 'marketplace', address: config.marketplaceContractId, tokenId: '4' },
+    target: 'marketplace',
+    fn: 'recover_token',
+    expected: { token_id: 4 }
+  },
+  {
+    type: 'recover-token',
+    name: 'recover-token (auction)',
+    draft: { kind: 'auction', address: config.auctionContractId, tokenId: '0' },
+    target: 'auction',
+    fn: 'recover_token',
+    expected: { token_id: 0 }
+  },
   {
     type: 'open-module',
     draft: { kind: 'auction', address: NEW_MODULE },

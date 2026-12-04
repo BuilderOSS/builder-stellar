@@ -27,6 +27,20 @@ const hostName = z
     message: 'Use a bare host name such as tribe.example.org: no scheme, port or path.'
   });
 
+/**
+ * An https origin a site's pages need, such as https://api.example.org: no path, port or trailing
+ * slash. One leading `*.` is allowed (https://*.example.org, its subdomains), as the page policy
+ * writes them. The host needs at least two labels, so a whole top-level domain can't be allowed.
+ */
+const httpsOrigin = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^https:\/\/(\*\.)?(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/,
+    { message: 'Use an https origin such as https://api.example.org: no path, port or other wildcard.' }
+  );
+
 const contractId = z.string().regex(/^C[A-Z2-7]{55}$/, { message: 'Use the tribe’s Token contract address (C…).' });
 
 export const siteConfigSchema = z
@@ -69,7 +83,17 @@ export const siteConfigSchema = z
      * landing page instead (claims and sign-in stay open). It is a landing page, not data protection:
      * the API and on-chain data stay public.
      */
-    access: z.enum(['public', 'members-only']).default('public')
+    access: z.enum(['public', 'members-only']).default('public'),
+    /**
+     * Extra origins the site's pages call (fetch, WebSocket over https), added to the page policy's
+     * connect-src. The site's own hosts need no entry.
+     */
+    connectOrigins: z.array(httpsOrigin).optional(),
+    /**
+     * Extra origins the tribe's images load from, added to the page policy's img-src and to the
+     * image optimiser's remote patterns (next.config.mjs).
+     */
+    imageOrigins: z.array(httpsOrigin).optional()
   })
   .strict();
 
@@ -190,4 +214,48 @@ export function parseSiteSources(
     sites.push(site);
   }
   return sites;
+}
+
+/** The origins sites add to the page policy, the image optimiser and the WalletConnect allowlist. */
+export type SiteOrigins = {
+  /**
+   * Custom domains' own origins (https://tribe.example.org). The page policy loads images from
+   * them, the image optimiser accepts their /images and /api/render files, and the WalletConnect
+   * project must allow each one.
+   */
+  domains: string[];
+  /** Extra connect-src origins: every site's `connectOrigins`. */
+  connect: string[];
+  /** Extra img-src origins and image optimiser hosts: every site's `imageOrigins`. */
+  images: string[];
+};
+
+/**
+ * Whether a host is on the platform's domains (tribes.build, its subdomains such as
+ * *.showcase.tribes.build, and the old host). Those share the platform's origins.
+ */
+function onPlatformDomain(host: string, platformOrigins: readonly string[]): boolean {
+  return platformOrigins.some((origin) => {
+    const platform = new URL(origin).hostname;
+    return host === platform || host.endsWith(`.${platform}`);
+  });
+}
+
+/**
+ * The origins sites need beyond the platform's, sorted and without repeats. A host on a platform
+ * domain adds nothing of its own: only a custom domain (tribe.example.org) is a new origin.
+ * `sites` are parsed sites (parseSiteSources()); every network's sites count, so the lists never
+ * depend on the deployment's network.
+ */
+export function siteOrigins(sites: ReadonlyArray<SiteConfig>, platformOrigins: readonly string[]): SiteOrigins {
+  const unique = (values: string[]) => [...new Set(values)].sort();
+  return {
+    domains: unique(
+      sites.flatMap((site) =>
+        site.hosts.filter((host) => !onPlatformDomain(host, platformOrigins)).map((host) => `https://${host}`)
+      )
+    ),
+    connect: unique(sites.flatMap((site) => site.connectOrigins ?? [])),
+    images: unique(sites.flatMap((site) => site.imageOrigins ?? []))
+  };
 }
