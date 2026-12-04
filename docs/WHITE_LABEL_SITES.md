@@ -119,7 +119,7 @@ Three sites in `sites/` show the presets on testnet, each on one tribe of the bu
 | Site | Tribe | Preset | Public host | Dev host |
 | --- | --- | --- | --- | --- |
 | `market` | Builder Market, with a green theme that opens in light, and its own logo and icons | `market-public` | `market.showcase.tribes.build` | `market.localhost` |
-| `auctions` | Builder Auctions, with an amber theme that opens in dark, and its own logo and icons | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
+| `auctions` | Builder Auctions, with a copper theme that opens in dark, and its own logo and icons | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
 | `club` | Builder Claims, with a plum theme that follows the device's setting, and its own logo and icons | `invite-only` | `club.showcase.tribes.build` | `club.localhost` |
 
 Each showcase site looks like itself: its own colours (different from Warm Ink and from each other), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 (`TODOS.md`, NQG showcase site).

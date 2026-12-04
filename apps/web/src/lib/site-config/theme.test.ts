@@ -126,7 +126,13 @@ describe('contrast', () => {
 // colour in both appearances, different from Warm Ink and from every other site, its own logo, and
 // between them every default appearance (light, dark, and the visitor's system setting).
 describe('showcase sites', () => {
-  const sites = registeredSites();
+  // Only Tribe Builder's own showcases: other sites (a customer's, a dev-only rehearsal) may keep
+  // Warm Ink or share a palette.
+  const sites = registeredSites().filter((site) => site.hosts.some((host) => host.endsWith('.showcase.tribes.build')));
+
+  it('are the three built showcases', () => {
+    expect(sites.map((site) => site.id).sort()).toEqual(['auctions', 'club', 'market']);
+  });
   const looks = (mode: ColorMode) =>
     sites.map((site) => {
       const palette = themePalette(site.theme, mode);
@@ -140,10 +146,11 @@ describe('showcase sites', () => {
     expect(new Set(seen).size, `${mode} looks: ${seen.join(', ')}`).toBe(seen.length);
   });
 
-  it('each has its own logo and tab icon', () => {
+  it('each has its own logo, tab icon and iOS icon', () => {
     for (const site of sites) {
       expect(site.assets?.logo, `${site.id} logo`).toBeTruthy();
       expect(site.assets?.icon, `${site.id} icon`).toBeTruthy();
+      expect(site.assets?.appleIcon, `${site.id} iOS icon`).toBeTruthy();
     }
   });
 

@@ -144,7 +144,7 @@ export async function expectSiteColours(page: Page, site: ShowcaseSite) {
 
 /**
  * The site's own logo and icons, not Tribe Builder's: the tab icon and iOS icon in the head, the
- * logo in the menu, and the web manifest's name and icon. Every showcase site has all three.
+ * logo, and the web manifest's name and icon. Every showcase site has all three.
  */
 export async function expectSiteBranding(page: Page, site: ShowcaseSite) {
   const assets = `/site-assets/${site.id}/`;
@@ -153,10 +153,9 @@ export async function expectSiteBranding(page: Page, site: ShowcaseSite) {
     await page.locator('link[rel="apple-touch-icon"]').first().getAttribute('href'),
     `${site.id} iOS icon`
   ).toContain(assets);
-  // The logo sits in the side menu, which shows from the medium breakpoint; phones use the tab bar.
-  const logo = page.locator(`img[src*="${assets}logo"]`).first();
-  if ((page.viewportSize()?.width ?? 0) >= 768) await expect(logo, `${site.id} logo in the menu`).toBeVisible();
-  else await expect(logo, `${site.id} logo in the page`).toBeAttached();
+  // The logo is in the side menu from the medium breakpoint and in the top bar at every width, so
+  // one copy must be visible whatever the viewport.
+  await expect(page.locator(`img[src*="${assets}logo"]:visible`).first(), `${site.id} logo`).toBeVisible();
   const manifest = await (await page.request.get(siteUrl(site, '/manifest.webmanifest'))).json();
   expect(manifest.name, `${site.id} manifest name`).toBe(site.name);
   expect(JSON.stringify(manifest.icons), `${site.id} manifest icons`).toContain(assets);

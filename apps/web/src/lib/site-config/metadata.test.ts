@@ -91,8 +91,15 @@ describe('rootMetadata', () => {
 });
 
 describe('rootViewport', () => {
-  it("follows the site's canvas in each appearance", () => {
-    expect(rootViewport(SITE).themeColor).toEqual([
+  it('is the canvas of the appearance a site opens in, when it opens in a fixed one', () => {
+    expect(rootViewport(SITE).themeColor).toBe(hex('EEF4F1'));
+    const dark = { ...SITE, theme: { ...SITE.theme, defaultMode: 'dark' as const } };
+    expect(rootViewport(dark).themeColor).toBe(hex('0E1714'));
+  });
+
+  it("follows the device's setting for a site that does", () => {
+    const system = { ...SITE, theme: { ...SITE.theme, defaultMode: 'system' as const } };
+    expect(rootViewport(system).themeColor).toEqual([
       { media: '(prefers-color-scheme: dark)', color: hex('0E1714') },
       { media: '(prefers-color-scheme: light)', color: hex('EEF4F1') }
     ]);

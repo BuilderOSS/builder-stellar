@@ -159,7 +159,7 @@ The mark uses `signal`, not `primary`: it says "here", it isn't a filled button.
 
 Abstain uses `text-faint` and is always labelled. Washes and edges derive from tokens with `color-mix(in srgb, <token> 10-12%, transparent)`. Components never contain raw hex values.
 
-**White-label sites** may replace these colours, per appearance, in `sites/<id>/theme.json`, keyed by the token names above (`ink.muted`, `primary.hover` …). That file is the only other place hex values live. Every site theme must keep text at WCAG AA (4.5:1) in both appearances: text and secondary text on canvas, surface and raised; text on hover; signal on canvas and surface; and button labels on primary and primary hover. Surfaces and text must be solid colours; only washes, edges and overlays may be translucent. A test enforces it. See `docs/WHITE_LABEL_SITES.md`.
+**White-label sites** may replace these colours, per appearance, in `sites/<id>/theme.json`, keyed by the token names above (`ink.muted`, `primary.hover` …). That file is the only other place hex values live. Every site theme must keep text at WCAG AA (4.5:1) in both appearances: text and secondary text on canvas, surface and raised; text on hover; signal on canvas and surface; and button labels on primary and primary hover; a filled button (primary) must also reach 3:1 against the canvas, so it stands out from the page. Surfaces and text must be solid colours; only washes, edges and overlays may be translucent. A test enforces it. See `docs/WHITE_LABEL_SITES.md`.
 
 Why two blues: `#0085FF` reads beautifully on dark surfaces (5.5:1) but white text on it only reaches 3.6:1. Filled buttons use the deeper `primary` so labels pass AA; everything else that signals "here" uses `signal`.
 

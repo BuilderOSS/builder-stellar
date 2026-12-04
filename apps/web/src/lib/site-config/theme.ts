@@ -130,7 +130,9 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ text: string; on: string; min: numb
   { text: 'signal', on: 'surface', min: 4.5 },
   { text: 'ink', on: 'hover', min: 4.5 },
   { text: 'primary.fg', on: 'primary', min: 4.5 },
-  { text: 'primary.fg', on: 'primary.hover', min: 4.5 }
+  { text: 'primary.fg', on: 'primary.hover', min: 4.5 },
+  // A filled button must stand out from the page (WCAG 1.4.11, non-text contrast).
+  { text: 'primary', on: 'canvas', min: 3 }
 ];
 
 /** Every pair in a theme (merged over Warm Ink) that misses AA, in either appearance. */
