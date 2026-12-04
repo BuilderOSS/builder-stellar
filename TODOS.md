@@ -187,18 +187,6 @@
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain
 
-### Rebuild invitation links for an open list
-
-**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
-
-**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
-
-**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** invitation links (presets PR)
-
 ## App server
 
 ### A shared store for upload budget, rate limits, replay, and session revocation
@@ -248,6 +236,10 @@
 ### Members-only check when the indexer is behind or the tribe votes through an adapter (2026-12-04)
 
 A members-only site no longer shows a real member the landing page because the index is behind or failed. When the index doesn't count the signed-in wallet, the tribe shell reads the Token's `balance` on chain (`useChainMembership`), and shows the landing page only when the wallet holds no token. Holding a token is the membership, so this also covers tribes that vote through an adapter such as NQG. If the chain can't be read either, the shell says it couldn't check the membership and offers **Try again**. A confirmed claim refreshes both the member lookup and the on-chain check (`lib/minter/refresh.ts`). The decision is `siteAccess()` and `chainCheckNeeded()` in `apps/web/src/lib/site-config/access.ts`, with tests.
+
+### Download invitation links again for an open or proposed list (2026-12-04)
+
+**Download invitation links** is no longer offered only once, from the tree in the browser's memory. Each open or paused list's card in Manage → Claim lists has it, and so does the proposal page under an **Open a claim list** action, unless the proposal was defeated, cancelled, or expired. The button asks `GET /api/dao/[daoId]/claims/invites` with the list's root and published tree (from the list on chain, or the proposal's `open_list` call). The server loads and checks the tree as the claims page does (`claimListInvites` in `lib/minter/claim-list.ts`: this tribe's token and network, and the root), and `inviteLinksCsv` builds the file.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

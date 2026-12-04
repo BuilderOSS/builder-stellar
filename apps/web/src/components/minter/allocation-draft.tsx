@@ -46,6 +46,7 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { ClaimCsvInput, type ClaimListSource } from './claim-csv-input';
 import { ClaimListPreview } from './claim-list-preview';
 import { ClaimPublishSteps, type StepState } from './claim-publish-steps';
+import { inviteLinksFileName } from './download-invite-links';
 
 const DAY = 86_400;
 const form = css({ display: 'grid', gap: '5', '& h2': { textStyle: 'heading', m: '0' } });
@@ -320,14 +321,17 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
       <p className={intro}>
         {invites.proposed ? 'Once members approve the proposal, send' : 'Send'} each person their invitation link. It
         opens the claims page with their proof filled in, so they can claim even if the published list doesn&apos;t
-        load. A link only works for the wallet it was made for. Download them now: they can&apos;t be made again later.
+        load. A link only works for the wallet it was made for.{' '}
+        {invites.proposed
+          ? 'You can download them again from the proposal page.'
+          : 'You can download them again from the list on this page.'}
       </p>
       <Button
         variant="secondary"
         size="sm"
         onClick={() =>
           downloadText(
-            `invitation-links-${invites.root.slice(0, 8)}.csv`,
+            inviteLinksFileName(invites.root),
             'text/csv',
             inviteLinksCsv(window.location.origin, daoRoute(routeId, 'claims'), invites.claims)
           )

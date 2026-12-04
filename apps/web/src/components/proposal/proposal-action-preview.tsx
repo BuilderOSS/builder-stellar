@@ -2,6 +2,7 @@ import { Asset } from '@stellar/stellar-sdk';
 import { TriangleAlert } from 'lucide-react';
 import { css, sva } from 'styled-system/css';
 
+import { DownloadInviteLinks } from '@/components/minter/download-invite-links';
 import { Address, Chip, Section, shortenId } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { getTreasuryAssets } from '@/lib/assets-config';
@@ -15,6 +16,9 @@ import { ProposalState } from '@/lib/proposal-state';
 import { encodeSupportedCall } from '@/lib/proposal-supported-calls';
 
 import { UpgradeActionDetail } from './upgrade-action-detail';
+
+/** A proposal that never ran: its claim list never opens, so it has no invitation links. */
+const ENDED = new Set<ProposalState>([ProposalState.Defeated, ProposalState.Canceled, ProposalState.Expired]);
 
 type ProposalActionPreviewProps = {
   targets: string[];
@@ -292,6 +296,9 @@ export function ProposalActionPreview({
                         </div>
                       ))}
                     </dl>
+                    {inspection.claimList && state !== undefined && !ENDED.has(state) ? (
+                      <DownloadInviteLinks {...inspection.claimList} />
+                    ) : null}
                   </>
                 ) : null}
                 {description?.recipients.map((recipient) => (

@@ -13,6 +13,8 @@ export type ProposalCallInspection = {
   fields: { label: string; value: string }[];
   /** A module upgrade: shown with the registry's verdict instead of a generic warning. */
   upgrade?: { module: UpgradeModule; fromHash: string; toHash: string };
+  /** A claim list the call opens: its root (hex) and published tree, for its invitation links. */
+  claimList?: { root: string; treeUri: string };
 };
 
 /** Inspect only target-role/spec-validated admin calls; never guess an external ABI. */
@@ -38,7 +40,10 @@ export function inspectProposalAdminCall(
         { label: 'Price per token (base units)', value: text(values[3]) },
         { label: 'Closes at (unix seconds)', value: text(values[4]) },
         { label: 'Most tokens', value: text(values[5]) }
-      ]
+      ],
+      ...(values[0] instanceof Uint8Array && typeof values[1] === 'string'
+        ? { claimList: { root: Buffer.from(values[0]).toString('hex'), treeUri: values[1] } }
+        : {})
     };
   }
   if (config.claimsContractId && target === config.claimsContractId && fn === 'close_list') {
