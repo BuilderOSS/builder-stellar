@@ -3,7 +3,18 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { anyMemberScored, MAX_STAGE_BATCH, NQG_ERR, NqgSyncError, type Probe, type SyncApi, syncNqg } from './nqg-sync';
+import {
+  anyMemberScored,
+  epochActivatesAt,
+  MAX_PRUNE_BATCH,
+  MAX_STAGE_BATCH,
+  NQG_ERR,
+  NqgSyncError,
+  type Probe,
+  scoredNonMembers,
+  type SyncApi,
+  syncNqg
+} from './nqg-sync';
 
 const repo = join(__dirname, '../../../..');
 
@@ -19,6 +30,10 @@ function fakeAdapter({
   recalcOnce = false,
   maxBatch = MAX_STAGE_BATCH,
   members = 3,
+  /** Accounts in the copy that no longer hold a membership (removed by `prune`). */
+  formerMembers = 0,
+  /** An adapter deployed before `prune` existed. */
+  noPrune = false,
   /** Runs before each send: someone else's step landing first. */
   beforeSend = (_method: string, _st: unknown) => {}
 } = {}) {
@@ -29,13 +44,14 @@ function fakeAdapter({
     recalc: recalcOnce,
     lastRound,
     delayPassed,
+    formerMembers,
     log: [] as string[]
   };
   const fail = (code: number | null): Probe => ({ ok: false, code, text: `Error(Contract, #${code})` });
   const run = (method: string, args: Record<string, unknown>, send: boolean): Probe => {
     if (send) st.log.push(method);
     if (method === 'open_epoch') {
-      if (round <= st.lastRound) return fail(NQG_ERR.RoundNotNewer);
+      if (args.restage ? round < st.lastRound : round <= st.lastRound) return fail(NQG_ERR.RoundNotNewer);
       if (!send) return { ok: true, value: st.next };
       st.epochs[st.next] = { state: 'Open', cursor: 0, staged_at: 100 };
       st.pending = st.next++;
@@ -52,6 +68,13 @@ function fakeAdapter({
       ep.cursor = after;
       if (ep.cursor === entries) ep.state = 'Staged';
       return { ok: true, value: entries - after };
+    }
+    if (method === 'prune') {
+      if (noPrune) return { ok: false, code: null, text: 'non-existent contract function' };
+      if (ep.state !== 'Staged') return fail(NQG_ERR.WrongEpochState);
+      const removed = Math.min(st.formerMembers, (args.accounts as string[]).length);
+      if (send) st.formerMembers -= removed;
+      return { ok: true, value: removed };
     }
     if (method === 'activate') {
       if (ep.state !== 'Staged') return fail(NQG_ERR.WrongEpochState);
@@ -93,6 +116,7 @@ describe('syncNqg', () => {
     for (const [name, code] of Object.entries(NQG_ERR)) expect(errors).toMatch(new RegExp(`\\b${name} = ${code},`));
     const contract = readFileSync(join(repo, 'contracts/nqg-votes/src/contract.rs'), 'utf8');
     expect(contract).toContain(`MAX_STAGE_BATCH: u32 = ${MAX_STAGE_BATCH};`);
+    expect(contract).toContain(`MAX_PRUNE_BATCH: u32 = ${MAX_PRUNE_BATCH};`);
   });
 
   it('opens, stages in batches and activates, reporting each step', async () => {
@@ -187,6 +211,43 @@ describe('syncNqg', () => {
     await expect(syncNqg(api)).rejects.toThrow('User declined');
   });
 
+  it('prunes accounts without a membership before the scores count, in batches', async () => {
+    const { api, st } = fakeAdapter({ formerMembers: 2 });
+    const candidates = Array.from({ length: MAX_PRUNE_BATCH + 5 }, (_, i) => `G${i}`);
+    const steps: string[] = [];
+    expect(await syncNqg(api, (step) => steps.push(step.method), { pruneCandidates: async () => candidates })).toEqual({
+      status: 'activated',
+      epoch: 1
+    });
+    // The first batch removes both; the second would remove no one, so it isn't sent.
+    expect(st.log).toEqual(['open_epoch', 'stage', 'prune', 'activate']);
+    expect(steps).toContain('prune');
+    expect(st.formerMembers).toBe(0);
+  });
+
+  it('skips pruning on an adapter without it, and when no one would be removed', async () => {
+    const old = fakeAdapter({ formerMembers: 2, noPrune: true });
+    expect((await syncNqg(old.api, undefined, { pruneCandidates: async () => ['GA'] })).status).toBe('activated');
+    expect(old.st.log).toEqual(['open_epoch', 'stage', 'activate']);
+    const clean = fakeAdapter();
+    expect((await syncNqg(clean.api, undefined, { pruneCandidates: async () => ['GA'] })).status).toBe('activated');
+    expect(clean.st.log).toEqual(['open_epoch', 'stage', 'activate']);
+  });
+
+  it('copies the round that already counts again when asked to restage', async () => {
+    const { api, st } = fakeAdapter({ round: 2, lastRound: 2 });
+    expect(await syncNqg(api)).toEqual({ status: 'up-to-date' });
+    expect(await syncNqg(api, undefined, { restage: true })).toEqual({ status: 'activated', epoch: 1 });
+    expect(st.log).toEqual(['open_epoch', 'stage', 'activate']);
+  });
+
+  it('waits until the time recorded on the epoch, or staging end plus the delay on an older adapter', async () => {
+    const delay = async () => 60;
+    expect(await epochActivatesAt({ state: 'Staged', staged_at: 100n, activates_at: 400n }, delay)).toBe(400);
+    expect(await epochActivatesAt({ state: 'Staged', staged_at: 100n, activates_at: 0n }, delay)).toBe(160);
+    expect(await epochActivatesAt({ state: 'Staged', staged_at: 100 }, delay)).toBe(160);
+  });
+
   it('explains unlocked memberships and other refusals in plain words', async () => {
     const { api } = fakeAdapter();
     api.probe = async () => ({ ok: false, code: NQG_ERR.MembershipUnlocked, text: '' });
@@ -195,6 +256,18 @@ describe('syncNqg', () => {
     );
     api.probe = async () => ({ ok: false, code: 1, text: '' });
     await expect(syncNqg(api)).rejects.toThrow('The network refused to start copying scores (error 1).');
+  });
+});
+
+describe('scoredNonMembers', () => {
+  it('lists accounts with a positive score and no membership', () => {
+    const scores = new Map([
+      ['GA', 5n],
+      ['GB', 5n],
+      ['GC', 0n],
+      ['GD', -1n]
+    ]);
+    expect(scoredNonMembers(new Set(['GA']), scores)).toEqual(['GB']);
   });
 });
 

@@ -185,18 +185,26 @@ async function prepareOnce(
       client.get_delegate({ account: actor.address }).then((tx) => readHolderValue(tx, holderDelegate))
     ]);
     const delegatee = memberAddress(action.destination);
-    if (settings.members_only_delegation && delegatee !== actor.address) {
-      const [held, modules] = await Promise.all([
-        client.balance({ account: delegatee }).then((tx) => readHolderValue(tx, holderBalance)),
-        client.modules().then((tx) => tx.result)
-      ]);
+    if (delegatee !== actor.address) {
+      // The token refuses DAO custody as a delegatee whatever the switches,
+      // and, with members-only delegation on, anyone holding no token
+      // (DelegateNotMember, 7221).
+      const modules = await client.modules().then((tx) => tx.result);
       const custody =
         delegatee === treasury || modules.some((entry) => entry.non_voting && entry.address === delegatee);
-      if (held === 0 || custody)
+      if (custody)
         throw new HolderError(
-          'This tribe only lets you delegate to members: someone who holds a token. Tokens listed for sale don’t count.',
+          'Votes can’t be delegated to the tribe Treasury or to a tribe contract that holds memberships without votes. Choose a member.',
           409
         );
+      if (settings.members_only_delegation) {
+        const held = await client.balance({ account: delegatee }).then((tx) => readHolderValue(tx, holderBalance));
+        if (held === 0)
+          throw new HolderError(
+            'This tribe only lets you delegate to members: someone who holds a token. Tokens listed for sale don’t count.',
+            409
+          );
+      }
     }
     tx = await client.delegate({ account: actor.address, delegatee }, options);
     summary = `Delegate the voting units of all ${balance} tokens you own to ${action.destination}. Current delegate: ${delegate ?? 'none'}. Your current voting power is ${votes.toString()} (including votes received). Ownership and received delegations do not change. Self-delegating returns your own voting units to you.`;

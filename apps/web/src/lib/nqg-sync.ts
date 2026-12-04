@@ -22,17 +22,45 @@ export const NQG_ERR = {
 } as const;
 /** Entries one `stage` copies at most (`MAX_STAGE_BATCH` in the adapter). */
 export const MAX_STAGE_BATCH = 40;
+/** Accounts one `prune` checks at most (`MAX_PRUNE_BATCH` in the adapter). */
+export const MAX_PRUNE_BATCH = 40;
 
 export type Probe = { ok: true; value: unknown } | { ok: false; code: number | null; text: string };
-export type EpochView = { state: string; staged_at: bigint | number | null };
+/**
+ * An epoch as the sync reads it. `activates_at` is recorded when staging ends; adapters deployed before it
+ * existed don't have it, and their epochs activate `activation_delay` after `staged_at`.
+ */
+export type EpochView = { state: string; staged_at: bigint | number | null; activates_at?: bigint | number | null };
+
+/** When a staged epoch can activate: its recorded time, or for an older adapter staging end plus the delay. */
+export async function epochActivatesAt(epoch: EpochView, activationDelay: () => Promise<number>): Promise<number> {
+  const recorded = Number(epoch.activates_at ?? 0);
+  return recorded > 0 ? recorded : Number(epoch.staged_at ?? 0) + (await activationDelay());
+}
+
+type SyncMethod = 'open_epoch' | 'stage' | 'prune' | 'activate' | 'abandon_epoch';
 
 /** The adapter, as the sync needs it. `send` signs with the founder's wallet and waits for confirmation. */
 export type SyncApi = {
   pendingEpoch(): Promise<number | null>;
   epoch(id: number): Promise<EpochView>;
   activationDelay(): Promise<number>;
-  probe(method: 'open_epoch' | 'stage' | 'activate' | 'abandon_epoch', args: Record<string, unknown>): Promise<Probe>;
-  send(method: 'open_epoch' | 'stage' | 'activate' | 'abandon_epoch', args: Record<string, unknown>): Promise<unknown>;
+  probe(method: SyncMethod, args: Record<string, unknown>): Promise<Probe>;
+  send(method: SyncMethod, args: Record<string, unknown>): Promise<unknown>;
+};
+
+export type SyncOptions = {
+  /**
+   * Copy NQG's current round again even though it already counts (`open_epoch(true)`), so members minted
+   * since the last copy get voting power. Before launch anyone may do this while no copy is in progress;
+   * after launch it takes a proposal, so the app offers it only in setup.
+   */
+  restage?: boolean;
+  /**
+   * Accounts that may have voting power in the copy but no membership now (scored by NQG, not holding a
+   * token). Once the copy is complete they are pruned, so the total that sets quorum counts only members.
+   */
+  pruneCandidates?: () => Promise<string[]>;
 };
 
 export type SyncResult =
@@ -69,15 +97,23 @@ const MAX_ABANDONS = 3;
  * the same time (a keeper, another member), so when a step finds the epoch already moved on, or a
  * send fails because someone else's step landed first, it re-reads the adapter and carries on.
  */
-export async function syncNqg(api: SyncApi, onStep: (step: SyncStep) => void = () => {}): Promise<SyncResult> {
+export async function syncNqg(
+  api: SyncApi,
+  onStep: (step: SyncStep) => void = () => {},
+  options: SyncOptions = {}
+): Promise<SyncResult> {
   let abandons = 0;
+  // Kept for every open in this call: a copy abandoned because NQG recalculated is reopened the same way.
+  const restage = Boolean(options.restage);
+  /** Epochs already pruned in this call. */
+  const pruned = new Set<number>();
   /** The epoch another step moved on: it is no longer pending, or no longer in `state`. */
   const movedOn = async (id: number, state: string) =>
     (await api.pendingEpoch()) !== id || variant((await api.epoch(id)).state) !== state;
   /** Send a step; false when it failed because the epoch moved on meanwhile (re-read and carry on). */
   const sendStep = async (
-    method: 'stage' | 'activate' | 'abandon_epoch',
-    args: { epoch: number; max?: number },
+    method: 'stage' | 'prune' | 'activate' | 'abandon_epoch',
+    args: { epoch: number; max?: number; accounts?: string[] },
     state: string
   ) => {
     try {
@@ -90,12 +126,31 @@ export async function syncNqg(api: SyncApi, onStep: (step: SyncStep) => void = (
   };
   const moved = (probe: Extract<Probe, { ok: false }>) =>
     probe.code === NQG_ERR.EpochNotPending || probe.code === NQG_ERR.WrongEpochState;
+  /**
+   * Remove the power of `accounts` that no longer hold a membership from the staged epoch, a batch at a
+   * time, sending only batches that would remove someone. An adapter without `prune` (deployed before it
+   * existed) fails the simulation without a contract error: skip it.
+   */
+  const prune = async (epoch: number, accounts: string[]): Promise<'done' | 'moved'> => {
+    for (let start = 0; start < accounts.length; start += MAX_PRUNE_BATCH) {
+      const batch = accounts.slice(start, start + MAX_PRUNE_BATCH);
+      const probe = await api.probe('prune', { epoch, accounts: batch });
+      if (!probe.ok) {
+        if (moved(probe)) return 'moved';
+        return 'done';
+      }
+      if (Number(probe.value) === 0) continue;
+      onStep({ method: 'prune', epoch, remaining: Number(probe.value) });
+      if (!(await sendStep('prune', { epoch, accounts: batch }, 'Staged'))) return 'moved';
+    }
+    return 'done';
+  };
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     if (abandons >= MAX_ABANDONS) break;
     let id = await api.pendingEpoch();
     if (id === null) {
-      const probe = await api.probe('open_epoch', { restage: false });
+      const probe = await api.probe('open_epoch', { restage });
       if (!probe.ok) {
         if (probe.code === NQG_ERR.RoundNotNewer) return { status: 'up-to-date' };
         if (probe.code === NQG_ERR.SourceUnavailable) return { status: 'source-unavailable' };
@@ -105,7 +160,7 @@ export async function syncNqg(api: SyncApi, onStep: (step: SyncStep) => void = (
       }
       onStep({ method: 'open_epoch' });
       try {
-        id = Number(await api.send('open_epoch', { restage: false }));
+        id = Number(await api.send('open_epoch', { restage }));
       } catch (error) {
         if ((await api.pendingEpoch()) === null) throw error;
         continue; // an epoch is open now (someone else's, or ours with a lost reply): resume it
@@ -150,6 +205,11 @@ export async function syncNqg(api: SyncApi, onStep: (step: SyncStep) => void = (
     if (restart) continue;
 
     if (variant(ep.state) === 'Staged') {
+      if (options.pruneCandidates && !pruned.has(epochId)) {
+        pruned.add(epochId);
+        const result = await prune(epochId, await options.pruneCandidates());
+        if (result === 'moved') continue;
+      }
       const probe = await api.probe('activate', { epoch: epochId });
       if (probe.ok) {
         onStep({ method: 'activate', epoch: epochId });
@@ -171,7 +231,7 @@ export async function syncNqg(api: SyncApi, onStep: (step: SyncStep) => void = (
         return { status: 'empty-epoch', epoch: epochId };
       }
       if (probe.code === NQG_ERR.ActivationTooEarly || probe.code === NQG_ERR.ActivatedThisLedger) {
-        const activatesAt = Number(ep.staged_at ?? 0) + (await api.activationDelay());
+        const activatesAt = await epochActivatesAt(ep, () => api.activationDelay());
         return { status: 'waiting', epoch: epochId, activatesAt };
       }
       throw failure('count', probe);
@@ -203,4 +263,13 @@ function failure(step: 'open' | 'copy' | 'count', probe: Extract<Probe, { ok: fa
 export function anyMemberScored(holders: Iterable<string>, scores: Map<string, bigint>): boolean {
   for (const holder of holders) if ((scores.get(holder) ?? 0n) > 0n) return true;
   return false;
+}
+
+/**
+ * Scored accounts that hold no membership now: the candidates for `prune`. A copy gives them power only if
+ * they held a membership when their batch was copied (a token moved between batches, or a member removed
+ * during the copy), and pruning removes it before the scores count.
+ */
+export function scoredNonMembers(holders: Set<string>, scores: Map<string, bigint>): string[] {
+  return [...scores].filter(([account, score]) => score > 0n && !holders.has(account)).map(([account]) => account);
 }

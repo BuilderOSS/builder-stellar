@@ -58,6 +58,9 @@ describe('Bring in scores', () => {
     expect(syncStepText({ method: 'stage', remaining: 12 })).toBe('Copying scores (12 left after this batch)…');
     expect(syncStepText({ method: 'stage', remaining: 0 })).toBe('Copying the last scores…');
     expect(syncStepText({ method: 'activate' })).toBe('Making the scores count…');
+    expect(syncStepText({ method: 'prune', remaining: 1 })).toBe(
+      'Removing scores of accounts that no longer hold a membership…'
+    );
   });
 
   it('offers to bring scores in, then to finish once they are copied, and asks for a wallet', () => {
@@ -91,6 +94,16 @@ describe('Bring in scores', () => {
     const current = renderToStaticMarkup(<NqgScoresAction {...props} mode="manage" />);
     expect(current).toContain('Up to date: NQG’s latest round already counts.');
     expect(current).toMatch(/<button[^>]*disabled/);
+    state.upToDate = false;
+  });
+
+  it('in setup, offers to copy the round that already counts again', () => {
+    state.pending = null;
+    state.upToDate = true;
+    const setup = renderToStaticMarkup(<NqgScoresAction {...props} />);
+    expect(setup).toContain('Copy scores again');
+    expect(setup).toContain('Minted founder tokens since the scores were copied?');
+    expect(setup).not.toMatch(/<button[^>]*disabled/);
     state.upToDate = false;
   });
 });

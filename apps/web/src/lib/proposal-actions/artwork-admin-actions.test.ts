@@ -41,9 +41,25 @@ describe('metadata admin ABI handlers for lead registration', () => {
       }).valid
     ).toBe(true);
   });
+  it('refuses names and IPFS directories the contract would refuse', () => {
+    for (const name of ['say "hi"', 'bidi\u202e', 'del\u007f', 'a'.repeat(65)]) {
+      expect(validateArtworkProperties({ ...batch, names: [name] }).valid).toBe(false);
+      expect(validateArtworkProperties({ ...batch, items: [{ ...batch.items[0], name }] }).valid).toBe(false);
+    }
+    expect(validateArtworkProperties({ ...batch, names: ['Caf\u00e9 \u{1f3a9}'] }).valid).toBe(true);
+    expect(
+      validateArtworkProperties({ ...batch, ipfsGroup: { base_uri: 'ipfs://bafy/\u202e', extension: '.png' } }).valid
+    ).toBe(false);
+    expect(
+      validateArtworkProperties({ ...batch, ipfsGroup: { base_uri: `ipfs://${'a'.repeat(250)}`, extension: '.png' } })
+        .valid
+    ).toBe(false);
+  });
   it('restricts the renderer URL and maps it to the current ABI', () => {
-    expect(validateArtworkSetting('javascript:alert(1)', 'set-artwork-renderer').valid).toBe(false);
+    for (const value of ['javascript:alert(1)', 'ipfs://renderer', 'https://r.example/"q', 'https://r.example/\u202e'])
+      expect(validateArtworkSetting(value, 'set-artwork-renderer').valid, value).toBe(false);
     expect(validateArtworkSetting('https://renderer.example', 'set-artwork-renderer').valid).toBe(true);
+    expect(validateArtworkSetting('http://localhost:3000/api/render', 'set-artwork-renderer').valid).toBe(true);
     expect(
       artworkSettingHandlers.map(
         (handler) =>

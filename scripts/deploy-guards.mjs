@@ -8,14 +8,26 @@ export const PUBLIC_NETWORK_PASSPHRASE = 'Public Global Stellar Network ; Septem
 // an approved Manager upgrade and react before it can land. 7 days is the default; a mainnet Manager may not
 // start with less. The admin can still change it later with set_upgrade_delay, where a reduction waits out
 // the notice in force.
+// The Manager's constructor refuses a notice above 30 days (`common::upgrade::MAX_UPGRADE_DELAY`;
+// `InvalidUpgradeDelay`, 7152), and below 7 days on the public network, so these match it.
 export const DEFAULT_UPGRADE_DELAY_LEDGERS = 7 * LEDGERS_PER_DAY;
 export const MAINNET_MIN_UPGRADE_DELAY_LEDGERS = 7 * LEDGERS_PER_DAY;
+export const MAX_UPGRADE_DELAY_LEDGERS = 30 * LEDGERS_PER_DAY;
 
-/** The upgrade delay to deploy with: the config's value, else 7 days; refused below the mainnet minimum. */
+/**
+ * The upgrade delay to deploy with: the config's value, else 7 days; refused above 30 days and below the
+ * mainnet minimum, before anything is sent.
+ */
 export function upgradeDelayFor(network, configured) {
   const value = Number(configured ?? DEFAULT_UPGRADE_DELAY_LEDGERS);
   if (!Number.isInteger(value) || value < 0) {
     throw new Error(`upgradeDelayLedgers must be a non-negative integer, got ${configured}`);
+  }
+  if (value > MAX_UPGRADE_DELAY_LEDGERS) {
+    throw new Error(
+      `upgradeDelayLedgers ${value} is above the maximum of ${MAX_UPGRADE_DELAY_LEDGERS} ledgers (30 days). ` +
+        'The Manager refuses a longer notice (InvalidUpgradeDelay).'
+    );
   }
   if (network === 'mainnet' && value < MAINNET_MIN_UPGRADE_DELAY_LEDGERS) {
     throw new Error(

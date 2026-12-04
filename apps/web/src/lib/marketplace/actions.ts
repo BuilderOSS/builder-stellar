@@ -23,6 +23,7 @@ import { assertMarketplacePurchaseAuthorization, STALE_PURCHASE } from './purcha
 import { assertSecondaryPurchaseCycle } from './purchase-cycle';
 import { MarketplaceError, marketplaceScope, matchesPoolSnapshot, matchesSnapshot } from './query';
 import { marketplaceAsset, marketplaceHorizon, marketplaceReadiness } from './readiness';
+import { MAX_LISTING_DAYS, MAX_LISTING_SECONDS } from './sell';
 import { marketplaceClient, marketplaceDao, marketplaceListing } from './service';
 import type { MarketplaceAction, MarketplaceApproval, MarketplaceListing, MarketplacePrepared } from './types';
 
@@ -258,8 +259,9 @@ export async function prepareMarketplaceAction(
       const price = parseMarketplaceAmount(action.price);
       if (!/^\d{1,20}$/.test(action.expiresAt)) throw new MarketplaceError('Invalid expiry.');
       const expiry = BigInt(action.expiresAt);
-      if (expiry <= BigInt(Math.floor(Date.now() / 1000)) || expiry > (1n << 64n) - 1n)
-        throw new MarketplaceError('Choose a future expiry.');
+      const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
+      if (expiry <= nowSeconds || expiry > nowSeconds + BigInt(MAX_LISTING_SECONDS))
+        throw new MarketplaceError(`Choose an end in the future, at most ${MAX_LISTING_DAYS} days from now.`);
       const readiness = await marketplaceReadiness(actor.address, network.name, paymentAsset);
       if (!readiness.trustline || !readiness.authorized) throw new MarketplaceError(readiness.issues.join(' '));
       const fee = marketplaceFee(price.toString(), action.feeBps);

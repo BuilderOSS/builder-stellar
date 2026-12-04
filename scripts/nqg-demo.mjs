@@ -527,7 +527,7 @@ async function governance(ctx) {
   }
   ctx.check('proposal Executed', stateOf() === 'Executed');
   ctx.check(`the Treasury set the adapter's activation delay to ${PROPOSED_DELAY_S}s`, Number(view(ctx, s.adapter, 'config').activation_delay) === PROPOSED_DELAY_S);
-  const fresh = big(view(ctx, s.adapter, 'get_votes_at_checkpoint', { account: ctx.id('DAO_OWNER'), ledger: String(Number(view(ctx, s.adapter, 'checkpoints').at(-1).ledger)) }));
+  const fresh = big(view(ctx, s.adapter, 'get_votes_at_checkpoint', { account: ctx.id('DAO_OWNER'), ledger: String(Number(view(ctx, s.adapter, 'checkpoint', { index: Number(view(ctx, s.adapter, 'checkpoint_count')) - 1 }).ledger)) }));
   ctx.check('a proposal created now would use epoch 2', fresh === owner2, String(fresh));
 }
 

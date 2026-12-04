@@ -31,6 +31,7 @@ const [MANAGER, TOKEN, METADATA, TREASURY, AUCTION, MARKET, GOVERNOR, CLAIMS, AS
   contract
 );
 const ADAPTER = contract();
+const NQG_ADAPTER = contract();
 const MEMBER = Keypair.random().publicKey();
 const NOW = 2_000_000_000;
 
@@ -162,7 +163,19 @@ function ledger(omit: string[] = [], withOutside = false, voteSource?: string) {
     ]),
     'governor'
   );
-  if (voteSource) put(voteSource, inst, instance([]), 'adapter');
+  if (voteSource === NQG_ADAPTER) {
+    // An NQG adapter with three checkpoints, for epochs 1, 2 and 3.
+    put(voteSource, inst, instance([[ns('CheckpointCount'), u32(3)]]), 'adapter');
+    const point = (epoch: number) =>
+      nativeToScVal(
+        { epoch, ledger: 1, total: 1n },
+        { type: { epoch: ['symbol', 'u32'], ledger: ['symbol', 'u32'], total: ['symbol', 'u128'] } }
+      ) as xdr.ScVal;
+    put(voteSource, ns('Checkpoint', u32(0)), point(1), 'nqgPoint0');
+    put(voteSource, ns('Checkpoint', u32(1)), point(2), 'nqgPoint1');
+    put(voteSource, ns('Checkpoint', u32(2)), point(3), 'nqgPoint2');
+    for (const epoch of [1, 2, 3]) put(voteSource, ns('Epoch', u32(epoch)), xdr.ScVal.scvVoid(), `nqgEpoch${epoch}`);
+  } else if (voteSource) put(voteSource, inst, instance([]), 'adapter');
   put(METADATA, ns('PropertyNames'), xdr.ScVal.scvVoid(), 'names');
   for (const [i, pages] of [
     [0, 2],
@@ -302,6 +315,25 @@ describe('DAO renewal inventory', () => {
     expect(labels(adapterDao.present)).toContain('Vote source');
     const tokenDao = await buildDaoInventory(ledger(), scope);
     expect(labels(tokenDao.present)).not.toContain('Vote source');
+  });
+
+  it('renews an NQG adapter’s two latest checkpoints and their epochs', async () => {
+    const scope = { manager: MANAGER, token: TOKEN, nowSeconds: NOW, renewalKeys };
+    const nqgDao = await buildDaoInventory(ledger([], false, NQG_ADAPTER), scope);
+    expect(nqgDao.missing).toEqual([]);
+    const nqgLabels = labels(nqgDao.present).filter((label) => label.startsWith('Vote source'));
+    expect(nqgLabels).toEqual(
+      [
+        'Vote source',
+        'Vote source checkpoint(2)',
+        'Vote source checkpoint(1)',
+        'Vote source epoch(3)',
+        'Vote source epoch(2)'
+      ].sort()
+    );
+    // An archived latest checkpoint is restored first.
+    const archived = await buildDaoInventory(ledger(['nqgPoint2'], false, NQG_ADAPTER), scope);
+    expect(archived.missing.map((k) => k.label)).toEqual(['Vote source checkpoint(2)']);
   });
 
   it('decodes a RenewalPage, keeping keys as raw XDR', () => {

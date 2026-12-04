@@ -166,7 +166,7 @@ export async function sync(opts) {
   }
 }
 
-async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
+async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, prune = false, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
   const txs = [];
   const started = Date.now();
   const sent = (label, r) => { txs.push({ step: label, txHash: r.txHash }); log(`  ${label}${r.txHash ? ` (tx ${r.txHash})` : ''}`); return r; };
@@ -217,6 +217,14 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
     }
     if (restart) continue;
 
+    // Before it activates, drop the power of scored accounts that hold no membership now (a token moved
+    // between stage batches would otherwise count for two accounts). Adapters older than `prune` skip this.
+    if (prune && variant(ep.state) === 'Staged') {
+      const removed = pruneEpoch({ call, adapter, epoch: id, log });
+      for (const tx of removed.txs) txs.push(tx);
+      reread();
+    }
+
     while (variant(ep.state) === 'Staged') {
       const probe = call.sim(adapter, 'activate', { epoch: id });
       if (probe.ok) {
@@ -234,8 +242,11 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
       if (probe.code !== NQG_ERR.ActivationTooEarly && probe.code !== NQG_ERR.ActivatedThisLedger) {
         throw new Error(`activate would fail: ${probe.text?.slice(0, 400)}`);
       }
-      const delay = Number(call.view(adapter, 'config', {}).activation_delay);
-      const activatesAt = Number(ep.staged_at) + delay;
+      // Recorded on the epoch at staging by current adapters; older ones use the delay in force now.
+      const activatesAt =
+        ep.activates_at !== undefined && ep.activates_at !== null
+          ? Number(ep.activates_at)
+          : Number(ep.staged_at) + Number(call.view(adapter, 'config', {}).activation_delay);
       if (!wait) return { status: 'waiting', epoch: id, activatesAt, txs };
       if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting to activate epoch ${id} (activates at ${activatesAt})`);
       log(`  waiting to activate epoch ${id} (activation delay ends at ${new Date(activatesAt * 1000).toISOString()})`);
@@ -248,6 +259,57 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
     return { status: variant(ep.state) === 'Active' ? 'up-to-date' : `epoch-${variant(ep.state)}`, epoch: id, txs };
   }
   throw new Error('NQG kept changing during the sync (abandoned three epochs in a row); try again later');
+}
+
+/** The most accounts one `prune` call takes (`MAX_PRUNE_BATCH` in contracts/nqg-votes). */
+export const MAX_PRUNE_BATCH = 40;
+
+/** The accounts of an NQG voting-power map, whether the CLI prints it as an object or as pairs. */
+export function scoredAccounts(map) {
+  if (!map) return [];
+  if (Array.isArray(map)) return map.map((entry) => (Array.isArray(entry) ? entry[0] : entry?.key)).filter(Boolean);
+  return Object.keys(map);
+}
+
+/**
+ * `prune` a Staged epoch: send, in batches of `MAX_PRUNE_BATCH`, the scored accounts that hold no membership
+ * now, and only the batches that would remove someone. Skipped for adapters without `prune`.
+ */
+export function pruneEpoch({ call, adapter, epoch, log = console.log }) {
+  const txs = [];
+  if (!call.sim(adapter, 'prune', { epoch, accounts: [] }).ok) return { pruned: 0, txs };
+  const config = call.view(adapter, 'config', {});
+  const holders = new Set(tokenHolders({ call, token: config.membership_token }));
+  const candidates = scoredAccounts(call.view(config.source, 'get_voting_powers', {})).filter((a) => !holders.has(a));
+  let pruned = 0;
+  for (const part of chunks(candidates, MAX_PRUNE_BATCH)) {
+    const probe = call.sim(adapter, 'prune', { epoch, accounts: part });
+    if (!probe.ok || Number(probe.value ?? 0) === 0) continue;
+    const r = call.send(adapter, 'prune', { epoch, accounts: part });
+    pruned += Number(r.value ?? 0);
+    txs.push({ step: `prune epoch ${epoch}`, txHash: r.txHash });
+    log(`  prune epoch ${epoch}: ${r.value} account(s) without a membership${r.txHash ? ` (tx ${r.txHash})` : ''}`);
+  }
+  return { pruned, txs };
+}
+
+/**
+ * The epochs of the last two checkpoints. Current adapters keep one entry per checkpoint
+ * (`checkpoint_count`, `checkpoint`); adapters deployed before that return them all from `checkpoints`.
+ */
+export function recentCheckpoints({ call, adapter }) {
+  let count;
+  try {
+    count = call.view(adapter, 'checkpoint_count', {});
+  } catch {
+    return (call.view(adapter, 'checkpoints', {}) ?? []).slice(-2);
+  }
+  const out = [];
+  for (let i = Math.max(0, Number(count) - 2); i < Number(count); i++) {
+    const point = call.view(adapter, 'checkpoint', { index: i });
+    if (point) out.push(point);
+  }
+  return out;
 }
 
 /** Split `items` into chunks of at most `size`. */
@@ -271,8 +333,8 @@ export function extend({ call, adapter, log = console.log }) {
   const r = call.send(adapter, 'extend_storage', {});
   txs.push({ step: 'extend_storage', txHash: r.txHash });
   log(`  extend_storage${r.txHash ? ` (tx ${r.txHash})` : ''}`);
-  const points = call.view(adapter, 'checkpoints', {}) ?? [];
-  const epochs = [...new Set(points.slice(-2).map((p) => Number(p.epoch)))];
+  const points = recentCheckpoints({ call, adapter });
+  const epochs = [...new Set(points.map((p) => Number(p.epoch)))];
   if (!epochs.length) return { holders: 0, epochs, extended: 0, txs };
   const holders = tokenHolders({ call, token: call.view(adapter, 'membership_token', {}) });
   let extended = 0;
@@ -296,7 +358,7 @@ export function status({ call, adapter }) {
     nqgRound: call.view(config.source, 'get_current_round', {}),
     active: active === null || active === undefined ? null : call.view(adapter, 'epoch', { id: active }),
     pending: pending === null || pending === undefined ? null : call.view(adapter, 'epoch', { id: pending }),
-    checkpoints: call.view(adapter, 'checkpoints', {})
+    checkpoints: recentCheckpoints({ call, adapter })
   };
 }
 
@@ -312,7 +374,7 @@ export async function main(argv) {
     console.log(`extended ${out.extended} power entries over ${out.holders} holders in epochs [${out.epochs.join(', ')}]`);
     return 0;
   }
-  const out = await sync({ call, adapter: opts.adapter, batch: opts.batch, wait: opts.wait, pollMs: opts.pollS * 1000, timeoutMs: opts.timeoutS * 1000 });
+  const out = await sync({ call, adapter: opts.adapter, batch: opts.batch, wait: opts.wait, prune: true, pollMs: opts.pollS * 1000, timeoutMs: opts.timeoutS * 1000 });
   console.log(`sync: ${out.status}${out.epoch ? ` (epoch ${out.epoch})` : ''}${out.activatesAt ? `; activates at ${new Date(out.activatesAt * 1000).toISOString()}` : ''}`);
   return 0;
 }

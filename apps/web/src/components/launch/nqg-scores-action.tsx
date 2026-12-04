@@ -8,13 +8,23 @@ import { Button, Text } from '@/components/ui';
 import { useDeadlineClock } from '@/hooks/use-deadline-clock';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatClaimDate } from '@/lib/minter/display';
-import { anyMemberScored, NqgSyncError, syncNqg, type SyncResult, type SyncStep } from '@/lib/nqg-sync';
+import {
+  anyMemberScored,
+  NqgSyncError,
+  scoredNonMembers,
+  syncNqg,
+  type SyncResult,
+  type SyncStep
+} from '@/lib/nqg-sync';
 import { nqgSyncApi, readHoldersAndScores, readSyncStatus } from '@/lib/nqg-sync-chain';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 /** Nothing to bring in: the round that counts is NQG's latest. */
 export const UP_TO_DATE = 'Up to date: NQG’s latest round already counts.';
+/** In setup, once a round counts: copying it again gives voting power to members minted since. */
+export const COPY_AGAIN =
+  'Minted founder tokens since the scores were copied? Copy them again so those members get voting power.';
 
 const wrap = css({ display: 'grid', gap: '2', justifyItems: 'start' });
 /**
@@ -49,6 +59,7 @@ export function syncStepText(step: SyncStep): string {
   if (step.method === 'stage')
     return step.remaining ? `Copying scores (${step.remaining} left after this batch)…` : 'Copying the last scores…';
   if (step.method === 'activate') return 'Making the scores count…';
+  if (step.method === 'prune') return 'Removing scores of accounts that no longer hold a membership…';
   return 'NQG changed its scores. Starting again…';
 }
 
@@ -101,6 +112,15 @@ export function NqgScoresAction({
         : 'Bring in scores';
   const tooEarly = finishAt !== null && finishAt > now;
   const upToDate = Boolean(status.data?.upToDate);
+  // Before launch anyone may copy the current round again (after launch that takes a proposal).
+  const copyAgain = upToDate && mode === 'setup';
+  const buttonLabel = copyAgain ? 'Copy scores again' : label;
+
+  /** Scored accounts without a membership now, to prune from a complete copy before it counts. */
+  async function pruneCandidates() {
+    const members = await readHoldersAndScores(config, token, nqgSource);
+    return members?.published ? scoredNonMembers(members.holders, members.scores) : [];
+  }
 
   async function run() {
     if (!address || lock.current) return;
@@ -122,10 +142,14 @@ export function NqgScoresAction({
       }
       const api = await nqgSyncApi(config, address, adapter);
       tx.start('Bringing in NQG scores');
-      const result = await syncNqg(api, (step) => {
-        setProgress(syncStepText(step));
-        tx.start(syncStepText(step));
-      });
+      const result = await syncNqg(
+        api,
+        (step) => {
+          setProgress(syncStepText(step));
+          tx.start(syncStepText(step));
+        },
+        { restage: copyAgain, pruneCandidates }
+      );
       const text = syncResultText(result, Math.floor(Date.now() / 1000));
       tx.success(result.status === 'activated' ? 'Scores brought in' : 'Scores checked', '', text);
       setMessage(text);
@@ -158,14 +182,15 @@ export function NqgScoresAction({
         </Text>
       ) : null}
       {upToDate && !message ? <Text color="ink.muted">{UP_TO_DATE}</Text> : null}
+      {copyAgain && !message ? <Text color="ink.muted">{COPY_AGAIN}</Text> : null}
       <Button
-        variant={mode === 'manage' ? 'secondary' : 'primary'}
+        variant={mode === 'manage' || copyAgain ? 'secondary' : 'primary'}
         size="sm"
-        disabled={!canSign || tooEarly || upToDate}
+        disabled={!canSign || tooEarly || (upToDate && !copyAgain)}
         loading={busy}
         onClick={() => void run()}
       >
-        {label}
+        {buttonLabel}
       </Button>
       {progress ? <Text color="ink.muted">{progress}</Text> : null}
       {message ? <Text>{message}</Text> : null}

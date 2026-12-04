@@ -11,7 +11,13 @@ vi.stubGlobal('React', React);
 afterAll(() => vi.unstubAllGlobals());
 
 const DEADLINE = 1_900_000_000;
-const drive = { people: 3, needed: 2, tokens: 3n, price: 0n, deadline: DEADLINE };
+const drive: { people: number; needed: number; tokens: bigint; price: bigint; deadline: number; freeLists?: number } = {
+  people: 3,
+  needed: 2,
+  tokens: 3n,
+  price: 0n,
+  deadline: DEADLINE
+};
 const render = (patch: Partial<typeof drive> = {}) =>
   renderToStaticMarkup(
     <LaunchDriveTerms
@@ -36,5 +42,13 @@ describe('LaunchDriveTerms', () => {
     expect(html).toContain('The tribe launches once 2 of them claim, and then auctions start.');
     expect(html).not.toContain(', by');
     expect(html).not.toContain('Invalid Date');
+  });
+
+  it('asks the founder to claim free lists first, since the drive pauses them', () => {
+    expect(render({ freeLists: 1 })).toContain(
+      'The open free claim list pauses until the tribe launches. Claim any tokens you are owed on it before you sign.'
+    );
+    expect(render({ freeLists: 2 })).toContain('The 2 open free claim lists pause until the tribe launches.');
+    expect(render()).not.toContain('free claim list');
   });
 });

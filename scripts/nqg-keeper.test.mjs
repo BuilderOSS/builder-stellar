@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isTransient, parseArgs, sync, variant } from './nqg-keeper.mjs';
+import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isTransient, parseArgs, pruneEpoch, recentCheckpoints, sync, variant } from './nqg-keeper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = `C${'A'.repeat(55)}`;
@@ -180,7 +180,8 @@ test('extend covers every holder for the last two epochs', () => {
   const sends = [];
   const call = {
     view(id, method, p) {
-      if (method === 'checkpoints') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }];
+      if (method === 'checkpoint_count') return 3;
+      if (method === 'checkpoint') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }][p.index];
       if (method === 'membership_token') return TOKEN;
       if (id === TOKEN && method === 'minted') return 110;
       if (id === TOKEN && method === 'owner_of') return holders[p.token_id % 100];
@@ -218,4 +219,38 @@ test('a send lost in transit is resumed from the adapter state, not resent', asy
   const out = await sync({ call, adapter: ADAPTER, pollMs: 0, log: quiet });
   assert.equal(out.status, 'up-to-date');
   assert.deepEqual(st.log, ['open_epoch', 'stage', 'activate']);
+});
+
+test('recentCheckpoints falls back to checkpoints() on adapters deployed before checkpoint_count', () => {
+  const call = {
+    view(_id, method) {
+      if (method === 'checkpoint_count') throw new Error('no such function');
+      if (method === 'checkpoints') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }];
+      throw new Error(`unexpected view ${method}`);
+    }
+  };
+  assert.deepEqual(recentCheckpoints({ call, adapter: ADAPTER }), [{ epoch: 2 }, { epoch: 3 }]);
+});
+
+test('pruneEpoch sends only batches that remove someone', () => {
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const outsiders = Array.from({ length: 45 }, (_, i) => `G${String(i).padStart(55, 'B')}`);
+  const sends = [];
+  const call = {
+    view(id, method) {
+      if (method === 'config') return { membership_token: TOKEN, source: 'CNQG' };
+      if (id === TOKEN && method === 'minted') return 1;
+      if (id === TOKEN && method === 'owner_of') return member;
+      if (id === 'CNQG' && method === 'get_voting_powers') return Object.fromEntries([member, ...outsiders].map((a) => [a, '1']));
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, _method, p) => ({ ok: true, value: p.accounts.length > 40 ? 0 : p.accounts.length === 40 ? 0 : p.accounts.length }),
+    send(_id, method, p) {
+      sends.push([method, p.accounts.length]);
+      return { value: p.accounts.length, txHash: null };
+    }
+  };
+  const out = pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet });
+  assert.deepEqual(sends, [['prune', 5]]);
+  assert.equal(out.pruned, 5);
 });

@@ -5,7 +5,7 @@
 import { StrKey } from '@stellar/stellar-sdk';
 
 import { MIN_RESERVE_PRICE_STROOPS } from '@/lib/auction-values';
-import { MAX_MARKETPLACE_FEE_BPS } from '@/lib/governance-limits';
+import { MAX_MARKETPLACE_FEE_BPS, MIN_AUCTION_TIME_BUFFER_SECONDS } from '@/lib/governance-limits';
 
 export const MODULE_KINDS = ['auction', 'marketplace', 'claims'] as const;
 export type ModuleKind = (typeof MODULE_KINDS)[number];
@@ -98,8 +98,12 @@ export function validateModuleConfig<K extends ModuleKind>(kind: K, config: Modu
       return 'The starting price is too low.';
     if (!WHOLE.test(c.duration) || Number(c.duration) < 300 || Number(c.duration) > 2_592_000)
       return 'Each auction has to run between 5 minutes and 30 days.';
-    if (!WHOLE.test(c.timeBuffer) || Number(c.timeBuffer) < 1 || Number(c.timeBuffer) > 86_400)
-      return 'The late-bid extension has to be between 1 second and 1 day.';
+    if (
+      !WHOLE.test(c.timeBuffer) ||
+      Number(c.timeBuffer) < MIN_AUCTION_TIME_BUFFER_SECONDS ||
+      Number(c.timeBuffer) > 86_400
+    )
+      return 'The late-bid extension has to be between 1 minute and 1 day.';
   }
   if (kind === 'marketplace') {
     const c = config as MarketModuleConfig;

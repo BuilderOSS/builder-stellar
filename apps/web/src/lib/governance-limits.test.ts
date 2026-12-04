@@ -18,18 +18,21 @@ describe('governance limits', () => {
     expect(validateVotingPeriod(1.5)).not.toBeNull();
   });
 
-  it('bounds the auction time buffer to 1..=86_400', () => {
+  it('bounds the auction time buffer to 60..=86_400', () => {
     expect(validateAuctionTimeBuffer(0)).not.toBeNull();
-    expect(validateAuctionTimeBuffer(1)).toBeNull();
+    expect(validateAuctionTimeBuffer(1)).not.toBeNull();
+    expect(validateAuctionTimeBuffer(59)).not.toBeNull();
+    expect(validateAuctionTimeBuffer(60)).toBeNull();
     expect(validateAuctionTimeBuffer(86_400)).toBeNull();
     expect(validateAuctionTimeBuffer(86_401)).not.toBeNull();
   });
 
-  it('bounds quorum to 1..=10_000 bps', () => {
+  it('bounds quorum to 1..=5_000 bps (common::MAX_QUORUM_BPS)', () => {
     expect(validateQuorumBps(0)).not.toBeNull();
     expect(validateQuorumBps(1)).toBeNull();
-    expect(validateQuorumBps(10_000)).toBeNull();
-    expect(validateQuorumBps(10_001)).not.toBeNull();
+    expect(validateQuorumBps(5_000)).toBeNull();
+    expect(validateQuorumBps(5_001)).not.toBeNull();
+    expect(validateQuorumBps(10_000)).not.toBeNull();
   });
 
   it('requires an absolute proposal threshold of at least 1 vote', () => {

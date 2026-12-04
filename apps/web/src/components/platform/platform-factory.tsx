@@ -6,7 +6,7 @@ import { css } from 'styled-system/css';
 import { Address, Button, Callout, Chip, ConfirmAction, DurationInput, ListRow, Section } from '@/components/ui';
 import { SECONDS_PER_LEDGER } from '@/lib/chain-reads/renewal';
 import { describeContractError } from '@/lib/contract-errors';
-import { platformActions, validateUpgradeDelay } from '@/lib/platform/actions';
+import { isPublicNetwork, platformActions, validateUpgradeDelay } from '@/lib/platform/actions';
 import type { PlatformConfig } from '@/lib/platform/config';
 import type { PlatformState } from '@/lib/platform/registry';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
@@ -40,7 +40,8 @@ export function PlatformFactory({
 
   const current = state.upgradeDelay;
   const draftLedgers = delaySeconds === null ? null : Math.round(delaySeconds / SECONDS_PER_LEDGER);
-  const delayError = draftLedgers === null ? null : validateUpgradeDelay(draftLedgers);
+  const publicNetwork = isPublicNetwork(config);
+  const delayError = draftLedgers === null ? null : validateUpgradeDelay(draftLedgers, { publicNetwork });
   const delayChanged = draftLedgers !== null && draftLedgers !== current;
 
   async function run(kind: 'pause' | 'delay', label: string, done: string, work: () => Promise<string>) {
@@ -180,9 +181,11 @@ export function PlatformFactory({
           />
           <p className={muted}>
             {delayError ??
-              (draftLedgers !== null && draftLedgers < current
-                ? `A shorter notice applies only after the current ${ledgerSpan(current)} has passed.`
-                : 'A longer notice applies at once.')}
+              `${
+                draftLedgers !== null && draftLedgers < current
+                  ? `A shorter notice applies only after the current ${ledgerSpan(current)} has passed.`
+                  : 'A longer notice applies at once.'
+              } ${publicNetwork ? 'From 7 to 30 days on the public network.' : 'Up to 30 days.'}`}
           </p>
           <div className={actions}>
             <Button

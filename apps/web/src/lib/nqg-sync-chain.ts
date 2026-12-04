@@ -5,7 +5,7 @@ import { contract } from '@stellar/stellar-sdk';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
-import { type EpochView, NQG_ERR, type Probe, type SyncApi, variant } from '@/lib/nqg-sync';
+import { epochActivatesAt, type EpochView, NQG_ERR, type Probe, type SyncApi, variant } from '@/lib/nqg-sync';
 
 type Config = Pick<DaoNetworkConfig, 'name' | 'rpcUrl' | 'passphrase'>;
 type Assembled = contract.AssembledTransaction<unknown>;
@@ -84,7 +84,7 @@ export async function readSyncStatus(config: Config, adapter: string): Promise<S
   if (id !== null) {
     const epoch = await api.epoch(id);
     const activatesAt =
-      variant(epoch.state) === 'Staged' ? Number(epoch.staged_at) + (await api.activationDelay()) : null;
+      variant(epoch.state) === 'Staged' ? await epochActivatesAt(epoch, () => api.activationDelay()) : null;
     return { pending: { id, activatesAt }, upToDate: false };
   }
   const probe = await api.probe('open_epoch', { restage: false });

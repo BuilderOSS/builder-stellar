@@ -9,12 +9,14 @@ import { useOpenClaimLists } from '@/lib/minter/hooks';
 /**
  * Founder supply where the app shows supply (the claims page, Manage → Membership): tokens left on
  * the free claim lists opened in Setup, which `total_supply` does not count until they are claimed.
- * Read from the index; nothing shows when there are none.
+ * Read from the index; nothing shows when there are none. During a launch drive the lists are
+ * paused until launch (`paused`).
  */
 export function FounderSupply({
   daoId,
   allowance,
   live,
+  paused = false,
   manageHref,
   showError = false
 }: {
@@ -22,6 +24,8 @@ export function FounderSupply({
   /** The claims module's remaining mint allowance; null when it has none. */
   allowance: number | null;
   live: boolean;
+  /** A launch drive is running, so the lists take no claims until launch (`freeListsPaused`). */
+  paused?: boolean;
   /** Where the lists are managed, when this is not that page. */
   manageHref?: Route;
   /** Say when the index can't be read (manage views); elsewhere nothing shows. */
@@ -35,7 +39,8 @@ export function FounderSupply({
     unclaimed: open.data.setupUnclaimed,
     lists: open.data.setupLists,
     allowance,
-    live
+    live,
+    paused
   });
   if (!text) return null;
   return (

@@ -36,6 +36,7 @@ import {
   claimListEndText,
   claimPriceLabel,
   formatClaimDate,
+  freeListsPaused,
   listPhase,
   nextClaimCount,
   remainingAllocation
@@ -115,6 +116,8 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   // The code holding a drive's payments, shown before anyone pays (the drive freezes it until launch).
   const driveOpen = Boolean(data && !data.live && data.lists.some((list) => list.assurance));
   const driveCode = useDriveCode(config, data?.claimsContractId, driveOpen);
+  // During the drive only the drive takes claims; free lists reopen at launch (`ListsFrozen`).
+  const paused = Boolean(data && freeListsPaused(data, config.treasuryContractId));
   const signedIn = Boolean(
     !current.error &&
     !current.isLoading &&
@@ -146,7 +149,9 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     setReview(null);
     setMessage('Checking the list and preparing your claim…');
     try {
-      if (listPhase(list) !== 'open') throw new Error('This list is not taking claims.');
+      if (listPhase(list, undefined, paused) === 'paused')
+        throw new Error('This list is paused during the launch drive. Claim once the tribe launches.');
+      if (listPhase(list, undefined, paused) !== 'open') throw new Error('This list is not taking claims.');
       if (!verifyClaimProof(address, entry.amount, entry.proof, list.root))
         throw new Error(
           'This proof doesn’t match your account, amount or the list. Ask the person who manages the list for a new one.'
@@ -192,7 +197,9 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     try {
       const entry = parseProofFile(proofText);
       const list = data.lists.find(
-        (item) => listPhase(item) === 'open' && verifyClaimProof(address, entry.amount, entry.proof, item.root)
+        (item) =>
+          listPhase(item, undefined, paused) === 'open' &&
+          verifyClaimProof(address, entry.amount, entry.proof, item.root)
       );
       if (!list) throw new Error('This proof matches none of the open lists for your account.');
       void prepare(list, entry);
@@ -224,7 +231,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         again.root !== list.root ||
         again.price !== list.price ||
         again.claimed !== list.claimed ||
-        listPhase(again) !== 'open'
+        listPhase(again, undefined, freeListsPaused(latest, config.treasuryContractId)) !== 'open'
       )
         throw new Error('The list or your claims changed. Refresh and try again.');
       const unsigned = TransactionBuilder.fromXDR(prepared.xdr, config.passphrase);
@@ -337,7 +344,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       .filter((list) => list.openedInSetup && !list.isAssurance)
       .map((list) => list.listId)
   );
-  const openLists = data?.lists.filter((list) => listPhase(list) === 'open') ?? [];
+  const openLists = data?.lists.filter((list) => listPhase(list, undefined, paused) === 'open') ?? [];
 
   return (
     <div className={styles.surface}>
@@ -380,7 +387,13 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         ) : null}
         {data && !data.claimsContractId ? <Callout variant="info" title="This tribe has no claims module" /> : null}
         {data?.claimsContractId ? (
-          <FounderSupply daoId={config.tokenContractId} allowance={data.allowance} live={data.live} showError={admin} />
+          <FounderSupply
+            daoId={config.tokenContractId}
+            allowance={data.allowance}
+            live={data.live}
+            paused={paused}
+            showError={admin}
+          />
         ) : null}
         {data && !data.authenticated && !admin ? (
           <p>Connect the wallet that is on a claim list to see your tokens, or to take back a payment.</p>
@@ -683,7 +696,7 @@ function ClaimListCard({
   inviteLink: string | null;
 }) {
   const { daoConfig: config } = useDaoContext();
-  const phase = listPhase(list);
+  const phase = listPhase(list, undefined, freeListsPaused(state, config.treasuryContractId));
   const entry = list.claimList.status === 'verified' ? list.claimList.entry : null;
   const next = nextClaimCount(list);
   const escrowed = BigInt(list.escrowed ?? 0);
@@ -694,9 +707,23 @@ function ClaimListCard({
       <div className={styles.row}>
         <h2>{listName(list)}</h2>
         <Badge tone={phase === 'open' ? 'live' : phase === 'failed' ? 'danger' : 'neutral'}>
-          {phase === 'open' ? 'Open' : phase === 'expired' ? 'Closed' : phase === 'full' ? 'All claimed' : 'Failed'}
+          {phase === 'open'
+            ? 'Open'
+            : phase === 'paused'
+              ? 'Paused'
+              : phase === 'expired'
+                ? 'Closed'
+                : phase === 'full'
+                  ? 'All claimed'
+                  : 'Failed'}
         </Badge>
       </div>
+      {phase === 'paused' ? (
+        <p className={styles.muted}>
+          Paused during the launch drive, so the drive&apos;s tokens go only to the people it lists. Claims reopen when
+          the tribe launches, until the list closes.
+        </p>
+      ) : null}
       <p>
         {claimPriceLabel(config.name, list)} · {list.minted.toLocaleString()} of {list.total.toLocaleString()} tokens
         claimed by {list.claimers.toLocaleString()} {list.claimers === 1 ? 'person' : 'people'} ·{' '}
@@ -772,7 +799,7 @@ function ClaimListCard({
       ) : !admin && phase === 'failed' && BigInt(list.price) > 0n && (list.claimed ?? 0) > 0 ? (
         <p className={styles.muted}>Your payment has been returned.</p>
       ) : null}
-      {openedInSetup && phase === 'open' && left > 0 ? (
+      {openedInSetup && (phase === 'open' || phase === 'paused') && left > 0 ? (
         <p className={styles.muted}>
           Opened during setup: its {left.toLocaleString()} unclaimed {left === 1 ? 'token is' : 'tokens are'} founder
           supply, not yet in the token supply.

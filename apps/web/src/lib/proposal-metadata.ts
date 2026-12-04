@@ -163,20 +163,51 @@ function normalizeMetadata(value: Partial<ProposalMetadata> | null | undefined):
   };
 }
 
-export function encodeProposalMetadata(metadata: ProposalMetadataDraft) {
-  return JSON.stringify({
+/** Starts the proposer suffix the Governor checks (`governor::PROPOSER_SUFFIX_MARKER`). */
+export const PROPOSER_SUFFIX_MARKER = '#proposer=';
+
+/**
+ * Bytes of the `#proposer=<address>` suffix (`governor::PROPOSER_SUFFIX_LEN`): the marker and a
+ * 56-character account or contract address.
+ */
+export const PROPOSER_SUFFIX_BYTES = PROPOSER_SUFFIX_MARKER.length + 56;
+
+const PROPOSER_SUFFIX = /#proposer=([A-Z2-7]{56})$/;
+
+/**
+ * Splits a description as stored on chain into the metadata text and the proposer named by its
+ * `#proposer=` suffix, if it has one. Descriptions made before the suffix existed have none.
+ */
+export function splitProposerSuffix(value: string): { body: string; proposer: string | null } {
+  const match = value.match(PROPOSER_SUFFIX);
+  if (!match) return { body: value, proposer: null };
+  return { body: value.slice(0, value.length - match[0].length), proposer: match[1] };
+}
+
+/**
+ * The description as submitted: the metadata as JSON, then `#proposer=<address>` when a proposer is
+ * given. The Governor accepts a description with that suffix only from that proposer, so no one
+ * else can make the same proposal first (the proposal id does not include the proposer). The
+ * suffix is part of the description, so the description hash covers it.
+ */
+export function encodeProposalMetadata(metadata: ProposalMetadataDraft, proposer?: string) {
+  const json = JSON.stringify({
     title: normalizeTitle(metadata.title),
     description: normalizeDescription(metadata.description),
     url: normalizeUrl(metadata.url)
   });
+  return proposer ? `${json}${PROPOSER_SUFFIX_MARKER}${proposer}` : json;
 }
 
 /** The Governor rejects a proposal whose encoded description (title, text and link as JSON) exceeds this. */
 export const PROPOSAL_DESCRIPTION_MAX_BYTES = 4096;
 
-/** Bytes the proposal will use on-chain, counted on exactly what is submitted. */
+/**
+ * Bytes the proposal will use on-chain, counted on exactly what is submitted: the JSON and the
+ * proposer suffix, which is reserved whether or not a wallet is connected yet.
+ */
 export function proposalDescriptionBytes(metadata: ProposalMetadataDraft) {
-  return new TextEncoder().encode(encodeProposalMetadata(metadata)).length;
+  return new TextEncoder().encode(encodeProposalMetadata(metadata)).length + PROPOSER_SUFFIX_BYTES;
 }
 
 export function validateProposalMetadataDraft(metadata: ProposalMetadataDraft): ProposalMetadataValidation {
@@ -219,7 +250,8 @@ export function validateProposalMetadataDraft(metadata: ProposalMetadataDraft): 
   return { valid: true, message: '' };
 }
 
-export function decodeProposalMetadata(value: string): ProposalMetadata | null {
+export function decodeProposalMetadata(stored: string): ProposalMetadata | null {
+  const value = splitProposerSuffix(stored).body;
   try {
     const parsed = JSON.parse(value) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -236,7 +268,7 @@ export function parseProposalMetadata(value: string): ProposalMetadata {
   return (
     decodeProposalMetadata(value) ?? {
       title: 'No Title',
-      description: value,
+      description: splitProposerSuffix(value).body,
       url: ''
     }
   );

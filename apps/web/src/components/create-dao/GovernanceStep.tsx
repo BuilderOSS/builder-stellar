@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { Callout, Chip, ChoiceGroup, Disclosure, DurationInput, Input, OptionSelect } from '@/components/ui';
 import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-presets';
 import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
-import { MAX_NQG_ACTIVATION_DELAY } from '@/lib/nqg';
+import { formatDuration } from '@/lib/duration';
+import { MAX_NQG_ACTIVATION_DELAY, minNqgActivationDelay } from '@/lib/nqg';
 import { type ApprovedVoteSource, useApprovedVoteSources, useNqgAvailable, useNqgSource } from '@/lib/vote-source';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
@@ -178,7 +179,7 @@ export function GovernanceStep() {
             <CreationField
               id="quorumBps"
               label="Quorum: share of votes that must take part"
-              hint="For and Abstain votes count toward it."
+              hint="For and Abstain votes count toward it. At most 50%."
             >
               <PercentField
                 id="quorumBps"
@@ -264,6 +265,7 @@ function NqgSettings() {
   // Shown as soon as memberships are unlocked, not only once the section is checked.
   const problem = errors.nqgSource ?? (transfersLocked ? undefined : NQG_NEEDS_LOCK);
   const delay = governance.nqgActivationDelay;
+  const shortest = formatDuration(minNqgActivationDelay(governance), { style: 'long', maxUnits: 4 });
   return (
     <div className={styles.stack}>
       <div className={styles.stack}>
@@ -312,7 +314,7 @@ function NqgSettings() {
           }}
           invalid={Boolean(errors.nqgActivationDelay)}
           showSeconds={false}
-          helperText="Members can check each new round during this wait. Up to 30 days. A vote can change it later."
+          helperText={`Members can check each new round during this wait, and vote to drop it. At least ${shortest}: the wait before voting opens, the voting period, and the safety delay together, plus 1 day. Up to 30 days. A vote can change it later.`}
         />
         {errors.nqgActivationDelay ? (
           <p className={styles.error} id="nqgActivationDelay-error">

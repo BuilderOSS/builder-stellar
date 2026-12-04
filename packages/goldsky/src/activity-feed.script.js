@@ -140,7 +140,9 @@ function invoke(data) {
     // The Manager's own upgrade changes the factory and registry every DAO relies on: public.
     ManagerUpgraded: true,
     // A revoked implementation reaches the feed of every DAO running it (app.activity_feed).
-    ImplementationRevoked: true
+    ImplementationRevoked: true,
+    // A failed drive's ClaimMinter moved to new code: the code holding members' refunds changed.
+    ClaimsRecovered: true
   };
 
   var kindMap = {
@@ -149,6 +151,7 @@ function invoke(data) {
     MintWithMinter: 'token.mint',
     MintBatchWithMinter: 'token.batch_mint',
     MintAllowanceChanged: 'token.mint_allowance_changed',
+    MetadataHookFailed: 'token.metadata_hook_failed',
     ModuleRegistered: 'token.module_registered',
     ModuleUnregistered: 'token.module_unregistered',
     MetadataUpdated: 'token.metadata_updated',
@@ -207,6 +210,8 @@ function invoke(data) {
     AdminProposed: 'manager.admin_proposed',
     AdminChanged: 'manager.admin_changed',
     UpgradeApproved: 'manager.upgrade_approved',
+    UpgradeApprovalRevoked: 'manager.upgrade_approval_revoked',
+    ClaimsRecovered: 'manager.claims_recovered',
     ImplementationRevoked: 'manager.implementation_revoked',
     ImplementationRegistered: 'manager.implementation_registered',
     VoteSourceApproved: 'manager.vote_source_approved',
@@ -218,6 +223,7 @@ function invoke(data) {
     EpochActivated: 'nqg-votes.epoch_activated',
     EpochReinstated: 'nqg-votes.epoch_reinstated',
     EpochAbandoned: 'nqg-votes.epoch_abandoned',
+    EpochPruned: 'nqg-votes.epoch_pruned',
     SourceSet: 'nqg-votes.source_set',
     ActivationDelaySet: 'nqg-votes.activation_delay_set',
     CurrentImplementationsUpdated: 'manager.implementations_updated',
@@ -269,6 +275,7 @@ function invoke(data) {
     MintWithMinter: 'Token minted',
     MintBatchWithMinter: 'Tokens batch minted',
     MintAllowanceChanged: 'Mint allowance changed',
+    MetadataHookFailed: 'Artwork traits not set at mint',
     ModuleRegistered: 'Module added',
     ModuleUnregistered: 'Module removed',
     MetadataUpdated: 'Community renamed',
@@ -329,6 +336,8 @@ function invoke(data) {
     AdminProposed: 'Manager admin proposed',
     AdminChanged: 'Manager admin changed',
     UpgradeApproved: 'Upgrade approved',
+    UpgradeApprovalRevoked: 'Upgrade approval withdrawn',
+    ClaimsRecovered: 'Claim minter recovered',
     ImplementationRevoked: 'Implementation revoked',
     ImplementationRegistered: 'Implementation registered',
     VoteSourceApproved: 'Vote source approval changed',
@@ -339,6 +348,7 @@ function invoke(data) {
     EpochActivated: 'NQG scores now count',
     EpochReinstated: 'Earlier NQG scores count again',
     EpochAbandoned: 'NQG score copy dropped',
+    EpochPruned: 'NQG scores pruned',
     SourceSet: 'NQG contract changed',
     ActivationDelaySet: 'NQG wait changed',
     CurrentImplementationsUpdated: 'Implementations updated',
@@ -539,6 +549,8 @@ function invoke(data) {
     EpochActivated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' (NQG round ' + (pick(data, ['nqg_round']) || '?') + ') now counts'; },
     EpochReinstated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' counts again'; },
     EpochAbandoned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' dropped' + (pick(data, ['by_admin']) === 'true' ? ' by the tribe' : ' (it could no longer count)'); },
+    EpochPruned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ': ' + (pick(data, ['pruned']) || '0') + ' accounts without a membership removed'; },
+    MetadataHookFailed: function() { var n = pick(data, ['count']) || '1'; return 'Traits not set for ' + n + ' token' + (n === '1' ? '' : 's') + ' from #' + (pick(data, ['first_token_id']) || '?') + '; seed them from Manage → Artwork'; },
     SourceSet: function() { return 'Scores now come from NQG contract ' + (pick(data, ['source']) || '?'); },
     ActivationDelaySet: function() { return 'New NQG rounds now wait ' + (pick(data, ['activation_delay']) || '?') + ' seconds before they count'; },
     NqgVotesDeployed: function() { return 'NQG vote source ' + (pick(data, ['adapter']) || '?') + ' created, with scores from ' + (pick(data, ['source']) || '?'); },
@@ -546,6 +558,17 @@ function invoke(data) {
     VoteSourceApproved: function() {
       var name = pick(data, ['name']) || 'unknown';
       return (pick(data, ['approved']) === 'true' ? 'Vote source approved: ' : 'Vote source withdrawn: ') + name;
+    },
+    UpgradeApprovalRevoked: function() {
+      var from = pick(data, ['from_hash']);
+      var to = pick(data, ['to_hash']);
+      return 'Upgrade from code ' + (from ? String(from).slice(0, 8) : '?') + ' to ' + (to ? String(to).slice(0, 8) : '?') +
+        ' is no longer approved; approving it again restarts its notice';
+    },
+    ClaimsRecovered: function() {
+      var to = pick(data, ['to_hash']);
+      return 'Claim minter ' + (pick(data, ['claim_minter']) || '?') + ' moved to code ' + (to ? String(to).slice(0, 8) : '?') +
+        ' after its assurance drive failed, so members can take their refunds';
     },
     ImplementationRevoked: function() {
       var h = pick(data, ['wasm_hash']);

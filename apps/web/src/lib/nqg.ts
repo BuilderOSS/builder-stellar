@@ -4,14 +4,32 @@ import { contract } from '@stellar/stellar-sdk';
 /**
  * Neural Quorum Governance in the create flow (docs/designs/governance-adapter.md §4a): the Manager
  * deploys a tribe's own `nqg-votes` adapter at `create_dao`, reading scores from an NQG contract the
- * founder names. These match `common::NQG_DECIMALS` and `MAX_NQG_ACTIVATION_DELAY` in the contracts.
+ * founder names. These match `common::NQG_DECIMALS`, `MIN_NQG_ACTIVATION_DELAY` and
+ * `MAX_NQG_ACTIVATION_DELAY` in the contracts.
  */
 /** Decimal places of one NQG vote. 9 keeps four decimals of an 18-decimal score with plenty of room. */
 export const NQG_VOTE_DECIMALS = 9;
 /** The longest wait the adapter accepts between copying a round and counting it (30 days). */
 export const MAX_NQG_ACTIVATION_DELAY = 2_592_000;
-/** One day: long enough for members to check a new round before it counts. */
-export const DEFAULT_NQG_ACTIVATION_DELAY = 86_400;
+/** The shortest wait the adapter accepts (one day): long enough for members to check a new round. */
+export const MIN_NQG_ACTIVATION_DELAY = 86_400;
+/**
+ * The wait a draft saved before the NQG settings existed opens with. It is NQG-off there; switching
+ * NQG on asks for at least `minNqgActivationDelay` of the draft's timings.
+ */
+export const DEFAULT_NQG_ACTIVATION_DELAY = MIN_NQG_ACTIVATION_DELAY;
+
+/** The Governor timings the shortest NQG wait depends on, in seconds. */
+export type GovernorCycle = { votingDelay: number; votingPeriod: number; queueDelay: number };
+
+/**
+ * The shortest wait the Manager accepts at `create_dao` (`InvalidNqgConfig`, 7151): the wait before
+ * voting opens, the voting period and the safety delay together, plus one day. Members then have time
+ * to pass a proposal that drops a bad round before it counts.
+ */
+export function minNqgActivationDelay(cycle: GovernorCycle): number {
+  return cycle.votingDelay + cycle.votingPeriod + cycle.queueDelay + MIN_NQG_ACTIVATION_DELAY;
+}
 
 /** When a copied round starts to count, in words: "as soon as it is copied" or "1 day after it is copied". */
 export function nqgWaitPhrase(seconds: number, format: (seconds: number) => string): string {

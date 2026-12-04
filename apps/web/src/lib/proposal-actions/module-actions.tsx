@@ -148,10 +148,17 @@ export const registerModuleHandler: ActionHandler<RegisterModuleDraft> = {
     />
   ),
   getDefaultValues: () => ({ kind: 'marketplace', address: '', nonVoting: true }),
-  validate: (data) => {
+  validate: (data, context) => {
     if (!isModuleKind(data.kind)) return invalid('Choose a module.');
     if (!StrKey.isValidContract(data.address)) return invalid('Enter the module contract (C…).');
-    return typeof data.nonVoting === 'boolean' ? valid() : invalid('Say whether it holds memberships without votes.');
+    // The Token refuses the Treasury (TreasuryIsNotAModule) and an auction or market whose memberships
+    // would vote (InvalidKind).
+    if (context.config.treasuryContractId && data.address === context.config.treasuryContractId)
+      return invalid('The Treasury can’t be registered as a module.');
+    if (typeof data.nonVoting !== 'boolean') return invalid('Say whether it holds memberships without votes.');
+    if ((data.kind === 'auction' || data.kind === 'marketplace') && !data.nonVoting)
+      return invalid(`${MODULE_COPY[data.kind].noun} must hold memberships without votes.`);
+    return valid();
   },
   serialize: (data) => ({
     id: crypto.randomUUID(),

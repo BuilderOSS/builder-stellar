@@ -1,7 +1,7 @@
 'use client';
 
 import { Client as ManagerClient, type CurrentImplementations } from '@builder-stellar/manager-bindings';
-import { xdr } from '@stellar/stellar-sdk';
+import { Networks, xdr } from '@stellar/stellar-sdk';
 import { Server } from '@stellar/stellar-sdk/rpc';
 import { Buffer } from 'buffer';
 
@@ -68,11 +68,21 @@ export function currentChanges(
     .map(([slot, name]) => `${name} ${version(before?.[slot])} → ${version(after[slot])}`);
 }
 
-/** The notice must be at least one ledger; more than a year is almost certainly a typo. */
-export const MAX_UPGRADE_DELAY_LEDGERS = 365 * LEDGERS_PER_DAY;
-export function validateUpgradeDelay(ledgers: number) {
+/**
+ * The Manager's bounds on its upgrade notice (`common::upgrade::is_valid_delay`; `InvalidUpgradeDelay`,
+ * 7152): at most 30 days of ledgers everywhere (518,400), and at least 7 days (120,960) on the public
+ * network. Test networks allow no notice at all; the page still asks for at least one ledger.
+ */
+export const MAX_UPGRADE_DELAY_LEDGERS = 30 * LEDGERS_PER_DAY;
+export const MIN_PUBLIC_UPGRADE_DELAY_LEDGERS = 7 * LEDGERS_PER_DAY;
+/** Whether `config` is Stellar's public network, where the notice is at least 7 days. */
+export function isPublicNetwork(config: Pick<PlatformConfig, 'passphrase'>) {
+  return config.passphrase === Networks.PUBLIC;
+}
+export function validateUpgradeDelay(ledgers: number, { publicNetwork = false }: { publicNetwork?: boolean } = {}) {
   if (!Number.isInteger(ledgers) || ledgers < 1) return 'Enter a notice of at least a few seconds.';
-  if (ledgers > MAX_UPGRADE_DELAY_LEDGERS) return 'At most a year.';
+  if (ledgers > MAX_UPGRADE_DELAY_LEDGERS) return 'At most 30 days.';
+  if (publicNetwork && ledgers < MIN_PUBLIC_UPGRADE_DELAY_LEDGERS) return 'At least 7 days on the public network.';
   return null;
 }
 
@@ -117,6 +127,15 @@ export const platformActions = {
   approveUpgrade: async (config: PlatformConfig, admin: string, from: string, to: string) =>
     sendAndConfirm(
       await manager(config, admin).approve_upgrade({ from_hash: bytes(from), to_hash: bytes(to) }),
+      config.rpcUrl
+    ),
+  /**
+   * Withdraw an approved upgrade path (`revoke_upgrade`): tribes can no longer upgrade along it, and
+   * approving it again restarts its notice. Fails `UpgradeApprovalNotFound` (7153) if it isn't approved.
+   */
+  revokeUpgrade: async (config: PlatformConfig, admin: string, from: string, to: string) =>
+    sendAndConfirm(
+      await manager(config, admin).revoke_upgrade({ from_hash: bytes(from), to_hash: bytes(to) }),
       config.rpcUrl
     ),
   revoke: async (config: PlatformConfig, admin: string, row: RegistryImplementation) =>

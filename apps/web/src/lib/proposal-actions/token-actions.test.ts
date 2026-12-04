@@ -64,6 +64,11 @@ describe('set-token-metadata', () => {
     // The token JSON copies the name verbatim (InvalidName, 7207).
     expect(rename.validate({ ...draft, name: 'The "Club"' }, form).valid).toBe(false);
     expect(rename.validate({ ...draft, name: 'Back\\slash' }, form).valid).toBe(false);
+    // Safe text, as `common::is_safe_text`: no C1 control or text-direction character.
+    expect(rename.validate({ ...draft, name: 'Club\u0085' }, form).valid).toBe(false);
+    expect(rename.validate({ ...draft, name: 'abc\u202Ecba' }, form).valid).toBe(false);
+    expect(rename.validate({ ...draft, name: 'Iso\u2066late' }, form).valid).toBe(false);
+    expect(rename.validate({ ...draft, name: "Lantern's Café" }, form).valid).toBe(true);
   });
 
   it('is one resource per DAO, high risk, and reads as a rename', () => {

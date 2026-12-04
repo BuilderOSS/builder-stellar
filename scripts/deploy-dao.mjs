@@ -159,12 +159,17 @@ function validateDaoConfig(config) {
   if (!Number.isSafeInteger(config.nonce) || config.nonce < 0) err('nonce must be a non-negative integer');
   for (const key of ['name', 'symbol']) str(`token.${key}`, config.token?.[key]);
   if (config.token?.uri !== undefined) err('token.uri was removed: token_uri is built on chain from metadata.rendererBase');
-  if (/["\\\u0000-\u001f]/.test(config.token?.name ?? '')) err('token.name may not contain ", \\ or control characters');
+  for (const key of ['name', 'symbol']) {
+    if (/["\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(config.token?.[key] ?? ''))
+      err(`token.${key} may not contain ", \\, control characters or text-direction characters`);
+  }
   str('slug', config.slug);
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(config.slug) || config.slug.length < 4 || config.slug.length > 63) {
     err('slug must be 4-63 chars of lowercase letters, numbers and single hyphens');
   }
   str('metadata.rendererBase', config.metadata?.rendererBase);
+  if (typeof config.metadata?.rendererBase === 'string' && !/^https?:\/\//.test(config.metadata.rendererBase))
+    err('metadata.rendererBase must start with https:// or http:// (the Metadata contract refuses anything else, InvalidName 7313)');
   for (const key of ['projectUri', 'description', 'contractImage']) {
     if (config.metadata?.[key] !== undefined) err(`metadata.${key} was replaced by metadata.profile ({ description, links, image })`);
   }
@@ -267,6 +272,8 @@ function validateDaoConfig(config) {
 
   const properties = config.metadata?.artwork?.properties;
   str('metadata.artwork.ipfs.baseUri', config.metadata?.artwork?.ipfs?.baseUri);
+  if (typeof config.metadata?.artwork?.ipfs?.baseUri === 'string' && !config.metadata.artwork.ipfs.baseUri.startsWith('ipfs://'))
+    err('metadata.artwork.ipfs.baseUri must start with ipfs:// (InvalidName 7313)');
   str('metadata.artwork.ipfs.extension', config.metadata?.artwork?.ipfs?.extension);
   if (!Array.isArray(properties) || properties.length === 0 || properties.length > LIMITS.maxProperties) {
     err(`metadata.artwork.properties must contain 1..=${LIMITS.maxProperties} properties`);

@@ -251,12 +251,34 @@ describe('holder binding actions', () => {
     }));
     await prepareHolderAction('dao-a', actor, { action: 'delegate', tokenId: '0', destination });
     expect(mocks.delegate).toHaveBeenCalledTimes(1);
-    for (const other of [treasury, vault, Keypair.random().publicKey()])
+    for (const other of [treasury, vault])
       await expect(
         prepareHolderAction('dao-a', actor, { action: 'delegate', tokenId: '0', destination: other })
-      ).rejects.toThrow('only lets you delegate to members');
+      ).rejects.toThrow('can’t be delegated to the tribe Treasury');
+    await expect(
+      prepareHolderAction('dao-a', actor, {
+        action: 'delegate',
+        tokenId: '0',
+        destination: Keypair.random().publicKey()
+      })
+    ).rejects.toThrow('only lets you delegate to members');
     expect(mocks.delegate).toHaveBeenCalledTimes(1);
     await prepareHolderAction('dao-a', actor, { action: 'delegate', tokenId: '0', destination: owner });
     expect(mocks.delegate).toHaveBeenCalledTimes(2);
+  });
+  it('never delegates to DAO custody, even with members-only delegation off', async () => {
+    for (const other of [treasury, vault])
+      await expect(
+        prepareHolderAction('dao-a', actor, { action: 'delegate', tokenId: '0', destination: other })
+      ).rejects.toThrow('can’t be delegated to the tribe Treasury');
+    expect(mocks.delegate).not.toHaveBeenCalled();
+    // Anyone else, token or not, is fine while the switch is off.
+    mocks.balance.mockResolvedValue({ simulationData: {}, result: 0 });
+    await prepareHolderAction('dao-a', actor, {
+      action: 'delegate',
+      tokenId: '0',
+      destination: Keypair.random().publicKey()
+    });
+    expect(mocks.delegate).toHaveBeenCalledTimes(1);
   });
 });

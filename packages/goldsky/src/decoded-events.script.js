@@ -120,6 +120,8 @@ function invoke(data) {
     ManagerInitialized: ['admin'], ImplementationRegistered: ['wasm_hash'], UpgradeApproved: ['from_hash', 'to_hash'],
     ImplementationRevoked: ['wasm_hash'], DaoCreated: ['token_address', 'deployer', 'launch_admin'], FactoryPaused: [], FactoryUnpaused: [],
     DaoLaunched: ['token_address'], CurrentImplementationsUpdated: [], ManagerUpgraded: ['from_hash', 'to_hash'],
+    // An approved upgrade path withdrawn (revoke_upgrade), and a failed drive's ClaimMinter recovered.
+    UpgradeApprovalRevoked: ['from_hash', 'to_hash'], ClaimsRecovered: ['token_address'],
     // Membership models: a module deployed into a pending DAO, an assurance drive opened (its
     // slug reserved) and a failed drive's slug released.
     ModuleCreated: ['token_address', 'kind'], AssuranceOpened: ['token_address'], SlugReleased: ['token_address', 'slug'],
@@ -129,7 +131,7 @@ function invoke(data) {
     NqgVotesDeployed: ['token_address'], CurrentNqgVotesUpdated: [],
     // NQG vote adapter (contracts/nqg-votes): one per NQG tribe, copying NQG rounds in epochs.
     EpochOpened: ['epoch'], EpochStaged: ['epoch'], EpochActivated: ['epoch'], EpochReinstated: ['epoch'],
-    EpochAbandoned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
+    EpochAbandoned: ['epoch'], EpochPruned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
     // AdminChanged is emitted by the Manager (its own admin handover) and, with the same shape,
     // by every DAO module at launch (contracts/common/src/admin.rs: launch admin -> Treasury).
     AdminProposed: ['current_admin', 'proposed_admin'], AdminProposalCancelled: ['current_admin', 'cancelled_admin'], AdminChanged: ['old_admin', 'new_admin'],
@@ -148,7 +150,7 @@ function invoke(data) {
     Upgraded: ['from_hash', 'to_hash'], Migrated: [],
     // Token (custom + OpenZeppelin non-fungible/votes)
     // MetadataUpdated (token 0.2.0+): rename; all data, no topics.
-    TokenInitialized: ['admin'], MetadataUpdated: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
+    TokenInitialized: ['admin'], MetadataUpdated: [], MetadataHookFailed: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
     Mint: ['to'], Transfer: ['from', 'to'], Approve: ['approver', 'token_id'], ApproveForAll: ['owner'],
     DelegateChanged: ['delegator'], DelegateVotesChanged: ['delegate'],
     // Membership switches (docs/designs/locked-tokens.md): all data, no topics.
@@ -263,8 +265,8 @@ function invoke(data) {
     // AdminChanged, UpgradeDelayChanged) cannot be resolved by name at all.
     function roleForEvent(name) {
       var canonical = toCanonical(name);
-      if (/^(MintBatchWithMinter|MetadataUpdated|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
-      if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
+      if (/^(MintBatchWithMinter|MetadataUpdated|MetadataHookFailed|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
+      if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|UpgradeApprovalRevoked|ClaimsRecovered|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
       if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
       if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
       if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';

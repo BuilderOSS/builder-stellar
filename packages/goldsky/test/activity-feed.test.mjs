@@ -382,6 +382,8 @@ const newEventCases = [
   ['ClaimMinterLaunched', 'claims', 'claims.launched', 'Claim minter launched', 'admin'],
   ['AdminChanged', 'claims', 'claims.admin_changed', 'Claim minter admin handed to the Treasury', 'admin'],
   ['AssuranceOpened', 'manager', 'manager.assurance_opened', 'Assurance drive opened', 'public'],
+  ['ClaimsRecovered', 'manager', 'manager.claims_recovered', 'Claim minter recovered', 'public'],
+  ['UpgradeApprovalRevoked', 'manager', 'manager.upgrade_approval_revoked', 'Upgrade approval withdrawn', 'admin'],
   ['DaoTransfer', 'token', 'token.dao_transfer', 'Membership moved by the DAO', 'public'],
   ['ListingCancelled', 'marketplace', 'marketplace.listing_cancelled', 'Listing cancelled', 'public'],
   ['ListingExpired', 'marketplace', 'marketplace.listing_expired', 'Listing expired', 'public'],

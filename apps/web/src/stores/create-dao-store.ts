@@ -11,7 +11,7 @@ import {
   type DraftConfiguration,
   OPEN_MEMBERSHIP
 } from '@/lib/create-dao-schema';
-import { DEFAULT_NQG_ACTIVATION_DELAY } from '@/lib/nqg';
+import { minNqgActivationDelay } from '@/lib/nqg';
 import { siteHref, withSiteOrigin } from '@/lib/site';
 
 export const DEFAULT_DAO_IMAGE_URL = siteHref('/images/dao-logo.png');
@@ -55,6 +55,7 @@ export type LocalDaoDraft = {
 };
 export function defaultConfiguration(network: CreationNetwork = configuredCreationNetwork()): DraftConfiguration {
   const paymentAsset = creationAssets(network).find((a) => a.code === 'XLM')?.contractId ?? '';
+  const timings = { votingDelay: 86400, votingPeriod: 259200, queueDelay: 3600 };
   return {
     basicInfo: {
       tokenName: '',
@@ -70,16 +71,15 @@ export function defaultConfiguration(network: CreationNetwork = configuredCreati
     claims: { enabled: false },
     tokenSettings: { ...OPEN_MEMBERSHIP },
     governance: {
-      votingDelay: 86400,
-      votingPeriod: 259200,
-      queueDelay: 3600,
+      ...timings,
       quorumBps: 1000,
       proposalThreshold: 1,
       voteSource: '',
       voteSourceDecimals: 0,
       nqgEnabled: false,
       nqgSource: '',
-      nqgActivationDelay: DEFAULT_NQG_ACTIVATION_DELAY
+      // The shortest wait the Manager accepts with these timings: their sum plus one day.
+      nqgActivationDelay: minNqgActivationDelay(timings)
     }
   };
 }

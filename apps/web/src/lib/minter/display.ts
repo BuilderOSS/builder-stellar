@@ -2,7 +2,7 @@ import type { NetworkName } from '@/config/networks';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
 
 import { MAX_CLAIM_PER_CALL } from './limits';
-import type { ClaimListView } from './types';
+import type { ClaimListView, ClaimState } from './types';
 
 /** The asset's code ("XLM"), or null for an asset this deployment does not list. */
 export function claimAssetCode(network: NetworkName, asset: string) {
@@ -37,12 +37,23 @@ export function nextClaimCount(list: ClaimListView) {
   return Number(next);
 }
 
-export type ListPhase = 'open' | 'expired' | 'failed' | 'full';
+export type ListPhase = 'open' | 'paused' | 'expired' | 'failed' | 'full';
 
-export function listPhase(list: ClaimListView, now = Math.floor(Date.now() / 1000)): ListPhase {
+/**
+ * Whether lists without assurance terms are paused: during a launch drive (in setup, with the
+ * Treasury already the admin) only the drive takes claims, and the ClaimMinter refuses the rest
+ * (`ListsFrozen`) until the tribe launches.
+ */
+export function freeListsPaused(state: Pick<ClaimState, 'live' | 'admin'>, treasury: string) {
+  return !state.live && state.admin === treasury;
+}
+
+/** Where a list stands; `paused` only when `listsPaused` (see `freeListsPaused`) and it is not the drive. */
+export function listPhase(list: ClaimListView, now = Math.floor(Date.now() / 1000), listsPaused = false): ListPhase {
   if (list.assurance?.state === 'failed') return 'failed';
   if (now >= list.expiresAt) return 'expired';
   if (list.minted >= list.total) return 'full';
+  if (listsPaused && !list.assurance) return 'paused';
   return 'open';
 }
 
@@ -73,25 +84,36 @@ const tokens = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'to
 /**
  * Founder supply in words: tokens left on the free claim lists opened in Setup. They are not in
  * the token's supply until claimed, and a list stays claimable after launch until it closes, up to
- * the claims module's mint allowance. Null when there are none.
+ * the claims module's mint allowance. During a launch drive the lists are paused until launch.
+ * Null when there are none.
  */
 export function founderSupplyText({
   unclaimed,
   lists,
   allowance,
-  live
+  live,
+  paused = false
 }: {
   unclaimed: number;
   lists: number;
   /** The claims module's remaining mint allowance (4294967295 is unlimited); null for none. */
   allowance: number | null;
   live: boolean;
+  /** A launch drive is running, so the lists take no claims until launch (`freeListsPaused`). */
+  paused?: boolean;
 }): { title: string; description: string } | null {
   if (unclaimed <= 0) return null;
-  const cap = allowance === null ? 0 : allowance >= UNLIMITED_ALLOWANCE ? unclaimed : Math.min(unclaimed, allowance);
   const where = `${lists === 1 ? 'a claim list' : `${lists.toLocaleString()} claim lists`} opened during setup`;
+  const unclaimedText = `${tokens(unclaimed)} on ${where} ${unclaimed === 1 ? 'is' : 'are'} not claimed yet, so ${unclaimed === 1 ? 'it is' : 'they are'} not in the token supply.`;
+  // During a drive the allowance left is the drive's, and none of it can go to these lists.
+  if (paused)
+    return {
+      title: 'Founder supply: paused until launch',
+      description: `${unclaimedText} The launch drive pauses ${lists === 1 ? 'that list' : 'those lists'}: people on ${lists === 1 ? 'it' : 'them'} can claim once the tribe launches, until ${lists === 1 ? 'it closes' : 'each list closes'}, within the mint allowance the tribe then gives the claims module.`
+    };
+  const cap = allowance === null ? 0 : allowance >= UNLIMITED_ALLOWANCE ? unclaimed : Math.min(unclaimed, allowance);
   const parts = [
-    `${tokens(unclaimed)} on ${where} ${unclaimed === 1 ? 'is' : 'are'} not claimed yet, so ${unclaimed === 1 ? 'it is' : 'they are'} not in the token supply.`,
+    unclaimedText,
     `People on ${lists === 1 ? 'that list' : 'those lists'} can still claim them until ${lists === 1 ? 'it closes' : 'each list closes'}.`
   ];
   if (cap === 0)
@@ -103,7 +125,7 @@ export function founderSupplyText({
   parts.push(
     live
       ? 'A proposal can close a list early to stop this.'
-      : `They stay claimable after launch, until ${lists === 1 ? 'the list closes' : 'each list closes'}.`
+      : `They stay claimable after launch, until ${lists === 1 ? 'the list closes' : 'each list closes'}. A launch drive pauses them until the tribe launches, so claim any you are owed before opening one.`
   );
   return {
     title: cap === 0 ? 'Founder supply on setup lists' : `Founder supply: ${tokens(cap)} can still be minted`,
