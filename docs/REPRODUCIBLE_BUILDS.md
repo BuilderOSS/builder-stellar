@@ -153,7 +153,7 @@ gh attestation verify token.wasm --repo BuilderOSS/builder-stellar \
 
 ## The deployed code (release 0.5.0)
 
-The contracts tribes.build and dev.tribes.build run were built before this pin, natively on macOS on
+The contracts tribes.build runs, and dev.tribes.build ran until release 0.6.0, were built before this pin, natively on macOS on
 Apple silicon with rustc 1.95.0 and stellar-cli 28.0.0; their metadata records both. They reproduce on
 that platform. With this checkout:
 
@@ -165,8 +165,8 @@ cargo test -p dao-e2e release_0_5_0 -- --include-ignored
 `release_build_matches_production_and_dev` compares all eight builds with the deployed hashes.
 `releases/hashes.json` records the canonical container build of the same source, which no network
 runs. Do not register those hashes under the 0.5.0 version labels: the registry would then hold two
-hashes for one version. The next contract release, with new version numbers, is the first to deploy
-container-built code.
+hashes for one version. Release 0.6.0 was the first to deploy container-built code; dev.tribes.build
+moved to it on 4 December 2026 ([`deploys/dev-release-0.6.0/`](../deploys/dev-release-0.6.0)).
 
 ## Verification record
 
@@ -175,9 +175,9 @@ container-built code.
 | 25 November 2026 | macOS 26 on Apple silicon, Docker 28.1.1 (`linux/amd64` under emulation) | Container build of the same contracts twice, from `8cf1ac5` and from `f3adbc0` | Identical, all eight contracts |
 | 25 November 2026 | same | Fresh clone, local tag on `bea1fbe`, build image removed, `node scripts/verify-wasm.mjs <tag>` | All eight match `releases/hashes.json`, in 2 min 55 s |
 | 25 November 2026 | same | Native build, `release_0_5_0 --include-ignored` | All eight match the deployed hashes |
+| 4 December 2026 | GitHub's `ubuntu-latest` runner, the Contract release build workflow | Tag `contracts-0.6.0` rebuilt in the container and natively | Both match `releases/hashes.json` ([release record](plans/release-dev-contracts-0.6.0.md#release-record-2026-12-04)) |
 
-Not yet done: a rebuild on a second machine. The release workflow's native job on GitHub's runner is
-the second environment; record its result here when the first tag runs it.
+Not yet done: a rebuild on a second person's machine. Record its result here when someone runs it.
 
 ## Change the toolchain
 

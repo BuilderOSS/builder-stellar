@@ -21,7 +21,7 @@ A suggested reading order:
 2. [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md), for roles, the admin model, the lifecycle, voting supply, the execution path, upgrades and migrations, and error codes. It also states design trade-offs outside its known limitations, for example in the membership switches, quick-buy pools, assurance launch, and slugs sections.
 3. [STATE_MACHINES.md](STATE_MACHINES.md), then [INVARIANTS.md](INVARIANTS.md).
 4. [KNOWN_ISSUES.md](KNOWN_ISSUES.md), before writing findings.
-5. The design documents for the areas you go deeper into: [membership models](../designs/membership-models.md) (allowances, the module registry, the ClaimMinter, assurance drives, and pools), [locked tokens](../designs/locked-tokens.md) (the membership switches), and the [governance adapter](../designs/governance-adapter.md) (other vote sources). Each crate's README describes its interface.
+5. The design documents for the areas you go deeper into: [membership models](../designs/membership-models.md) (allowances, the module registry, the ClaimMinter, assurance drives, and pools), [locked tokens](../designs/locked-tokens.md) (the membership switches), the [governance adapter](../designs/governance-adapter.md) (other vote sources), [NQG compatibility](../designs/nqg-compatibility.md) (the NQG vote adapter), and [private sales](../designs/private-sales.md) (sale gates). Each crate's README describes its interface.
 
 The Rust source is authoritative. Where any document here disagrees with the code, the code is right and the document has a bug worth reporting.
 
@@ -51,15 +51,15 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## Status
 
-The pages were checked against `dev` at `f51d301`, which includes pull requests 118 to 130: the proposal lifetime and the storage-layout gate, the custody and payment-asset checks, the Manager's recovery notice and launch code checks, the ClaimMinter's threshold check and hashing vectors, the sign-in and session changes, the response headers and rate limits, the read-model role rule, and the reproducible build. Every placeholder marker from earlier versions is resolved. Pull requests 133 and 134 then added tests to [INVARIANTS.md](INVARIANTS.md) and updated [THREAT_MODEL.md](THREAT_MODEL.md). What the package still needs comes from the freeze itself:
+The pages in this folder describe the contracts at tag `contracts-0.6.1`: the [audit 0.6.0 fixes](#audit-060-fixes), merged in pull request 168 and released as contracts 0.6.1. `releases/hashes.json` publishes that release's hashes. This is the package's one status line; the other pages link here. What the package still needs comes from the freeze itself:
 
-- `SCOPE.md` regenerated from the frozen tag. Until new hashes are published, `releases/hashes.json` predates the contract changes, and `SCOPE.md` says so;
+- `SCOPE.md` regenerated from the frozen tag;
 - the published hashes and the release workflow's result for the frozen tag;
 - test and coverage results for the frozen commit ([`docs/COVERAGE.md`](../COVERAGE.md) records an earlier run, of the release 0.5.0 source).
 
 ## Audit 0.6.0 fixes
 
-An internal security review of tag `contracts-0.6.0` (audit 0.6.0) found no Critical or High issue, five Medium findings, and a set of Low and informational ones. Branch `fix/audit-0.6.0` fixes most of them in the code; the rest are accepted behaviours, now documented in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). The review report itself is internal. The pages in this folder, [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md), and the storage and upgrade runbooks describe the code after these fixes.
+An internal security review of tag `contracts-0.6.0` (audit 0.6.0) found no Critical or High issue, five Medium findings, and a set of Low and informational ones. Contracts 0.6.1 fixes most of them in the code; the rest are accepted behaviours, now documented in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). The review report itself is internal. The pages in this folder, [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md), and the storage and upgrade runbooks describe the code after these fixes.
 
 | Area | Fixed in the code | Documented as accepted |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ An internal security review of tag `contracts-0.6.0` (audit 0.6.0) found no Crit
 | Metadata and ClaimMinter | META-2 and META-3 (safe text and URL schemes) | META-1 ([KI-01](KNOWN_ISSUES.md#ki-01-metadata-seed-grinding)), MINT-4 ([KI-17](KNOWN_ISSUES.md#ki-17-archival-assumptions)) |
 | Storage and rent | S-01 (NQG checkpoints one entry each), S-02 (`MetadataHookFailed`), S-03 and S-04 (`Owner` TTLs), S-05 (listing cap; the sweep skips dead listings and lists) | S-06 ([KI-28](KNOWN_ISSUES.md#ki-28-an-outbidder-can-pay-rent-on-a-parked-refund)) |
 
-The fixes also make INV-02 and INV-12 hold as stated, and add INV-39 to INV-44 ([INVARIANTS.md](INVARIANTS.md)). A Governor on this release skips the Treasury check until the Treasury is upgraded ([KI-30](KNOWN_ISSUES.md#ki-30-older-treasuries-skip-the-governors-action-check)). `SCOPE.md` is generated, so it describes the fixes only once it is regenerated from the frozen commit.
+The fixes also make INV-02 and INV-12 hold as stated, and add INV-39 to INV-44 ([INVARIANTS.md](INVARIANTS.md)). A Governor on this release skips the Treasury check until the Treasury is upgraded ([KI-30](KNOWN_ISSUES.md#ki-30-older-treasuries-skip-the-governors-action-check)). `SCOPE.md` is generated (`node scripts/audit-scope.mjs`) and names the commit it describes.
 
 ## OpenZeppelin
 

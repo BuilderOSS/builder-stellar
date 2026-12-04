@@ -2,7 +2,7 @@
 
 These are behaviours of the contracts and the read model that the project has accepted and documented. They are listed so that an auditor can see them before reporting them as new. Each entry restates an item from "Known limitations" in [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md#known-limitations), with the code it concerns. Where `SECURITY_MODEL.md` documents closely related accepted behaviour in another section, the entry adds it under **Also documented**, with a link to that section. Where this page and `SECURITY_MODEL.md` differ, `SECURITY_MODEL.md` is the reference and this page needs updating.
 
-This page reflects the fixes for the internal audit of tag `contracts-0.6.0` (audit 0.6.0) on branch `fix/audit-0.6.0`. Entries KI-22 to KI-30 record behaviours that audit found and the project accepted. IDs are stable, so a new entry takes the next number. An entry is not a claim that the behaviour is safe for every DAO: several depend on how a DAO configures itself, and say what voters, holders, or front ends should check.
+This page reflects the fixes, released in contracts 0.6.1, for the internal audit of tag `contracts-0.6.0` (audit 0.6.0); see the package [status](README.md#status). Entries KI-22 to KI-30 record behaviours that audit found and the project accepted. IDs are stable, so a new entry takes the next number. An entry is not a claim that the behaviour is safe for every DAO: several depend on how a DAO configures itself, and say what voters, holders, or front ends should check.
 
 | ID | Issue | Area |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ This page reflects the fixes for the internal audit of tag `contracts-0.6.0` (au
 | [KI-04](#ki-04-unclaimed-setup-lists) | Unclaimed Setup lists | ClaimMinter |
 | [KI-05](#ki-05-treasury-held-tokens-never-vote) | Treasury-held tokens never vote | Token |
 | [KI-06](#ki-06-no-veto-once-a-proposal-is-queued) | No veto once a proposal is queued | Governor |
-| [KI-07](#ki-07-opaque-upgrade-hashes-and-authorization-trees) | Opaque upgrade hashes and authorization trees | Treasury, upgrades |
+| [KI-07](#ki-07-opaque-upgrade-hashes-and-authorisation-trees) | Opaque upgrade hashes and authorisation trees | Treasury, upgrades |
 | [KI-08](#ki-08-proposal-ids-do-not-include-the-proposer) | Proposal ids do not include the proposer | Governor |
 | [KI-09](#ki-09-slug-front-running-at-launch) | Slug front-running at launch | Manager |
 | [KI-10](#ki-10-payment-assets-must-be-plain-stellar-asset-contracts) | Payment assets must be plain Stellar Asset Contracts | Auction, Marketplace, ClaimMinter |
@@ -36,6 +36,7 @@ This page reflects the fixes for the internal audit of tag `contracts-0.6.0` (au
 | [KI-28](#ki-28-an-outbidder-can-pay-rent-on-a-parked-refund) | An outbidder can pay rent on a parked refund | Auction |
 | [KI-29](#ki-29-the-mock-vote-adapter-is-kept-off-mainnet-by-practice-only) | The mock vote adapter is kept off mainnet by practice only | Manager, vote-adapter-mock |
 | [KI-30](#ki-30-older-treasuries-skip-the-governors-action-check) | Older Treasuries skip the Governor's action check | Governor, Treasury |
+| [KI-31](#ki-31-sale-gates-guard-the-daos-own-sales-not-the-token) | Sale gates guard the DAO's own sales, not the Token | Auction, Marketplace |
 
 ## KI-01: Metadata seed grinding
 
@@ -81,9 +82,9 @@ Only For and Abstain votes count toward quorum, so an abstainer helps a proposal
 
 **Code.** [`governor/src/contract.rs`](../../contracts/governor/src/contract.rs) `cancel` and the state computation. See [the proposal state machine](STATE_MACHINES.md#proposal).
 
-## KI-07: Opaque upgrade hashes and authorization trees
+## KI-07: Opaque upgrade hashes and authorisation trees
 
-**Behaviour.** The chain checks that an upgrade's target hash is registered and approved, not what the code does. Voters must check that `to_hash` is the published build of a release tag, and must read any `authorize` trees a proposal carries, because each tree authorizes exactly the call it describes.
+**Behaviour.** The chain checks that an upgrade's target hash is registered and approved, not what the code does. Voters must check that `to_hash` is the published build of a release tag, and must read any `authorize` trees a proposal carries, because each tree authorises exactly the call it describes.
 
 **Guidance.** Run `node scripts/verify-wasm.mjs <tag>`; see [Reproducible contract builds](../REPRODUCIBLE_BUILDS.md).
 
@@ -148,7 +149,7 @@ The admin is a single address with a two-step handover and no timelock. `Pending
 
 ## KI-13: Issuer-controlled payment assets
 
-**Behaviour.** A pool, claim list, or escrow priced in an asset whose issuer can freeze, claw back, or deauthorize holders can be frozen or drained by that issuer, including the escrow that refunds depend on.
+**Behaviour.** A pool, claim list, or escrow priced in an asset whose issuer can freeze, claw back, or deauthorise holders can be frozen or drained by that issuer, including the escrow that refunds depend on.
 
 **Guidance.** DAOs should price in plain assets ([KI-10](#ki-10-payment-assets-must-be-plain-stellar-asset-contracts)).
 
@@ -257,7 +258,7 @@ Every change needs a passed proposal once the DAO is Live, so members see it bef
 Two limits remain:
 
 - The timing check runs only at `create_dao`. A later change of the Governor's timings, or of the delay, is not checked against the other. A DAO that changes either should keep the delay longer than the whole cycle plus a day.
-- `reinstate_epoch` of the previous epoch restores it for later proposals only. A proposal created while a bad epoch was active keeps that epoch's weights until it closes, and only its proposer can cancel it ([KI-06](#ki-06-no-veto-once-a-proposal-is-queued)).
+- `reinstate_epoch` of the previous epoch restores it for later proposals only. A proposal created while a bad epoch was active keeps that epoch's weights until it closes; its proposer can cancel it only while nobody has voted on it ([KI-06](#ki-06-no-veto-once-a-proposal-is-queued), [KI-08](#ki-08-proposal-ids-do-not-include-the-proposer)).
 
 **Code.** [`nqg-votes/src/contract.rs`](../../contracts/nqg-votes/src/contract.rs) `activate`, `reinstate_epoch`, `set_source`, and `set_activation_delay`; [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) the NQG checks in `create_dao`, and `require_nqg_drive_time` in `open_assurance`.
 
@@ -265,7 +266,7 @@ Two limits remain:
 
 **Behaviour.** The NQG adapter gives power only to holders of the membership token, and checks that in two places:
 
-- When an epoch is staged, only holders get power, and the epoch's total (the quorum denominator) counts only them. Staging checks each batch separately. A transfer agent can move a token under the lock between batches, so one token could give power to two accounts. `prune(epoch, accounts)` removes accounts that no longer hold a token, and lowers the total, during the activation delay. Keepers must run it; nothing does it automatically.
+- When an epoch is staged, only holders get power, and the epoch's total (the quorum denominator) counts only them. Staging checks each batch separately. A transfer agent can move a token under the lock between batches, so one token could give power to two accounts. `prune(epoch, accounts)` removes accounts that no longer hold a token, and lowers the total, during the activation delay. Keepers must run it (`node scripts/nqg-keeper.mjs sync` does, during the activation delay); the contract does not.
 - When votes are read, an account that holds no membership token now reads 0 at any ledger, so a member removed during a vote cannot vote on it. The total is not re-gated at read time: a removed member's power stays in the total, and so in quorum, until the next epoch.
 
 The transfer lock stops transfers between holders, not new memberships. An account that gains a membership in a primary sale just before a sync gets its score. The Token's sale gates are the control for that.
@@ -289,3 +290,9 @@ The transfer lock stops transfers between holders, not new memberships. An accou
 **Behaviour.** `propose` calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` (the order of `authorize` actions, each authorisation tree, the self-call allowlist and argument shapes, no `consume`). A proposal the Treasury would always refuse is then refused at `propose`, with the Treasury's own error. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check. Such a proposal can then pass the vote and fail at every `execute` until it expires, as before. Upgrading the Treasury before the Governor closes this ([Contract upgrades](../CONTRACT_UPGRADES.md)).
 
 **Code.** [`governor/src/contract.rs`](../../contracts/governor/src/contract.rs) `check_treasury_rules`; [`treasury/src/contract.rs`](../../contracts/treasury/src/contract.rs) `check_actions` and `for_each_action`.
+
+## KI-31: Sale gates guard the DAO's own sales, not the Token
+
+**Behaviour.** A sale gate on the Auction or the Marketplace (`Open`, `Holders`, or an `Allowlist`; see [private sales](../designs/private-sales.md)) decides who may bid and buy there. It does not restrict the Token: on a DAO whose transfers are unlocked, an admitted member can still transfer a token to anyone, so a private DAO locks transfers. An allowlist root is not bound to a contract or a network, like a claim root ([KI-21](#ki-21-claim-list-hashing)), and the published list is public. The gate is checked only on the way in (`create_bid`, `buy`, `buy_from_pool`), so a gate change never blocks a refund, settlement, cancellation, expiry, or sweep, and a leading bidder keeps their place ([INV-45](INVARIANTS.md#inv-45-a-sale-gate-is-checked-only-on-entry)). A Treasury purchase (`treasury-buy-listing`) carries the Treasury's own proof, found when the purchase is prepared; the web app refuses to prepare one the resale gate would refuse. Making the Marketplace a transfer agent lets it move a locked token into escrow on the seller's own signature, only behind a resale gate.
+
+**Code.** [`common/src/gate.rs`](../../contracts/common/src/gate.rs) `SaleGate`; [`auction/src/contract.rs`](../../contracts/auction/src/contract.rs) `set_gate` and `create_bid`; [`marketplace/src/contract.rs`](../../contracts/marketplace/src/contract.rs) `set_resale_gate`, `set_pool_gate`, `open_pool`, `buy`, `buy_from_pool`, and `list`.
