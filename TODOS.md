@@ -187,7 +187,6 @@
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain
 
-
 ## App server
 
 ### A shared store for upload budget, rate limits, replay, and session revocation
