@@ -125,10 +125,14 @@ Rehearse it first with phase 6 of the 0.6.1 dev plan, which creates an NQG tribe
 2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
    and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
    `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
-   Founders are minted at creation, before the first copy.
+   Founders are minted at creation, before the first copy. Then run `admin_checklist` with the same
+   arguments.
 3. Bring in the scores **(approval)**: `node scripts/nqg-keeper.mjs sync --adapter <addresses.voteAdapter>
-   --source testnet-admin`. They count after the activation delay (87,300 seconds, about a day).
+   --source testnet-admin --no-wait` opens and stages the round. The keeper stages only members scored in
+   NQG's current round, so without step 1 the epoch is empty and launch fails (7915). Run `sync` again
+   after the activation delay (87,300 seconds, about a day) to make it count.
 4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
+   Phase 6 of the 0.6.1 dev plan ran these steps on `release-061-nqg`, with the same NQG source.
 5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
    `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, and add walkthrough W21 like W18 to
    W20. One pull request into `dev`, then the next release promotion.
