@@ -4,10 +4,10 @@
 use soroban_sdk::contracterror;
 
 /// Error-code blocks, one per crate. Every project error code lives in
-/// `7000..=7999`, outside every OpenZeppelin `stellar-contracts` range
-/// (0-414, 1000-1001, 1300-1302, 1400-1403, 1500-1502, 2000-2203, 3000-3603,
-/// 4000-4104, 5000-5023, 6000-6001), so a code identifies its crate without
-/// knowing which contract raised it. Each crate numbers its errors from
+/// `7000..=7999`, outside every OpenZeppelin `stellar-contracts` `v0.8.0` range
+/// (100-412, 1000-1001, 1300-1302, 1400-1403, 1500-1502, 2000-2203, 3000-3606,
+/// 4000-4006, 4100-4104, 4200-4223, 5000-5006, 6000-6001), so a code identifies
+/// its crate without knowing which contract raised it. Each crate numbers its errors from
 /// `block + 1`. The e2e suite asserts every enum stays inside its block.
 pub mod codes {
     /// `common` (`CommonError`).
@@ -20,7 +20,8 @@ pub mod codes {
     pub const METADATA: u32 = 7300;
     /// `auction`.
     pub const AUCTION: u32 = 7400;
-    /// `governor` (its own errors; OpenZeppelin's keep their 5000s codes).
+    /// `governor` (its own errors; OpenZeppelin's keep their codes, 4200-4223
+    /// since `v0.8.0` and 5000-5023 before it).
     pub const GOVERNOR: u32 = 7500;
     /// `treasury`.
     pub const TREASURY: u32 = 7600;

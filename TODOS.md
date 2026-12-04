@@ -198,22 +198,6 @@
 - Give dev its own Pinata key and gateway ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md#pinata-keys)).
 - Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
 
-## Build and dependencies
-
-### Move to OpenZeppelin `v0.8.0` with soroban-sdk 28
-
-**What:** Replace the `fbfde38` pin of OpenZeppelin `stellar-contracts` with the `v0.8.0` release, together with the soroban-sdk 28 upgrade it requires.
-
-**Why:** `fbfde38` is an untagged commit. `v0.8.0` contains it and is a tagged, audited release (`docs/OPENZEPPELIN_PIN.md`).
-
-**Context:**
-- `v0.8.0` renames `Base::sequential_mint` (the Token's mint call) and renumbers the Governor error codes from 5000–5023 to 4200–4223; the Governor tests, the governor bindings, and the error ranges in `contracts/common/src/error.rs` follow.
-- Every contract hash changes, so it ships as a contract release with new `releases/hashes.json` (`docs/REPRODUCIBLE_BUILDS.md`). The same release can take the Rust dependency updates held back for that reason (`docs/DEPENDENCIES.md`).
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
-
 ## Completed
 
 ### Recreate the showcase tribes after a testnet reset (2026-12-04)
@@ -235,6 +219,10 @@ Proposals are encoded synchronously against the current bindings, and re-encoded
 ### Custom-domain origins from the site registry, at build (2026-12-04)
 
 Codegen (`scripts/generate-site-registry.mjs`) derives the origins sites add from `sites/*/site.json` and writes them to `apps/web/src/config/site-origins.generated.mjs`: each custom domain's own origin (from its host; hosts on `tribes.build` add nothing), and the new optional `connectOrigins` and `imageOrigins` fields, checked as plain https origins with at most one leading `*.`. The page policy adds them to `connect-src` and `img-src` (`lib/content-security-policy.ts`), and `next.config.mjs` adds them to `images.remotePatterns`. `pnpm sites:walletconnect-origins` prints the origins to add to the WalletConnect project's allowlist. Every site today is on `*.showcase.tribes.build`, so the lists are empty and the policy is unchanged. How to add a custom domain is in `docs/WHITE_LABEL_SITES.md`; the image-host decision and the WalletConnect dashboard step stay open.
+
+### OpenZeppelin `v0.8.0` with soroban-sdk 28 (2026-12-04)
+
+The contracts build on OpenZeppelin `stellar-contracts` `v0.8.0` (tagged and audited) and soroban-sdk 28.0.0, as contract release 0.7.0 (`docs/OPENZEPPELIN_PIN.md`). The Token mints with the renamed `Base::mint`; the Governor library's error codes are 4200–4223, and the web and the error reference show the same message for the old 5000s codes. `contracts/e2e/src/release_0_7_0.rs` upgrades the 0.6.1 code both networks run. Releasing it waits on the audit decision in `docs/plans/release-dev-contracts-0.7.0.md`.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

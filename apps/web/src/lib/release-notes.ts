@@ -7,6 +7,8 @@ import type { UpgradeModule } from '@/lib/admin-module-versions';
  */
 export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>>> = {
   governor: {
+    '0.7.0':
+      'Built on a newer, audited release of the shared governance library and the Stellar SDK. The shared library’s error codes move from the 5000s to the 4200s; the app shows the same messages for both. Proposals, votes and settings stay as they are, and a proposal made before the upgrade can still be voted on, queued and run.',
     '0.6.1':
       'A proposal is refused when it is made if the treasury could never run one of its actions, once the treasury is on 0.6.1 too. A proposer can no longer cancel a proposal after anyone has voted on it. The app ends each proposal’s description with its proposer’s address, and a proposal whose description names someone else is refused, so nobody can submit the same proposal first. The treasury can’t propose or vote. Quorum is at most 50%: a tribe with a higher quorum keeps it, but a proposal that changes quorum must set 50% or less. Votes are kept for the whole voting period. Proposals, votes and settings stay as they are.',
     '0.6.0':
@@ -17,12 +19,15 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
       'Members can comment on proposals, for discussion and updates. Comments are public and permanent, and anyone can post one. Vote reasons are now capped at about 1,350 words. Proposals and votes stay as they are.'
   },
   treasury: {
+    '0.7.0': 'Maintenance: built with a newer Stellar SDK. Funds and assets stay as they are.',
     '0.6.1':
       'The treasury can tell the governor, when a proposal is made, whether it could run each of the proposal’s actions, so a proposal it could never run is refused before anyone votes. Funds and assets stay as they are.',
     '0.6.0':
       'A proposal can’t include an action that marks another proposal as run. If a later release changes how the treasury stores its data, it runs only upgrade proposals until that change is complete. Funds and assets stay as they are.'
   },
   auction: {
+    '0.7.0':
+      'Maintenance: built with a newer, audited release of the shared library and the Stellar SDK. The current auction and its bids carry over.',
     '0.6.1':
       'Late bids extend the auction every time, with no cap on the number of extensions, so the last bid always leaves time to respond. The late-bid window is at least 1 minute: a tribe with a shorter one keeps it, but a proposal that changes it must set at least 1 minute. A winner the tribe has since added as a module still receives the token. The current auction and its bids carry over.',
     '0.6.0':
@@ -31,6 +36,7 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
       'Bidders can add a short comment to a bid, shown with it on the auction page. The current auction and its bids carry over.'
   },
   marketplace: {
+    '0.7.0': 'Maintenance: built with a newer Stellar SDK. Listings and sales stay as they are.',
     '0.6.1':
       'A new listing lasts at most 180 days. Listings made before the upgrade keep their end date. A seller the tribe has since added as a module still receives their token back. Listings and sales stay as they are.',
     '0.6.0':
@@ -39,6 +45,8 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
       'Anyone can comment on a listing. A resale token keeps its comments across listings. Listings and sales stay as they are.'
   },
   metadata: {
+    '0.7.0':
+      'Maintenance: built with a newer Stellar SDK. Artwork, the profile and every token image stay as they are.',
     '0.6.1':
       'Artwork text must be valid text, with no hidden characters that change the direction of text. The renderer address must start with http:// or https://, and the artwork folder with ipfs://. Artwork, the profile and every token image stay as they are.',
     '0.6.0':
@@ -46,6 +54,8 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
     '0.5.0': 'Maintenance only. Artwork, the profile and every token image stay exactly as they are.'
   },
   token: {
+    '0.7.0':
+      'Built on a newer, audited release of the shared token library and the Stellar SDK. Minting, transfers and votes work as before. Tokens, votes and owners stay as they are.',
     '0.6.1':
       'The tribe’s modules can’t be added or removed while a launch drive is open. Nobody can delegate votes to the treasury, or to a module that holds memberships without voting, and the treasury can’t be added as a module. A new name or symbol must be valid text, with no hidden characters that change the direction of text. A token can move from one module to another, so a winner or seller the tribe has added as a module still receives it. Tokens, votes and owners stay as they are.',
     '0.6.0':
@@ -54,6 +64,7 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
       'Renaming the tribe (name or symbol) now appears everywhere in the app. Nothing else changes: tokens, votes and owners stay as they are.'
   },
   claims: {
+    '0.7.0': 'Maintenance: built with a newer Stellar SDK. Lists and claims stay as they are.',
     '0.6.1':
       'A launch drive’s payments can no longer be moved by a platform upgrade while the drive is open or has met its goal. The claims contract checks for itself that the drive failed, and that 7 days have passed for refunds, before its code can be replaced. Free claim lists are paused while a drive is open, so they can’t use the drive’s tokens. Lists and claims stay as they are.',
     '0.6.0':
