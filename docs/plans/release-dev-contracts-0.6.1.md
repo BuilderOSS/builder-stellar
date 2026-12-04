@@ -79,7 +79,7 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 1. Manager 0.6.1, first run: uploads, registers, approves and announces, and prints the ledger the notice
    ends (720 ledgers, the 0.6.0 Manager's notice):
-   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
+   `LEGACY_MANAGER_VERSION=0.6.0 DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
 2. After the notice, the second run (the same command) upgrades the Manager. This PR merges into `dev`
    before or after; it adds only release notes, docs and the rehearsal. Tribe creation keeps working throughout.
 3. Each module from its 0.6.0 hash, and again from its 0.4.0 hash: every dev tribe still runs 0.4.0
