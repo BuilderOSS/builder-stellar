@@ -208,8 +208,8 @@ export function LaunchCard({
   const slug = readiness?.pending?.slug;
 
   const change = (patch: Partial<typeof choice>) => {
-    useLocalPreferencesStore.getState().setLaunch(key, { ...choice, ...patch });
     try {
+      useLocalPreferencesStore.getState().setLaunch(key, { ...choice, ...patch });
       assertPreferencesSaved();
       setError('');
     } catch (e) {
