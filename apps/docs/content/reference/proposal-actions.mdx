@@ -3,13 +3,15 @@ A proposal is a list of actions. If it passes and is executed, its actions run i
 ## Who can do what
 
 - **Propose.** Any wallet with at least the tribe's votes needed to propose (the proposal threshold). Votes are counted at the ledger before the proposal is made, and delegated votes count.
-- **Vote.** Any wallet that had votes when the proposal was made. See [Vote](/guides/proposals/vote).
+- **Vote.** Any wallet that had votes when the proposal was made. See [Vote](/guides/proposals/vote). The treasury can neither propose nor vote, even with votes delegated to it.
 - **Queue and execute.** Any wallet, once the proposal is eligible. The wallet that submits pays the network fee. See [Queue and execute](/guides/proposals/queue-and-execute).
-- **Cancel.** Only the person who made the proposal, before voting ends. See [Cancel a proposal](/guides/proposals/cancel).
+- **Cancel.** Only the person who made the proposal, before voting ends and before anyone has voted. See [Cancel a proposal](/guides/proposals/cancel).
 
 ## What happens on chain
 
 After launch, the tribe's Treasury is the admin of every tribe contract. When a proposal runs, the Treasury makes each action's contract call itself, in order, in one transaction. No person signs those calls.
+
+The Governor checks the actions with the Treasury when the proposal is made, and refuses a proposal the Treasury could never run: an `authorize` action that is repeated, left at the end, or followed by a call on the Treasury itself; an authorization tree that is malformed, deeper than 4 levels, or larger than 16 calls; a call on the Treasury other than `upgrade` or `migrate` with the right arguments; or a call to the Governor's `consume`.
 
 If any action fails, the whole proposal reverts and nothing changes. The proposal stays queued, and any wallet can try again until it expires, 14 days after its safety delay ends. A proposal holds at most 20 actions.
 
@@ -47,11 +49,11 @@ Some actions are prepared on their own page, such as Manage → Tribe profile or
 | Change a transfer agent | Lets a module move memberships while they are locked, or stops it. | Advanced. The module must be registered. |
 | Open a claim list | Opens a list of people who can claim tokens, with an optional price and an end date. | Prepared in Manage → Claim lists. Raise the claims module's mint allowance first, or every claim fails. See [Make a claim list](/guides/claims/create). |
 | Close a claim list | Stops claims on one of the tribe's open claim lists. Tokens already claimed stay with their holders. The rest can no longer be minted from that list. | Choose the list in the composer, or choose **Close in proposal** on its card in Manage → Claim lists. Offered only when the tribe's claims module has `close_list`. A module on an earlier release must be upgraded first in Manage → Contract upgrades. The action fails if the list has already ended when the proposal runs. See [Close a list early](/guides/claims/create#close-a-list-early). |
-| Add artwork layers | Adds artwork layers and items that new tokens are drawn from. | Prepared in Manage → Artwork. At most 16 layers and 30 items in one action. |
-| Change the artwork renderer | Changes where token images are drawn from. Existing token images can change too. | Prepared in Manage → Artwork. |
+| Add artwork layers | Adds artwork layers and items that new tokens are drawn from. | Prepared in Manage → Artwork. At most 16 layers and 30 items in one action. Layer and item names are at most 64 bytes, without quotation marks, backslashes, control characters, or text-direction characters. |
+| Change the artwork renderer | Changes where token images are drawn from. Existing token images can change too. | Prepared in Manage → Artwork. The address starts with `https://` (or `http://` for a local test network) and is at most 256 bytes. |
 | Seed traits for a token | Gives artwork traits to a token minted before the artwork was added. | Prepared in Manage → Artwork. |
 | Add a module | Creates a new auction, market, or claims module for the tribe. | Prepared in Manage → Membership. A tribe has at most one module of each kind. |
-| Register a module | Adds an existing contract to the tribe as a module. | Prepared in Manage → Membership. Any deployed contract can be registered, a member's contract wallet included. See [Modules](/concepts/modules#modules-from-outside-tribe-builder). |
+| Register a module | Adds an existing contract to the tribe as a module. | Prepared in Manage → Membership. Any deployed contract can be registered, a member's contract wallet included, but not the treasury. An auction or market must be registered as a module that holds memberships without votes. See [Modules](/concepts/modules#modules-from-outside-tribe-builder). |
 | Remove a module | Removes a module from the tribe. | Prepared in Manage → Membership. An auction or market must hold no memberships first, so add its clean-up steps before it. See [Modules](/concepts/modules#removing-a-module). |
 
 ## Voting rules
@@ -62,7 +64,7 @@ Some actions are prepared on their own page, such as Manage → Tribe profile or
 | Change how long voting stays open | Sets how long members have to vote (voting period). | 5 minutes to 30 days |
 | Change the safety delay | Sets how long a passed proposal waits after it's queued before it can run (queue delay). | 5 minutes to 30 days |
 | Change the votes needed to propose | Sets how many votes someone needs to make a proposal (proposal threshold). | At least 1 vote |
-| Change the quorum | Sets the share of all votes that must be For or Abstain for a proposal to pass. | 0.01% to 100% |
+| Change the quorum | Sets the share of all votes that must be For or Abstain for a proposal to pass. | 0.01% to 50% |
 
 The wait before voting, the voting period, and the quorum are fixed when each proposal is made. The safety delay in force when a proposal is queued is the one it waits for. See [Manage: governance](/guides/manage/governance).
 
@@ -76,7 +78,7 @@ Auction settings change only while auctions are paused. Put "Pause auctions" fir
 | Resume auctions | Starts auctions again, with any new settings. | Auctions must be paused. |
 | Change the starting price | Sets the lowest opening bid (reserve price). | At least 1,000 stroops (0.0001 XLM) |
 | Change how long each auction runs | Sets the auction duration. | 5 minutes to 30 days |
-| Change how much time a late bid adds | Sets how much a bid near the end extends the auction (time buffer). | 1 second to 1 day |
+| Change how much time a late bid adds | Sets how much a bid near the end extends the auction (time buffer). | 1 minute to 1 day |
 | Change the minimum bid increase | Sets how much higher each new bid must be than the last. | 1% to 100% |
 | Change the auction payment asset | Changes the asset bids are paid in. | Advanced. Not possible after the first bid. |
 | Cancel the current auction | Refunds the top bid and sends the token to the Treasury. | Auctions must be paused first. |
@@ -103,7 +105,7 @@ See [Marketplace pools](/guides/marketplace/pools) and [Manage: marketplace](/gu
 
 | Action | What it does | Notes |
 |---|---|---|
-| Rename the tribe | Changes the tribe's name and token symbol. | No quotes, backslashes, or control characters. |
+| Rename the tribe | Changes the tribe's name and token symbol. | No quotes, backslashes, control characters, or text-direction characters. |
 | Change the tribe link | Changes the tribe's link on tribes.build. | Prepared in Manage → Tribe profile. Propose it on its own: if another tribe takes the link first, the whole proposal fails. |
 | Update the tribe profile | Replaces the description, links, and image people see. | Prepared in Manage → Tribe profile. If another profile update runs first, this one fails, and you propose again. |
 

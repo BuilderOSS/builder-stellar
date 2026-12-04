@@ -39,10 +39,10 @@ The Platform page is the operator's view of Tribe Builder itself: the shared sto
 
 - **Register an implementation.** Upload the code first with the deploy scripts. Registering records it in the registry. It doesn't change what is latest or what new tribes get.
 - **Use for new tribes.** Sets the versions new tribes and new modules are deployed from. Existing tribes don't change.
-- **Approve an upgrade path.** Tribes can upgrade from one version to another only along approved paths, and only by their own vote.
-- **Revoke.** This can't be undone. New tribes can't be deployed from that version, tribes can't upgrade to it, and a tribe in setup that runs it can't launch until it upgrades. Tribes already running it keep working.
+- **Approve an upgrade path.** Tribes can upgrade from one version to another only along approved paths, and only by their own vote. Choosing a path that is already approved offers **Withdraw approval**: tribes can no longer upgrade along it, and approving it again starts its notice over.
+- **Revoke.** This can't be undone. New tribes can't be deployed from that version, tribes can't upgrade to it, and a tribe in setup that runs it can't launch until it upgrades. A tribe in a launch drive can't upgrade, so it can't launch, and its drive ends with members taking their payments back. Check for open drives before you revoke a version they run. Tribes already running it keep working.
 - **Pause new tribes.** New tribes and modules can't be created, launched, or renamed until you resume. Existing tribes keep working.
-- **Upgrade notice.** How long a Tribe Builder upgrade waits after it is approved. A longer notice applies at once. A shorter notice applies only after the current notice has passed.
+- **Upgrade notice.** How long a Tribe Builder upgrade waits after it is approved. A longer notice applies at once. A shorter notice applies only after the current notice has passed. The notice is at most 30 days, and at least 7 days on the public network.
 
 ## What happens on chain
 

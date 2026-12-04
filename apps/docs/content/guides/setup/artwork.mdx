@@ -33,7 +33,7 @@ Every membership token has an image built from layers, such as a background, a b
 
    <Shot id="setup/artwork/05" alt="The launch checklist with Add your artwork marked done, showing 5 layers and their trait count" />
 
-The limits for an uploaded folder are: up to 16 layers and 1,000 images in total; PNG, JPEG, or WebP, in one format throughout; each image square, from 64 to 4,000 pixels on each side, and up to 2 MB; and up to 100 MB for the whole folder.
+The limits for an uploaded folder are: up to 16 layers and 1,000 images in total; PNG, JPEG, or WebP, in one format throughout; each image square, from 64 to 4,000 pixels on each side, and up to 2 MB; and up to 100 MB for the whole folder. Each layer name and image name (the file name without its extension) is at most 64 bytes, and has no quotation marks, backslashes, control characters, or text-direction characters, because the contract copies the names into each token's description.
 
 ## What happens on chain
 
@@ -42,7 +42,7 @@ The limits for an uploaded folder are: up to 16 layers and 1,000 images in total
 
   Each **Sign artwork batch** is one transaction to the tribe's artwork and profile contract (Metadata). The first batch creates every layer with its first image. Later batches add the remaining images, up to 30 per transaction. Each transaction has a Stellar network fee, which your wallet shows before you sign. The contract records the IPFS address of the collection and the name of each layer and image, so anyone can read them.
 
-  When a token is minted, the contract picks one image from each layer for it. The selection is pseudo-random: it is not designed to resist someone who tries to influence it.
+  When a token is minted, the contract picks one image from each layer for it. The selection is pseudo-random: it is not designed to resist someone who tries to influence it. For example, a person who mints a token through their own contract can cancel the whole transaction, payment included, when they do not like the traits, and try again for the cost of a network fee.
 
   During setup, the launch admin adds artwork directly. After launch, the artwork contract's admin is the [Treasury](/reference/glossary#treasury), so new layers are added only by a proposal. The **Artwork** page then shows **Add new layers by vote**.
 </Disclosure>
@@ -51,6 +51,7 @@ The limits for an uploaded folder are: up to 16 layers and 1,000 images in total
 
 - **"Use collection/layer/item.png directories"**. The folder you chose must hold layer subfolders, and each subfolder must hold images only. Choose the collection folder itself, not a layer folder or a folder above it.
 - **"Each artwork file must be a PNG, JPG, or WebP under 2 MB"**. Resize or convert the file, then choose the folder again.
+- **"Layer and item names use at most 64 bytes."** Rename the folder or file: shorten it, and remove quotation marks, backslashes, and any control or text-direction characters. Then choose the folder again.
 - **"Uploads need a funded Stellar account."** The upload service accepts files only from a wallet whose account exists on the network, which means it holds at least the minimum balance. Add funds to the account, sign in again if asked, then upload again.
 - **"Too many uploads from this account."** Each account can upload a limited number of files in a few minutes. Wait, then try again.
 - **A batch was signed, but the page did not see it confirm.** The button changes to **Check saved artwork transaction**. Select it before anything else. It checks the saved transaction and does not sign a new one.

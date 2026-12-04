@@ -322,9 +322,11 @@ all use the same registration, allowance, and upgrade path.
     **only that DAO's ClaimMinter**, **only while the drive has failed**, and **only to a Manager-approved
     `claims` hash**. The gate is the Manager-side failure rule (`ledger_timestamp > PendingDao.deadline &&
     !token.is_live()`), never ClaimMinter's own `assurance_state`, because the state machine may be the broken
-    code. It calls ClaimMinter's Manager-only `recovery_upgrade(from, to)`, which checks only the
-    Manager's authorisation and that it is still in Setup (it must never run on a Live module); it doesn't consult
-    its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
+    code. It calls ClaimMinter's Manager-only `recovery_upgrade(from, to)`, which checks the Manager's
+    authorisation, that it is still in Setup (it must never run on a Live module), and, from its own stored
+    deadline and the Token's lifecycle, that the drive has failed and that its deadline is more than seven days
+    past (`RecoveryTooEarly`), so new Manager code alone can't replace the code under an open or `Met` drive
+    (audit 0.6.0, MED-1); it doesn't consult its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
     change the drive's outcome. It can change who receives the escrow, since the new code holds it, so the
     target must also be the hash announced as latest for `ClaimMinter`, and the Manager's upgrade notice must
     have passed since the approval, the announcement, and the deadline (never less than seven days after the
@@ -577,7 +579,7 @@ Choices made while building. Each refines the design without changing what it gu
 - **ClaimMinter releases its own escrow in `launch` (R4).** The Manager launches the Token first and then every module, so the ClaimMinter's `launch` sees a Live Token and moves the assurance escrow to the Treasury in the same transaction. `release` stays public.
 - **No `ManagerRequired` error.** Soroban can't tell a contract who invoked it, so a launch admin's direct `open_list` with a price or assurance terms fails the Manager's `require_auth` (an authorisation error) instead of a named code.
 - **Claim records are holder class.** `Claim(list, claimer)` belongs to the claimer; their next claim or refund restores it (automatic since protocol 23). `renewal_keys` lists the DAO-owned `List(id)` entries and the escrow balance. Read the renewal Success Criterion as "lists and escrow balances".
-- **No contract re-entry in recovery.** `recover_claims` → ClaimMinter → `manager.is_upgrade_approved` would re-enter the Manager, which Soroban forbids. So the Manager checks the approval and passes the target version, and `recovery_upgrade` applies it (`common::upgrade::apply_checked_by_manager`). The gate is unchanged: Manager authorisation, Setup only, an approved hash (and, on the Manager's side, the latest-only rule and the notice).
+- **No contract re-entry in recovery.** `recover_claims` → ClaimMinter → `manager.is_upgrade_approved` would re-enter the Manager, which Soroban forbids. So the Manager checks the approval and passes the target version, and `recovery_upgrade` applies it (`common::upgrade::apply_checked_by_manager`). The gate: Manager authorisation, Setup only, an approved hash (and, on the Manager's side, the latest-only rule and the notice), plus the ClaimMinter's own check that the drive failed more than seven days ago.
 - **Storage shapes.** A `#[contracttype]` field can't hold `Option<struct>`, so a `ClaimList` stores its assurance terms flattened (a threshold of 0 means none). The Manager keeps a drive under its own `Assurance(token)` key rather than inside `PendingDao`, and drops it at launch.
 - **`open_assurance` takes `AssuranceListParams`** without an asset: the list is priced in the `claims_payment_asset` recorded at creation.
 - **`DaoLaunched.registry`** is the launch-time module list (`Vec<ModuleEntry>`). `modules` keeps the `DaoAddresses`, whose module fields are now optional, so optional modules changed no shape.

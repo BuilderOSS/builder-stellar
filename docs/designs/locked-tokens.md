@@ -24,7 +24,7 @@ Locking transfers alone leaves a gap: voting power also moves by delegation, and
 ## Premises (agreed 2026-10-13)
 
 1. Three independent on/off Token settings chosen at creation: `transfers_locked`, `members_only_delegation`, and `dao_recovery` (D1, D3, D6: "lets keep it only three on/off switches. we dont need `nobody can delegate` option").
-2. With `members_only_delegation` on, a holder may delegate only to themselves or to an address that holds at least one token and votes (not the Treasury, not a non-voting module) at the moment of delegating.
+2. With `members_only_delegation` on, a holder may delegate only to themselves or to an address that holds at least one token and votes at the moment of delegating. Whatever the switch, nobody can delegate to the Treasury or a non-voting module (`DelegateNotMember`, audit 0.6.0).
 3. No per-delegate proxy cap. Concentration stays visible: votes are public, and the web shows how many delegations each delegate carries.
 4. Defaults: all three off, so existing DAOs behave exactly as today.
 5. Every switch can be flipped by proposal in either direction (D2/D3). The proposal's own voting period is the notice; there is no extra delay (owner: "Voting is already a long process that everyone agrees upon, why additional delay"). Before launch the launch admin may still change them: a creation mistake should not need a new DAO, and an assurance drive's early handoff freezes them like every other Setup setting.

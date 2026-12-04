@@ -2,7 +2,7 @@
 
 This page covers the parts of Tribe Builder that sit between people and the contracts: the web app's server routes (`apps/web`), the Goldsky pipeline (`packages/goldsky`), and the PostgreSQL read model (`db/`). The contracts have their own security model in [`docs/SECURITY_MODEL.md`](../SECURITY_MODEL.md); this tier is out of scope for the contracts audit ([SCOPE.md](SCOPE.md)) and is the subject of a separate, smaller review.
 
-It was checked against `dev` at `f51d301`, which includes pull requests 118 to 130. Where this page and the application sections of `SECURITY_MODEL.md` differ, `SECURITY_MODEL.md` is the reference.
+It was checked against `dev` at `f51d301`, which includes pull requests 118 to 130. The fixes for the internal audit of tag `contracts-0.6.0` (audit 0.6.0, branch `fix/audit-0.6.0`) change the contracts, not this tier's trust boundaries; their summary is in [README.md](README.md#audit-060-fixes), and the behaviours accepted from that audit are KI-22 to KI-30 in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). The tier now also indexes the new contract events (`UpgradeApprovalRevoked`, `ClaimsRecovered`, `MetadataHookFailed`, `EpochPruned`) and adds the `#proposer=` suffix to every proposal description it creates. Where this page and the application sections of `SECURITY_MODEL.md` differ, `SECURITY_MODEL.md` is the reference.
 
 ## The rule this tier is built on
 

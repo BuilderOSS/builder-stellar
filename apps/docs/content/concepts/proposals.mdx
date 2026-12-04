@@ -13,7 +13,11 @@ Before you submit it, a proposal is a local draft. It is saved in your browser o
 
 ## Who can propose
 
-You need at least the tribe's proposal threshold in votes. Manage → Voting rules shows it as "Votes needed to propose". Your votes are counted at the ledger just before you submit, so a token or delegation you receive in the same moment doesn't count. Proposals open only after the tribe launches.
+You need at least the tribe's proposal threshold in votes. Manage → Voting rules shows it as "Votes needed to propose". Your votes are counted at the ledger just before you submit, so a token or delegation you receive in the same moment doesn't count. Proposals open only after the tribe launches. The treasury can't propose or vote, even if members delegate votes to it.
+
+The app ends each proposal's description with your address (`#proposer=` and your address). The Governor accepts a description ending this way only from that address, so nobody else can submit your proposal before you and then withdraw it.
+
+When you submit, the Governor also asks the Treasury to check the actions. A proposal the Treasury could never run, such as one with a malformed authorization, is refused straight away instead of after the vote.
 
 ## The lifecycle
 
@@ -27,7 +31,7 @@ The app shows each state in plain words. The contract's own name for the state i
 
 A proposal can also end in two other ways:
 
-- **Cancelled** (Canceled). The proposer withdrew it. This is possible only while it is in Voting soon or Voting.
+- **Cancelled** (Canceled). The proposer withdrew it. This is possible only while it is in Voting soon or Voting, and only before anyone has voted on it.
 - **Expired**. It passed but nobody queued it within 14 days of voting closing, or it was queued but nobody executed it within 14 days of the safety delay ending.
 
 ## How a proposal passes
@@ -37,7 +41,7 @@ When voting closes, a proposal passes only if both of these are true:
 - **Quorum is reached.** For and Abstain votes together reach the tribe's [quorum](/reference/glossary#quorum).
 - **For is more than Against.** A tie does not pass.
 
-Quorum is a share of all votes, from 0.01% to 100%, set in the tribe's voting rules. The number of votes it needs is fixed when the proposal is created, from the votes that exist at that moment. Later mints, transfers, or rule changes don't change it. Tokens held by the treasury, the auction, or the market carry no votes, so they never count towards quorum.
+Quorum is a share of all votes, from 0.01% to 50%, set in the tribe's voting rules. The number of votes it needs is fixed when the proposal is created, from the votes that exist at that moment. Later mints, transfers, or rule changes don't change it. Tokens held by the treasury, the auction, or the market carry no votes, so they never count towards quorum.
 
 ### In practice
 

@@ -12,11 +12,11 @@ Each tribe chooses these at creation. After launch they change only by a proposa
 | Voting stays open for (voting period) | 5 minutes | 30 days |
 | Safety delay (queue delay) | 5 minutes | 30 days |
 | Votes needed to propose (proposal threshold) | 1 vote | The tribe's voting supply |
-| Quorum | 0.01% (1 basis point) | 100% (10,000 basis points) |
+| Quorum | 0.01% (1 basis point) | 50% (5,000 basis points) |
 
-Quorum counts For and Abstain votes, as a share of all votes that exist when the proposal is made. The required number of votes rounds up.
+Quorum counts For and Abstain votes, as a share of all votes that exist when the proposal is made. The required number of votes rounds up. The 50% cap keeps members who never vote from blocking every proposal; a tribe that set a higher quorum before this limit keeps it until it changes it.
 
-Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_DELAY`) and `contracts/governor/src/storage.rs`.
+Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_DELAY`, `MAX_QUORUM_BPS`) and `contracts/governor/src/storage.rs`.
 
 ## Proposals
 
@@ -28,7 +28,8 @@ Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_D
 | Time to queue a passed proposal | 14 days after voting ends, then it expires |
 | Time to execute a queued proposal | 14 days after its safety delay ends, then it expires |
 | When voting power is counted | At the ledger before the proposal is made |
-| Who can cancel | Only the person who made it, before voting ends |
+| Who can cancel | Only the person who made it, before voting ends and before anyone has voted |
+| Proposer tag | The app ends each description with `#proposer=` and your 56-character address (66 bytes, counted in the 4,096). The Governor then accepts the proposal only from that address |
 | Minting in one proposal | Limited by event data. For example, one 43-token action with up to two other actions, two actions of 21 tokens, ten single mints, or five mints among 20 actions |
 
 Pending, active, and defeated proposals don't expire. The longest a proposal can take from start to finish is 118 days: a 30-day wait before voting, 30 days of voting, 14 days to queue, a 30-day safety delay, and 14 days to execute.
@@ -42,15 +43,14 @@ Source: `contracts/governor/src/storage.rs` (`MAX_PROPOSAL_ACTIONS`, `PROPOSAL_E
 | Setting | Minimum | Maximum |
 |---|---|---|
 | Each auction runs for (duration) | 5 minutes | 30 days |
-| A late bid adds (time buffer) | 1 second | 1 day |
+| A late bid adds (time buffer) | 1 minute | 1 day |
 | Starting price (reserve price) | 1,000 stroops (0.0001 XLM) | No maximum |
 | Minimum bid increase | 1% | 100% |
-| Times late bids can extend one auction | | 10 |
 | Bid comment | | 1,024 bytes |
 
-New tribes start with a minimum bid increase of 10%. Auction settings change only while auctions are paused, and the payment asset can't change after the first bid.
+New tribes start with a minimum bid increase of 10%. Late bids can extend an auction any number of times: a bid with less than the time buffer left moves the end to one time buffer after it. Auction settings change only while auctions are paused. A change reaches the running auction too: the reserve from its next first bid, the increase and time buffer from its next bid, and the duration from the next auction. The payment asset can't change after the first bid. A pause stops bidding but not the clock: an auction keeps its end time while paused.
 
-Source: `contracts/common/src/lib.rs` (`MIN_AUCTION_DURATION`, `MAX_AUCTION_DURATION`, `MAX_AUCTION_TIME_BUFFER`, `MIN_RESERVE_PRICE`), `contracts/auction/src/storage.rs` (`MAX_BID_INCREMENT_PERCENT`, `MAX_AUCTION_EXTENSIONS`), and `contracts/manager/src/contract.rs` (`MIN_BID_INCREMENT_PERCENT`).
+Source: `contracts/common/src/lib.rs` (`MIN_AUCTION_DURATION`, `MAX_AUCTION_DURATION`, `MIN_AUCTION_TIME_BUFFER`, `MAX_AUCTION_TIME_BUFFER`, `MIN_RESERVE_PRICE`), `contracts/auction/src/storage.rs` (`MAX_BID_INCREMENT_PERCENT`), and `contracts/manager/src/contract.rs` (`MIN_BID_INCREMENT_PERCENT`).
 
 ## Market
 
@@ -58,12 +58,13 @@ Source: `contracts/common/src/lib.rs` (`MIN_AUCTION_DURATION`, `MAX_AUCTION_DURA
 |---|---|
 | Resale fee | 0% to 25% (2,500 basis points) |
 | Listing comment | At most 1,024 bytes |
+| Listing length | At most 180 days |
 | Quick-buy pools open at once | At most 8 |
 | Tokens one restock adds to a pool | At most 42 |
 | Tokens one sweep returns to the Treasury | At most 25 |
 | Payment assets | XLM or USDC |
 
-Source: `contracts/common/src/lib.rs` (`MAX_FEE_BPS`, `MAX_RESTOCK`, `MAX_COMMENT_LENGTH`) and `contracts/marketplace/src/storage.rs` (`MAX_OPEN_POOLS`, `MAX_SWEEP`).
+Source: `contracts/common/src/lib.rs` (`MAX_FEE_BPS`, `MAX_RESTOCK`, `MAX_COMMENT_LENGTH`) and `contracts/marketplace/src/storage.rs` (`MAX_OPEN_POOLS`, `MAX_SWEEP`, `MAX_LISTING_DURATION`).
 
 ## Minting and claims
 
@@ -76,14 +77,32 @@ One transaction can publish only a limited amount of event data, so minting happ
 | Tokens one claim mints | At most 43 |
 | Assurance drive deadline | At most 90 days away |
 | Claim list address | An `ipfs://` link of at most 256 characters |
+| Claim list root | Not all zeros |
+| Free claim lists during a launch drive | Paused until launch; claim them before opening a drive |
+| Replacing a failed drive's claims code | Not before 7 days after the drive's deadline |
 
-Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`), `contracts/manager/src/contract.rs` (`MAX_ASSURANCE_WINDOW`), and `contracts/minter/src/contract.rs`.
+Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`), `contracts/manager/src/contract.rs` (`MAX_ASSURANCE_WINDOW`), and `contracts/minter/src/contract.rs` (`MIN_RECOVERY_REFUND_WINDOW`).
+
+## NQG scores
+
+These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/vote-sources).
+
+| Limit | Value |
+|---|---|
+| Wait before new scores count (activation delay) | 1 day to 30 days. At creation it must also be at least the voting delay, voting period, and safety delay together, plus 1 day |
+| Accounts copied in one step | At most 40 |
+| Accounts without a membership removed in one step (prune) | At most 40 |
+| Accounts whose scores one renewal step extends | At most 80 |
+
+A member's score counts only while they hold a membership. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again.
+
+Source: `contracts/common/src/lib.rs` (`MIN_NQG_ACTIVATION_DELAY`, `MAX_NQG_ACTIVATION_DELAY`), `contracts/nqg-votes/src/contract.rs` (`MAX_STAGE_BATCH`, `MAX_PRUNE_BATCH`, `MAX_EXTEND_BATCH`), and `contracts/manager/src/contract.rs`.
 
 ## Tribe identity and artwork
 
 | Limit | Value |
 |---|---|
-| Tribe name | At most 40 bytes. Accented letters and emoji count as more than one byte. |
+| Tribe name | At most 40 bytes. Accented letters and emoji count as more than one byte. No quotes, backslashes, control characters, or text-direction characters. |
 | Token symbol | At most 10 characters |
 | Link | 4 to 63 lowercase letters, numbers, or single hyphens, not at the start or end |
 | Profile (description, links, and image) | 1 to 4,096 bytes |
@@ -91,7 +110,9 @@ Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`)
 | Artwork layers (properties) | At most 16 |
 | Items in one artwork layer | At most 1,024 |
 | Artwork items added in one transaction | At most 30 |
-| Artwork layer or item name | At most 64 bytes, with no quotes, backslashes, or control characters |
+| Artwork layer or item name | At most 64 bytes, with no quotes, backslashes, control characters, or text-direction characters |
+| Artwork renderer address | Starts with `https://` or `http://`, at most 256 bytes |
+| Artwork image folder | Starts with `ipfs://`, at most 256 bytes; file extension at most 16 bytes |
 | Image folders in one collection | At most 64 |
 | Modules in one tribe | At most 16 |
 
@@ -108,6 +129,8 @@ Data on Stellar has a lifetime, called its time to live (TTL). When it runs out,
 | Proposals | 120 days | 30 days |
 | Market listings | 30 days | 7 days |
 | Token owners, balances, and votes | 30 days | 29 days |
+| Tokens the Treasury, auction, or market holds | The network maximum, about 180 days | 30 days |
+| A member's vote record on a proposal | 31 days, set when they vote | — |
 | Shared contract code | 4 days from a call; the platform renews it for longer | 2 days |
 
 The network maximum on testnet is 3,110,400 ledgers, about 180 days.
@@ -120,10 +143,12 @@ Source: `contracts/common/src/ttl.rs`, `contracts/governor/src/storage.rs` (`PRO
 |---|---|
 | Upgrade notice for the Manager on testnet | 720 ledgers, about 1 hour |
 | Upgrade notice recommended for a public network | 120,960 ledgers, about 7 days |
+| Upgrade notice on the public network | At least 120,960 ledgers (about 7 days); the contracts refuse less |
+| Longest upgrade notice | 518,400 ledgers, about 30 days |
 
 The upgrade notice is the wait between the platform approving a new Manager release and the Manager upgrading to it. A shorter notice takes effect only after the notice already in force has passed. A tribe's own contracts upgrade only by the tribe's vote. See [Upgrades](/concepts/upgrades).
 
-Source: `configs/testnet-manager.json` and `configs/testnet-dev-manager.json` (`upgradeDelayLedgers`), `contracts/common/src/upgrade.rs` (`RECOMMENDED_UPGRADE_DELAY`), and `docs/MANAGER_DEPLOYMENT.md`.
+Source: `configs/testnet-manager.json` and `configs/testnet-dev-manager.json` (`upgradeDelayLedgers`), `contracts/common/src/upgrade.rs` (`RECOMMENDED_UPGRADE_DELAY`, `MAX_UPGRADE_DELAY`, `min_delay`), and `docs/MANAGER_DEPLOYMENT.md`.
 
 ## Fees and sign-in
 

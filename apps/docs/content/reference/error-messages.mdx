@@ -35,17 +35,17 @@ These come from the shared governor library and from Tribe Builder's Governor.
 |---|---|---|
 | 5000 | The proposal can't be found. | Check the link. A proposal on another tribe or network has a different id. |
 | 5001 | A proposal with exactly the same actions and description already exists. | Change the description or the actions, or vote on the existing proposal. |
-| 5002 | You don't have enough votes to make a proposal. Votes are counted at the ledger before you propose. | Ask a member to delegate votes to you, or ask someone with enough votes to propose. See [Delegate your votes](/guides/members/delegate). |
+| 5002 | You don't have enough votes to make a proposal. Votes are counted at the ledger before you propose. The treasury can't propose. | Ask a member to delegate votes to you, or ask someone with enough votes to propose. See [Delegate your votes](/guides/members/delegate). |
 | 5005 | Voting isn't open. The voting delay hasn't ended, or the voting period is over. | Wait for voting to open, or check the proposal's status. |
 | 5006 | The proposal didn't pass, so it can't be queued. This also appears if it's already queued. | Check the proposal's status. |
 | 5007 | The proposal isn't queued, or it expired. | Queue it first. A passed proposal expires 14 days after voting ends if no one queues it. See [Queue and execute](/guides/proposals/queue-and-execute). |
 | 5008 | The proposal has already run. | Nothing to do. |
-| 5009 | The proposal can't be cancelled. Only the person who made it can cancel, and only before voting ends. | See [Cancel a proposal](/guides/proposals/cancel). |
+| 5009 | The proposal can't be cancelled. Only the person who made it can cancel, and only before voting ends and before anyone has voted. | See [Cancel a proposal](/guides/proposals/cancel). |
 | 5016 | You've already voted on this proposal. | Each wallet votes once. Your vote can't be changed. |
 | 5021 | The proposal description is too long. | Keep the description to 4,096 bytes or fewer. |
 | 7501 | The safety delay is shorter than 5 minutes. | Choose at least 5 minutes. |
-| 7502 | The votes needed to propose is below 1, or above the number of votes that exist. | Choose a number from 1 to the current voting supply. |
-| 7503 | Quorum is outside 0.01% to 100%. | Choose a quorum in that range. |
+| 7502 | The votes needed to propose is below 1, or above the number of votes that existed at the previous ledger. | Choose a number from 1 to the current voting supply. |
+| 7503 | Quorum is outside 0.01% to 50%. | Choose a quorum in that range. A higher quorum would let members who never vote block every proposal. |
 | 7504 | The wait before voting opens is shorter than 5 minutes. | Choose at least 5 minutes. |
 | 7505 | Voting stays open for less than 5 minutes. | Choose at least 5 minutes. |
 | 7507 | Proposals run through the Treasury, not the Governor. | Use Execute on the proposal page, which calls the Treasury. |
@@ -53,13 +53,14 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7509 | The wait before voting opens is longer than 30 days. | Choose 30 days or less. |
 | 7510 | Voting stays open for longer than 30 days. | Choose 30 days or less. |
 | 7511 | The safety delay is longer than 30 days. | Choose 30 days or less. |
-| 7512 | You had no votes when this proposal was made, so you can't vote on it. | Votes delegated to you after a proposal is made count only on later proposals. See [Votes and delegation](/concepts/votes-and-delegation). |
+| 7512 | You had no votes when this proposal was made, so you can't vote on it. The treasury can't vote, even with votes delegated to it. | Votes delegated to you after a proposal is made count only on later proposals. See [Votes and delegation](/concepts/votes-and-delegation). |
 | 7513 | The proposal is queued, but its safety delay hasn't ended. | Wait until the time shown on the proposal, then execute. |
 | 7514 | A comment or vote reason is empty. | Write a comment, or vote without one. |
 | 7515 | A comment or vote reason is longer than 8,192 bytes. | Shorten it. |
 | 7516 | An action in the proposal calls the Governor's `consume`, which would mark another proposal as run without running it. | Remove that action. |
 | 7517 | The proposal mints more tokens than one transaction can record, together with its other actions. | Split the mints over several proposals. See [Limits and timings](/reference/limits-and-timings). |
 | 7518 | The Governor's code and its stored data are from different releases: a migration is due after an upgrade. | Run the Governor's migration once. Anyone can run it, and it needs no proposal. See [Upgrades](/concepts/upgrades). |
+| 7519 | The description ends with `#proposer=` and an address that isn't the proposer's. The Governor accepts it only from that address. | Propose from the wallet it names. The app adds your own address for you. |
 
 ## Auctions
 
@@ -78,7 +79,7 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7409 | Auctions haven't started because the tribe hasn't launched. | Wait for the tribe to launch. |
 | 7412 | The bid amount, or the starting price, is not valid. | The starting price must be at least 1,000 stroops (0.0001 XLM). |
 | 7416 | You have no refund waiting. | Nothing to do. Refunds usually return to your wallet as soon as you're outbid. See [Auction refunds](/guides/auctions/refunds). |
-| 7417 | The extra time a late bid adds is outside 1 second to 1 day. | Choose a value in that range. |
+| 7417 | The extra time a late bid adds is outside 1 minute to 1 day. | Choose a value in that range. |
 | 7418 | A bid comment is longer than 1,024 bytes. | Shorten it. |
 | 7419 | The payment asset is not a Stellar asset contract. | Choose a Stellar asset, such as XLM or USDC. |
 | 7420 | That token is in the auction that is running, so it can't be sent to the treasury. | Settle or cancel the auction first. |
@@ -91,7 +92,7 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | Code | What it means | What to do |
 |---|---|---|
 | 7702 | The price is not valid. | Enter a price above zero. |
-| 7703 | The listing or pool end time is not valid. | Choose a time in the future. |
+| 7703 | The listing or pool end time is not valid. | Choose a time in the future; a listing can end at most 180 days from now. |
 | 7704 | This token is already listed. | Cancel the existing listing first. See [Cancel a listing](/guides/marketplace/cancel). A listed token goes back to its seller, not to the treasury. |
 | 7705 | The listing can't be found. It may have sold or been cancelled. | Refresh the market. |
 | 7706 | The listing has expired. | Choose another listing. The seller can list it again. |
@@ -136,16 +137,21 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7817 | Everything on this list has been claimed. | Nothing to do. |
 | 7818 | The list price is above the price you agreed to. | Review the price and try again. |
 | 7819 | The assurance drive failed, so it only gives refunds now. | Take your payment back. See [Claim refunds](/guides/claims/refund). |
-| 7820 | This list is not an assurance drive. | Nothing to do. |
+| 7820 | This list is not an assurance drive, or the claims module has no drive to recover. | Nothing to do. |
 | 7821 | An assurance drive can only open before launch. | Use an ordinary claim list. |
 | 7822 | The tribe already has its assurance drive. | A tribe can run one drive. |
-| 7823 | Refunds open only once the assurance drive has failed. | Wait for the drive's deadline. |
+| 7823 | Refunds, and a recovery of the claims code, open only once the assurance drive has failed. | Wait for the drive's deadline. |
 | 7824 | You have nothing in escrow on this list. | Nothing to do. |
 | 7825 | The assurance settings are not valid. | The number of members must be at least 1 and no more than the list's total tokens. The deadline must be after now and before the list expires. |
 | 7826 | A claim list opened before launch needs the artwork first. | Add the artwork. See [Set up: artwork](/guides/setup/artwork). |
 | 7827 | A list opened before launch must use the claims payment asset chosen at creation. | Choose that asset. |
 | 7828 | The price is negative. | Enter zero or more. |
 | 7829 | The list's end time is not in the future. | Choose a later time. |
+| 7832 | The claims code can be replaced only once a failed drive's deadline is more than 7 days past, so members have time to take their payments back. | Wait until the 7 days have passed. |
+| 7833 | The launch drive is short of its goal, or its deadline has passed, so the tribe can't launch. | Gather more claims before the deadline. After the deadline the drive has failed and only refunds remain. |
+| 7834 | This claim list is paused during the launch drive. | Claim once the tribe launches. |
+| 7835 | A claim list needs a real list root, not all zeros. | Build the list again. |
+| 7836 | A priced claim list opened after launch must use a Stellar asset. | Use a Stellar asset. |
 
 ## Membership tokens
 
@@ -154,10 +160,10 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7201 | This module is not allowed to mint. Before launch, only the claims module may mint. | After launch, register the module and give it a mint allowance by proposal. |
 | 7202 | A token input is not valid, for example lists of different lengths or an amount of zero. | Check the recipients and amounts. |
 | 7205 | Too many tokens for one transaction. | Mint at most 43 tokens to one recipient, or 18 recipients with one token each. |
-| 7207 | The name contains quotes, backslashes or control characters. | Remove them. |
+| 7207 | The name or symbol contains quotes, backslashes, control characters, or text-direction characters. | Remove them. |
 | 7209 | That address is not one of this tribe's modules. | Register the module first, in the same proposal or an earlier one. |
 | 7210 | Only a deployed contract can be a module. | Check the address. |
-| 7211 | The module kind is not valid. | Use auction, marketplace, claims, circle, or `custom_` followed by a name. |
+| 7211 | The module kind is not valid, or an auction or market was registered as a module whose memberships vote. | Use auction, marketplace, claims, circle, or `custom_` followed by a name. Register an auction or market as holding memberships without votes. |
 | 7212 | Another module already has this kind. | Remove that module first, or choose another kind. |
 | 7213 | This module is already registered. | Nothing to do. |
 | 7214 | The tribe already has 16 modules, the most allowed. | Remove a module first. |
@@ -167,9 +173,11 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7218 | DAO recovery is off. | Turn it on earlier in the same proposal, then recover the membership. |
 | 7219 | This module is not a transfer agent. | Make it one by proposal first. |
 | 7220 | A recovery can't move a token that a module holds, for example a token in an auction or a pool. | Choose a token held by a member. |
-| 7221 | Votes can only be delegated to members of this tribe. | Choose a delegate who holds a membership. |
+| 7221 | Votes can be delegated only to members of this tribe, and never to the treasury or a module that holds memberships without votes. | Choose a delegate who holds a membership. |
 | 7222 | The module still holds memberships, so it can't be removed. | Empty it first. In the same proposal, cancel the running auction, or close and sweep the pools. Before the proposal runs, open listings must be cancelled, or must end and be cleared. See [Modules](/concepts/modules#removing-a-module). |
-| 7224 | A membership can't be sent directly to the auction, the market or another module that holds memberships without votes. Each takes memberships only through its own actions. | To sell a membership, list it on the market. To give it back, send it to the treasury. |
+| 7224 | A membership can't be sent directly to the auction, the market or another module that holds memberships without votes. Each takes memberships only through its own actions, or from another such module. | To sell a membership, list it on the market. To give it back, send it to the treasury. |
+| 7225 | The tribe's modules can't change while a launch drive is open. | Wait for launch, then add or remove the module by proposal. |
+| 7226 | The treasury can't be registered as a module. | Check the address. |
 
 ## Artwork and profile
 
@@ -185,13 +193,13 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7310 | That token has not been minted. | Check the token number. |
 | 7311 | This token already has artwork. | Nothing to do. |
 | 7312 | Text is longer than 256 characters. | Shorten it. |
-| 7313 | An artwork or layer name contains quotes, backslashes or control characters, or is longer than 64 characters. | Rename the file or the layer. |
+| 7313 | A layer or item name, the renderer address, or the artwork directory address has a character the contract doesn't accept: quotation marks, backslashes, control characters, or text-direction characters. Names are at most 64 bytes; the renderer address must start with `https://` or `http://`, and the artwork directory with `ipfs://`. | Remove the character or fix the address, and try again. |
 | 7314 | More than 64 image folders in the collection. | Combine folders. |
 | 7315 | This artwork layer is full. | Use another layer. |
 | 7316 | The tribe profile is empty, or larger than 4,096 bytes. | Shorten the description or the links. |
 | 7317 | The profile changed after you prepared this update. | Review the current profile and propose again. |
 | 7318 | The token's details are too long to build on chain. A name or other text is over its limit. | Shorten the tribe's name or artwork names. |
-| 7319 | This token has no artwork yet. | The tribe can add its traits with "Seed traits for a token". |
+| 7319 | The token was minted but has no traits yet: it was minted before the artwork, or its trait step failed. | The tribe can add its traits with "Seed traits for a token" in Manage → Artwork. |
 
 ## Creating and launching a tribe
 
@@ -199,23 +207,23 @@ These come from the Manager.
 
 | Code | What it means | What to do |
 |---|---|---|
-| 7111 | Creating and launching tribes is paused on this platform. | Try again later. |
+| 7111 | Creating, launching and renaming tribes is paused on this platform. | Try again later. |
 | 7112 | The auction starting price is too low. | Use at least 1,000 stroops (0.0001 XLM). |
-| 7113 | Quorum is outside 0.01% to 100%. | Choose a quorum in that range. |
+| 7113 | Quorum is outside 0.01% to 50%. | Choose a quorum in that range. |
 | 7114 | The auction duration is outside 5 minutes to 30 days. | Choose a duration in that range. |
-| 7115 | The extra time a late bid adds is outside 1 second to 1 day. | Choose a value in that range. |
+| 7115 | The extra time a late bid adds is outside 1 minute to 1 day. | Choose a value in that range. |
 | 7116 | A text field is longer than 256 characters. | Shorten it. |
 | 7117 | A required text field is empty. | Fill it in. |
 | 7118 | A voting time is outside 5 minutes to 30 days. | The wait before voting, the voting period and the safety delay must each be in that range. |
 | 7119 | The votes needed to propose is below 1. | Choose at least 1. |
-| 7120 | No one holds a voting token yet. | Mint founder tokens to members, not to the Treasury, before launch. See [Set up: founders](/guides/setup/founders). |
+| 7120 | Nothing can vote yet: no one holds a voting token, or the vote source has no voting power. | Mint founder tokens to members, not to the Treasury, or bring in voting power for the vote source, before launch. See [Set up: founders](/guides/setup/founders). |
 | 7121 | A contract runs a version that was withdrawn or never registered. | Upgrade it on the setup page before launch. |
 | 7122 | The link is not valid. | Use 4 to 63 lowercase letters, numbers or single hyphens, not at the start or end. |
-| 7123 | Another tribe has this link. | Choose another. See [Set up: your link](/guides/setup/slug). |
+| 7123 | Another tribe has this link, or a launch drive has reserved it. | Choose another. See [Set up: your link](/guides/setup/slug). |
 | 7125 | The resale fee is above 25%. | Choose 25% or less. |
 | 7126 | The launch admin no longer controls the token. | Check that the tribe hasn't already launched. |
 | 7127 | The tribe can't be found, or it isn't waiting to launch. | Refresh the page. |
-| 7128 | No launched tribe uses this link. | Check the link. |
+| 7128 | No tribe holds this link, or it was already freed. | Check the link. |
 | 7129 | This is already the tribe's link. | Nothing to do. |
 | 7132 | A module's payment asset changed after the tribe was created. | Change it back to the asset chosen at creation before launch. |
 | 7133 | Each kind of module can be created only once. | Remove the duplicate. |
@@ -235,7 +243,9 @@ These come from the Manager.
 | 7148 | The tribe's claims module runs code the platform doesn't deploy now, so the launch drive can't open. A drive opens only on the current claims release, or on one the platform announced as its latest at least a notice ago. | Upgrade the claims module to the current release in Manage → Contract upgrades, then open the drive. See [Assurance drives](/guides/setup/assurance-drives). |
 | 7149 | That vote source gives votes only to members of another tribe's token. | Choose a vote source set up for this tribe. See [Vote sources](/concepts/vote-sources). |
 | 7150 | That vote source needs a membership token with transfers locked. | Turn on locked transfers on the Membership step, or before launch in Manage. See [Vote sources](/concepts/vote-sources). |
-| 7151 | The NQG settings are out of range, or the NQG contract didn't answer. | Use at most 18 decimals and an activation delay of at most 30 days, and check the NQG contract's address. See [Vote sources](/concepts/vote-sources). |
+| 7151 | The NQG settings are out of range, or the NQG contract didn't answer. | Use at most 18 decimals, and an activation delay of at least the voting delay, voting period and safety delay together plus 1 day, and at most 30 days, and check the NQG contract's address. See [Vote sources](/concepts/vote-sources). |
+| 7152 | The upgrade notice is outside the allowed range. | Use at most 30 days; on the public network, at least 7 days. |
+| 7153 | That upgrade path isn't approved, so there is no approval to withdraw. | Nothing to withdraw. |
 
 ## Upgrades and storage
 
@@ -246,15 +256,16 @@ These come from the Manager.
 | 7005 | The contract's running version doesn't match the one the upgrade expects. | Refresh and prepare the upgrade again. |
 | 7006 | The platform has not approved this upgrade. | Choose an upgrade listed in Manage → Contract upgrades. |
 | 7012 | The contract's storage is already up to date. | Nothing to do. |
+| 7014 | The contract's stored data is more than one release behind its code, so it can't be migrated in one step. | Upgrade through each release in turn, migrating after each. |
 | 7103 | The version can't be found, or it was withdrawn. | Choose another release. |
-| 7105 | This upgrade path is not allowed. | Upgrade to a release the platform lists for your current version. |
+| 7105 | This upgrade path is not allowed: it must stay within one module, move to an active version, and change the code. | Upgrade to a release the platform lists for your current version. |
 | 7130 | An upgrade's notice hasn't passed. This is the Manager's own upgrade, or the recovery of a failed assurance drive's claims module, which waits at least seven days after the fix is published and after the drive's deadline. | Wait for the notice to pass. See [Upgrades](/concepts/upgrades). |
 | 7131 | The upgrade isn't to the announced latest release. This applies to the Manager's own upgrade and to the recovery of a failed assurance drive's claims module. | Use the latest release. |
-| 7602 | A proposal may only call upgrade or migrate on the Treasury itself. | Remove the other Treasury action. |
-| 7603 | A Treasury upgrade or migration action has invalid arguments. | Prepare it again from Manage → Contract upgrades. |
-| 7604 | The proposal's targets, functions and arguments don't line up. | Prepare the proposal again in the app. |
-| 7605 | An authorise action is malformed or too large, or it isn't directly followed by the action it approves. | Prepare treasury purchases from the market page, not by hand. See [Treasury purchases](/guides/marketplace/treasury-purchases). |
-| 7606 | An action, or an authorise action, calls the Governor's `consume`. | Remove that action. |
+| 7602 | A proposal may only call upgrade or migrate on the Treasury itself. Refused when the proposal is made; a proposal made before this release is refused when it runs. | Remove the other Treasury action. |
+| 7603 | A Treasury upgrade or migration action has invalid arguments. Refused when the proposal is made; a proposal made before this release is refused when it runs. | Prepare it again from Manage → Contract upgrades. |
+| 7604 | The proposal's targets, functions and arguments don't line up. Refused when the proposal is made; a proposal made before this release is refused when it runs. | Prepare the proposal again in the app. |
+| 7605 | An authorise action is malformed or too large, repeated, or isn't directly followed by the action it approves. Refused when the proposal is made; a proposal made before this release is refused when it runs. | Prepare treasury purchases from the market page, not by hand. See [Treasury purchases](/guides/marketplace/treasury-purchases). |
+| 7606 | An action, or an authorise action, calls the Governor's `consume`. Refused when the proposal is made; a proposal made before this release is refused when it runs. | Remove that action. |
 | 7607 | The Treasury's code and its stored data are from different releases: a migration is due after an upgrade. | Run the Treasury's migration once. Anyone can run it, and it needs no proposal. See [Upgrades](/concepts/upgrades). |
 | 7147 | The Manager's code and its stored data are from different releases: a migration is due after an upgrade. | Wait for the platform to run the Manager's migration. Anyone can run it. |
 | 7223 | The Token's code and its stored data are from different releases: a migration is due after an upgrade. | Propose the Token's migration. The tribe can still vote while it is due. See [Upgrades](/concepts/upgrades). |

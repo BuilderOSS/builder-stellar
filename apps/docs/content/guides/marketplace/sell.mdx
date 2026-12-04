@@ -19,7 +19,7 @@ Members can sell a membership token they hold on the tribe's market. You choose 
 
    <Shot id="marketplace/sell/02" alt="Your token set to Token #3, a price of 50 XLM, and the resale fee line showing what the seller receives" />
 
-3. **Choose when the listing ends.** Under **Listing ends**, choose **1 day**, **7 days**, or **30 days** from now, or **Custom** to pick a date and time. **7 days** is chosen by default. The line beneath shows the exact end in your time zone, for example "Ends Wednesday 26 November 2026 at 14:05, your time."
+3. **Choose when the listing ends.** Under **Listing ends**, choose **1 day**, **7 days**, or **30 days** from now, or **Custom** to pick a date and time up to 180 days from now. **7 days** is chosen by default. To sell for longer, list the token again when the listing ends. The line beneath shows the exact end in your time zone, for example "Ends Wednesday 26 November 2026 at 14:05, your time."
 
    <Shot id="marketplace/sell/03" alt="The Listing ends control with 7 days chosen and the exact end date shown beneath" />
 
@@ -66,13 +66,15 @@ If you allowed the market and then decide not to list, choose **Remove the marke
 <Disclosure title="Contracts, fees, and waits">
   **Allow** calls `approve` on the tribe's Token contract. It names the Marketplace contract as the spender for this one token, with an expiry about 720 ledgers ahead (about 1 hour, at one ledger every 5 seconds). Before each step, the app reads `get_approved` and `is_approved_for_all` to see whether a permission is still live, and skips Allow when it is.
 
-  **List** calls `list` on the tribe's Marketplace contract with the token, the price, the end time, and the resale fee and payment asset you reviewed. The contract refuses the listing if the market hasn't launched or is paused, the price isn't above zero, the end time has passed, the token already has a listing, or you no longer hold the token. It also refuses it if the tribe raised the fee or changed the asset after you reviewed them, so a change can't apply to you without your consent. The contract then moves the token into its own care with `transfer_from`.
+  **List** calls `list` on the tribe's Marketplace contract with the token, the price, the end time, and the resale fee and payment asset you reviewed. The contract refuses the listing if the market hasn't launched or is paused, the price isn't above zero, the end time has passed or is more than 180 days away, the token already has a listing, or you no longer hold the token. It also refuses it if the tribe raised the fee or changed the asset after you reviewed them, so a change can't apply to you without your consent. The contract then moves the token into its own care with `transfer_from`.
 
   The fee and asset in force are stored with the listing. A later change by the tribe doesn't affect a listing that is already open.
 
   While the Marketplace contract holds the token, it carries no vote and doesn't count towards [quorum](/reference/glossary#quorum). The vote comes back when the token returns to you.
 
-  When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset. The tribe sets it by vote.
+  When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset, so on a very small price it can be zero. The tribe sets it by vote. You are paid in the listing's asset when it sells, so keep your trustline for that asset: if your wallet can't receive it, no one can buy the listing until you add the trustline again or cancel.
+
+  The tribe's storage renewal keeps an open listing alive until it ends, and not after. A listing that ended without a sale can still be cancelled or returned to you at any time, even after the network has archived it.
 
   Each signature pays a Stellar network fee in XLM. Tribe Builder takes no fee. Listings, prices, and sales are public on chain as soon as they are confirmed. The app's lists read from an index, which can be a few moments behind.
 </Disclosure>
