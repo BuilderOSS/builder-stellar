@@ -1,0 +1,59 @@
+{
+  "recordedAt": "2026-12-04T03:47:14Z",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "version": "0.6.0",
+  "wasm_hash": "76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a",
+  "storage_version": 1,
+  "upgrade_delay": 720,
+  "current_implementations": {
+    "auction": "47ddb3c6d0f39a3be7ec749371564abd095d529174272b9a945dd8a47d2d5c23",
+    "claims": "fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d",
+    "governor": "4e9764a2b36b31e74b2f7920128c18df1bb66a05e664016c192bf1d4aa907c86",
+    "marketplace": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c",
+    "metadata": "a4c31285cb7515eb32eaa3dfe09e5a4f487b963247952639085cf1abb5f0f0be",
+    "token": "72ac91a5d085eab8d60f572fae6458d6caf982aaa075613b73d473247e230764",
+    "treasury": "82311b3d8ded93da1ab6433fb8fece9a4e986e770c1c5be926abcf6286453330"
+  },
+  "current_nqg_votes": "d4c94eef15c537a937aa51427b528f4450509973e38bf0e73291e8df735d077c",
+  "latest": {
+    "Manager": {
+      "set_ledger": 6065120,
+      "wasm_hash": "76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a"
+    },
+    "Token": {
+      "set_ledger": 6066328,
+      "wasm_hash": "72ac91a5d085eab8d60f572fae6458d6caf982aaa075613b73d473247e230764"
+    },
+    "Metadata": {
+      "set_ledger": 6066330,
+      "wasm_hash": "a4c31285cb7515eb32eaa3dfe09e5a4f487b963247952639085cf1abb5f0f0be"
+    },
+    "Auction": {
+      "set_ledger": 6066331,
+      "wasm_hash": "47ddb3c6d0f39a3be7ec749371564abd095d529174272b9a945dd8a47d2d5c23"
+    },
+    "Governor": {
+      "set_ledger": 6066332,
+      "wasm_hash": "4e9764a2b36b31e74b2f7920128c18df1bb66a05e664016c192bf1d4aa907c86"
+    },
+    "Treasury": {
+      "set_ledger": 6066333,
+      "wasm_hash": "82311b3d8ded93da1ab6433fb8fece9a4e986e770c1c5be926abcf6286453330"
+    },
+    "Marketplace": {
+      "set_ledger": 6066335,
+      "wasm_hash": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c"
+    },
+    "ClaimMinter": {
+      "set_ledger": 6066337,
+      "wasm_hash": "fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d"
+    }
+  },
+  "release": {
+    "tag": "contracts-0.6.0",
+    "commit": "1765eeaa57daadfacbda2e444d9fd358b6b230cd",
+    "dev_merge": "5b23d99c",
+    "manager_upgraded_utc": "2026-12-04T03:30Z",
+    "creation_unavailable_utc": "03:28 to 03:30"
+  }
+}

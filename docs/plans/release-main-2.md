@@ -1,8 +1,10 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **planned.** It runs after dev.tribes.build has proven contracts 0.6.0
-(`docs/plans/release-dev-contracts-0.6.0.md`, phase 6). Every step marked **(approval)** is outward-facing and
-waits for an explicit go-ahead at the time it runs; the `testnet-admin` key signs only those.
+Status: **on hold.** Production waits for the security audit fixes (`fix/audit-0.6.0`), which change every contract
+and ship as a contract release after 0.6.0. They go to dev.tribes.build first, then to production with this
+release, so the contract version below becomes that release's, and this plan is revised with it. Contracts 0.6.0
+are on dev since 2026-12-04 (`docs/plans/release-dev-contracts-0.6.0.md`). Every step marked **(approval)** is
+outward-facing and waits for an explicit go-ahead at the time it runs; the `testnet-admin` key signs only those.
 
 ## What ships
 
@@ -54,7 +56,7 @@ until `APP_WRITER_DATABASE_URL` is set there (`docs/FLAG_IT.md`); it isn't part 
 
 | Piece | Check |
 |---|---|
-| Contracts | The production Manager's `wasm_hash` is `ab1d0d17…` and `current_implementations` matches `post-release-state.json`. Every tribe's module hashes (`manager.module_versions`), for the `approve_upgrade` paths in phase 5 |
+| Contracts | The production Manager's `wasm_hash` is `ab1d0d17…` and `current_implementations` matches `post-release-state.json`. Every tribe's module versions (each module's `version()`), for the `approve_upgrade` paths in phase 5 |
 | Database | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files |
 | Goldsky | The pipeline generated from `prod.env` on `dev` differs from the running one only by added events, so no replay |
 | Vercel | Any variable `dev` reads that `builder-stellar-web` lacks (compare with `docs/DEV_DEPLOYMENT.md`) |
@@ -64,7 +66,7 @@ until `APP_WRITER_DATABASE_URL` is set there (`docs/FLAG_IT.md`); it isn't part 
 1. Announce the window. Merge nothing else into `dev` until phase 6 ends.
 2. Snapshot the production database (a Neon branch from `production`) **(approval)**.
 3. Record the production Manager's state in `deploys/release-2/pre-release-state.json`: `version`,
-   `wasm_hash`, `current_implementations`, latest pointers, `upgrade_delay`, and every tribe's module hashes.
+   `wasm_hash`, `current_implementations`, latest pointers, `upgrade_delay`, and every tribe's module versions.
    This is the rollback reference.
 
 ## Phase 4: database and indexer (indexer first, so the first new event is decoded)
