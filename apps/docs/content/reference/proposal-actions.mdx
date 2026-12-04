@@ -11,7 +11,7 @@ A proposal is a list of actions. If it passes and is executed, its actions run i
 
 After launch, the tribe's Treasury is the admin of every tribe contract. When a proposal runs, the Treasury makes each action's contract call itself, in order, in one transaction. No person signs those calls.
 
-The Governor checks the actions with the Treasury when the proposal is made, and refuses a proposal the Treasury could never run: an `authorize` action that is repeated, left at the end, or followed by a call on the Treasury itself; an authorization tree that is malformed, deeper than 4 levels, or larger than 16 calls; a call on the Treasury other than `upgrade` or `migrate` with the right arguments; or a call to the Governor's `consume`.
+The Governor checks the actions with the Treasury when the proposal is made, and refuses a proposal the Treasury could never run: an `authorize` action that is repeated, left at the end, or followed by a call on the Treasury itself; an authorisation tree that is malformed, deeper than 4 levels, or larger than 16 calls; a call on the Treasury other than `upgrade` or `migrate` with the right arguments; or a call to the Governor's `consume`.
 
 If any action fails, the whole proposal reverts and nothing changes. The proposal stays queued, and any wallet can try again until it expires, 14 days after its safety delay ends. A proposal holds at most 20 actions.
 
