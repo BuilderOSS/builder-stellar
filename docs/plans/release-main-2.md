@@ -1,6 +1,7 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **in progress since 2026-12-04.** Contracts 0.6.1 are proven on dev.tribes.build
+Status: **in progress since 2026-12-04.** Phases 1 to 5 are done (records below); phase 6 waits for the `dev` →
+`main` PR. Contracts 0.6.1 are proven on dev.tribes.build
 (`docs/plans/release-dev-contracts-0.6.1.md`, phases 1 to 6; the dev NQG tribe's launch follows on 2026-12-05 and
 doesn't block this release). Phase 2's checks are in `deploys/release-2/phase-2-checks.md`. Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
 fixes (#168, `docs/audit/README.md` "Audit 0.6.0 fixes"); 0.6.0 is never registered there. Every step marked
@@ -56,7 +57,9 @@ they first work on tribes.build with this release. Flag it goes live on tribes.b
 2. `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` is still set on `builder-stellar-web`
    (Production), from release 1. It's sensitive and can't be read back: phase 6 checks the build log instead.
 3. Docs on `dev`: the changelog's "On dev.tribes.build, next for tribes.build" section becomes this release's
-   entry, and `TODOS.md`.
+   entry, and `TODOS.md`. Done with the phase 5 record: the changelog's "December 2026", Contract addresses for
+   tribes.build on 0.6.1, and the release 2 dependencies in `TODOS.md`. The placeholder check
+   (`docs/AGENT_WORKFLOW.md`) found only intended examples.
 
 ## Phase 2: production checks (read-only)
 

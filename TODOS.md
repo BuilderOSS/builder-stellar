@@ -42,7 +42,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** nothing on dev (contracts 0.6.0 added `return_listing` and `recover_token`); tribes.build gets them with release 2
+**Depends on:** nothing on dev (contracts 0.6.0 added `return_listing` and `recover_token`); tribes.build has them since release 2 (4 December 2026), for tribes that upgrade
 
 ### Opening a pool on a market older than private sales
 
@@ -117,7 +117,7 @@
 ### NQG: scheduled keeper and remaining web details
 
 **What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), the create flow's NQG option, and bringing in scores from the app, to use NQG from the app:
-- **Release.** tribes.build gets `NqgVotes` with release 2 (`docs/plans/release-main-2.md`).
+- **Release.** Done: the production Manager registered `NqgVotes` 0.6.1 with release 2 (4 December 2026, `docs/plans/release-main-2.md`).
 - **Scheduled keeper.** Built (see Completed): the DAO sweep renews members' NQG power, and `nqg-keeper.mjs all` syncs every launched NQG tribe. What's left is installing its cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`), with a funded `testnet-renewer`.
 - **Web.** Done: which NQG round counts and how long ago it was copied, and when a copy in progress can count (tribe page, member profiles, launch checklist, Voting rules); a "bring in scores again" note on membership proposals, linking to the sync on Voting rules; plain messages for the 7900 error block. Left:
   - Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from that note, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
@@ -127,7 +127,7 @@
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** release 2 for tribes.build. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+**Depends on:** nothing for tribes.build (release 2, 4 December 2026). SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -187,7 +187,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** release 2 (NqgVotes on the production Manager)
+**Depends on:** nothing: release 2 registered NqgVotes on the production Manager (4 December 2026)
 
 ### Custom-domain origins from the site registry
 
