@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, Callout, Field, FieldHelperText, FieldLabel, Input } from '@/components/ui';
 import { isValidSlug } from '@/lib/create-dao-schema';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { daoPathLabel } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
@@ -42,7 +43,7 @@ export function SlugRename({
     setMessage('');
     try {
       const status = await fetch(`/api/slugs/${slug}`, { cache: 'no-store' }).then((response) => response.json());
-      if (status?.claimedBy) throw new Error(`/dao/${slug} is taken by another tribe.`);
+      if (status?.claimedBy) throw new Error(`${daoPathLabel(slug)} is taken by another tribe.`);
       const manager = new ManagerClient({
         contractId: getDeploymentConfig().managerAddress,
         rpcUrl: config.rpcUrl,

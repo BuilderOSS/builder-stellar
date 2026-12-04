@@ -1,6 +1,5 @@
 'use client';
 
-import type { Route } from 'next';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { css } from 'styled-system/css';
@@ -8,6 +7,7 @@ import { css } from 'styled-system/css';
 import { Button, ButtonLink, Crest } from '@/components/ui';
 import type { NetworkName } from '@/config/networks';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
+import { daoRoute } from '@/lib/dao-routes';
 import { getExplorerTxUrl } from '@/lib/explorer-links';
 import { formatMarketplaceAmount, marketplaceFee } from '@/lib/marketplace/amount';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
@@ -58,6 +58,7 @@ export function ListingCard({
   // The tribe's image, when this card is on that tribe's own pages.
   const context = useOptionalDaoContext();
   const daoConfig = context?.daoConfig.tokenContractId === community.daoId ? context.daoConfig : null;
+  const routeId = daoConfig && context ? context.routeId : community.daoId;
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [action, setAction] = useState<MarketplaceAction | null>(null);
   const confirmedHash = useRef('');
@@ -139,9 +140,10 @@ export function ListingCard({
         <ButtonLink
           variant="secondary"
           className={styles.cardFoot}
-          href={
-            `/dao/${community.daoId}/marketplace?kind=${listing.kind}&listing=${listing.id}&eventId=${encodeURIComponent(listing.eventId)}` as Route
-          }
+          href={daoRoute(
+            routeId,
+            `marketplace?kind=${listing.kind}&listing=${listing.id}&eventId=${encodeURIComponent(listing.eventId)}`
+          )}
         >
           View in tribe
         </ButtonLink>
@@ -274,7 +276,7 @@ export function ListingCard({
             )
           ) : null}
           {trading && !pool ? <ListingComments listing={listing} /> : null}
-          <Link href={`/dao/${community.daoId}/marketplace?status=all`}>All listings and sales</Link>
+          <Link href={daoRoute(routeId, 'marketplace?status=all')}>All listings and sales</Link>
         </div>
       ) : null}
       {action ? (

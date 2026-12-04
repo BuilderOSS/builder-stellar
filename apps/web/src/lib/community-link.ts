@@ -4,6 +4,7 @@ import useSWR from 'swr';
 
 import { isValidSlug } from '@/lib/create-dao-schema';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { daoPathLabel } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 
@@ -72,5 +73,5 @@ export function checkNewLink(
   if (availability.message) return { state: 'bad', text: "Couldn't check this link. Try again in a moment." };
   if (availability.claimedBy && availability.claimedBy !== daoId)
     return { state: 'bad', text: 'Another tribe has this link.' };
-  return { state: 'ok', text: `/dao/${value} is available.` };
+  return { state: 'ok', text: `${daoPathLabel(value)} is available.` };
 }

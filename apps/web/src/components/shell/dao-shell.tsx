@@ -21,6 +21,7 @@ import { css } from 'styled-system/css';
 import { DaoContractList } from '@/components/dao-contract-list';
 import { Disclosure, ListRow, Sheet } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
+import { useSite } from '@/contexts/site-context';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { activeNavKey, type DaoNavItem, type DaoNavKey, resolveDaoNav } from '@/lib/dao-nav';
@@ -28,7 +29,7 @@ import { canonicalDaoUrl } from '@/lib/dao-routes';
 import { docsHref } from '@/lib/site';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
-import { DaoSwitcher } from './dao-switcher';
+import { DaoSwitcher, SiteMark } from './dao-switcher';
 import { GUIDES_NAV_ITEM, NavRail, type ShellNavItem, TabBar } from './nav';
 import { ShellFrame } from './shell-frame';
 import { ThemeMenu } from './theme-menu';
@@ -75,6 +76,7 @@ function toShellItem(item: DaoNavItem, badge?: boolean): ShellNavItem {
 export function DaoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { daoId, routeId, daoConfig } = useDaoContext();
+  const site = useSite();
   const membership = useDaoMembership(daoConfig);
   const hasDraft = useProposalComposerStore(selectHasDraft(membership.address || null, daoId));
   const [youOpen, setYouOpen] = useState(false);
@@ -90,8 +92,8 @@ export function DaoShell({ children }: { children: ReactNode }) {
   // Match tabs against the canonical path, so the active tab is right even before the swap lands.
   const canonicalPath = canonicalDaoUrl({ pathname }, routeId) ?? pathname;
   const nav = useMemo(
-    () => resolveDaoNav(routeId, daoConfig, { canManage: membership.canManage }),
-    [daoConfig, routeId, membership.canManage]
+    () => resolveDaoNav(routeId, daoConfig, { canManage: membership.canManage, site: site?.sections }),
+    [daoConfig, routeId, membership.canManage, site]
   );
   const decorate = (item: DaoNavItem) => toShellItem(item, item.key === 'vote' && hasDraft);
   const tabs = nav.tabs.map(decorate);
@@ -108,11 +110,17 @@ export function DaoShell({ children }: { children: ReactNode }) {
         <NavRail
           label={`${name} sections`}
           items={rail}
-          footerItems={[...railFooter, GUIDES_NAV_ITEM]}
+          footerItems={site ? railFooter : [...railFooter, GUIDES_NAV_ITEM]}
           activeKey={active}
         />
       }
-      topStart={<DaoSwitcher current={{ id: daoId, name, image: daoConfig.image, seed: daoConfig.tokenContractId }} />}
+      topStart={
+        site ? (
+          <SiteMark name={name} image={daoConfig.image} seed={daoConfig.tokenContractId} />
+        ) : (
+          <DaoSwitcher current={{ id: daoId, name, image: daoConfig.image, seed: daoConfig.tokenContractId }} />
+        )
+      }
       topEnd={
         <>
           <ThemeMenu />
@@ -149,18 +157,20 @@ export function DaoShell({ children }: { children: ReactNode }) {
                   />
                 );
               })}
-              <ListRow
-                as="li"
-                href={docsHref()}
-                external
-                media={
-                  <span className={moreIcon}>
-                    <BookOpen aria-hidden="true" />
-                  </span>
-                }
-                title="Guides"
-                meta="How everything works, step by step"
-              />
+              {site ? null : (
+                <ListRow
+                  as="li"
+                  href={docsHref()}
+                  external
+                  media={
+                    <span className={moreIcon}>
+                      <BookOpen aria-hidden="true" />
+                    </span>
+                  }
+                  title="Guides"
+                  meta="How everything works, step by step"
+                />
+              )}
             </ul>
             <div className={css({ mt: '4' })}>
               <Disclosure title="Contracts">

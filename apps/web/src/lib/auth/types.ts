@@ -30,6 +30,11 @@ export type AuthSession = {
   authenticatedAt?: number;
   /** When the cookie was last issued for this account (ms). Paces the sliding refresh. */
   refreshedAt?: number;
+  /**
+   * The host the account signed in on. A deployment that serves several white-label sites shares
+   * one session secret, so a session counts only on the host that issued it.
+   */
+  authHost?: string;
 };
 
 export type AuthMethod = 'sep53' | 'sep10';

@@ -6,8 +6,9 @@ import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { css } from 'styled-system/css';
 
+import { useSite } from '@/contexts/site-context';
 import { activeNavKey } from '@/lib/dao-nav';
-import { daoRoute, daoRouteId } from '@/lib/dao-routes';
+import { daoRoute, daoRouteId, isDaoPath } from '@/lib/dao-routes';
 import { useDashboardData } from '@/lib/goldsky-queries';
 import { SITE_NAME } from '@/lib/site';
 
@@ -87,6 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
  */
 export function GlobalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  if (pathname.startsWith('/dao/')) return <>{children}</>;
+  // A white-label site is only its tribe, at clean paths: the tribe layout draws its shell.
+  const site = useSite();
+  if (site || isDaoPath(pathname)) return <>{children}</>;
   return <AppShell>{children}</AppShell>;
 }

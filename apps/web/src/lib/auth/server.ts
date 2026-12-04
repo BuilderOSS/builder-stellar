@@ -1,10 +1,11 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { getIronSession, type IronSession, type SessionOptions } from 'iron-session';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import { getNetworkConfig, type NetworkName } from '@/config/networks';
 import { SITE_NAME } from '@/lib/site';
+import { hostNameOf, requestHost, siteForHost } from '@/lib/site-config/registry';
 
 import { getSessionPasswords } from './secrets';
 import type { AuthSession } from './types';
@@ -87,6 +88,19 @@ export function clearSessionAccount(session: AuthSession) {
   delete session.authMethod;
   delete session.authenticatedAt;
   delete session.refreshedAt;
+  delete session.authHost;
+}
+
+/**
+ * Whether a signed-in session belongs to the host this request was sent to. All hosts of a
+ * deployment share one session secret, so without this a cookie captured on one white-label site
+ * would sign its holder in on tribes.build and every other site. A session from before sign-in
+ * recorded its host counts only on a host that is not a site.
+ */
+export function sessionMatchesHost(session: AuthSession, host: string | null | undefined) {
+  const current = hostNameOf(host);
+  if (session.authHost) return session.authHost === current;
+  return !siteForHost(current);
 }
 
 /** Whether a signed-in session is still within AUTH_SESSION_MAX_AGE_SECONDS of its sign-in. */
@@ -106,14 +120,20 @@ export function withinSessionLifetime(session: AuthSession, now = Date.now()) {
  */
 export async function getAuthSession() {
   const session = await getIronSession<AuthSession>(await cookies(), getSessionOptions());
-  if (session.address && !withinSessionLifetime(session)) clearSessionAccount(session);
+  if (
+    session.address &&
+    (!withinSessionLifetime(session) || !sessionMatchesHost(session, (await headers()).get('host')))
+  ) {
+    clearSessionAccount(session);
+  }
   return session;
 }
 
-/** Mark a session as signed in to `address` from now on. The caller saves it. */
+/** Mark a session as signed in to `address` on the request's host from now on. The caller saves it. */
 export function startSessionAccount(
   session: AuthSession,
   account: { address: string; network: string; authMethod: NonNullable<AuthSession['authMethod']> },
+  request: Request,
   now = Date.now()
 ) {
   delete session.challenge;
@@ -122,6 +142,7 @@ export function startSessionAccount(
   session.authMethod = account.authMethod;
   session.authenticatedAt = now;
   session.refreshedAt = now;
+  session.authHost = hostNameOf(requestHost(request));
 }
 
 /**
@@ -172,7 +193,33 @@ export function getConfiguredNetwork() {
   return getNetworkConfig(network);
 }
 
+/**
+ * The origin of a white-label site this request was sent to, on a deployment that serves several
+ * sites by host (docs/WHITE_LABEL_SITES.md), or null. Only hosts listed in sites/ count, so the set
+ * of origins that can sign in or prepare transactions is fixed at build, like APP_URL. With SITE_ID
+ * set the deployment serves one site and APP_URL is that site's origin, so this is null.
+ */
+export function getSiteAuthOrigin(request: Request): string | null {
+  if (process.env.SITE_ID?.trim()) return null;
+  const host = requestHost(request);
+  if (!siteForHost(host)) return null;
+  const configured = process.env.APP_URL?.trim();
+  const protocol = configured ? new URL(configured).protocol : new URL(request.url).protocol;
+  // The host name as the registry matched it (lowercase, no trailing dot), keeping a port; URL
+  // drops a default one (`:443` on https), as a browser's Origin header does.
+  const port = /:(\d+)$/.exec(host.trim())?.[1];
+  return new URL(`${protocol}//${hostNameOf(host)}${port ? `:${port}` : ''}`).origin;
+}
+
+/**
+ * The one origin a request may come from: the white-label site it was sent to, else APP_URL (the
+ * platform). Sign-in binds its challenge to it, and every route that prepares a transaction refuses
+ * any other Origin.
+ */
 export function getAuthOrigin(request: Request) {
+  const siteOrigin = getSiteAuthOrigin(request);
+  if (siteOrigin) return siteOrigin;
+
   const configuredOrigin = process.env.APP_URL?.trim();
   if (configuredOrigin) {
     return new URL(configuredOrigin).origin;
@@ -201,6 +248,12 @@ export function getSep10ServerKeypair() {
 }
 
 export function getSep10Domains(request: Request) {
+  // A white-label site signs in on its own domain, whatever the platform's configured domains are.
+  const siteOrigin = getSiteAuthOrigin(request);
+  if (siteOrigin) {
+    const siteHost = new URL(siteOrigin).hostname;
+    return { homeDomain: siteHost, webAuthDomain: siteHost };
+  }
   const requestHost = new URL(getAuthOrigin(request)).hostname;
   const homeDomain = process.env.STELLAR_HOME_DOMAIN?.trim() || requestHost;
   const webAuthDomain = process.env.STELLAR_WEB_AUTH_DOMAIN?.trim() || requestHost;

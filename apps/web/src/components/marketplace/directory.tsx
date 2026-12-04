@@ -1,7 +1,6 @@
 'use client';
 
 import { Bookmark, BookmarkCheck } from 'lucide-react';
-import type { Route } from 'next';
 import NextLink from 'next/link';
 import { useDeferredValue, useState } from 'react';
 import { css, cx } from 'styled-system/css';
@@ -22,6 +21,7 @@ import {
   Select,
   Skeleton
 } from '@/components/ui';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { useMarketplaceDirectory, useMarketplaceOffers } from '@/lib/marketplace/hooks';
 import { useMarketplacePreferences } from '@/lib/marketplace/preferences';
@@ -219,7 +219,7 @@ export function MarketplaceDirectoryView() {
                         </Chip>
                       ))}
                   </div>
-                  <ButtonLink href={`/dao/${community.daoId}/marketplace` as Route} variant="secondary" block>
+                  <ButtonLink href={daoRoute(community.daoId, 'marketplace')} variant="secondary" block>
                     See what&apos;s for sale
                   </ButtonLink>
                 </article>

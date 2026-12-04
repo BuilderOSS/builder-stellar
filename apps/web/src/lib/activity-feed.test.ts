@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatActivity, relativeTime, shortAddress } from '@/lib/activity-feed';
+import { SITE_ROUTE_ID } from '@/lib/dao-routes';
 
 const ALICE = 'GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO';
 function item(overrides: Partial<Parameters<typeof formatActivity>[0]> = {}) {
@@ -151,6 +152,17 @@ describe('activity feed rows', () => {
       detail: 'Was /dao/dao-uno',
       href: '/dao/alpha-club'
     });
+    // On the tribe's own white-label site the link stays on the site, at clean paths.
+    expect(
+      formatActivity(
+        item({ event_name: 'slug_changed', topics: JSON.stringify({ new_slug: 'alpha-club' }) }),
+        SITE_ROUTE_ID
+      )
+    ).toMatchObject({ title: 'Tribe link is now /dao/alpha-club', href: '/' });
+    expect(
+      formatActivity(item({ event_name: 'merkle_root_set_event', topics: JSON.stringify({ round: 2 }) }), SITE_ROUTE_ID)
+        .href
+    ).toBe('/claims');
     expect(
       formatActivity(item({ event_name: 'merkle_root_set_event', topics: JSON.stringify({ round: 2 }) }), 'alpha-club')
     ).toMatchObject({

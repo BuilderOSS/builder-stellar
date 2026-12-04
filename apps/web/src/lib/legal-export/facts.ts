@@ -5,7 +5,7 @@ import useSWR from 'swr';
 
 import { useGovernorSettings } from '@/lib/admin-queries';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { daoRoute } from '@/lib/dao-routes';
+import { daoRoute, daoRouteId } from '@/lib/dao-routes';
 import { getExplorerContractUrl } from '@/lib/explorer-links';
 import { directoryFetch, directoryKey } from '@/lib/member-directory/hooks';
 import type { DirectoryMember, DirectoryPage, OwnedToken } from '@/lib/member-directory/types';
@@ -55,7 +55,7 @@ export function contractList(config: DaoNetworkConfig) {
 }
 
 /** Everything the bundle takes from the chain and the index; each part loads and fails on its own. */
-export function useLegalFacts(config: DaoNetworkConfig, daoId: string, routeId: string) {
+export function useLegalFacts(config: DaoNetworkConfig, daoId: string) {
   const holderPage = (by: 'votes' | 'tokens') =>
     directoryFetch<DirectoryPage<DirectoryMember>>(
       `/api/dao/${encodeURIComponent(daoId)}/members?limit=${HOLDER_PAGE}&offset=0&order=desc&by=${by}`
@@ -95,7 +95,8 @@ export function useLegalFacts(config: DaoNetworkConfig, daoId: string, routeId: 
       tribe: {
         name: config.label || config.tokenName,
         daoId,
-        url: siteHref(daoRoute(routeId)),
+        // The tribe's page on tribes.build, also when exported from its own site.
+        url: siteHref(daoRoute(daoRouteId({ daoId, slug: config.slug }))),
         status: config.status,
         links: config.profile.links
       },

@@ -292,6 +292,19 @@ whose `Origin` is not `APP_URL`. So another page can't replace or clear a visito
 session. A request with neither header is not from a browser page and carries no
 visitor's cookie.
 
+On a deployment that serves white-label sites by host ([white-label sites](WHITE_LABEL_SITES.md)),
+a request sent to a host listed in `sites/` uses that site's own origin instead of `APP_URL`:
+sign-in binds its challenge to it, SEP-10's home and web-auth domains are that host, and the
+preparation routes accept only that `Origin`. Each request still has exactly one allowed origin,
+the one for the host it was sent to, and the set of hosts is fixed at build. A page on one site
+can't prepare a transaction or change the session on another, or on the platform: the origins
+differ, and the session cookie is host-only (`__Host-` prefix). Every host shares one session
+secret, so a session also records the host it signed in on and counts only there: a cookie taken
+from one site's traffic (by whoever runs that domain's proxy or DNS) does not sign anyone in on
+tribes.build or another site. A session from before hosts were recorded counts only on the
+platform. With `SITE_ID` set, a deployment serves one site and `APP_URL` is that site's origin,
+as before.
+
 Before the wallet signs a SEP-10 challenge, the browser checks it: a transaction on
 this network with sequence number 0, so it can never be applied on chain; from the
 server key that also signed this sign-in's SEP-53 message, as source and signer; with
