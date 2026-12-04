@@ -59,6 +59,30 @@ impl Harness {
     pub fn layout_is_current(e: Env, code_storage_version: u32) -> bool {
         upgrade::is_current_layout(&e, code_storage_version)
     }
+    pub fn migrate_from(e: Env, code_storage_version: u32, oldest: u32) -> u32 {
+        let mut steps = soroban_sdk::Vec::<u32>::new(&e);
+        let from =
+            upgrade::migrate_steps(&e, code_storage_version, oldest, |_, v| steps.push_back(v));
+        e.storage()
+            .instance()
+            .set(&soroban_sdk::Symbol::new(&e, "steps"), &steps);
+        from
+    }
+    pub fn steps(e: Env) -> soroban_sdk::Vec<u32> {
+        e.storage()
+            .instance()
+            .get(&soroban_sdk::Symbol::new(&e, "steps"))
+            .unwrap()
+    }
+    pub fn set_delay(e: Env, ledgers: u32) {
+        upgrade::set_delay(&e, ledgers);
+    }
+    pub fn delay(e: Env) -> u32 {
+        upgrade::delay(&e)
+    }
+    pub fn valid_delay(e: Env, ledgers: u32) -> bool {
+        upgrade::is_valid_delay(&e, ledgers)
+    }
 }
 
 fn h(e: &Env, b: u8) -> BytesN<32> {
@@ -202,6 +226,102 @@ fn migrate_advances_storage_version_once() {
     );
 }
 
+/// UPG-03: `migrate` moves one layout step only, so code written to migrate
+/// from the previous layout never runs on data two layouts back.
+#[test]
+fn migrate_refuses_a_layout_more_than_one_step_back() {
+    let (_e, c, _) = setup();
+    assert_eq!(
+        c.try_migrate(&3).err().unwrap().unwrap(),
+        CommonError::MigrationUnsupported.into()
+    );
+    assert_eq!(c.storage_version(), 1);
+    assert_eq!(c.migrate(&2), 1);
+    assert_eq!(c.migrate(&3), 2);
+}
+
+/// `migrate_steps` runs one rewrite per step, from the stored layout up to the
+/// code's, and refuses a layout older than the code supports.
+#[test]
+fn migrate_steps_runs_each_step_in_order() {
+    let (e, c, _) = setup();
+    assert_eq!(
+        c.try_migrate_from(&4, &2).err().unwrap().unwrap(),
+        CommonError::MigrationUnsupported.into()
+    );
+    assert_eq!(c.migrate_from(&4, &1), 1);
+    assert_eq!(
+        e.events().all().events().last().unwrap(),
+        &Migrated {
+            from_storage_version: 1,
+            to_storage_version: 4,
+        }
+        .to_xdr(&e, &c.address)
+    );
+    assert_eq!(c.steps(), soroban_sdk::vec![&e, 1u32, 2, 3]);
+    assert_eq!(c.storage_version(), 4);
+}
+
+/// MGR-03: the notice is capped at 30 days, and a recorded value is clamped
+/// to the cap, so no reduction can be stuck behind an endless notice.
+#[test]
+fn upgrade_notice_is_capped() {
+    let (_e, c, _) = setup();
+    assert!(c.valid_delay(&0));
+    assert!(c.valid_delay(&upgrade::MAX_UPGRADE_DELAY));
+    assert!(!c.valid_delay(&(upgrade::MAX_UPGRADE_DELAY + 1)));
+    assert!(!c.valid_delay(&u32::MAX));
+    // Even an unchecked caller cannot record a notice past the cap.
+    c.set_delay(&u32::MAX);
+    assert_eq!(c.delay(), upgrade::MAX_UPGRADE_DELAY);
+}
+
+/// MED-1: on the public network the notice is at least seven days; test
+/// networks keep short notices for quick releases.
+#[test]
+fn public_network_notice_has_a_seven_day_floor() {
+    use soroban_sdk::testutils::Ledger as _;
+    let (e, c, _) = setup();
+    // A reduction from the recommended notice applies once that has passed.
+    c.set_delay(&720);
+    e.ledger()
+        .with_mut(|l| l.sequence_number += upgrade::RECOMMENDED_UPGRADE_DELAY);
+    assert_eq!(c.delay(), 720);
+    let pubnet = e
+        .crypto()
+        .sha256(&soroban_sdk::Bytes::from_slice(
+            &e,
+            b"Public Global Stellar Network ; September 2015",
+        ))
+        .to_array();
+    e.ledger().set_network_id(pubnet);
+    assert_eq!(c.delay(), upgrade::RECOMMENDED_UPGRADE_DELAY);
+    assert!(!c.valid_delay(&720));
+    assert!(c.valid_delay(&upgrade::RECOMMENDED_UPGRADE_DELAY));
+}
+
+/// META-2: text copied into token JSON must be valid UTF-8 without quotes,
+/// backslashes, control characters or bidirectional controls.
+#[test]
+fn safe_text_refuses_what_would_break_or_spoof_token_json() {
+    assert!(crate::is_safe_text(b"Gold hat"));
+    assert!(crate::is_safe_text("Café 🎩".as_bytes()));
+    assert!(crate::is_safe_text(b""));
+    for bad in [
+        &b"a\"b"[..],
+        b"a\\b",
+        b"a\nb",
+        b"a\x7fb",
+        b"A\xff",
+        b"\xc0\xa2",
+        "\u{202e}dloG".as_bytes(),
+        "a\u{2066}b".as_bytes(),
+        "a\u{85}b".as_bytes(),
+    ] {
+        assert!(!crate::is_safe_text(bad), "{bad:?}");
+    }
+}
+
 /// The layout check is true only when the stored version equals the code's:
 /// behind (a migration is due) and ahead (older code) are both false, and a
 /// migration brings the two back in step.
@@ -290,6 +410,7 @@ fn error_codes_sit_in_the_common_block() {
         CommonError::GovernorNotSet,
         CommonError::NothingToMigrate,
         CommonError::StorageVersionNotSet,
+        CommonError::MigrationUnsupported,
     ] {
         let c = code as u32;
         assert!(c > codes::COMMON && c < codes::COMMON + codes::BLOCK_SIZE);
