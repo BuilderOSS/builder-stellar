@@ -63,8 +63,8 @@ they first work on tribes.build with this release. Flag it goes live on tribes.b
 | Piece     | Check                                                                                                                                                                                                                      |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contracts | The production Manager's `wasm_hash` is `ab1d0d17…` and `current_implementations` matches `post-release-state.json`. Every tribe's module versions (each module's `version()`), for the `approve_upgrade` paths in phase 5 |
-| Database  | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files                                                                                                                                             |
-| Goldsky   | The pipeline generated from `prod.env` on `dev` differs from the running one only by added events, so no replay                                                                                                            |
+| Database  | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files. The release adds 0012 to 0018 (0018, `app.activity_feed` with NQG and claim recovery rows, came with #180) |
+| Goldsky   | The pipeline generated from `prod.env` on `dev` differs from the running one by added events and, since #180, the `dao_vote_adapters` allowlist. A replay only rebuilds rows from past events: production has no `nqg_votes_deployed` or `claims_recovered` event and no `unknown`-role row (checked 2026-12-04, 9 `dao_created` only), so an in-place apply is enough there. Dev has NQG adapters, so dev replays |
 | Vercel    | Any variable `dev` reads that `builder-stellar-web` lacks (compare with `docs/DEV_DEPLOYMENT.md`)                                                                                                                          |
 
 ## Phase 3: freeze window opens
@@ -77,11 +77,21 @@ they first work on tribes.build with this release. Flag it goes live on tribes.b
 
 ## Phase 4: database and indexer (indexer first, so the first new event is decoded)
 
-1. Apply 0012 to 0017 and refresh grants on `production` **(approval)**:
+1. Apply 0012 to 0018 and refresh grants on `production` **(approval)**:
    `./db/migrate.sh` and `./db/grant-permissions.sh` with the production owner URL (direct host).
 2. Apply the pipeline in place **(approval)**, from `packages/goldsky`:
-   `GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`. It only adds events, so no replay.
+   `GOLDSKY_ENV_FILE=prod.env pnpm generate && GOLDSKY_ENV_FILE=prod.env ./scripts/deploy.sh deploy`. No replay
+   on production: the new `dao_vote_adapters` allowlist and events have nothing to rebuild there (phase 2), and
+   it must be live before the first NQG tribe is created, which phase 6, step 3 allows. The full-replay redeploy
+   in `packages/goldsky/README.md` applies to dev, which already has NQG adapters.
 3. Check `/api/health` on www.tribes.build stays healthy (the current app ignores the new views).
+
+### Phase 4 record (2026-12-04)
+
+Applied before #180 merged: 0012 to 0017 and grants (after the snapshot `snapshot-release-2-2026-12-04`), and
+the pipeline from `dev` at that time (Running, updated 09:58 UTC); `/api/health` stayed healthy. Still to do,
+before `unpause_factory` **(approval)**: 0018 with grants, then the pipeline again from `dev` after #180, in
+place.
 
 ## Phase 5: contracts on the production Manager (testnet-admin, each **approval**)
 
