@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { isOpenTribePath, sectionForPath, siteAccess, siteHidesPath, tribeSubpath } from './access';
+import { chainCheckNeeded, isOpenTribePath, sectionForPath, siteAccess, siteHidesPath, tribeSubpath } from './access';
 
 const SIGNED_OUT = {
   sessionLoading: false,
   address: null,
   membershipLoading: false,
   isMember: false,
-  canManage: false
+  canManage: false,
+  chain: { holdsToken: null, loading: false, error: false }
 };
+const NOT_HELD = { holdsToken: false, loading: false, error: false };
+const HELD = { holdsToken: true, loading: false, error: false };
+const CHAIN_LOADING = { holdsToken: null, loading: true, error: false };
+const CHAIN_FAILED = { holdsToken: null, loading: false, error: true };
 const MEMBER = { ...SIGNED_OUT, address: 'GMEMBER', isMember: true };
 const VISITOR = { ...SIGNED_OUT, address: 'GVISITOR' };
 
@@ -64,8 +69,29 @@ describe('siteAccess', () => {
     expect(siteAccess({ access: 'members-only', pathname: '/', ...VISITOR, membershipLoading: true })).toBe('checking');
   });
 
-  it('shows the landing page to a signed-in visitor without a membership', () => {
-    expect(siteAccess({ access: 'members-only', pathname: '/treasury', ...VISITOR })).toBe('landing');
+  it('shows the landing page once the index and the chain agree the wallet holds no membership', () => {
+    expect(siteAccess({ access: 'members-only', pathname: '/treasury', ...VISITOR, chain: NOT_HELD })).toBe('landing');
+  });
+
+  it('waits for the on-chain check before showing the landing page', () => {
+    expect(siteAccess({ access: 'members-only', pathname: '/treasury', ...VISITOR })).toBe('checking');
+    expect(siteAccess({ access: 'members-only', pathname: '/treasury', ...VISITOR, chain: CHAIN_LOADING })).toBe(
+      'checking'
+    );
+  });
+
+  it('opens the site to a token holder the index has not caught up with, or counts only by an adapter', () => {
+    expect(siteAccess({ access: 'members-only', pathname: '/treasury', ...VISITOR, chain: HELD })).toBe('open');
+  });
+
+  it('says the check failed, rather than showing the landing page, when the chain cannot be read', () => {
+    expect(siteAccess({ access: 'members-only', pathname: '/', ...VISITOR, chain: CHAIN_FAILED })).toBe('unavailable');
+  });
+
+  it('waits again while a retry reads the chain', () => {
+    expect(
+      siteAccess({ access: 'members-only', pathname: '/', ...VISITOR, chain: { ...CHAIN_FAILED, loading: true } })
+    ).toBe('checking');
   });
 
   it('opens the site to members, even while membership refreshes', () => {
@@ -75,6 +101,26 @@ describe('siteAccess', () => {
 
   it('opens the site to the launch admin in Setup, before anyone holds a membership', () => {
     expect(siteAccess({ access: 'members-only', pathname: '/setup', ...VISITOR, canManage: true })).toBe('open');
+  });
+});
+
+describe('chainCheckNeeded', () => {
+  const base = { access: 'members-only' as const, pathname: '/' };
+
+  it('reads the chain when the index does not count a signed-in wallet, including after a lookup error', () => {
+    expect(chainCheckNeeded({ ...base, ...VISITOR })).toBe(true);
+  });
+
+  it('skips the read for members, the launch admin, signed-out visitors, open pages, and public sites', () => {
+    expect(chainCheckNeeded({ ...base, ...MEMBER })).toBe(false);
+    expect(chainCheckNeeded({ ...base, ...VISITOR, canManage: true })).toBe(false);
+    expect(chainCheckNeeded({ ...base, ...SIGNED_OUT })).toBe(false);
+    expect(chainCheckNeeded({ ...base, ...VISITOR, pathname: '/claims' })).toBe(false);
+    expect(chainCheckNeeded({ ...base, ...VISITOR, access: 'public' })).toBe(false);
+  });
+
+  it('waits for the index first, so a member costs no extra read', () => {
+    expect(chainCheckNeeded({ ...base, ...VISITOR, membershipLoading: true })).toBe(false);
   });
 });
 

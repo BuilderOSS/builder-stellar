@@ -159,6 +159,9 @@ With `"access": "members-only"`, a visitor who doesn't hold a membership of the 
 - The claims page (`/claims`) stays open to everyone, so an invitation still works.
 - Connecting a wallet stays open. A member who connects sees the site at once; nothing reloads.
 - The launch admin of a tribe in Setup sees the whole site, so they can finish setting it up.
+- Holding a token is what makes a member, also for a tribe that votes through an adapter (NQG). The shell asks the index first. When the index doesn't count the signed-in wallet, or the lookup fails, it reads the Token's `balance` on chain (`useChainMembership` in `apps/web/src/hooks/use-chain-membership.ts`) and shows the landing page only when the wallet holds no token. A member the index hasn't caught up with yet sees the site.
+- If the chain can't be read either, the shell shows "We couldn't check your membership" with **Try again**, never the landing page.
+- A confirmed claim refreshes the member lookup and the on-chain check (`apps/web/src/lib/minter/refresh.ts`), so a new member sees the site without a reload.
 
 **This is a landing page, not data protection.** The check runs in the browser, in the tribe shell (`DaoShell`, using `siteAccess()` in `apps/web/src/lib/site-config/access.ts`), after the page has loaded. The API routes stay open, and everything on chain (proposals, votes, the treasury, and who holds memberships) is public: anyone can read it through the API, an indexer, or tribes.build. Use members-only for a calmer front door, never to keep something secret.
 
