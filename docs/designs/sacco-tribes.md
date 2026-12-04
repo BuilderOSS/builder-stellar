@@ -180,6 +180,9 @@ Boards and committees are elected, and the Governor only does yes/no. There are 
 Recommendation: A, with ballots public but tied only to pseudonymous addresses. A secret ballot is out of scope; say
 so to the pilot Sacco.
 
+Secret ballots: [`../research/tansu-secret-ballots.md`](../research/tansu-secret-ballots.md) studies Tansu's anonymous
+votes on Soroban as a later option (an advisory secret poll first).
+
 ### Membership flow
 
 1. The Sacco exports its member register (member number, phone) to the **Sacco connector** (below). The register
