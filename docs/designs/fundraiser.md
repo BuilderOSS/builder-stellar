@@ -136,7 +136,7 @@ terms.
 
 **Phone credit.** The 2026-11-18 meeting raised phone-credit vendors as a payment route. For savings, phone credit is weak
 because members need cash back out. **For giving, that weakness does not matter: giving is one-way.** If the vendor
-can settle in USDC on Stellar at a fair rate, phone credit may suit small gifts best. This waits on the phone-credit scope now being drafted.
+can settle in USDC on Stellar at a fair rate, phone credit may suit small gifts best. This waits on the phone-credit scope (in drafting as of 2026-11-24).
 
 ### What the ramp has to support
 
@@ -254,8 +254,8 @@ as keep-what-you-raise. That is why the pilot does not need this module.
 | F4 | Closing a tribe | F1 |
 | Later | The all-or-nothing `fundraiser` module | a group that needs it |
 
-Each phase ships with its docs (the PR's Docs line). F1's design should go through `/plan-design-review` (the
-template and the card) and `/plan-eng-review` (the pipeline change) before code.
+Each phase ships with its docs (the PR's Docs line). F1's design should have a design review (the
+template and the card) and an engineering review (the pipeline change) before code.
 
 ## Pilot
 

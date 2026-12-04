@@ -72,7 +72,7 @@ Method: `stellar contract info interface` and `stellar contract read --key-xdr A
 
 ### 3.1 What the Governor reads
 
-The Governor reads the DAO token through OpenZeppelin's `VotesClient` and one Builder-specific method:
+The Governor reads the DAO token through OpenZeppelin's `VotesClient` and one Builder-specific method. This section describes the Governor as read on 2026-11-18, before the vote source; `governor:<line>` numbers refer to that revision, and the Governor now makes these reads through its vote source ([governance-adapter](governance-adapter.md)):
 
 | Call site | Method | Semantics we rely on |
 |---|---|---|
@@ -253,7 +253,7 @@ As built, the gate is also applied at **read time**, one way only: an account wh
 
 Staging checks the balance per batch, not at one snapshot. A transfer agent can move a token under the lock between batches, so one token can give power to two scored accounts. `prune(epoch, accounts)` (permissionless, while the epoch is staged) removes the power of accounts that no longer hold a token and lowers the total. Keepers prune during the activation delay.
 
-After admitting or removing members, the tribe re-stages the same round (`open_epoch(true)`) to refresh the gate. After launch that needs the admin, so a proposal. Before launch, while nothing is pending, anyone may restage, so founders can pick up members minted after the first copy. The UI offers this as a follow-up action on membership proposals.
+After admitting or removing members, the tribe re-stages the same round (`open_epoch(true)`) to refresh the gate. After launch that needs the admin, so a proposal. Before launch, while nothing is pending, anyone may restage, so founders can pick up members minted after the first copy. The launch checklist offers this in Setup; a follow-up action on membership proposals is tracked in `TODOS.md`.
 
 **Requirement:** the Manager and UI must allow the NQG vote source only on Tokens with `transfers_locked = true`. On a transferable token, a stage-time gate could be gamed by buying a token before a sync. The lock stops transfers between holders, not primary sales: an account that buys a new membership (auction or mint) just before a sync gets its score. The Token's sale gates are the control for that.
 
@@ -319,6 +319,7 @@ The adapter in `contracts/nqg-votes` follows §4, with these differences:
 - **Quorum.** The Governor kept the `voting_supply_at_previous_ledger` call (the fallback in §3.2), and the adapter implements it as `get_total_supply_at_checkpoint(seq − 1)`.
 - **Not upgradeable.** A tribe's vote source is fixed at creation, so new adapter code means a new tribe.
 - **Storage (§4.3).** Every key is namespaced with `common::ns` (D30). Checkpoints follow OpenZeppelin `Votes`: one persistent entry per index (`Checkpoint(i)`) and an instance counter (`CheckpointCount`), instead of one growing `Vec`, so no entry grows with history and renewing it never charges for the whole history. Lookups check the newest checkpoint, then the one before it, then binary-search the rest, so `voting_supply_at_previous_ledger` reads at most two. Views `checkpoint_count()` and `checkpoint(index)` replace `checkpoints()`. Vote reads extend the instance, the checkpoint they use, and the voter's power entry. `extend_storage` (instance, the two latest checkpoints, and their epochs) and `extend_powers(epoch, accounts)` (which also renews the instance) are permissionless, for members who don't vote. `stage` and `prune` take at most 40 accounts, under the per-transaction write limit.
-- **Read-time gate and pruning (§6).** Vote reads give 0 to an account without a membership token now; `prune` removes such accounts from a staged epoch's total. `SourceUnchanged` (7916) is never returned: a non-admin abandoning an unchanged epoch fails the admin's authorization instead.
+- **Read-time gate and pruning (§6).** Vote reads give 0 to an account without a membership token now; `prune` removes such accounts from a staged epoch's total. `SourceUnchanged` (7916) is never returned: a non-admin abandoning an unchanged epoch fails the admin's authorisation instead.
 - **Keeper and demonstration.** `scripts/nqg-keeper.mjs` runs `sync` and `extend` for any adapter. `scripts/nqg-demo.mjs` is the demonstration §2 describes: it builds and deploys SCF's governance wasm from `c9db8e8`, seeds it with `examples/data/neurons_output.json`, and runs a locked tribe through two rounds and a proposal on testnet ([DAO deployment](../DAO_DEPLOYMENT.md)).
-- **Not yet built:** running the keeper on a schedule or from the DAO sweep (§4.3), and enabling NQG in the create flow (§9). These are tracked in `TODOS.md`.
+- **Views.** `active_epoch()` returns the active epoch's id and `epoch(id)` its record, instead of `Option<EpochInfo>`; `pending_epoch()` names an open or staged epoch. `reinstate_epoch` refuses an epoch that never activated or is active now (`EpochNotReinstatable`, 7919).
+- **Not yet built:** running the keeper on a schedule or from the DAO sweep (§4.3). This is tracked in `TODOS.md`.

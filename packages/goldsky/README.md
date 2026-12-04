@@ -4,7 +4,7 @@ The event indexer for Tribe Builder DAOs on Stellar: a Goldsky Turbo pipeline th
 
 This package owns the Goldsky pipeline source, generator, tests, and deployment scripts. The
 deployed pipeline is a Goldsky **Turbo** pipeline named `builder-stellar-<network>`
-(`builder-stellar-testnet` today); `pnpm generate` writes that name into the YAML, so the file is
+(`builder-stellar-testnet` for tribes.build; `builder-stellar-testnet-dev` for dev.tribes.build, see below); `pnpm generate` writes that name into the YAML, so the file is
 applied as is (`goldsky turbo apply`). The legacy `goldsky pipeline ...` commands do not see it.
 
 ## Quick start
@@ -133,14 +133,13 @@ any change to a transform's output (kinds, summaries, actors, addresses) or a ne
 replay (details in [`db/README.md`](../../db/README.md)):
 
 1. `./scripts/deploy.sh delete` (the pipeline must be stopped before the schema drop)
-2. `DROP SCHEMA streamling CASCADE;` then `db/reset-database.sh && db/migrate.sh && db/grant-permissions.sh`
+2. `DROP SCHEMA streamling CASCADE;` as `goldsky_writer` (it owns the allowlists), then `db/reset-database.sh && db/migrate.sh && db/grant-permissions.sh`
    (the reset asks for `<database>@<host>`, typed in full)
 3. `pnpm generate && ./scripts/deploy.sh deploy`
 4. Verify as an admin role once the replay has caught up:
    - `SELECT count(*) FROM chain.decoded_events WHERE contract_role = 'unknown'` → 0
    - `SELECT count(*) FROM chain.decoded_events WHERE topics = '{}' AND topic_0 <> ''` → 0
-     (host system events such as `executable_update` are dropped by `type = 'contract'`; the
-     testnet tables held 13 of them from before that filter)
+     (host system events such as `executable_update` are dropped by `type = 'contract'`)
    - `SELECT count(*) FROM app.activity_feed_events WHERE kind LIKE 'contract.%'` → 0. `module.%` rows
      are expected only for modules registered under a kind the decoder doesn't know (`custom_<name>`); they
      carry positional `topic_N` / `arg_N` fields
@@ -165,11 +164,11 @@ allowlists (dynamic tables: dao_tokens, dao_metadata, dao_governors, dao_treasur
     ↓
 dao_events transform (the Manager and every allowlisted address; contract_role)
     ↓
-raw_events transform (normalize the envelope)
+raw_events transform (normalise the envelope)
     ↓
 decoded_events transform (decode XDR-JSON topics and data)
     ↓
-activity_feed transform (user-friendly summaries)
+activity_feed transform (readable summaries)
     ↓
 PostgreSQL (Neon) destination
 ```
@@ -299,6 +298,15 @@ share topics (enforced by `contractEvents()`). Each module's launch event has it
 | removed (0.4.0) | `MintAuthorityChanged`, `PlatformMinterSet`; the shared Minter's `MerkleClaimEvent`, `MintBatchEvent`, `MerkleRootSetEvent`; marketplace `PrimaryListingCreated`, `PrimaryListingPurchased`, `PrimaryListingCancelled`, `PrimaryListingExpired`, `PrimaryListingCommented` | | | no longer emitted or decoded (`test/removed-events.mjs`) |
 | removed | shared `Launched`; OpenZeppelin `OwnershipTransfer`, `OwnershipTransferCompleted`, `OwnershipRenounced`; marketplace `MarketplaceUpgraded`; governor `TreasuryChanged`, `TokenContractChanged`, `GovernorAuthorityChanged`; treasury `GovernorChanged`; auction `TreasuryUpdated` | | | no longer emitted or decoded |
 
+### Event changes for contracts 0.6.1
+
+| Event | Contract | Topics | Data | Feed |
+|---|---|---|---|---|
+| `MetadataHookFailed` | token | none | `first_token_id`, `count` | admin `token.metadata_hook_failed`: a mint whose traits were not set |
+| `ClaimsRecovered` | manager | `token_address` | `claim_minter`, `from_hash`, `to_hash` | public `manager.claims_recovered` |
+| `UpgradeApprovalRevoked` | manager | `from_hash`, `to_hash` | `ledger` | admin `manager.upgrade_approval_revoked` |
+| `EpochPruned` | nqg-votes | `epoch` | `pruned`, `members`, `total` | admin `nqg-votes.epoch_pruned` |
+
 ### Event changes for private sales
 
 | Event | Contract | Topics | Data | Feed |
@@ -346,7 +354,8 @@ name only: the emitting contract is `contract_id` / `contract_role`.
 ### Activity feed labels
 
 - **Public.** `marketplace.pool_purchased` ("Token N bought from pool P for X"), `claims.claimed` and the
-  membership switches, beside the existing `manager.dao_launched`. Listing cancellations and expiries
+  membership switches, beside the existing `manager.dao_launched` and `manager.claims_recovered` (a failed
+  drive's ClaimMinter moved to new code). Listing cancellations and expiries
   (`marketplace.listing_cancelled`, `marketplace.listing_expired`) and `marketplace.pool_closed` are `public`,
   like the listing itself.
 - **Admin.** Refunds (`auction.refund_*`) and `manager.slug_claimed`. `Execute` rows, which read "Executed fn
@@ -399,7 +408,7 @@ await getGoldskyHealth()
 ```
 packages/goldsky/
 ├── src/
-│   ├── raw-events.script.js        # envelope normalizer
+│   ├── raw-events.script.js        # envelope normaliser
 │   ├── decoded-events.script.js    # XDR-JSON decoder (topicNames)
 │   ├── activity-feed.script.js     # activity feed generator
 │   ├── contract-events.mjs         # event ground truth parsed from contracts/*/src/events.rs (keyed by contract + name)

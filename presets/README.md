@@ -14,8 +14,8 @@ Each folder holds:
 
 - `dao.json`: the tribe, in the `configs/*.json` format that `pnpm deploy:dao` reads
   ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)). Its values are the testnet showcase
-  tribe's. Change the deployer, launch admin, nonce, slug, name, metadata, founders, and payment
-  assets before creating a tribe from it. Check it with `pnpm deploy:dao --validate-only <file>`.
+  tribe's. Change the deployer, launch admin, nonce, slug, name, metadata, founders, payment
+  assets, and (for `auctions-public`) the auction terms before creating a tribe from it. Check it with `pnpm deploy:dao --validate-only <file>`.
 - `site/site.json`: the site, in the `sites/*/site.json` format. Copy the folder to `sites/<id>/` and
   set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address).
 

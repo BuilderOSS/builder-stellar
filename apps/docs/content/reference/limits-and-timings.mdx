@@ -76,7 +76,7 @@ One transaction can publish only a limited amount of event data, so minting happ
 | Recipients in one transaction, one token each      | At most 18                                             |
 | Tokens one claim mints                             | At most 43                                             |
 | Assurance drive deadline                           | At most 90 days away                                   |
-| Claim list address                                 | An `ipfs://` link of at most 256 characters            |
+| Claim list address                                 | An `ipfs://` link of at most 256 bytes                 |
 | Claim list root                                    | Not all zeros                                          |
 | Free claim lists during a launch drive             | Paused until launch; claim them before opening a drive |
 | Replacing a failed drive's claims code             | Not before 7 days after the drive's deadline           |
@@ -160,12 +160,11 @@ Source: `contracts/common/src/ttl.rs`, `contracts/governor/src/storage.rs` (`PRO
 
 ## Upgrades
 
-| Timing                                          | Value                                                              |
-| ----------------------------------------------- | ------------------------------------------------------------------ |
-| Upgrade notice for the Manager on testnet       | 720 ledgers, about 1 hour                                          |
-| Upgrade notice recommended for a public network | 120,960 ledgers, about 7 days                                      |
-| Upgrade notice on the public network            | At least 120,960 ledgers (about 7 days); the contracts refuse less |
-| Longest upgrade notice                          | 518,400 ledgers, about 30 days                                     |
+| Timing                                    | Value                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| Upgrade notice for the Manager on testnet | 720 ledgers, about 1 hour                                          |
+| Upgrade notice on the public network      | At least 120,960 ledgers (about 7 days); the contracts refuse less |
+| Longest upgrade notice                    | 518,400 ledgers, about 30 days                                     |
 
 The upgrade notice is the wait between the platform approving a new Manager release and the Manager upgrading to it. A shorter notice takes effect only after the notice already in force has passed. A tribe's own contracts upgrade only by the tribe's vote. See [Upgrades](/concepts/upgrades).
 

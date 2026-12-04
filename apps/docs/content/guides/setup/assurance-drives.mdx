@@ -4,7 +4,7 @@ An assurance drive, called a **launch drive** in the app, lets your tribe launch
 
 ## Before you start
 
-- Your tribe needs a claims module. It has one if you chose **Invite only**, or turned on claim lists, when you created it. Otherwise, add one during setup: open **Manage**, select **Membership**, and use **Add a module**.
+- Your tribe needs a claims module. It has one if you chose **Invite only**, or turned on claim lists, when you created it. Otherwise, add one during setup: open **Manage**, select **Membership**, and use **Add a module**. The claims module is called **Invite lists** there.
 - Add the [artwork](/guides/setup/artwork) and mint the [founder tokens](/guides/setup/founders) first. Once the drive opens, they can't change.
 - Claim any tokens you are owed on free claim lists first. While the drive runs, free lists are paused, so the drive's mint allowance goes only to the people on the drive. They open again at launch, until their closing date.
 - The claims module holds members' payments, so it must run the claims release the platform deploys now, or one the platform announced as its latest release at least a notice ago. A tribe created recently already does. If you upgraded it during setup to another release, or created the tribe long ago, apply the current release in **Manage** → **Contract upgrades** first ([Upgrades](/concepts/upgrades)).
@@ -54,7 +54,7 @@ An assurance drive, called a **launch drive** in the app, lets your tribe launch
      alt="The Open the launch drive? dialog with the terms and the Publish and open the drive button"
    />
 
-6. Follow the drive on your tribe's **Claims** page. The **Set up and launch** page also shows **Launch drive open** with **See the drive**. A progress bar shows how many people have claimed. Payments are held until launch. The card says which claims release holds the payments, for example "Payments are held by ClaimMinter 0.6.0, the claims code the platform deploys now", and shows its **Claims code hash**, so members can check it before they pay.
+6. Follow the drive on your tribe's **Claims** page. The **Set up and launch** page also shows **Launch drive open** with **See the drive**. A progress bar shows how many people have claimed. Payments are held until launch. The card says which claims release holds the payments, for example "Payments are held by ClaimMinter 0.6.1, the claims code the platform deploys now", and shows its **Claims code hash**, so members can check it before they pay.
 
    <Shot
      id="setup/assurance-drives/06"
@@ -72,7 +72,7 @@ If the drive ends first, the card says "The launch drive ended", and the tribe c
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
+<Disclosure title="Contracts, fees, and waits">
   Opening the drive is one transaction to the Tribe Builder factory contract (the Manager). First, the Manager checks the code your claims contract (ClaimMinter) runs, as the network reports it: it must be the ClaimMinter release that new tribes are created with now, or the release announced as the latest ClaimMinter at least the platform's upgrade notice ago. Any other code is refused, even a release the platform approved for upgrades. The Manager also runs the launch checks that the drive would make impossible to fix later: the vote source is still approved (and, if it counts only members, the tribe's memberships are locked), and each module still uses the payment asset chosen at creation. It doesn't check voting power yet, because the drive's claims add members. A tribe that votes with NQG scores and has no active scores yet must choose a deadline more than a day later than the NQG activation delay, because the first scores take effect only after that delay and the tribe needs voting power to launch (`NqgDriveTooShort`). Then the Manager opens the claim list on your tribe's claims contract (ClaimMinter), priced in the asset chosen at creation. It allows the claims contract to mint the listed tokens, reserves your link, and makes the treasury the admin of every contract. The tribe does not go live yet.
 
 The full list of wallets is published to IPFS so anyone can check it. The contract stores only a fingerprint of the list (a Merkle root), so each claim proves the wallet is on the list.

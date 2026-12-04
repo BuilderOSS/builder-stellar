@@ -11,7 +11,7 @@ Fill in this template and send it to the audit firm with the package in this fol
 
 ## 1. The project
 
-Tribe Builder ([tribes.build](https://tribes.build)) is a framework and web app for creating DAOs on Stellar, called tribes in the app. Each DAO has an NFT membership token (one token, one vote), a Governor, a Treasury that executes passed proposals, and optional modules: an Auction, a Marketplace with quick-buy pools, and a ClaimMinter for Merkle claim lists and assurance drives. A shared Manager contract deploys DAOs, keeps the registry of approved implementation hashes, and launches each DAO once. The source is public: [github.com/BuilderOSS/builder-stellar](https://github.com/BuilderOSS/builder-stellar).
+Tribe Builder ([tribes.build](https://tribes.build)) is a framework and web app for creating DAOs on Stellar, called tribes in the app. Each DAO has an NFT membership token (one token, one vote), a Governor, a Treasury that executes passed proposals, and optional modules: an Auction, a Marketplace with quick-buy pools, and a ClaimMinter for Merkle claim lists and assurance drives. A tribe can instead vote with Neural Quorum Governance scores, through its own NQG vote adapter, which the Manager deploys. A shared Manager contract deploys DAOs, keeps the registry of approved implementation hashes, and launches each DAO once. The source is public: [github.com/BuilderOSS/builder-stellar](https://github.com/BuilderOSS/builder-stellar).
 
 ## 2. What we ask you to review
 
@@ -38,6 +38,7 @@ Tribe Builder ([tribes.build](https://tribes.build)) is a framework and web app 
 | Auction | `contracts/auction/` | [ ] |
 | Marketplace | `contracts/marketplace/` | [ ] |
 | ClaimMinter | `contracts/minter/` | [ ] |
+| NQG vote adapter | `contracts/nqg-votes/` | [ ] |
 | common (shared library) | `contracts/common/` | [ ] |
 | **Total** | | **[ ]** |
 
@@ -75,7 +76,7 @@ Please don't report the items in KNOWN_ISSUES.md as new findings, unless you fin
 ## 5. Questions we most want answered
 
 1. **Authority after launch.** Can a launch admin, a deployer, or the Manager admin keep, or later regain, any power over a DAO after it launches: through admin handoff, mint allowances, claim lists opened in Setup, transfer agents, modules registered in Setup, or upgrades?
-2. **Funds without a proposal.** Can any path move a DAO's funds or tokens without a passed proposal, other than the permissionless paths `SECURITY_MODEL.md` lists? Do the Treasury's `authorize` trees authorize only what voters see?
+2. **Funds without a proposal.** Can any path move a DAO's funds or tokens without a passed proposal, other than the permissionless paths `SECURITY_MODEL.md` lists? Do the Treasury's `authorize` trees authorise only what voters see?
 3. **Escrow.** Is every escrowed amount (auction bids, listings, pool stock, ClaimMinter escrow) always either paid out once or returned once? Can anyone block refunds or settlement?
 4. **Votes and quorum.** Do voting units, the voting supply, and the quorum stay correct on every transfer, mint, custody, and delegation path? Can a vote count twice, or a quorum be lowered after a proposal is created?
 5. **Upgrades.** Are registry approvals, per-path upgrades, storage-version migrations, the storage-layout gate, the Governor's and Treasury's recovery proposals, the Manager's notice period, and recovery upgrades of a failed drive sound?

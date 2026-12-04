@@ -39,8 +39,9 @@ const { result } = await treasury.governor();
 ```
 
 Structs, enums, and events (`ContractEvent`) are exported from `src/types.ts`,
-with `TreasuryError` (block 7600) and `CommonError` (7001-7013). Every project
-contract owns a block of 100 codes in 7000-7899, so a code identifies its crate.
+with `TreasuryError` (block 7600) and `CommonError`. Error codes are unique across
+contracts ([error codes](../../docs/SECURITY_MODEL.md#error-codes)), so a code
+identifies its crate.
 
 ## Regenerating
 

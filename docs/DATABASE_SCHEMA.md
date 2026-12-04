@@ -104,14 +104,15 @@ settings, artwork definitions, the renderer, platform registry pointers) has no 
 | `dao_previous_slugs` **Prisma** | `slug_changed` | one row per slug a DAO moved away from, with its event position. Not reserved: the app redirects an old link only while no DAO holds it |
 | `daos` **Prisma** | registry, `dao_modules`, `dao_launches`, `assurance_drives`, `dao_created`/`pending_slug_updated` (request), `slug_claimed`/`slug_changed`/`slug_released` (claimed), `token_initialized`/`metadata_updated`, token `admin_changed`, `profile_updated`, auction `paused`/`unpaused`, `marketplace_paused`/`unpaused` | `status` pending/operational; `slug` (claimed once launched or reserved by a drive, else requested; `slug_claimed`, `requested_slug`, `claimed_slug` disambiguate; `slug_released` frees a failed drive's); `token_name`/`token_symbol`; `profile`, `profile_hash`, `profile_seq` (highest `seq` per Metadata contract, computed inline; the app shows `profile` only after hashing it and matching Metadata's on-chain `profile_hash()`); `admin_address` (launch admin, then the Treasury); `auction_contract`, `marketplace_contract`, `claims_contract` (the registered module of each kind now, NULL without one); `assurance_outcome`; `auction_enabled`, `auction_paused`, `marketplace_enabled` from the launch flags and pause events (false/NULL without the module) |
 | `module_launches` **Prisma** | each contract's `<role>_launched` | per DAO contract: `is_live`, `treasury`, `started` (auction), `opened` (marketplace), `grants` (token: `[{module, allowance}]`). A module deployed outside the Manager has no launch event the platform knows: `is_live` false (read it on chain) |
-| `implementations` | `implementation_registered`, `implementation_revoked` | `name`, `version`, `published_ledger`, `revoked`, `revoked_ledger` |
+| `implementations` **Prisma** | `implementation_registered`, `implementation_revoked` | `name`, `version`, `published_ledger`, `revoked`, `revoked_ledger` |
 | `vote_sources` **Prisma** | `vote_source_approved` | vote sources new tribes may choose: the latest approval event per `source`, kept while it approves (`name`, `approved_ledger`); chain truth is `is_vote_source_approved` (migration 0011, `docs/designs/governance-adapter.md`) |
-| `module_versions` | `upgraded`, `migrated` (each contract the Manager deployed) + `dao_modules` | per DAO contract: `current_hash` (latest `to_hash`, else the creation hash), `current_version` (the registry version of `current_hash`, as the contract's `version()` reads it), `storage_version` (the latest `to_storage_version`, else 1), `upgrade_count`, `last_upgraded_*`. A module deployed outside the Manager (role `module`) has no `current_hash` or `current_version`: the view ignores its own `upgraded` and `migrated` events (migration 0012). `scripts/renew-code-ttl.mjs` reads `current_hash` |
+| `module_versions` **Prisma** | `upgraded`, `migrated` (each contract the Manager deployed) + `dao_modules` | per DAO contract: `current_hash` (latest `to_hash`, else the creation hash), `current_version` (the registry version of `current_hash`, as the contract's `version()` reads it), `storage_version` (the latest `to_storage_version`, else 1), `upgrade_count`, `last_upgraded_*`. A module deployed outside the Manager (role `module`) has no `current_hash` or `current_version`: the view ignores its own `upgraded` and `migrated` events (migration 0012). `scripts/renew-code-ttl.mjs` reads `current_hash` |
 | `settings` | `manager_initialized`, `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`, `factory_paused`/`factory_unpaused` | one row per deployment: `admin`, `pending_admin` (NULL after an accept or a cancel), `factory_paused` (the contract has no getter; a pause blocks `create_dao`, `create_module`, `open_assurance`, `launch_dao`, `launch_when_ready` and `change_slug`) |
 
-Not projected: `latest_implementation_set`, `upgrade_approved`, `manager_upgraded`,
-`upgrade_delay_changed` (the app reads the registry pointers and the upgrade notice
-from chain; the last two are feed rows). `current_implementations_updated` is read
+Not projected: `latest_implementation_set`, `upgrade_approved`, `upgrade_approval_revoked`,
+`manager_upgraded`, `upgrade_delay_changed`, `claims_recovered`, `nqg_votes_deployed`,
+`current_nqg_votes_updated` (all are feed rows; the app reads the registry pointers and the
+upgrade notice from chain). `current_implementations_updated` is read
 only for `created_modules`' hashes.
 
 ### token
@@ -134,7 +135,8 @@ only for `created_modules`' hashes.
 Tokens held by the Treasury and non-voting modules carry no votes: they appear
 in `inventory` and `members` (with `voting_power` 0) but never emit
 `delegate_votes_changed` for the system holder. `mint_with_minter` /
-`mint_batch_with_minter` (who performed a mint) are feed rows only.
+`mint_batch_with_minter` (who performed a mint) are feed rows only, and so is
+`metadata_hook_failed` (a mint whose traits were not set).
 
 ### governance
 
@@ -168,9 +170,9 @@ and for > against) until `vote_end + 14d` and expired after, or defeated.
 | `metadata.token_seeds` | `seed_generated` (single mint) and `seeds_generated` (one per batch, `selections[i]` is token `first_token_id + i`; batch rows share the event id); a token is seeded once |
 | `treasury.calls` | `execute`: one row per action with `proposal_id`, `call_index` |
 | `marketplace.pools` **Prisma** | `pool_opened` with running totals from `pool_restocked`, `pool_purchased`, `pool_swept`, closed by `pool_closed`; keyed by `pool_id`: terms (`price`, `asset`, `expires_at`, `size`, `max_per_buyer`, `max_sold_per_period`, `period_secs`; `expires_at` and `period_secs` past the bigint range read as its maximum), `stocked`, `sold`, `swept`, `in_stock`, `released`, `status`. An expired pool stays `open` until someone closes it: compare `expires_at`. `gate_kind` (`open` when none), `gate_root`, and `gate_tree_uri` are the pool's latest `pool_gate_changed` (migration 0017) |
-| `marketplace.resale_gates` **Prisma** | `resale_gate_changed` | the latest resale gate of each Marketplace that set one: `kind`, `root`, and `tree_uri` (NULL unless `allowlist`), `changed_by`, `changed_*`; no row means Open (migration 0017) |
-| `auction.bid_gates` **Prisma** | `bid_gate_changed` | the latest bid gate of each Auction that set one, same columns (migration 0017) |
-| `marketplace.pool_stock` **Prisma** | `pool_restocked`, `transfers` | the tokens a pool has in stock: every id a restock minted into the Marketplace that hasn't moved since (a sale sends it to the buyer, a sweep to the Treasury; a resold token escrowed again is a secondary listing, not stock). Which stock page holds an id is chain state: read `pool_stock(pool_id, page)` before buying |
+| `marketplace.resale_gates` **Prisma** | `resale_gate_changed`: the latest resale gate of each Marketplace that set one: `kind`, `root`, and `tree_uri` (NULL unless `allowlist`), `changed_by`, `changed_*`; no row means Open (migration 0017) |
+| `auction.bid_gates` **Prisma** | `bid_gate_changed`: the latest bid gate of each Auction that set one, same columns (migration 0017) |
+| `marketplace.pool_stock` **Prisma** | `pool_restocked`, `transfers`: the tokens a pool has in stock: every id a restock minted into the Marketplace that hasn't moved since (a sale sends it to the buyer, a sweep to the Treasury; a resold token escrowed again is a secondary listing, not stock). Which stock page holds an id is chain state: read `pool_stock(pool_id, page)` before buying |
 | `marketplace.secondary_listings` **Prisma** | `secondary_listing_created` closed by `listing_purchased/cancelled/expired`; keyed by `token_id`; `seller`, `expires_at` (past the bigint range it reads as its maximum), `fee_bps`, `payment_asset`, `buyer` and `closed_*` once closed |
 | `marketplace.sales` **Prisma** | pool sales (`pool_id` set; no seller or fee, the price goes to the Treasury) and secondary purchases (`pool_id` NULL) |
 | `marketplace.listing_comments` **Prisma** | event-only threads per token (a token's thread carries over relistings); pools carry no comments |
@@ -219,7 +221,7 @@ marketplace listings (opened, sold, cancelled, expired) and comments, quick-buy
 pools (opened, each sale, closed), claim lists and claims, launch drives, modules
 joining or leaving, the membership switches and DAO transfers, profile updates
 (`seq` > 0), and upgrades (DAO contracts and the Manager, the upgrade notice, a revoked
-implementation). Their side effects are **admin/system**: per-token `mint` /
+implementation, a recovered ClaimMinter). Their side effects are **admin/system**: per-token `mint` /
 `mint_with_minter` / `mint_batch_with_minter` (the module's own row is the public
 one), restocks, sweeps, claim refunds, transfers, `delegate_votes_changed`, seeds,
 slug claims, setup and launch internals, refunds, migrations, and the automatic

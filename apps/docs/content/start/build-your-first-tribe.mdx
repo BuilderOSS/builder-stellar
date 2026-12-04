@@ -7,7 +7,7 @@ Tribe Builder runs on the Stellar test network (testnet) today, so you can try e
 ## Before you start
 
 - **A Stellar wallet set to Testnet, with test XLM.** [Your first 10 minutes](/start/first-10-minutes) explains how to set one up. The wallet that creates the tribe becomes its [launch admin](/reference/glossary#launch-admin) during Setup.
-- **Enough XLM for the fees.** Creating a tribe stores several contracts on the network, so its fee is higher than the fee for a vote or a bid. On testnet it has been about 10 XLM. Your wallet shows the exact fee before you approve.
+- **Enough XLM for the fees.** Creating a tribe stores several contracts on the network, so its fee is higher than the fee for a vote or a bid. See [Limits and timings](/reference/limits-and-timings#fees-and-sign-in) for the cost on testnet. Your wallet shows the exact fee before you approve.
 - **A name, a symbol, an image, and a short description** for the tribe.
 - **Artwork for the membership tokens**, as image layers such as backgrounds, bodies, and accessories. See [Set up: artwork](/guides/setup/artwork).
 - **The addresses of the founders**, the people who receive the first tokens.
@@ -32,10 +32,12 @@ After creation, the tribe is in **Setup**. It exists on the network, but nobody 
 1. **Add your artwork.** The layers every token is drawn from. Do this first, because each token gets its traits when it is created. See [Set up: artwork](/guides/setup/artwork).
 2. **Mint founder tokens.** At least one token, so someone can vote once you launch. See [Set up: founders](/guides/setup/founders).
 
-Two more steps appear only when they are needed:
+More steps appear only when they are needed:
 
+- **Bring in voting power**, for a tribe that votes with NQG scores. See [Vote with NQG scores](/guides/setup/nqg-scores).
 - **Pick a new link**, if another tribe launched first with the link you chose. See [Set up: your link](/guides/setup/slug).
 - **Upgrade your contracts**, if one of them is on a version that was withdrawn. See [Set up: contracts](/guides/setup/contracts).
+- **Choose who can join**, if you chose approved wallets only for bidding or resales. See [Private sales](/guides/setup/private-sales).
 
 Anyone can see the Setup page and its progress. Only the launch admin can complete the steps.
 
@@ -73,7 +75,7 @@ See [Write a proposal](/guides/proposals/write), [Vote](/guides/proposals/vote),
 
 <Disclosure title="Contracts, fees, and waits">
 
-- **Create tribe** sends one transaction to the Tribe Builder Manager contract. It deploys the tribe's own token, metadata, governor, and treasury contracts, plus the auction, market, and claims modules you chose. The launch admin is the admin of each one during Setup.
+- **Create tribe** sends one transaction to the Tribe Builder Manager contract. It deploys the tribe's own token, metadata, governor, and treasury contracts, plus the auction, market, and claims modules you chose, and an NQG vote source if the tribe votes with NQG scores. The launch admin is the admin of each one during Setup.
 - **Artwork** and **founder tokens** are separate transactions. A later transaction that fails does not undo earlier ones.
 - **Launch** is one transaction. It checks the setup, makes every contract live, passes every admin role to the treasury, and claims the tribe's link. If any check fails, nothing changes.
 - Each transaction has a network fee in XLM. Creation costs the most, because it stores new contracts.

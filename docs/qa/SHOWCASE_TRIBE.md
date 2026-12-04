@@ -67,9 +67,9 @@ Roles appear only in proposal text.
 - **Membership:** Auction + resale, open membership, and claim lists on. The create-form shots show
   Daily auction and Balanced first, as the guides describe, before the story picks its own settings.
 - **Voting:** token-weighted, at the Super fast testnet pace: votes open after 5 minutes, run for 10,
-  and a passed proposal waits 5 more. Quorum 1% and 1 vote to propose, until proposal 7 changes them.
+  and a passed proposal waits 5 more. Quorum 1% until proposal 5 raises it to 15% (and the safety delay to 6 minutes); 1 vote to propose throughout.
 - **Auction:** 5-minute auctions from a 1 XLM starting price, until proposal 2 sets 10 XLM.
-- **Market:** proposal 6 sets the resale fee to 2%.
+- **Market:** proposal 4 sets the resale fee to 2%.
 
 ## The ten proposals
 

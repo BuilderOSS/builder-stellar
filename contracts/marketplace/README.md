@@ -31,6 +31,8 @@ expire(token_id: u32)
 return_listing(token_id: u32)       // admin, while paused
 recover_token(token_id: u32)        // admin, while paused
 get_listing(token_id: u32) -> Option<Listing>
+comment_listing(token_id: u32, body: String, author: Address)   // event-only
+get_config()
 ```
 
 The seller approves the Marketplace (`Token.approve`), then lists with seller auth. `max_fee_bps` and `payment_asset` are the terms the seller signed for: the listing fails with `FeeAboveMax` or `PaymentAssetMismatch` if the current config is worse, so a fee or asset change between signing and inclusion cannot apply. Listing escrows the token (its vote leaves the seller's delegate until it returns or is bought) and snapshots the fee and asset. `buy` fails with `PriceAboveMax` above `max_price`, splits payment between seller and Treasury, and delivers the token. Seller cancellation and permissionless expiry return the token to the seller.

@@ -8,6 +8,30 @@ where the build differed. Code cites it by section (§1 to §7) and by decision 
 Related: the savings-circle design, [savings-circle](savings-circle.md). Its
 Circle mints badges only within a mint allowance the DAO grants.
 
+## Changed in contracts 0.6.1
+
+Deliberate changes made after the build. The sections below keep the design as written.
+
+- **ClaimMinter's `launch` checks the drive itself.** With an assurance list, it refuses unless the list has at
+  least `threshold_claimers` distinct claimers and its deadline has not passed (`AssuranceNotMet`, 7833), whatever
+  the Manager decided. So `Met` is no longer read from ClaimMinter only by the Manager (§2).
+- **Free lists pause during a drive.** A list without assurance terms takes no claims while an assurance drive is
+  open (`ListsFrozen`, 7834); it reopens at launch.
+- **`open_list` checks its inputs.** It refuses an all-zero root (`InvalidRoot`, 7835), and a priced list opened
+  after launch in an asset that is not a Stellar Asset Contract (`NotStellarAsset`, 7836).
+- **Recovery waits seven days.** `recovery_upgrade` refuses until seven days after a failed drive's deadline
+  (`RecoveryTooEarly`, 7832), as §3 describes.
+- **The registry is frozen during a drive.** Between `open_assurance` and launch, `register_module` and
+  `unregister_module` fail for everyone (`Frozen`, 7225). `register_module` refuses the Treasury
+  (`TreasuryIsNotAModule`, 7226), and registers `auction` and `marketplace` only as non-voting (`InvalidKind`, 7211).
+- **Nobody delegates to DAO custody.** `delegate` refuses the Treasury and every non-voting module whatever the
+  switches (`DelegateNotMember`, 7221). See §6.
+- **The Auction and Marketplace may hand a token to another non-voting module** with `transfer`, so a settlement or
+  a returned listing completes when the winner or seller has since become custody. Every other movement into a
+  non-voting module still needs that module to make the call (`ModuleCustodyClosed`, 7224).
+
+Error codes are listed in [SECURITY_MODEL](../SECURITY_MODEL.md#error-codes).
+
 ## Problem Statement
 
 1. **A contract the DAO doesn't control can mint votes.** Every DAO's Token pins one shared platform Minter as a mint
@@ -54,7 +78,7 @@ future proof without simply going on increasing number of modules".
 
 ## Approaches Considered
 
-- **Per-DAO Issuer as a fixed seventh module** (docs/ISSUER_PLAN.md). Rejected: every DAO would deploy a module it
+- **Per-DAO Issuer as a fixed seventh module** (a retired plan, in git history). Rejected: every DAO would deploy a module it
   may never use, which is the module growth the owner wants to avoid.
 - **Merkle claims inside the Marketplace.** Rejected: it puts the power to mint votes in the contract that holds
   members' NFTs in escrow.
@@ -260,7 +284,7 @@ all use the same registration, allowance, and upgrade path.
     the same rule from its own stored deadline plus `token.is_live()`, so `assurance_state` is a derived view,
     not a source of truth. Only `Met` (the threshold count) is read from ClaimMinter.
   - `release` inside launch may touch an archived escrow balance. A `Met` list can wait up to 90 days, and the
-    ClaimMinter's asset balance is a host entry with a 30-day TTL (TTL_ECONOMICS.md:63). It's renewable before
+    ClaimMinter's asset balance is a host entry with a 30-day TTL (TTL_ECONOMICS, "Asset contract (SAC) balances"). It's renewable before
     launch, because `renewal_keys` reports the held asset and the sweep covers pending DAOs, but nobody has to
     click renew. The launch transaction therefore restores it automatically, like `refund`.
 
@@ -326,7 +350,7 @@ all use the same registration, allowance, and upgrade path.
     authorisation, that it is still in Setup (it must never run on a Live module), and, from its own stored
     deadline and the Token's lifecycle, that the drive has failed and that its deadline is more than seven days
     past (`RecoveryTooEarly`), so new Manager code alone can't replace the code under an open or `Met` drive
-    (audit 0.6.0, MED-1); it doesn't consult its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
+    (added in contracts 0.6.1); it doesn't consult its own state machine. The window opens only once nothing can be launched any more, so the upgrade can't
     change the drive's outcome. It can change who receives the escrow, since the new code holds it, so the
     target must also be the hash announced as latest for `ClaimMinter`, and the Manager's upgrade notice must
     have passed since the approval, the announcement, and the deadline (never less than seven days after the
@@ -342,7 +366,7 @@ all use the same registration, allowance, and upgrade path.
 - **The Marketplace mints its own stock.** It is a registered non-voting module and mints within an allowance.
   1. A proposal runs `token.increase_mint_allowance(marketplace, n)`, then
      `marketplace.open_pool(price, asset, expires_at, n, max_per_buyer, max_sold_per_period, period_secs) ->
-     pool_id`.
+     pool_id` (private sales added a trailing `gate`; see [private-sales](private-sales.md) §2).
      - **Each pool reserves its own share.** `open_pool` records `reserved = n` and requires
        `token.mint_allowance(marketplace) − Σ reserved_open_pools ≥ n` (`AllowanceNotReserved`). `restock`
        draws only from its own pool's reservation, so closing one pool can never starve another.
@@ -350,8 +374,8 @@ all use the same registration, allowance, and upgrade path.
      and appends the ids to the pool's stock pages. `Pool(pool_id)` holds price, asset, expiry, limits, and
      counters; `PoolStock(pool_id, page)` holds up to 64 ids, so a 100-token pool adds about 3 entries to one-click
      renewal instead of 100 (R8).
-     - The chunk is sized to the event budget for a mint plus a page append (`common::restock_fits`, measured in
-       e2e like `batch_mint_fits`).
+     - The chunk is at most `common::MAX_RESTOCK` (42 tokens): a mint plus the restock event within the event
+       budget, measured in e2e.
      - It repeats until n tokens are stocked.
 - **What this avoids:**
   - Token ids are decided when minted, so a proposal never names ids.
@@ -366,8 +390,8 @@ all use the same registration, allowance, and upgrade path.
     `token.release_mint_allowance(n − stocked)`, and drops the pool's reservation. `release_mint_allowance`
     saturates at the current allowance, because the Treasury may have lowered it by proposal in between. The Marketplace authorises that Token call itself, and it can only
     lower the caller's own allowance. Unsold supply always ends up in the Treasury, and no allowance is left behind.
-- **Buyers pick a specific NFT** with `buy_from_pool(pool_id, page, token_id, buyer, max_price)`, which removes the
-  id from its page and pays the Treasury. Member resales keep the existing `Listing` / `buy(token_id)` path. `buy_from_pool` refuses on a
+- **Buyers pick a specific NFT** with `buy_from_pool(pool_id, page, token_id, buyer, max_price)` (private sales
+  added a trailing `proof`; see [private-sales](private-sales.md) §2), which removes the id from its page and pays the Treasury. Member resales keep the existing `Listing` / `buy(token_id)` path. `buy_from_pool` refuses on a
   pool that is closed or past `expires_at` (`PoolClosed`), so the pool stops selling at once, even before its stock
   is swept.
 - **Custody caps only the pool total.** A token sits in exactly one pool, and the pool can't sell more than its
@@ -397,9 +421,10 @@ all use the same registration, allowance, and upgrade path.
 | Modules (Auction, Marketplace, ClaimMinter, Circle, custom) | Mint within their allowances; ClaimMinter holds assurance escrow. Upgrades by the launch admin until `open_assurance` freezes them; after that, only the recorded launch admin's `recover_claims` on a `Failed` list, to an approved `claims` hash announced as latest, after the upgrade notice. | Mint within their allowances. **Upgraded only by the DAO's own proposal** to Manager-approved hashes. |
 | Treasury | Can't act | Mints without a limit; manages allowances and registrations |
 
-Modules can also be **delegates**. `non_voting` zeroes what a module *holds*, but `Votes::delegate` is public
-(`contracts/token/src/contract.rs:565`), so members can delegate *to* a module's address. A custom module whose
-code calls `vote` would then vote with delegated power. That is the DAO's choice when it registers the module,
+Modules can also be **delegates**, if they vote. `non_voting` zeroes what a module *holds*, and since contracts
+0.6.1 `delegate` refuses the Treasury and every non-voting module (`DelegateNotMember`), but members can still
+delegate to a voting module (`claims`, a future `circle`). A custom voting module whose code calls `vote` would then
+vote with delegated power. That is the DAO's choice when it registers the module,
 and the web shows any delegated votes next to a module.
 
 **Trust limitations SECURITY_MODEL states:**
@@ -459,9 +484,10 @@ would still pass with its old role; and external modules emit event names the de
   (`db/migrations/0002_manager_views.sql:90-100`) changes with it: `minter` is dropped, `launch_auction` and
   `launch_marketplace` are kept as reported, and `manager.daos.minter_contract` and `auction_enabled` are
   rewired.
-- **Common events from new roles.** `COMMON_EVENT_EMITTERS` in
-  `packages/goldsky/src/contract-events.mjs` replaces `minter` with `claims`, `circle`, and `module`, so a
-  ClaimMinter upgrade becomes `claims.upgraded`, not `contract.upgraded`.
+- **Common events from new roles.** `COMMON_EVENT_ROLES` in
+  `packages/goldsky/src/contract-events.mjs` replaces `minter` with `claims`, and the activity feed keys common
+  events by role (`activity-feed.script.js`), so a ClaimMinter upgrade becomes `claims.upgraded`, and any other
+  module's `module.upgraded`.
 - **Unknown events.** An event from a `module`-role contract with an unknown name decodes as follows:
   - `event_name` as emitted;
   - `topics` / `args` positional (`topic_0..`, `arg_0..`);
@@ -473,7 +499,7 @@ would still pass with its old role; and external modules emit event names the de
   asserting the per-kind tables and the catch-all against `ModuleRegistered`.
 - **Marketplace read model.** Removing primary listings deletes:
   - `marketplace.primary_listings` and `marketplace.primary_listing_comments`;
-  - the `sale_type` split in `marketplace.sales` (`db/migrations/0008_marketplace_views.sql:23,102,122`);
+  - the `primary` value of the `sale_type` split in `marketplace.sales` (it now reads `pool` or `secondary`);
   - their Prisma views, and the web pages that read them.
 
   Pools need `Pool` and `PoolStock` views, and `buy_from_pool` purchases in `marketplace.sales`. Pre-mainnet the
@@ -524,7 +550,7 @@ would still pass with its old role; and external modules emit event names the de
   `max_sold_per_period`. The web draft shows the largest voting share one buyer could reach. Closing or expiring the pool sweeps unsold stock back to the Treasury, and the unused
   allowance is released.
 - **ClaimMinter before launch:** a launch admin's direct `open_list` with a price or an assurance fails
-  (`ManagerRequired`). After `open_assurance` hands admins over early, `launch_when_ready` still launches every
+  the Manager's authorisation (see Implementation notes). After `open_assurance` hands admins over early, `launch_when_ready` still launches every
   module with the stored config.
 - **Module prediction:** `create_module` with a stale `expected_n` fails, and nothing is registered or funded.
 - **Modules created after launch work at once:** a Circle attached by proposal after launch mints a badge in the
@@ -550,7 +576,7 @@ would still pass with its old role; and external modules emit event names the de
   escrow balances.
 - **Vote tally lifetime:** after a proposal's first and only vote, `ProposalVote(id)` has at least
   `PROPOSAL_TTL_EXTEND_TO − 1` ledgers left (today it has the 7-day network minimum). The test follows
-  `proposal_id_entry_renews_with_the_core` (`contracts/governor/src/test.rs:1951`). `queue` after a full 30-day
+  `proposal_id_entry_renews_with_the_core` (in `contracts/governor/src/test.rs`). `queue` after a full 30-day
   voting period with one early vote needs no restore.
 
 ## Decisions

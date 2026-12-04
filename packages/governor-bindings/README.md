@@ -40,8 +40,9 @@ const { result } = await governor.proposal_count();
 
 Structs, enums, and events (`ContractEvent`) are exported from `src/types.ts`,
 with `CustomGovernorError` (block 7500), OpenZeppelin's `GovernorError` (5000s),
-and `CommonError` (7001-7013). Every project contract owns a block of 100 codes
-in 7000-7899, so a code identifies its crate.
+and `CommonError`. Error codes are unique across
+contracts ([error codes](../../docs/SECURITY_MODEL.md#error-codes)), so a code
+identifies its crate.
 
 ## Regenerating
 

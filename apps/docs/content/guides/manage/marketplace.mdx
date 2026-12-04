@@ -14,7 +14,7 @@
 
    <Shot
      id="manage/marketplace/01"
-     alt="The Manage the marketplace page with the notice showing the market is open, prices in XLM and the resale fee"
+     alt="The Market settings page with the notice showing the market is open, prices in XLM and the resale fee"
    />
 
 2. **Change the payment asset or the resale fee.** Under **Payment, fee and pause changes**, the last section on the page, use **Change the market payment asset** to choose the asset buyers pay in: XLM or USDC. Use **Change the resale fee** to set the fee on each resale, from 0% to 25%. The seller pays the fee, and it goes to the tribe's [Treasury](/reference/glossary#treasury). Choose **Add to proposal** on the setting you changed. Listings already open keep their asset and fee.
@@ -28,14 +28,14 @@
 
    <Shot id="manage/marketplace/03" alt="The Pause the market setting with its Add to proposal button" />
 
-4. **Propose a quick-buy pool.** A pool sells new tokens at a fixed price. Under **Propose a quick-buy pool**, fill in **Price per token**, **Tokens in the pool**, **Maximum per wallet**, **Maximum sales per period**, **Period (hours)**, and **Closes at (local time)**. Choose a closing time that leaves enough time for the vote and execution. Then choose **Add the pool to proposal**. It joins your draft as one item with two steps: raising the market's mint allowance, then opening the pool.
+4. **Propose a quick-buy pool.** A pool sells new tokens at a fixed price. Fill in **Propose a quick-buy pool**, then choose **Add the pool to proposal**. For each field and what the proposal does, see [Open a pool by proposal](/guides/marketplace/pools/#open-a-pool-by-proposal).
 
    <Shot
      id="manage/marketplace/04"
      alt="The Propose a quick-buy pool form filled in, with the Each token sold adds a vote warning beneath it"
    />
 
-5. **Close or sweep a pool.** Under **Propose closing or sweeping a pool**, choose a pool from the list or enter its number in **Pool**. **Add closing to proposal** stops the pool's sales and returns the tokens it never minted to the market's mint allowance. **Add sweeping to proposal** moves a closed pool's unsold tokens to the Treasury. A pool must be closed before it can be swept.
+5. **Close or sweep a pool.** Under **Propose closing or sweeping a pool**, choose the pool, then **Add closing to proposal** or **Add sweeping to proposal**. See [Close or sweep a pool](/guides/marketplace/pools/#close-or-sweep-a-pool).
 
    <Shot
      id="manage/marketplace/05"
@@ -65,7 +65,7 @@ The resale fee is stored in basis points, at most 2,500 (25%). A new fee or paym
 
 While the market is paused, nobody can list a token, buy a listing, open a pool, or buy from a pool. Sellers can still cancel their listings.
 
-A pool mints new tokens against the market's mint allowance, so the proposal raises that allowance by the pool's size before opening it. Proceeds from pool sales go to the Treasury.
+For what opening, stocking, closing, and sweeping a pool do, see [Marketplace pools](/guides/marketplace/pools/#what-happens-on-chain).
 
 The wallet that submits each proposal step pays the Stellar network fee in XLM. Tribe Builder takes no fee. Settings, pools, and sales are public on chain.
 
@@ -73,11 +73,7 @@ The wallet that submits each proposal step pays the Stellar network fee in XLM. 
 
 ## If something goes wrong
 
-- **"Connect your wallet. Pools can be proposed once the tribe has launched."** Connect and sign in, and check that the tribe has launched.
-- **"The market is paused."** A pool can't open while the market is paused. Add a **Reopen the market** action before the pool in the same proposal, or wait until a reopen proposal is executed.
-- **"The market has to take XLM or USDC before a pool can be priced."** Change the market payment asset first.
-- **"Choose a closing time in the future, allowing time for the vote and execution."** Pick a later closing time. If the time passes before the proposal is executed, opening the pool fails.
-- **"Pool #3 is still open: close it first, then sweep it."** Close the pool in one proposal. Sweep it once it is closed.
+- **A message about a pool.** See [Marketplace pools](/guides/marketplace/pools/#if-something-goes-wrong).
 - **"The market didn't load."** Reload the page.
 
 ## Related

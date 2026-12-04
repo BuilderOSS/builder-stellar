@@ -34,7 +34,7 @@ Errors: block 7400.
 
 ## Tests
 
-`cargo test -p auction`; `cargo test -p dao-e2e`. [Implementation](src/contract.rs), [helpers](src/helpers.rs), [events](src/events.rs), and [storage](src/storage.rs) define the exact behavior.
+`cargo test -p auction`; `cargo test -p dao-e2e`. [Implementation](src/contract.rs), [helpers](src/helpers.rs), [events](src/events.rs), and [storage](src/storage.rs) define the exact behaviour.
 
 Paused settlement (`settle_auction`) is permissionless but, like
 `settle_and_create_new`, requires `now >= end_time`; it never starts a next

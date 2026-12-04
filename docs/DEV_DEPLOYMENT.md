@@ -28,10 +28,9 @@ newer, so:
 
 - the `dev` Vercel environment pins `MANAGER_DEPLOYMENT_FILE=deploys/dev-testnet-manager.json`
   (explicit, rather than relying on dates);
-- **production must pin `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` before
-  `dev` is ever promoted to `main`**, or tribes.build would silently switch to the dev Manager
-  and a database that doesn't hold it. The variable is harmless on today's `main`, which
-  doesn't read it.
+- production pins `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` (set on
+  21 November 2026 for release 1); without it, tribes.build would switch to the dev Manager
+  and a database that doesn't hold it.
 
 ## 1. Manager
 
@@ -39,10 +38,13 @@ newer, so:
 git checkout <release tag>
 node scripts/build-wasm.mjs
 WASM_DIR=target/wasm-build/<commit>/wasm pnpm deploy:manager configs/testnet-dev-manager.json
+WASM_DIR=target/wasm-build/<commit>/wasm DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json
 ```
 
 This uploads and registers the eight contracts of a published release, sets the current
-implementations and writes `deploys/dev-testnet-manager.json` (commit it to `dev`). On testnet the
+implementations and writes `deploys/dev-testnet-manager.json` (commit it to `dev`);
+`register-nqg-votes.mjs` then registers the NQG adapter code and sets it current, without which
+`create_dao` refuses a tribe that votes with NQG. On testnet the
 script refuses code that is not the published build of a pushed release tag, for each contract, before
 any network call ([reproducible builds](REPRODUCIBLE_BUILDS.md#what-the-upload-script-checks)), and
 records the tag as `releaseTag`. A native build on macOS gives other bytes than the container build,
@@ -61,7 +63,7 @@ independent:
 
 1. New passwords for `neondb_owner`, `goldsky_writer` and `app_server` on the `dev` branch only
    (Neon roles are per branch; production's passwords are unchanged).
-2. `./db/reset-database.sh` (it asks for the database name, typed in full), then
+2. `./db/reset-database.sh` (it asks for `<database>@<host>`, typed in full), then
    `DROP SCHEMA streamling CASCADE` as `goldsky_writer` (it owns the allowlists), then `./db/migrate.sh`
    and `./db/grant-permissions.sh`, all with the dev branch's owner URL in `DATABASE_URL` (direct host, not
    the pooler). The scripts read the URL from the environment only.
@@ -107,23 +109,18 @@ Protection (team login), and lifting that would make every PR preview public too
 | `NEXT_PUBLIC_SITE_URL`, `APP_URL` | `https://dev.tribes.build` |
 | `STELLAR_HOME_DOMAIN`, `STELLAR_WEB_AUTH_DOMAIN` | `dev.tribes.build` |
 | `STELLAR_WEB_AUTH_SECRET` | the funded testnet key `dev-web-auth` (`GCN2L6VK…TZ2VN`), sensitive |
-| `IRON_PASSWORD` | its own 64-character secret (sensitive); a JSON map of numbered secrets while rotating, see below |
+| `IRON_PASSWORD` | its own 64-character secret (sensitive); a JSON map of numbered secrets while rotating ([key custody](KEY_CUSTODY.md#web-app-secrets)) |
 | `UPLOAD_TOKEN_SECRET` | optional: its own 64-character secret (sensitive). Unset, upload tokens use a key derived from `IRON_PASSWORD` |
 | `GOLDSKY_PIPELINE_NAME` | `builder-stellar-testnet-dev` |
-| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, `NEXT_PUBLIC_IMAGE_GENERATION_ENABLED` | as production |
+| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | as production |
+| `GOLDSKY_API_TOKEN` | a Viewer-role Goldsky token (sensitive); unset, `/api/health` does not judge the pipeline |
 | `NEXT_PUBLIC_PINATA_GATEWAY` | unset (Pinata's public gateway), or a dedicated gateway (`<name>.mypinata.cloud`) whose allowed sites in Pinata include `https://dev.tribes.build`. Pinata matches the `Origin` header exactly, so each allowed site needs `https://` and no trailing slash. Any other request, including a link opened directly and a server fetch, gets 401 (`ERR_ID:00024`), and readers fall back to the public gateways |
 | `PINATA_JWT` | dev's own Pinata key, never production's (see [Pinata keys](#pinata-keys)), sensitive |
 | `NEXT_PUBLIC_PINATA_UPLOADS_ENABLED` | as production (`true`) |
 
 Sign-in secrets (both projects):
 
-- **Rotating `IRON_PASSWORD`.** Set it to a JSON map that keeps the old secret under `1` and adds
-  the new one under `2`, `{"2":"<new>","1":"<old>"}`, and redeploy. New cookies are sealed with `2`,
-  and a session in use is re-sealed with `2` the next time the app checks it. After 24 hours (the
-  idle limit), no live cookie uses `1`, so set the value to `{"2":"<new>"}`. Removing a number
-  early signs out every session sealed with it. To end all sessions at once, set only a new secret
-  under a new number, such as `{"3":"<newer>"}`. Without `UPLOAD_TOKEN_SECRET`, any change of the
-  current secret also ends upload tokens issued in the hour before it.
+- **Rotating `IRON_PASSWORD`.** The steps are in [key custody](KEY_CUSTODY.md#web-app-secrets).
 - **Client addresses.** The sign-in rate limits read the client's address from
   `x-vercel-forwarded-for`, which Vercel sets, so `TRUSTED_CLIENT_IP_HEADER` stays unset here.
   The limits and challenge replay checks are per server instance; there is no shared store.
@@ -136,7 +133,7 @@ pages that load but don't respond (Next's scripts blocked), `report-only` is als
 back while the cause is found. The middleware reads it on each request; change it only with a new
 deployment.
 
-`builder-stellar-web` gains `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` on
+`builder-stellar-web` sets `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` on
 Production (see above).
 Its Ignored Build Step `[ "$VERCEL_GIT_COMMIT_REF" = "dev" ] && exit 0 || exit 1` skips `dev`,
 which `builder-stellar-dev` builds; `main` and PR previews still build there.

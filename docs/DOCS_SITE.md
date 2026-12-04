@@ -48,8 +48,8 @@ apps/web/src/components/ui ──> apps/docs (package export @builder-stellar/we
   system (the webpack alias in `next.config.mjs` and `paths` in `tsconfig.json`). The docs
   Panda config scans those files, so their styles are generated here too. Only import
   primitives that don't reach into the app (`@/lib`, contexts), directly or through another
-  primitive: today that's every file in `components/ui` except `address`, `avatar`,
-  `countdown`, `crest`, `duration-input`, `FallbackImage`, `guide-link`, `markdown`,
+  primitive: today that's every file in `components/ui` except `address`, `address-input`,
+  `avatar`, `countdown`, `crest`, `duration-input`, `FallbackImage`, `guide-link`, `markdown`,
   `markdown-field`, `page-header`, and `short-id`.
 - **Static.** `output: 'export'` with trailing slashes: `/guides/proposals/vote/` is
   `out/guides/proposals/vote/index.html`. There is no server and no API.
@@ -141,9 +141,10 @@ pager. The 404 and the component preview are excluded.
 
 - **Capture.** The images come from the real app on the dev deployment, following one
   example tribe, Lamplight. `docs/qa/SHOWCASE_TRIBE.md` has the story, the commands
-  (`pnpm --dir apps/e2e build:capture`, then `capture-story.sh` beside the `90-drive` spec;
-  `pnpm docs:capture` runs the story script), and the shots that can't be captured. Desktop
-  is 1440 × 900 and mobile 375 × 812, both at 2x, saved as WebP.
+  (`pnpm --dir apps/e2e build:capture`, then `apps/e2e/scripts/capture-story.sh`, with the
+  `90-drive` spec running in its own terminal; `pnpm docs:capture` runs the story script), and
+  the shots that can't be captured. Desktop is 1440 × 900 and mobile 375 × 812, both at 2x,
+  saved as WebP.
 - **Files.** `public/shots/<id>/{desktop,mobile}-{light,dark}.webp` and
   `public/shots/<id>/manifest.json`, written by the capture pipeline (P6, plan §5.6). The
   manifest shape is `ShotManifest` in `src/lib/shots.ts`: the app commit, ledger, capture

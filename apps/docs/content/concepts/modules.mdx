@@ -8,7 +8,7 @@ For crypto natives: a module is a separate contract registered on the tribe's To
 | ------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | Daily auction | Auction module     | Sells one new membership at a time to the highest bidder. The next auction starts when one ends. Each sale pays the treasury.   |
 | Market        | Marketplace module | Lets members resell their memberships, and lets the tribe sell new ones at a fixed price from quick-buy pools it opens by vote. |
-| Invite lists  | Claims module      | Gives memberships to a published list of wallets, free or at a price. Anyone can check the list.                                |
+| Invite lists  | Claims module      | Gives memberships to a published claim list of wallets, free or at a price. Anyone can check the list.                          |
 
 ## How a tribe chooses its modules
 
@@ -17,7 +17,7 @@ The create flow asks how people join. Each answer sets the modules the tribe sta
 - **Daily auction**: the auction.
 - **Auction + resale**: the auction and the market.
 - **Fixed-price sales**: the market.
-- **Invite only**: invite lists.
+- **Invite only**: the claims module, with its claim lists.
 
 A tribe can add or remove modules later. Both happen in one place: Manage → Membership → Modules.
 
@@ -42,7 +42,7 @@ A tribe can have one module of each built-in kind and at most 16 modules in tota
 
 ## Removing a module
 
-Only a vote can remove a module, so a module can be removed only after launch. Before you add the removal to a proposal, the app checks what the module still holds: memberships, open listings, a running auction, or open invite lists. It warns about each one and offers clean-up steps for the same proposal, such as closing a pool and sending its memberships back to the treasury.
+Only a vote can remove a module, so a module can be removed only after launch. Before you add the removal to a proposal, the app checks what the module still holds: memberships, open listings, a running auction, or open claim lists. It warns about each one and offers clean-up steps for the same proposal, such as closing a pool and sending its memberships back to the treasury.
 
 A module that holds memberships without votes, such as the auction or the market, can be removed only once it holds none. Otherwise the proposal fails when it runs. Removing it while it holds them would leave those memberships unable to move in a tribe with locked memberships. Before the removal, the same proposal can:
 

@@ -6,7 +6,7 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
 - The tribe must have a claims module. If it doesn't, the page says "This tribe has no claims module".
 - **Before launch:** connect and sign in with the [launch admin](/reference/glossary#launch-admin) wallet. A list opened in setup is free. If you plan a launch drive, claim any founder tokens on free lists before you open it: free lists pause while the drive runs and open again at launch.
-- **After launch:** connect and sign in with any wallet. The list goes into a [proposal](/reference/glossary#proposal) draft, and it can have a price. Whether you can submit the proposal is checked when you do. The Treasury must be the tribe's admin.
+- **After launch:** connect and sign in with any wallet. The list goes into a [proposal](/reference/glossary#proposal) draft, and it can have a price. Whether you can submit the proposal is checked when you do.
 - **Before launch, with a price:** use a launch drive instead. People pay to claim, and the tribe launches only when enough of them do. See [Assurance drives](/guides/setup/assurance-drives/).
 - Prepare a CSV file with two columns: the wallet address, then how many tokens it can claim. A header row and extra columns, such as a name, are fine. One list holds up to 10,000 wallets.
 
@@ -58,7 +58,7 @@ A personal link holds only public information: the proof works for one wallet, a
 
 A list stays open until its closing date, including after launch. So a free list opened during setup can still mint its unclaimed tokens once the tribe is live, up to the claims module's mint allowance. The claims page and Manage → Membership show these tokens as **Founder supply**, and the card of each such list says it was opened during setup. They are not in the token supply until someone claims them.
 
-While a launch drive runs, free lists take no claims: their cards read **Paused**, and claims open again when the tribe launches, until each list's closing date. This keeps the mint allowance granted for the drive for the people on the drive.
+While a launch drive runs, free lists take no claims, and claims open again when the tribe launches, until each list's closing date. The app learns this when the claims contract refuses a claim, so a list can read **Open** until then and **Paused** after. This keeps the mint allowance granted for the drive for the people on the drive.
 
 To stop claims on a list before its closing date:
 

@@ -49,8 +49,9 @@ balance(account); owner_of(token_id)
 delegate(account, delegatee); get_delegate(account)
 get_votes(account); get_votes_at_checkpoint(account, ledger)
 total_supply(); get_total_supply(); get_total_supply_at_checkpoint(ledger)
-num_checkpoints(account); metadata(); set_metadata(uri, name, symbol)
-admin(); is_live(); launch(treasury, grants: Vec<MintGrant>)
+voting_supply_at_previous_ledger(); minted()
+num_checkpoints(account); metadata(); set_metadata(name, symbol)
+admin(); is_live(); launch(treasury, grants: Vec<MintGrant>); handoff(treasury)
 upgrade(from_hash, to_hash); migrate(); version(); wasm_hash(); storage_version()
 ```
 
@@ -75,7 +76,7 @@ Three on/off switches, chosen at creation and changeable by the admin (the launc
 - **Locked transfers.** A token moves only along a DAO-controlled path: out of DAO custody (the Treasury or a non-voting module), back to the Treasury, by the Treasury as an approved spender (a DAO-approved transfer), by `dao_transfer`, or by a transfer agent. Everything else fails with `TransfersLocked`. A holder's token can be approved only to the Treasury (the rule reads the token's owner, not the approver; revoking always works); custody may approve anyone. Locking moves no token but removes members' exit by sale.
 - **Members-only delegation.** `delegate` to anyone but oneself requires a delegatee holding a token (`DelegateNotMember`); existing delegations stay when it changes. With the switch off or on, custody is never a delegatee (see Voting supply).
 - **DAO recovery.** While on, `dao_transfer` (admin, Live) moves a token from its current owner, never from or into a module (`ModuleCustody`; `RecoveryOff` when off). One proposal may turn recovery on and use it.
-- **Transfer agents.** `set_transfer_agent` follows `register_module`'s authority (the Manager in Setup, for the kinds `create_dao` names; the Treasury once Live). `agent_transfer` (Live) needs the agent's and `from`'s authorization, moves a token only from its owner (OpenZeppelin `IncorrectOwner` otherwise), and works locked or not; unregistering a module removes it as an agent.
+- **Transfer agents.** `set_transfer_agent` follows `register_module`'s authority (the Manager in Setup, for the kinds `create_dao` names; the Treasury once Live). `agent_transfer` (Live) needs the agent's and `from`'s authorisation, moves a token only from its owner (OpenZeppelin `IncorrectOwner` otherwise), and works locked or not; unregistering a module removes it as an agent.
 
 Events: `TransfersLockChanged`, `MembersOnlyDelegationChanged`, `DaoRecoveryChanged`, `TransferAgentChanged`, `AgentTransfer`, `DaoTransfer`; `TokenInitialized` carries `settings`. Every movement emits OpenZeppelin `Transfer` and moves votes as a transfer does.
 

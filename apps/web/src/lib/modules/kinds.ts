@@ -1,5 +1,5 @@
 /**
- * The modules a tribe can add after it exists (docs/designs/module-attach-ui.md): the three the
+ * The modules a tribe can add after it exists (docs/PROPOSAL_ACTIONS.md): the three the
  * Manager deploys from a registered release. Custom contracts are not offered here.
  */
 import { StrKey } from '@stellar/stellar-sdk';

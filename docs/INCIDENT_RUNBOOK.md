@@ -17,11 +17,13 @@ change on-chain state or production configuration: run each one deliberately and
 ## Manager admin key compromise
 
 **Signs.** An admin call nobody planned: `implementation_registered`, `current_implementations_updated`,
-`latest_implementation_set`, `upgrade_approved`, `upgrade_delay_changed`, `admin_proposed`, `admin_changed`,
-`factory_paused` or `implementation_revoked` from the Manager; or the key's file or device is lost.
+`latest_implementation_set`, `upgrade_approved`, `upgrade_approval_revoked`, `upgrade_delay_changed`,
+`vote_source_approved`, `current_nqg_votes_updated`, `admin_proposed`, `admin_changed`, `factory_paused` or
+`implementation_revoked` from the Manager; or the key's file or device is lost.
 
 **What the holder can do.** Set the code new tribes are created with; approve upgrades to any registered
-hash; approve vote sources (`approve_vote_source`); register a new Manager hash, which can be applied only
+hash, or withdraw approvals; approve vote sources (`approve_vote_source`); set the NQG adapter code new NQG
+tribes get (`set_current_nqg_votes`); register a new Manager hash, which can be applied only
 after the upgrade notice (`upgrade_delay()` ledgers: 720 on testnet today; the deploy script starts a
 mainnet Manager at 7 days at least, and a reduction with `set_upgrade_delay` waits out the notice in force);
 pause the factory or revoke implementations, which blocks pending launches and can end assurance drives in
@@ -64,11 +66,16 @@ need the tribe's own proposal. A tribe in Setup can be upgraded by its launch ad
    implementations and each name's latest implementation back to the published hashes
    (`set_current_implementations`, `set_latest_implementation`). If `upgrade_delay_changed` shows a
    reduction, set the delay back (`set_upgrade_delay`); a reduction waits out the notice in force, so it had
-   not taken effect yet.
+   not taken effect yet. Withdraw every upgrade approval the holder gave (each unplanned `upgrade_approved`);
+   every module's `upgrade`, `upgrade_manager`, and `recover_claims` then refuse that path:
+
+   ```bash
+   stellar contract invoke --id <Manager> --source-account <new admin> --network <network> -- revoke_upgrade --from_hash <hash> --to_hash <hash>
+   ```
 
 5. **Tell the people who can act.** Launch admins of tribes in Setup: don't upgrade until the registry is
    clean. Every tribe: don't pass a proposal that upgrades to a hash that isn't in the published release
-   hashes. Approvals the holder gave stay on chain, so this warning is the protection.
+   hashes. Until each approval the holder gave is withdrawn (step 4), this warning is the protection.
 
 6. **Unpause** with `unpause_factory` once the registry is clean, and replace the key everywhere it was named:
    the network config's `adminAddress`, [DEV_DEPLOYMENT.md](DEV_DEPLOYMENT.md) and the deploy identities.
@@ -85,7 +92,8 @@ Replace the secret first, then look for use. Removing a secret from a commit or 
 | Secret | Contain | Then check |
 | --- | --- | --- |
 | Renewal payer | Move its balance to a new payer key | Its transactions since the leak |
-| `IRON_PASSWORD` | Replace and redeploy; every session ends | Uploads and session-bound actions since the leak |
+| `IRON_PASSWORD` | Replace and redeploy; every session ends ([key custody](KEY_CUSTODY.md#web-app-secrets)) | Uploads and session-bound actions since the leak |
+| `UPLOAD_TOKEN_SECRET` | Replace and redeploy; issued upload tokens end | Uploads since the leak |
 | `STELLAR_WEB_AUTH_SECRET` | Replace and redeploy | Sign-ins since the leak |
 | `PINATA_JWT` | Revoke the key in Pinata, set a new one, redeploy | Files pinned since the leak and the account's usage |
 | `GOLDSKY_API_TOKEN` | Delete the token in Goldsky, set a new one | Nothing else: the token only reads status |
@@ -147,7 +155,7 @@ error such as `invalid input syntax` or `out of range`.
 
 A reset and replay doesn't help here: the event is on chain, so the replay brings it back. A reset is for a
 decoder fix that changes how rows are written, or for fabricated rows. It deletes all indexed data and asks
-for the database name, typed in full ([db operations](../db/README.md#resetting-a-deployed-database-clean-start)).
+for `<database>@<host>`, typed in full ([db operations](../db/README.md#resetting-a-deployed-database-clean-start)).
 
 ## Pausing the factory
 

@@ -86,10 +86,13 @@ Run the relevant checks before handing work to another agent:
 | Indexer | `pnpm indexer:test`, then pipeline generation or validation when affected |
 | Scripts | `node --test scripts/*.test.mjs` |
 | Walkthrough harness | `pnpm --dir apps/e2e typecheck` and `test` |
-| Frontend | `pnpm lint`, `pnpm typecheck`, `pnpm --dir apps/web test`, and `pnpm build` as applicable |
-| Docs site | `pnpm --dir apps/docs lint`, `typecheck`, and `test`, then `pnpm docs:build` and `pnpm docs:check` (see `docs/DOCS_SITE.md`) |
+| Frontend | `pnpm --dir apps/web codegen`, then `pnpm lint`, `pnpm typecheck`, `pnpm --dir apps/web test`, and `pnpm build` as applicable |
+| Docs site | `pnpm --dir apps/docs codegen`, then `lint`, `typecheck`, and `test`, then `pnpm docs:build` and `pnpm docs:check` (see `docs/DOCS_SITE.md`) |
 | Docs screenshots | `pnpm --dir apps/e2e build:capture`, then the capture story on testnet (`docs/qa/SHOWCASE_TRIBE.md`, "Capturing") |
 | Database | `pnpm db:test` (with `TEST_DATABASE_URL` for the database tests), plus forward migration, rollback, permission, and query-plan evidence |
+
+The pre-commit hook (`lefthook.yml`, installed by `pnpm install`) fixes lint in staged web files,
+type-checks the web app, formats Rust, and scans staged changes with gitleaks when it is installed.
 
 Checks are requirements, not a claim of a passing run. Current CI (`.github/workflows/ci.yml`)
 has four jobs:
