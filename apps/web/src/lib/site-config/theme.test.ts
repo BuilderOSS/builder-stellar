@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { semanticTokens } from '@builder-stellar/design-tokens';
-import { colorVariable, SEMANTIC_COLOR_NAMES, semanticColorDefaults } from '@builder-stellar/design-tokens/colors';
+import {
+  type ColorMode,
+  colorVariable,
+  SEMANTIC_COLOR_NAMES,
+  semanticColorDefaults
+} from '@builder-stellar/design-tokens/colors';
 import { describe, expect, it } from 'vitest';
 
 import { registeredSites } from './registry';
@@ -114,5 +119,37 @@ describe('contrast', () => {
   // that misses AA fails here, and so fails CI, rather than shipping an unreadable site.
   it.each(registeredSites().map((site) => [site.id, site] as const))('site %s meets WCAG AA', (_id, site) => {
     expect(themeContrastProblems(site.theme)).toEqual([]);
+  });
+});
+
+// The showcase sites demonstrate theming, so each must look like itself: its own canvas and primary
+// colour in both appearances, different from Warm Ink and from every other site, its own logo, and
+// between them every default appearance (light, dark, and the visitor's system setting).
+describe('showcase sites', () => {
+  const sites = registeredSites();
+  const looks = (mode: ColorMode) =>
+    sites.map((site) => {
+      const palette = themePalette(site.theme, mode);
+      return { id: site.id, look: `${palette.canvas}/${palette.primary}` };
+    });
+
+  it.each(['light', 'dark'] as const)('each has its own colours in %s, not Warm Ink', (mode) => {
+    const warmInk = semanticColorDefaults(mode);
+    for (const { id, look } of looks(mode)) expect(look, id).not.toBe(`${warmInk.canvas}/${warmInk.primary}`);
+    const seen = looks(mode).map(({ look }) => look);
+    expect(new Set(seen).size, `${mode} looks: ${seen.join(', ')}`).toBe(seen.length);
+  });
+
+  it('each has its own logo and tab icon', () => {
+    for (const site of sites) {
+      expect(site.assets?.logo, `${site.id} logo`).toBeTruthy();
+      expect(site.assets?.icon, `${site.id} icon`).toBeTruthy();
+    }
+  });
+
+  it('between them open in light, dark, and the system setting', () => {
+    expect(new Set(sites.map((site) => site.theme?.defaultMode ?? 'dark'))).toEqual(
+      new Set(['light', 'dark', 'system'])
+    );
   });
 });
