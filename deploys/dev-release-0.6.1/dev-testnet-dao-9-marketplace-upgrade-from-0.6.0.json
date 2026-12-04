@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "module": "marketplace",
+  "target": "CDT5PZUB5OROQVJSIIFXA2E5JZW4T6KOWI3INFKQAP64EVOQFG5CC2Y6",
+  "sourceCommit": "30cf5fc384de1738c89826ce5a7016c80cd853ae",
+  "releaseTag": "contracts-0.6.1",
+  "fromHash": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c",
+  "toHash": "3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670",
+  "version": "0.6.1",
+  "managerApproval": "submitted",
+  "governor": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+  "treasury": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+  "proposal": {
+    "targets": [
+      "CDT5PZUB5OROQVJSIIFXA2E5JZW4T6KOWI3INFKQAP64EVOQFG5CC2Y6"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c"
+        },
+        {
+          "bytes": "3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670"
+        }
+      ]
+    ],
+    "description": "Upgrade marketplace to 0.6.1 (3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670)",
+    "description_hash": "d7e6d3d5ed7314de1a502842c47591304713214fdab5d770ceb1341b176a0cd1"
+  }
+}

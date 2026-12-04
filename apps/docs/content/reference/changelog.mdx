@@ -2,9 +2,9 @@ Changes that people using Tribe Builder can see, newest first. Changes reach [de
 
 ## On dev.tribes.build, next for tribes.build
 
-Everything in this section runs on dev.tribes.build, or will once contracts 0.6.1 are released there. It all reaches tribes.build with the next release.
+Everything in this section runs on dev.tribes.build. It all reaches tribes.build with the next release.
 
-- **Contracts 0.6.1: the security audit's fixes.** Every contract has a new release, 0.6.1, with the fixes from the security audit of 0.6.0, and new tribes start on it. Existing tribes can upgrade each of their contracts by vote from Manage → Contract upgrades, as with 0.6.0. No data moves and no migration is needed. Some limits are now stricter: a setting a tribe already has stays as it is, but a proposal that changes it must fit the new limit. The main changes:
+- **Contracts 0.6.1, on dev.tribes.build since 4 December 2026: the security audit's fixes.** Every contract has a new release, 0.6.1, with the fixes from the security audit of 0.6.0, and new tribes start on it. Existing tribes can upgrade each of their contracts by vote from Manage → Contract upgrades, as with 0.6.0. No data moves and no migration is needed. Some limits are now stricter: a setting a tribe already has stays as it is, but a proposal that changes it must fit the new limit. The main changes:
   - a launch drive's payments can't be moved by a platform upgrade while the drive is open or has met its goal, and the claims contract releases them only to a drive that met its goal;
   - while a drive is open, the tribe's modules can't be added or removed and free claim lists are paused, and a drive can't open with settings that would stop it launching later;
   - a proposal the treasury could never run is refused when it is made, a proposer can't cancel once anyone has voted, and quorum is at most 50%;
@@ -37,6 +37,7 @@ Everything in this section runs on dev.tribes.build, or will once contracts 0.6.
 - **Legal entity export for MIDAO or DAObox.** Manage → Legal entity export now asks who will receive the files: MIDAO or DAObox. For DAObox you also choose the legal form, such as a Marshall Islands DAO LLC, a Wyoming DUNA, or a Cayman Islands foundation company. A Marshall Islands DAO LLC also states how it is managed. Its export lays out each contract with its type, blockchain, and address, for the Certificate of Formation, and the operating agreement's details. A DAObox export also answers DAObox's formation checklist. See [Legal entity export](/guides/legal/export), and the new [Legal entities](/concepts/legal-entities) page, which compares the two providers.
 - **Close a claim list early.** A proposal can close one of the tribe's open claim lists, so its unclaimed tokens can no longer be minted. Before launch, the launch admin can close a free list directly. Closing needs a claims module release with `close_list`, and existing tribes can upgrade theirs by vote from Manage → Contract upgrades. See [Close a list early](/guides/claims/create#close-a-list-early).
 - **Founder supply.** The claims page and Manage → Membership show the unclaimed tokens on claim lists opened during setup that can still be minted. They are not in the token supply until someone claims them.
+- **Platform pages.** `/platform` is now an overview, with one status tile for each area, and a page for each: shared storage, tribes, the registry, and the factory and admin. The tribe list opens on the tribes that need renewal, can be searched by name, and no longer reorders while it loads. See [Running the platform](/guides/platform/operators).
 - **Dates with no end.** A listing, pool, or claim list that ends too far ahead to show as a date now reads as having no end date, instead of "Invalid Date". This includes the summary of a proposal action that opens a claim list or a pool.
 
 ## November 2026

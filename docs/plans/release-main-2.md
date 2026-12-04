@@ -8,23 +8,24 @@ key signs only those.
 
 ## What ships
 
-| Piece | `main` today (www.tribes.build) | After the release |
-|---|---|---|
-| Web app | `builder-stellar-web`, `main` @ release 1 (`f1b07fb`) | `dev` @ the release commit |
-| Manager `CCLBJAC5…EK72ZD` | `ab1d0d17…` (0.5.0) | 0.6.1, from the `contracts-0.6.1` tag |
-| Governor, Metadata | `8bc3a922…`, `a378c228…` (0.5.0) | 0.6.1, announced; tribes upgrade by vote |
-| Token, Auction, Treasury, Marketplace, ClaimMinter | `3f36abc9…`, `8130c851…`, `597a9e04…`, `f28ebc99…`, `e1c18db9…` (0.4.0) | 0.6.1, announced; tribes upgrade by vote |
-| NqgVotes | none | 0.6.1, current for new NQG tribes |
-| Database (Neon `production`) | migrations to 0011 | + 0012 to 0017 |
-| Goldsky `builder-stellar-testnet` | release 1's pipeline | `dev`'s (`prod.env`), with the new events |
-| Docs (docs.tribes.build) | already from `dev` | unchanged |
+| Piece                                              | `main` today (www.tribes.build)                                         | After the release                         |
+| -------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------- |
+| Web app                                            | `builder-stellar-web`, `main` @ release 1 (`f1b07fb`)                   | `dev` @ the release commit                |
+| Manager `CCLBJAC5…EK72ZD`                          | `ab1d0d17…` (0.5.0)                                                     | 0.6.1, from the `contracts-0.6.1` tag     |
+| Governor, Metadata                                 | `8bc3a922…`, `a378c228…` (0.5.0)                                        | 0.6.1, announced; tribes upgrade by vote  |
+| Token, Auction, Treasury, Marketplace, ClaimMinter | `3f36abc9…`, `8130c851…`, `597a9e04…`, `f28ebc99…`, `e1c18db9…` (0.4.0) | 0.6.1, announced; tribes upgrade by vote  |
+| NqgVotes                                           | none                                                                    | 0.6.1, current for new NQG tribes         |
+| Database (Neon `production`)                       | migrations to 0011                                                      | + 0012 to 0017                            |
+| Goldsky `builder-stellar-testnet`                  | release 1's pipeline                                                    | `dev`'s (`prod.env`), with the new events |
+| Docs (docs.tribes.build)                           | already from `dev`                                                      | unchanged                                 |
 
 **Production starts from dev's old code.** The production Manager runs `ab1d0d17…`, the code the dev Manager
 ran before 0.6.0, and its current modules are those 0.4.0 hashes (`deploys/release-1/post-release-state.json`).
 `contracts/e2e/src/release_0_6_0.rs` starts from that code and upgrades it to this checkout's build, so on
 `dev` it rehearses production's path to 0.6.1: the Manager after its notice, the old-shape `create_dao`
 refused, modules upgraded in setup and by proposal, and new token-weighted and NQG tribes. Production records
-`ab1d0d17…` as Manager 0.5.0, so the Manager script needs no `LEGACY_MANAGER_VERSION`.
+`ab1d0d17…` as Manager 0.5.0, which is the `LEGACY_MANAGER_VERSION` the Manager script needs (it
+asks for it on every Manager upgrade, and registers that hash only if it is missing).
 
 **The contract changes** are those of 0.6.0 and 0.6.1 (the "What ships" tables of both dev plans): payment-asset
 checks, the storage gates, private sales (who can join), the locked-token gate and NQG, then the audit fixes. No
@@ -57,12 +58,12 @@ they first work on tribes.build with this release. Flag it stays off on producti
 
 ## Phase 2: production checks (read-only)
 
-| Piece | Check |
-|---|---|
+| Piece     | Check                                                                                                                                                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contracts | The production Manager's `wasm_hash` is `ab1d0d17…` and `current_implementations` matches `post-release-state.json`. Every tribe's module versions (each module's `version()`), for the `approve_upgrade` paths in phase 5 |
-| Database | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files |
-| Goldsky | The pipeline generated from `prod.env` on `dev` differs from the running one only by added events, so no replay |
-| Vercel | Any variable `dev` reads that `builder-stellar-web` lacks (compare with `docs/DEV_DEPLOYMENT.md`) |
+| Database  | Migrations 0001 to 0011 on `production`, with checksums matching `dev`'s files                                                                                                                                             |
+| Goldsky   | The pipeline generated from `prod.env` on `dev` differs from the running one only by added events, so no replay                                                                                                            |
+| Vercel    | Any variable `dev` reads that `builder-stellar-web` lacks (compare with `docs/DEV_DEPLOYMENT.md`)                                                                                                                          |
 
 ## Phase 3: freeze window opens
 
@@ -87,7 +88,7 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 1. Pause: `stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- pause_factory`.
    Check: simulating `create_dao` fails with 7111. Existing tribes keep working.
 2. Manager 0.6.1, run twice, the second time after 720 ledgers (the first run prints the ledger):
-   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-manager.json ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853`.
+   `LEGACY_MANAGER_VERSION=0.5.0 DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-manager.json ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853`.
    Check: `version` is `0.6.1`, and tribes and slugs still resolve.
 3. Each of the seven modules, with a launched tribe's config (`configs/testnet-builder-dao-1.json`,
    `builder-auctions`), from its current hash. The script uploads, registers, approves, and writes a proposal
@@ -113,14 +114,14 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 ## Rollback
 
-| Failure | Response |
-|---|---|
-| Phase 4 breaks the current app | `./db/rollback.sh --steps 6`; reapply release 1's pipeline |
-| Manager upgrade fails before `upgrade_manager` | Nothing changed on chain; keep the factory paused, fix, retry |
-| Manager misbehaves after the upgrade | Approve the reverse path to `ab1d0d17…` and upgrade back (no storage change); keep the factory paused, since the old Manager takes the old vote source argument |
-| A bad module release | `set_latest_implementation` back to the previous hashes and `revoke_implementation` the 0.6.1 hash; tribes already on it upgrade back by proposal |
-| A bad NqgVotes release | `revoke_implementation` its hash: new and pending NQG tribes stop, launched ones keep their adapter |
-| Web build broken | Revert the merge on `main` and keep the factory paused until the app and the Manager agree again |
+| Failure                                        | Response                                                                                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 4 breaks the current app                 | `./db/rollback.sh --steps 6`; reapply release 1's pipeline                                                                                                      |
+| Manager upgrade fails before `upgrade_manager` | Nothing changed on chain; keep the factory paused, fix, retry                                                                                                   |
+| Manager misbehaves after the upgrade           | Approve the reverse path to `ab1d0d17…` and upgrade back (no storage change); keep the factory paused, since the old Manager takes the old vote source argument |
+| A bad module release                           | `set_latest_implementation` back to the previous hashes and `revoke_implementation` the 0.6.1 hash; tribes already on it upgrade back by proposal               |
+| A bad NqgVotes release                         | `revoke_implementation` its hash: new and pending NQG tribes stop, launched ones keep their adapter                                                             |
+| Web build broken                               | Revert the merge on `main` and keep the factory paused until the app and the Manager agree again                                                                |
 
 ## Not in this release
 

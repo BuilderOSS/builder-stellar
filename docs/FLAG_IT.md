@@ -60,8 +60,9 @@ grants, and [key custody](KEY_CUSTODY.md) for the role.
 
 ## The inbox
 
-The platform admin reads every flag at `/platform/feedback`, linked from the Platform page's
-**Flag it** section and the You sheet's **Flag it inbox** row (each shows how many are new). The
+The platform admin reads every flag at `/platform/feedback`, linked from the Platform overview's
+**Flag it** section, the Platform pages' list, and the You sheet's **Flag it inbox** row (the
+section and the row show how many are new). The
 server checks the signed-in account against the Manager's admin and shows anyone else a 404.
 
 - Filter by status (Flagged, Seen, Fixed, Closed, or all) and kind. A link with `?open=<id>`, such

@@ -1,40 +1,40 @@
 ## Overview
 
-The Platform page is the operator's view of Tribe Builder itself: the shared storage every tribe relies on, each tribe's storage, the registry of contract versions, and whether new tribes can be created. Anyone can read it. Only the platform admin wallet can make changes from it. This guide is for the people who run a Tribe Builder deployment.
+The Platform pages are the operator's view of Tribe Builder itself: the shared storage every tribe relies on, each tribe's storage, the registry of contract versions, and whether new tribes can be created. Anyone can read them. Only the platform admin wallet can make changes. This guide is for the people who run a Tribe Builder deployment.
 
 ## Before you start
 
-- The page is at `/platform` on the app. It isn't listed in search. When you connect and sign in with the platform admin wallet, the You sheet shows a **Platform** row that links to it.
-- Reading needs no wallet. Without the admin wallet, the page says "Read only: changes need the platform admin wallet."
+- The pages start at `/platform` on the app. They aren't listed in search. When you connect and sign in with the platform admin wallet, the You sheet shows a **Platform** row that links to them.
+- Reading needs no wallet. Without the admin wallet, each page says "Read only: changes need the platform admin wallet."
 - To make changes, sign in with the platform admin wallet, on the same network as Tribe Builder. Testnet is the live network today.
 - Keep XLM in that wallet for network fees. Renewing shared storage can cost more than an everyday transaction. The page shows the price before you sign.
 
 ## Steps
 
-1. **Open the Platform page.** If everything is in order, **Nothing needs attention** shows beside the title. Otherwise, **Needs attention** lists each issue, marked **Now** or **Soon**, and links to the section it concerns.
+1. **Open the overview.** `/platform` shows one tile for each area (**Shared storage**, **Tribes**, **Registry**, and **Factory and admin**), each with its status and a link to its page. If everything is in order, **Nothing needs attention** shows beside the title. Otherwise, **Needs attention** lists each issue, marked **Now** or **Soon**, and links to the page it concerns. On wide screens, the list on the left moves between the pages, and a number beside a page shows how many issues it has. On a phone, the button above the page opens the same list.
 
-2. **Check shared storage.** **Shared storage** covers the shared contract code, the registry records, and the Manager. Each group is marked **Healthy**, **Renew soon** (under 60 days left), **Renew now** (under 14 days), or **Expired**. Archived items are listed under **Archived**.
+2. **Check shared storage.** The **Shared storage** page covers the shared contract code, the registry records, and the Manager. Each group is marked **Healthy**, **Renew soon** (under 60 days left), **Renew now** (under 14 days), or **Expired**, with the date it first expires. Archived items are listed under **Archived**.
 
-   <Shot id="platform/operators/02" alt="The Shared storage section with each storage group and its status" />
+   <Shot id="platform/operators/02" alt="The Shared storage page with each storage group and its status" />
 
-3. **Renew shared storage.** Choose how many days to extend it: 30, 90, 170, or a custom value of at least 5 days. Choose **Get a price**. The page shows the number of transactions, the network fee, and the approximate yearly cost. Then choose **Renew for 170 days** (with the price) and sign. Archived items are restored first, then extended.
+3. **Renew shared storage.** Under **Renew** on the same page, choose how many days to extend it: 30, 90, 170, or a custom value of at least 5 days. Choose **Get a price**. The page shows the number of transactions, the network fee, and the approximate yearly cost. Then choose **Renew for 170 days** (with the price) and sign. Archived items are restored first, then extended.
 
-4. **Check every tribe.** **Tribes** lists every tribe in this deployment, read from chain three at a time, most urgent first. Use **Show** to choose **All** or **Needs renewal**. Each tribe renews its own storage from **Manage**, then **Storage renewal**, and anyone can pay for it. Each row links there.
+4. **Check every tribe.** The **Tribes** page reads every tribe in this deployment from chain, three at a time. It opens on **Needs renewal**; choose **All** to see every tribe, or search by name. Each option shows how many tribes it holds. While the first check runs, the page shows its progress, and each result joins the end of the list, so rows already on screen don't move. When every check is in, the list sorts most urgent first. Each tribe renews its own storage from **Manage**, then **Storage renewal**, and anyone can pay for it. Each row links there.
 
-   <Shot id="platform/operators/04" alt="The Tribes section filtered to tribes that need renewal" />
+   <Shot id="platform/operators/04" alt="The Tribes page filtered to tribes that need renewal" />
 
-5. **Manage the registry.** **Registry** lists every registered contract version, with labels such as **Latest**, **New tribes get this**, **Running**, and **Revoked**. The admin can register an implementation, set a version as latest, choose what new tribes get, approve an upgrade path, or revoke a version.
+5. **Manage the registry.** The **Registry** page has one card for each module, such as Manager or Token. The card says which version new tribes get (for the Manager, which version Tribe Builder runs), then lists each version on one line, with its code hash and how many modules run it. Labels such as **Latest**, **New tribes get this**, **Running**, and **Revoked** mark each version. The admin can register an implementation, set a version as latest, choose what new tribes get, approve an upgrade path, or revoke a version.
 
-   <Shot id="platform/operators/05" alt="The Registry section with versions and their labels" />
+   <Shot id="platform/operators/05" alt="The Registry page with a card for each module and its versions" />
 
-6. **Review the factory and admin.** **Factory and admin** shows whether new tribes can be created, the upgrade notice, the platform admin, any pending admin handover, and the Tribe Builder version. The admin can **Pause new tribes** or **Resume new tribes**, and change the upgrade notice.
+6. **Review the factory and admin.** The **Factory and admin** page shows whether new tribes can be created, the upgrade notice, the platform admin, any pending admin handover, and the Tribe Builder version. The admin can **Pause new tribes** or **Resume new tribes**, and change the upgrade notice.
 
    <Shot
      id="platform/operators/06"
-     alt="The Factory and admin section with the New tribes switch and the upgrade notice"
+     alt="The Factory and admin page with the New tribes switch and the upgrade notice"
    />
 
-7. **Read what testers flagged.** Where Flag it is set up, the platform admin sees a **Flag it** section with the number of new flags and the newest ones. **Open the inbox** goes to the Flag it inbox, which only the admin can open. Filter by status and kind, and open a flag to see the message, the marks on the page, the screenshots, and what was sent with it. **Mark seen** when you pick it up, then choose **Fixed** or **Closed**, add a note the tester sees, and add the fixed-in link, which only admins see. **Copy for Claude** copies the whole flag as text.
+7. **Read what testers flagged.** Where Flag it is set up, the platform admin sees a **Flag it** section on the overview with the number of new flags and the newest ones, and a **Flag it inbox** page in the list. **Open the inbox** goes to the Flag it inbox, which only the admin can open. Filter by status and kind, and open a flag to see the message, the marks on the page, the screenshots, and what was sent with it. **Mark seen** when you pick it up, then choose **Fixed** or **Closed**, add a note the tester sees, and add the fixed-in link, which only admins see. **Copy for Claude** copies the whole flag as text.
 
 8. **Choose the testers.** Below the inbox, **Testers** lists the accounts that see the Flag it tab on this site. Add an account address, with a name if you like, or remove one. Being a tester grants nothing else, and removing a tester keeps their flags. The platform admin always sees the tab.
 
@@ -54,16 +54,16 @@ The Platform page is the operator's view of Tribe Builder itself: the shared sto
 
 Shared contract code is the platform's to renew, and nothing renews it automatically. A tribe's contracts extend their own code by only 4 days, which is why a renewal must be longer than that. If the platform's renewal lapses, a tribe with no activity for 4 days has its code archived, and its calls fail until someone restores it. The renewal is one or more `ExtendFootprintTTL` transactions, plus a restore for anything archived. Any funded account can run the same renewal with the script in the repository.
 
-The app refuses to sign a transaction whose fee is far above normal, most often because it would pay to renew shared code. On the Platform page, the admin sees the price first, and the app allows a fee up to that price.
+The app refuses to sign a transaction whose fee is far above normal, most often because it would pay to renew shared code. On the Shared storage page, the admin sees the price first, and the app allows a fee up to that price.
 
-Tribe rows read each tribe's storage from chain. A renewal emits no event, so the page shows each tribe's earliest expiry, not when it was last renewed. The registry list comes from the index and is checked again on chain.
+Tribe rows read each tribe's storage from chain. A renewal emits no event, so the Tribes page shows each tribe's earliest expiry, not when it was last renewed. The registry list comes from the index and is checked again on chain.
 
 </Disclosure>
 
 ## If something goes wrong
 
 - **"Switch your wallet's network."** Reading works, but changes are blocked until your wallet is on Tribe Builder's network.
-- **"The registry didn't load."** Try again in a moment. Any reads that failed are listed under **Reads that failed**.
+- **"The registry didn't load."** Try again in a moment. Any reads that failed are listed under **Reads that failed** on the overview.
 - **"Renewal needs attention."** The renewal stopped. Get a new price and try again. If the restore step would cost much more than estimated, renewal stops there and asks for a new quote.
 - **A tribe "couldn't be checked".** Its storage couldn't be read. Open its **Storage renewal** tab to check it directly.
 - **"That change didn't go through."** The Manager refused the call. The message gives the reason. See [Error messages](/reference/error-messages/).

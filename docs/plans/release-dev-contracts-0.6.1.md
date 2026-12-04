@@ -1,6 +1,6 @@
 # Release plan: contracts 0.6.1 on dev.tribes.build
 
-Status: **phase 1 in progress.** Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
+Status: **phases 1 to 5 done on 2026-12-04; phase 6 (the proof on dev.tribes.build) next.** The Manager runs 0.6.1, the seven modules and NqgVotes 0.6.1 are current, and every dev tribe has an approved path from 0.4.0 and 0.6.0 (`deploys/dev-release-0.6.1/post-release-state.json`). The one 0.4.1 module (e2e-w16's Metadata) has none. Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
 (#168, merged into `dev` on 2026-12-04; `docs/audit/README.md` "Audit 0.6.0 fixes"). dev.tribes.build runs 0.6.0 since 2026-12-04
 (`docs/plans/release-dev-contracts-0.6.0.md`). tribes.build gets 0.6.1 with release 2
 (`docs/plans/release-main-2.md`), straight from 0.5.0, so 0.6.0 is never registered there. Every step marked
@@ -79,11 +79,13 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 1. Manager 0.6.1, first run: uploads, registers, approves and announces, and prints the ledger the notice
    ends (720 ledgers, the 0.6.0 Manager's notice):
-   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
+   `LEGACY_MANAGER_VERSION=0.6.0 DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
 2. After the notice, the second run (the same command) upgrades the Manager. This PR merges into `dev`
    before or after; it adds only release notes, docs and the rehearsal. Tribe creation keeps working throughout.
-3. Each module from its 0.6.0 hash, with a launched dev tribe's config. The script uploads, registers and
-   approves, and writes a proposal payload, but sends nothing to the tribe.
+3. Each module from its 0.6.0 hash, and again from its 0.4.0 hash: every dev tribe still runs 0.4.0
+   (`pre-release-state.json`), since no tribe upgraded to 0.6.0, so both paths are approved. Each run uses a
+   launched dev tribe's config; the script uploads, registers and approves, and writes a proposal payload, but
+   sends nothing to the tribe. `release_0_6_0.rs` rehearses 0.4.0 to this code, `release_0_6_1.rs` 0.6.0 to it.
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
 6. Verify read-only and record `deploys/dev-release-0.6.1/post-release-state.json`.
