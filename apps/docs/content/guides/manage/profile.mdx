@@ -13,7 +13,10 @@ The tribe profile is what people see first: the name, symbol, image, description
 
 1. **Open Tribe profile.** Choose **Manage** in the tribe's navigation, then **Tribe profile**. The page is headed "How people see" and the tribe's name.
 
-   <Shot id="manage/profile/01" alt="The Tribe profile page with the image, name, symbol, link and description fields" />
+   <Shot
+     id="manage/profile/01"
+     alt="The Tribe profile page with the image, name, symbol, link and description fields"
+   />
 
 2. **Change the image.** Choose **Choose image** and pick a file. A preview appears. Choose **Upload image** to include it. The new image is used only after it is uploaded.
 
@@ -33,7 +36,10 @@ The tribe profile is what people see first: the name, symbol, image, description
 
 6. **Apply or add to a proposal.** During setup, choose the button that names the changes, for example **Apply 2 changes now**. Your wallet asks you to sign each change in turn. After launch, choose **Add 2 actions to proposal**. The changes join your proposal draft, and nothing is signed yet.
 
-   <Shot id="manage/profile/06" alt="The button Add 2 actions to proposal with the line Requires DAO governance beneath it" />
+   <Shot
+     id="manage/profile/06"
+     alt="The button Add 2 actions to proposal with the line Requires DAO governance beneath it"
+   />
 
 ### Changing the link
 
@@ -44,11 +50,12 @@ The **Link** field sets the tribe's address, /dao/ followed by the link. During 
 <Disclosure title="Contracts, fees, and waits">
   The name and symbol are stored on the tribe's Token contract (`set_metadata`). The description, links, and image are saved together as one profile by the tribe's Metadata contract (`update_profile`), which publishes the profile in an event and stores its hash. The image itself is uploaded first, and the profile holds its address. The link is stored by the platform's Manager contract: `update_pending_slug` during setup, and `change_slug` after launch.
 
-  The profile update names the revision it replaces. If someone else changes the profile first, the update fails, so one change can't overwrite another by accident.
+The profile update names the revision it replaces. If someone else changes the profile first, the update fails, so one change can't overwrite another by accident.
 
-  During setup, only the launch admin can make these calls. At launch, control passes to the tribe's Treasury, so after launch each change runs only as part of a proposal that passes and is executed.
+During setup, only the launch admin can make these calls. At launch, control passes to the tribe's Treasury, so after launch each change runs only as part of a proposal that passes and is executed.
 
-  Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. The profile is public on chain once the change is confirmed.
+Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee. The profile is public on chain once the change is confirmed.
+
 </Disclosure>
 
 ## If something goes wrong

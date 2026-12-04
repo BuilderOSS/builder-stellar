@@ -13,11 +13,17 @@ Identity is the first of four sections on the **Build a tribe** page. Here you g
 
 1. Open **Build a tribe**. The form opens at section 1, **Identity**. Later sections open one at a time as you continue.
 
-   <Shot id="create/identity/01" alt="The Build a tribe page with the empty Identity section and the section outline beside it" />
+   <Shot
+     id="create/identity/01"
+     alt="The Build a tribe page with the empty Identity section and the section outline beside it"
+   />
 
 2. Type the **Tribe name**. Use at least 2 characters and no more than 40 bytes (accented letters and emoji count as more than one byte), without quotation marks, backslashes, line breaks, or other control or text-direction characters. As you type, the app fills in **Symbol** and **Link** from the name.
 
-   <Shot id="create/identity/02" alt="The Identity section with a tribe name entered and the symbol and link filled in from it" />
+   <Shot
+     id="create/identity/02"
+     alt="The Identity section with a tribe name entered and the symbol and link filled in from it"
+   />
 
 3. Check the **Symbol**. It is a short code for the membership token, like a ticker: up to 10 capital letters or numbers. To choose your own, type over it. After that, the name no longer changes it.
 
@@ -25,11 +31,17 @@ Identity is the first of four sections on the **Build a tribe** page. Here you g
 
 4. Check the **Link**. This is the address people share, such as `/dao/lantern-club`. Use 4 to 63 lowercase letters, numbers, and single hyphens, with no hyphen at the start or end. The app tells you if the link is available, and if other tribes in setup have asked for it too. The link is not reserved yet: it becomes yours only when the tribe launches. See [Set up: your link](/guides/setup/slug).
 
-   <Shot id="create/identity/04" alt="The Link field with a message saying the link is available and is reserved only at launch" />
+   <Shot
+     id="create/identity/04"
+     alt="The Link field with a message saying the link is available and is reserved only at launch"
+   />
 
 5. Choose the image. Select the tribe image, marked **Change image**, and pick a square PNG, JPEG, or WebP file, from 128 to 4,000 pixels on each side and up to 5 MB. The image shows as **Local preview**. Select **Upload image** to store it, or **Use saved image** to keep the one you had. You must upload or discard a preview before you can continue. **Reset image** returns to the default Tribe Builder image.
 
-   <Shot id="create/identity/05" alt="The tribe image with a local preview and the Upload image and Use saved image buttons" />
+   <Shot
+     id="create/identity/05"
+     alt="The tribe image with a local preview and the Upload image and Use saved image buttons"
+   />
 
 6. Write the **Description**: what your tribe is about, in at least 12 characters. Markdown works. The hint under the field counts the bytes used. The description, links, and image together must fit in 4,096 bytes.
 
@@ -50,9 +62,10 @@ You can change all of these later. Before launch, the [launch admin](/reference/
 <Disclosure title="Contracts, fees, and waits">
   Nothing in this section is sent to the network. Your draft stays in this browser until you create the tribe.
 
-  **Upload image** stores the image on IPFS through Tribe Builder's upload service. That is not a blockchain transaction, and it costs nothing. The image address is saved in your draft.
+**Upload image** stores the image on IPFS through Tribe Builder's upload service. That is not a blockchain transaction, and it costs nothing. The image address is saved in your draft.
 
-  When you create the tribe, the name and symbol go into the membership token contract. The description, links, and image are published together as the tribe profile. The profile appears in a public event, and the artwork and profile contract keeps a fingerprint of it (a hash). The link is recorded as a request in the Tribe Builder factory contract (the Manager). Anyone can read all of this once the tribe is created.
+When you create the tribe, the name and symbol go into the membership token contract. The description, links, and image are published together as the tribe profile. The profile appears in a public event, and the artwork and profile contract keeps a fingerprint of it (a hash). The link is recorded as a request in the Tribe Builder factory contract (the Manager). Anyone can read all of this once the tribe is created.
+
 </Disclosure>
 
 ## If something goes wrong

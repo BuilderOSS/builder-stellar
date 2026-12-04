@@ -23,7 +23,10 @@ The Members page lists everyone who holds a membership token or has votes in the
 
 4. **Read a profile.** A profile shows **Tokens** and **Votes**, and a **Delegated** row if the member lets someone else vote for them. Below that, **Tokens** shows each token they hold. On your own profile, **Delegate votes** opens the delegation form.
 
-   <Shot id="members/find/04" alt="A member profile with the token and vote counts and a grid of the tokens they hold" />
+   <Shot
+     id="members/find/04"
+     alt="A member profile with the token and vote counts and a grid of the tokens they hold"
+   />
 
 5. **Open a token.** Choose a token to see its artwork, who holds it under **Held by**, and its **Traits**. **View raw metadata** shows the token's data as published.
 
@@ -41,9 +44,10 @@ The Members page lists everyone who holds a membership token or has votes in the
 <Disclosure title="Contracts, fees, and waits">
   The directory reads from an index of the tribe's Token contract events: transfers, mints, and delegations. It is a read cache, so recent changes can take a short time to appear. Use the refresh button on the page to load the latest data.
 
-  A token page reads its holder live from the Token contract when it can. It says "Read live from the token contract". If the chain can't be read, it shows the index's answer and says actions are paused until the chain can be read.
+A token page reads its holder live from the Token contract when it can. It says "Read live from the token contract". If the chain can't be read, it shows the index's answer and says actions are paused until the chain can be read.
 
-  Browsing signs nothing and costs nothing. Every holding and delegation is public on chain.
+Browsing signs nothing and costs nothing. Every holding and delegation is public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

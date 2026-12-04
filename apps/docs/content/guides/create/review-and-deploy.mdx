@@ -9,7 +9,10 @@
 - Your wallet needs some XLM to pay the network fee. On testnet, this is test XLM with no value. See [Wallets and Stellar basics](/concepts/wallets-and-stellar).
 - If you uploaded your own image, the upload must be finished. A local preview can't be used.
 
-<Callout title="The wallet that creates the tribe becomes its launch admin" description="Only that wallet can set up and launch the tribe. Use the wallet you plan to keep using for setup." />
+<Callout
+  title="The wallet that creates the tribe becomes its launch admin"
+  description="Only that wallet can set up and launch the tribe. Use the wallet you plan to keep using for setup."
+/>
 
 ## Steps
 
@@ -23,7 +26,10 @@
 
 3. Select **Create tribe**. If you are not ready, **Save for later** keeps the draft in **Drafts**, and **Discard draft** deletes it from this browser after you confirm.
 
-   <Shot id="create/review-and-deploy/03" alt="The Create tribe button with Save for later and Discard draft beside it" />
+   <Shot
+     id="create/review-and-deploy/03"
+     alt="The Create tribe button with Save for later and Discard draft beside it"
+   />
 
 4. Approve the transaction in your wallet. The page shows "Approve it in your wallet", then "Confirming on the network…" while it waits.
 
@@ -40,11 +46,12 @@ Your tribe is now in Setup. On its page you see "You are the launch admin" and a
 <Disclosure title="Contracts, fees, and waits">
   **Create tribe** sends one transaction to the Tribe Builder factory contract (the Manager). In that transaction the Manager deploys the four core contracts: the membership token, the artwork and profile contract (Metadata), the Governor (proposals and votes), and the [Treasury](/reference/glossary#treasury). It also deploys each module your membership choice needs: an auction, a market, a claims contract, or a combination. It registers each module on the token and applies your membership rules and voting rules.
 
-  The addresses are worked out in advance from your wallet and a random number saved with the draft (a nonce). If you have to try again, the app reuses the same settings and addresses, so the tribe is not created twice. You can see the transaction, your wallet, the nonce, and each contract address under **Technical details**.
+The addresses are worked out in advance from your wallet and a random number saved with the draft (a nonce). If you have to try again, the app reuses the same settings and addresses, so the tribe is not created twice. You can see the transaction, your wallet, the nonce, and each contract address under **Technical details**.
 
-  Your wallet becomes the admin of every contract. That is what [launch admin](/reference/glossary#launch-admin) means: until launch, you change settings directly with your own signature. Your link is recorded as a request only. It is claimed at launch.
+Your wallet becomes the admin of every contract. That is what [launch admin](/reference/glossary#launch-admin) means: until launch, you change settings directly with your own signature. Your link is recorded as a request only. It is claimed at launch.
 
-  You pay the Stellar network fee for the transaction, which includes rent for the new contracts' storage. Your wallet shows the fee before you sign. The time to confirm depends on the network. Appearing in the directory is a separate step that can take a little longer. Once created, the tribe and its settings are public on the network.
+You pay the Stellar network fee for the transaction, which includes rent for the new contracts' storage. Your wallet shows the fee before you sign. The time to confirm depends on the network. Appearing in the directory is a separate step that can take a little longer. Once created, the tribe and its settings are public on the network.
+
 </Disclosure>
 
 ## If something goes wrong

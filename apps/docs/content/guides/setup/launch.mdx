@@ -8,7 +8,10 @@ Launching opens your tribe to members. In one transaction, control of every sett
 - Connect the launch admin wallet, sign in, and use the tribe's network.
 - If you want the tribe to launch only once enough people commit, read [Assurance drives](/guides/setup/assurance-drives) first. A drive replaces this step.
 
-<Callout title="Launching can't be undone" description="After launch, you no longer change settings directly. The treasury holds every contract, and changes require DAO governance: a proposal that members vote on." />
+<Callout
+  title="Launching can't be undone"
+  description="After launch, you no longer change settings directly. The treasury holds every contract, and changes require DAO governance: a proposal that members vote on."
+/>
 
 ## Steps
 
@@ -26,7 +29,10 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
    The card shows a switch for each of these modules your tribe has, and each switch starts on. Check them before you launch. Anything you leave off stays closed until a vote opens it.
 
-   <Shot id="setup/launch/03" alt="The Launch card with the Start auctions switch on and the list of what launching does" />
+   <Shot
+     id="setup/launch/03"
+     alt="The Launch card with the Start auctions switch on and the list of what launching does"
+   />
 
 4. Read **What launching does**. It lists the consequences: your setup admin rights pass to the tribe treasury, changes then go through proposals, and your link is claimed.
 
@@ -45,17 +51,18 @@ Launching opens your tribe to members. In one transaction, control of every sett
 <Disclosure title="Contracts, fees, and waits">
   **Sign and launch** sends one transaction to the Tribe Builder factory contract (the Manager). Before it changes anything, the Manager checks that:
 
-  - the tribe has at least one vote held by a member (tokens held by the treasury or by a module do not count);
-  - your wallet is still the launch admin and the token's admin;
-  - no other tribe has claimed your link;
-  - every contract runs approved code that has not been withdrawn;
-  - each module still uses the payment asset chosen at creation.
+- the tribe has at least one vote held by a member (tokens held by the treasury or by a module do not count);
+- your wallet is still the launch admin and the token's admin;
+- no other tribe has claimed your link;
+- every contract runs approved code that has not been withdrawn;
+- each module still uses the payment asset chosen at creation.
 
-  If any check fails, nothing launches and the tribe stays in setup.
+If any check fails, nothing launches and the tribe stays in setup.
 
-  If every check passes, the Manager launches the token, the Governor, the Treasury, each module, and the artwork and profile contract. Each contract's admin becomes the Treasury, and the Manager keeps no authority over the tribe. A started auction can mint one token per auction for as long as it runs. Other sales, such as quick-buy pools and claim lists, mint only what a vote allows them. The link is claimed for your tribe.
+If every check passes, the Manager launches the token, the Governor, the Treasury, each module, and the artwork and profile contract. Each contract's admin becomes the Treasury, and the Manager keeps no authority over the tribe. A started auction can mint one token per auction for as long as it runs. Other sales, such as quick-buy pools and claim lists, mint only what a vote allows them. The link is claimed for your tribe.
 
-  You pay the Stellar network fee, which your wallet shows before you sign. The launch is public on the network as soon as it confirms.
+You pay the Stellar network fee, which your wallet shows before you sign. The launch is public on the network as soon as it confirms.
+
 </Disclosure>
 
 ## If something goes wrong

@@ -61,7 +61,11 @@ test('Lamplight: set up and launch', async ({ page, wallet }) => {
     );
     // No real pin token exists here, so the server's check of the folder is answered too.
     await page.route('**/api/pinata/pin-cid', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, cid: artCid }) })
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, cid: artCid })
+      })
     );
     await page.route('https://api.pinata.cloud/pinning/pinFileToIPFS', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ IpfsHash: artCid }) })

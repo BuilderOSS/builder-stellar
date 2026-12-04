@@ -25,14 +25,18 @@ The person who made a proposal can withdraw it before voting closes, as long as 
 
 4. **Sign.** Your wallet opens to show the transaction. Review it, then sign. The page reports **Proposal cancelled** once the network confirms it. The label changes to **Cancelled**, and the side panel says "The proposer withdrew this proposal."
 
-   <Shot id="proposals/cancel/04" alt="A proposal page labelled Cancelled, with The proposer withdrew this proposal in the side panel" />
+   <Shot
+     id="proposals/cancel/04"
+     alt="A proposal page labelled Cancelled, with The proposer withdrew this proposal in the side panel"
+   />
 
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">
   Cancelling calls `cancel` on the tribe's Governor contract. The Governor accepts it only from the proposer's wallet, only while the proposal is pending or active, and only while no vote has been cast. It then marks the proposal as cancelled, which can't be undone. Votes already cast stay on record, but the proposal can't pass, be queued, or run.
 
-  You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The cancellation is public on chain once confirmed.
+You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The cancellation is public on chain once confirmed.
+
 </Disclosure>
 
 ## If something goes wrong

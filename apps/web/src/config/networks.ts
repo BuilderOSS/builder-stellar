@@ -27,7 +27,9 @@ export const NETWORKS: Record<NetworkName, NetworkConfig> = {
   },
   public: {
     name: 'public',
-    rpcUrl: 'https://soroban-mainnet.stellar.org',
+    // soroban-mainnet.stellar.org does not answer (checked 2026-12-04). Lightsail's public RPC
+    // answers without an API key. .xlm name lookups read it too (config/names.ts).
+    rpcUrl: 'https://rpc.lightsail.network',
     networkPassphrase: 'Public Global Stellar Network ; September 2015',
     label: 'Mainnet',
     description: 'Stellar Public Network'

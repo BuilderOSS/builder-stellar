@@ -6,6 +6,7 @@ import useSWR, { useSWRConfig } from 'swr';
 
 import {
   Address,
+  AddressInput,
   Button,
   ButtonLink,
   ChoiceGroup,
@@ -360,17 +361,15 @@ export function HolderControls({
             <FieldLabel htmlFor="holder-destination">
               {kind === 'delegate' ? 'Delegate address' : kind === 'approve' ? 'Spender address' : 'Recipient address'}
             </FieldLabel>
-            <Input
+            <AddressInput
               id="holder-destination"
               value={destination}
-              onChange={(e) => {
-                setDestination(e.target.value);
+              onChange={(next) => {
+                setDestination(next);
                 clearReview();
               }}
               disabled={!allowed || busy || Boolean(hash)}
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="G… or C…"
+              placeholder="G… or C…, or a name such as alice.xlm"
             />
             {kind === 'delegate' ? (
               <FieldHelperText>

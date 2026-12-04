@@ -1,5 +1,6 @@
 export { ActionBar } from './action-bar';
 export { Address, shortenId } from './address';
+export { AddressInput } from './address-input';
 export { Amount } from './amount';
 export { AmountInput } from './amount-input';
 export { Avatar, AvatarStack } from './avatar';

@@ -14,11 +14,17 @@ A tribe's market sells memberships in two ways: resales listed by members, and n
 
 1. **Find a listing.** Open the tribe's **Market** page from its navigation. On a phone, it may be under **More**. Choose **Resale from members** to see only resales, and **For sale now** to see what you can buy. You can also browse every tribe on the site-wide **Market** page: choose **For sale**, then **View in tribe** on a listing.
 
-   <Shot id="marketplace/buy/01" alt="A tribe's Market page filtered to Resale from members, with listing cards showing token artwork and prices" />
+   <Shot
+     id="marketplace/buy/01"
+     alt="A tribe's Market page filtered to Resale from members, with listing cards showing token artwork and prices"
+   />
 
 2. **Open the details.** Choose **Details** on the listing. It shows when the listing **Ends**, the price asset, the **Seller**, and what the **Seller receives after the resale fee**. The app also checks your account and shows your **Spendable** balance, with anything you need to fix first.
 
-   <Shot id="marketplace/buy/02" alt="An expanded listing card with the end date, seller, the amount the seller receives, and the buyer's spendable balance" />
+   <Shot
+     id="marketplace/buy/02"
+     alt="An expanded listing card with the end date, seller, the amount the seller receives, and the buyer's spendable balance"
+   />
 
 3. **Choose Buy.** The button names the price, for example **Buy for 50 XLM**. A dialog called **Buy this token** opens. Choose **Check**. The app checks the listing, your balance, and the network fee, then shows exactly what you pay and the fee.
 
@@ -26,11 +32,17 @@ A tribe's market sells memberships in two ways: resales listed by members, and n
 
 4. **Sign and send.** Choose **Sign and send**, then review and sign in your wallet. The dialog shows **Submitted** while it waits, then "Confirmed. The market can take a few seconds to update." Choose **Done**.
 
-   <Shot id="marketplace/buy/04" alt="The Buy this token dialog after confirmation, with the transaction link and the Done button" />
+   <Shot
+     id="marketplace/buy/04"
+     alt="The Buy this token dialog after confirmation, with the transaction link and the Done button"
+   />
 
 5. **Check your membership.** The token is now in your wallet, and its vote is yours. The **Your membership** card on the tribe's home page shows your tokens and votes. A proposal made before you bought counts votes from before you held the token, so the new vote applies to later proposals.
 
-   <Shot id="marketplace/buy/05" alt="The Your membership card on the tribe's home page showing one token and one vote" />
+   <Shot
+     id="marketplace/buy/05"
+     alt="The Your membership card on the tribe's home page showing one token and one vote"
+   />
 
 ### Comments on a listing
 
@@ -41,13 +53,14 @@ Each resale has **Comments** below its details. Anyone signed in can post one. A
 <Disclosure title="Contracts, fees, and waits">
   Buying calls `buy` on the tribe's Marketplace contract with the token, your address, and the highest price you agree to pay, which is the price you reviewed. The contract refuses the purchase if the market is paused, the listing has ended, or the price is now higher.
 
-  In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee. If the seller's wallet can no longer receive the asset, for example because they removed the trustline, the purchase fails and nothing moves.
+In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee. If the seller's wallet can no longer receive the asset, for example because they removed the trustline, the purchase fails and nothing moves.
 
-  Before you sign, the app checks that the listing is the same one you reviewed, with the same seller, price, fee, and end time, and that the transaction pays nothing beyond it. If anything changed, it stops and asks you to reload.
+Before you sign, the app checks that the listing is the same one you reviewed, with the same seller, price, fee, and end time, and that the transaction pays nothing beyond it. If anything changed, it stops and asks you to reload.
 
-  While the market held the token, it carried no vote. Once it is in your wallet, its vote counts for you.
+While the market held the token, it carried no vote. Once it is in your wallet, its vote counts for you.
 
-  You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The purchase, the amounts, and the addresses are public on chain once confirmed.
+You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The purchase, the amounts, and the addresses are public on chain once confirmed.
+
 </Disclosure>
 
 ## If something goes wrong

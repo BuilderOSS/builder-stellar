@@ -4,7 +4,7 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 
-import { Callout, Field, FieldHelperText, FieldLabel, Input, Select, Switch } from '@/components/ui';
+import { AddressInput, Callout, Field, FieldHelperText, FieldLabel, Input, Select, Switch } from '@/components/ui';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { isValidStellarAddress } from '@/lib/validation';
@@ -332,12 +332,12 @@ function DaoTransferForm({ value, onChange, disabled, validationErrors }: Action
       </Field>
       <Field>
         <FieldLabel htmlFor="dao-transfer-to">New holder</FieldLabel>
-        <Input
+        <AddressInput
           id="dao-transfer-to"
           value={value.to}
-          placeholder="Wallet address (G…)"
+          placeholder="Wallet address (G…) or name"
           disabled={disabled}
-          onChange={(event) => onChange({ ...value, to: event.target.value.trim() })}
+          onChange={(to) => onChange({ ...value, to: to.trim() })}
         />
         <ErrorText result={validationErrors} field="to" />
         <FieldHelperText>DAO recovery must be on, in this proposal or before it.</FieldHelperText>
@@ -397,23 +397,23 @@ function ApprovedTransferForm({ value, onChange, disabled, validationErrors }: A
       </Field>
       <Field>
         <FieldLabel htmlFor="approved-transfer-from">Current holder</FieldLabel>
-        <Input
+        <AddressInput
           id="approved-transfer-from"
           value={value.from}
-          placeholder="Wallet address (G…)"
+          placeholder="Wallet address (G…) or name"
           disabled={disabled}
-          onChange={(event) => onChange({ ...value, from: event.target.value.trim() })}
+          onChange={(from) => onChange({ ...value, from: from.trim() })}
         />
         <ErrorText result={validationErrors} field="from" />
       </Field>
       <Field>
         <FieldLabel htmlFor="approved-transfer-to">New holder</FieldLabel>
-        <Input
+        <AddressInput
           id="approved-transfer-to"
           value={value.to}
-          placeholder="Wallet address (G…)"
+          placeholder="Wallet address (G…) or name"
           disabled={disabled}
-          onChange={(event) => onChange({ ...value, to: event.target.value.trim() })}
+          onChange={(to) => onChange({ ...value, to: to.trim() })}
         />
         <ErrorText result={validationErrors} field="to" />
         <FieldHelperText>

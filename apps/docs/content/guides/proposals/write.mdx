@@ -25,7 +25,10 @@ A [proposal](/reference/glossary#proposal) is a suggestion that members vote on.
 
 4. **Add the actions.** Under **In this proposal**, choose **Add an action** and pick what should happen if the vote passes. See [Choose actions](/guides/proposals/actions/). After you add actions, **Add “What this does” from the actions** writes a plain summary of them into **Why**. You can edit it afterwards.
 
-   <Shot id="proposals/write/04" alt="The In this proposal list with two numbered actions and the Add an action button" />
+   <Shot
+     id="proposals/write/04"
+     alt="The In this proposal list with two numbered actions and the Add an action button"
+   />
 
 5. **Go to review.** Choose **Next: review**. The button is available once the proposal has a title, a reason, and at least one action. If something is missing, a line under the button says what to add.
 
@@ -48,11 +51,12 @@ Your draft is saved on this browser, for this wallet and this tribe. It is a loc
 <Disclosure title="Contracts, fees, and waits">
   Submitting calls `propose` on the tribe's Governor contract with the list of actions and the description. The Governor checks that your voting power at the previous ledger meets the proposal threshold, that there is at least one action and no more than 20, and that the description fits the limit.
 
-  The Governor records a snapshot of everyone's voting power at the ledger before the proposal. Votes are counted from that snapshot, so tokens or delegations that change later don't affect this proposal. It also stores the quorum needed at that moment.
+The Governor records a snapshot of everyone's voting power at the ledger before the proposal. Votes are counted from that snapshot, so tokens or delegations that change later don't affect this proposal. It also stores the quorum needed at that moment.
 
-  Voting opens after the tribe's wait before voting opens (the voting delay), and stays open for the voting period. Both are set in **Manage → Voting rules**.
+Voting opens after the tribe's wait before voting opens (the voting delay), and stays open for the voting period. Both are set in **Manage → Voting rules**.
 
-  You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The proposal, its description, and its actions are public on chain once the transaction is confirmed. The app reads proposals from an index, which can be a few moments behind.
+You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The proposal, its description, and its actions are public on chain once the transaction is confirmed. The app reads proposals from an index, which can be a few moments behind.
+
 </Disclosure>
 
 ## If something goes wrong

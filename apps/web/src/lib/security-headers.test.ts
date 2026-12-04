@@ -188,7 +188,7 @@ describe('buildContentSecurityPolicy', () => {
   it("connects to the network's RPC and Horizon", () => {
     expect(directive(build(), 'connect-src')).toContain('https://soroban-testnet.stellar.org');
     expect(directive(build(), 'connect-src')).toContain('https://horizon-testnet.stellar.org');
-    expect(directive(build({ network: 'public' }), 'connect-src')).toContain('https://soroban-mainnet.stellar.org');
+    expect(directive(build({ network: 'public' }), 'connect-src')).toContain('https://rpc.lightsail.network');
     expect(directive(build({ network: 'local' }), 'connect-src')).toContain('http://localhost:8000');
   });
 

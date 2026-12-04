@@ -29,7 +29,10 @@ The Platform page is the operator's view of Tribe Builder itself: the shared sto
 
 6. **Review the factory and admin.** **Factory and admin** shows whether new tribes can be created, the upgrade notice, the platform admin, any pending admin handover, and the Tribe Builder version. The admin can **Pause new tribes** or **Resume new tribes**, and change the upgrade notice.
 
-   <Shot id="platform/operators/06" alt="The Factory and admin section with the New tribes switch and the upgrade notice" />
+   <Shot
+     id="platform/operators/06"
+     alt="The Factory and admin section with the New tribes switch and the upgrade notice"
+   />
 
 7. **Read what testers flagged.** Where Flag it is set up, the platform admin sees a **Flag it** section with the number of new flags and the newest ones. **Open the inbox** goes to the Flag it inbox, which only the admin can open. Filter by status and kind, and open a flag to see the message, the marks on the page, the screenshots, and what was sent with it. **Mark seen** when you pick it up, then choose **Fixed** or **Closed**, add a note the tester sees, and add the fixed-in link, which only admins see. **Copy for Claude** copies the whole flag as text.
 
@@ -49,11 +52,12 @@ The Platform page is the operator's view of Tribe Builder itself: the shared sto
 <Disclosure title="Contracts, fees, and waits">
   Registry, factory, and admin changes are calls to the Manager contract, signed by the platform admin. They are rare and high-privilege, and each one emits an event that is public on chain.
 
-  Shared contract code is the platform's to renew, and nothing renews it automatically. A tribe's contracts extend their own code by only 4 days, which is why a renewal must be longer than that. If the platform's renewal lapses, a tribe with no activity for 4 days has its code archived, and its calls fail until someone restores it. The renewal is one or more `ExtendFootprintTTL` transactions, plus a restore for anything archived. Any funded account can run the same renewal with the script in the repository.
+Shared contract code is the platform's to renew, and nothing renews it automatically. A tribe's contracts extend their own code by only 4 days, which is why a renewal must be longer than that. If the platform's renewal lapses, a tribe with no activity for 4 days has its code archived, and its calls fail until someone restores it. The renewal is one or more `ExtendFootprintTTL` transactions, plus a restore for anything archived. Any funded account can run the same renewal with the script in the repository.
 
-  The app refuses to sign a transaction whose fee is far above normal, most often because it would pay to renew shared code. On the Platform page, the admin sees the price first, and the app allows a fee up to that price.
+The app refuses to sign a transaction whose fee is far above normal, most often because it would pay to renew shared code. On the Platform page, the admin sees the price first, and the app allows a fee up to that price.
 
-  Tribe rows read each tribe's storage from chain. A renewal emits no event, so the page shows each tribe's earliest expiry, not when it was last renewed. The registry list comes from the index and is checked again on chain.
+Tribe rows read each tribe's storage from chain. A renewal emits no event, so the page shows each tribe's earliest expiry, not when it was last renewed. The registry list comes from the index and is checked again on chain.
+
 </Disclosure>
 
 ## If something goes wrong

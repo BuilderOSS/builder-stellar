@@ -38,27 +38,27 @@ Warm Ink · Dusk fonts (Bricolage Grotesque, Figtree, and JetBrains Mono) are lo
 
 ## Routes
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Deployment dashboard, discovery, and local workspace |
-| `/discover` | Directory of the deployment's launched tribes |
-| `/drafts` | Browser-local creation drafts |
-| `/create` | Identity, Membership, Voting, and Review and create; creates a DAO in Setup |
-| `/marketplace` | Communities/offers across the selected deployment |
-| `/dao/[daoId]` | Tribe overview |
-| `/dao/[daoId]/setup` | Set up and launch, until the DAO is Live |
-| `/dao/[daoId]/proposals`, `/proposals/create`, `/proposals/[proposalId]` | Governance list, composer, vote/queue/execute, and receipt detail |
-| `/dao/[daoId]/auctions`, `/treasury`, `/members`, `/members/[address]`, `/token/[tokenId]` | DAO operations and ownership |
-| `/dao/[daoId]/marketplace` | Quick-buy pools and resales, history, selling, and recovery |
-| `/dao/[daoId]/claims`, `/dao/[daoId]/admin/claims` | Claim lists (free or priced), launch-drive progress, refunds, and launch; opening lists |
-| `/dao/[daoId]/admin/owner` | Membership: the three switches, module allowances and votes, and transfer agents |
-| `/dao/[daoId]/admin/renewal` | One-click storage renewal: core contracts plus each module's `renewal_keys` |
-| `/dao/[daoId]/admin/upgrades`, `/dao/[daoId]/admin/artwork` | Registry/transition review and artwork state/configuration |
-| `/dao/[daoId]/admin` and its settings pages | Setup/launch and governance preparation; authority is each module's `admin()` (launch admin, then the Treasury); no post-launch unilateral admin power |
-| `/design` | Design catalogue of every primitive, brand asset, and token in both themes (unlisted); not operational DAO state |
-| `/platform` | Operator page: shared storage, every tribe's storage, the registry, and the factory (unlisted; `/admin` redirects here) |
-| `/platform/feedback` | Flag it inbox and tester list, for the platform admin only (checked on the server; a 404 for anyone else) |
-| `/privacy`, `/terms`, `/disclaimer` | Informational pages |
+| Route                                                                                      | Purpose                                                                                                                                                |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                                                                                        | Deployment dashboard, discovery, and local workspace                                                                                                   |
+| `/discover`                                                                                | Directory of the deployment's launched tribes                                                                                                          |
+| `/drafts`                                                                                  | Browser-local creation drafts                                                                                                                          |
+| `/create`                                                                                  | Identity, Membership, Voting, and Review and create; creates a DAO in Setup                                                                            |
+| `/marketplace`                                                                             | Communities/offers across the selected deployment                                                                                                      |
+| `/dao/[daoId]`                                                                             | Tribe overview                                                                                                                                         |
+| `/dao/[daoId]/setup`                                                                       | Set up and launch, until the DAO is Live                                                                                                               |
+| `/dao/[daoId]/proposals`, `/proposals/create`, `/proposals/[proposalId]`                   | Governance list, composer, vote/queue/execute, and receipt detail                                                                                      |
+| `/dao/[daoId]/auctions`, `/treasury`, `/members`, `/members/[address]`, `/token/[tokenId]` | DAO operations and ownership                                                                                                                           |
+| `/dao/[daoId]/marketplace`                                                                 | Quick-buy pools and resales, history, selling, and recovery                                                                                            |
+| `/dao/[daoId]/claims`, `/dao/[daoId]/admin/claims`                                         | Claim lists (free or priced), launch-drive progress, refunds, and launch; opening lists                                                                |
+| `/dao/[daoId]/admin/owner`                                                                 | Membership: the three switches, module allowances and votes, and transfer agents                                                                       |
+| `/dao/[daoId]/admin/renewal`                                                               | One-click storage renewal: core contracts plus each module's `renewal_keys`                                                                            |
+| `/dao/[daoId]/admin/upgrades`, `/dao/[daoId]/admin/artwork`                                | Registry/transition review and artwork state/configuration                                                                                             |
+| `/dao/[daoId]/admin` and its settings pages                                                | Setup/launch and governance preparation; authority is each module's `admin()` (launch admin, then the Treasury); no post-launch unilateral admin power |
+| `/design`                                                                                  | Design catalogue of every primitive, brand asset, and token in both themes (unlisted); not operational DAO state                                       |
+| `/platform`                                                                                | Operator page: shared storage, every tribe's storage, the registry, and the factory (unlisted; `/admin` redirects here)                                |
+| `/platform/feedback`                                                                       | Flag it inbox and tester list, for the platform admin only (checked on the server; a 404 for anyone else)                                              |
+| `/privacy`, `/terms`, `/disclaimer`                                                        | Informational pages                                                                                                                                    |
 
 The canonical `daoId` is the Token contract address. The DAO layout also resolves a registered on-chain slug within the selected deployment, then provides the canonical ID to components/APIs. Do not assume every API accepts slugs directly. This is not the old network/label route format.
 
@@ -124,8 +124,8 @@ disables bidding with one plain line for a refused wallet. Pool and resale purch
 server inside the marketplace preparation, and the purchase check pins the proof in the root call. A module
 on code older than sale gates is Open, and its calls are built from its own on-chain spec without a proof.
 Gates are set by the launch admin in Setup (Review → Who can bid / Who can buy resales), at `open_pool`,
-and by the proposal actions *Change who can bid*, *Change who can buy from a pool*, and *Change who can buy
-resales*. A locked tribe whose market is a transfer agent behind a resale gate shows Sell, with no Allow
+and by the proposal actions _Change who can bid_, _Change who can buy from a pool_, and _Change who can buy
+resales_. A locked tribe whose market is a transfer agent behind a resale gate shows Sell, with no Allow
 step. Sources: [gates](src/lib/sale-gates/gate.ts), [server checks](src/lib/sale-gates/server.ts),
 [market gates](src/lib/marketplace/gates.ts), [gate actions](src/lib/proposal-actions/gate-actions.ts),
 [Setup card](src/components/launch/setup-gates.tsx).
@@ -159,6 +159,7 @@ The preparation API derives the actor from the authenticated session, checks ori
 Pages read the indexed database first. RPC is reserved for data the index lacks
 or for live checks right before signing. `lib/server-cache.ts` is a process-local
 TTL cache with in-flight de-duplication:
+
 - DAO config (30 s);
 - artwork collection names (5 min per Metadata contract) and token traits, read
   from `metadata.token_seeds` (RPC fallback only for unindexed tokens);
@@ -170,6 +171,7 @@ from the index, with a cached RPC fallback. Bidding, settlement, and trades stil
 recheck live state when prepared.
 
 Some reads come from chain on purpose ([`lib/chain-reads`](src/lib/chain-reads)):
+
 - the community profile is the indexed `ProfileUpdated` JSON, shown only when its
   sha256 equals Metadata's `profile_hash()` (cached 60 s per contract and seq);
   otherwise the page says "Profile unavailable right now";
@@ -197,35 +199,35 @@ a plain sentence, a relative time, and a link.
 
 All DAO reads are deployment-scoped. Private trading helpers require a session.
 
-| Endpoint | Interface |
-| --- | --- |
-| `GET /api/dao/[daoId]` | `{ daoId, status, indexedAt }`; 404 absent, 503 unavailable |
-| `GET /api/dao/[daoId]/proposals/[proposalId]` | Chain/indexed state sources, timing, quorum, action vectors, receipt/status; no-store |
-| DAO `proposals`, proposal `votes` and `comments`, `activity-feed`, `tokens`, `tokens/unseeded`, `members`, `auctions`, auction `bids`, `governance/settings` | Existing scoped read surfaces; bounds live in route handlers |
-| Treasury `GET history?page=0`, `GET readiness?assetCode=XLM`, `POST prepare` | 12 execution calls/page (0–1000); funding request `{ assetCode: "XLM" | "USDC", amount: "decimal" }`; same-origin/session-derived unsigned transfer |
-| `GET /api/dao/[daoId]/tokens/[tokenId]`, `POST /tokens/prepare` | Current/indexed holder source; strict transfer/approve/revoke/delegate requests, session-derived actor |
-| `GET /api/dao/[daoId]/auctions/history` | Scoped terminal history with limit/offset and optional matching network |
-| Claims `GET`, `GET lists`, `GET history`, `POST prepare` | Live allocation state, the open lists, separate indexed claims, unsigned Merkle claim preparation; not allocation writes |
-| `GET /api/marketplace` | Community directory |
-| `GET /api/marketplace/offers` | Pool and resale offers across scoped communities, not bid/offer-making support |
-| `GET /api/dao/[daoId]/marketplace` | DAO listings, sales, and verified live config |
-| Marketplace `GET listing`, `GET comments` | `kind`, `id`, `eventId` identify a specific scoped listing; `comments` takes `kind` and `id` |
-| Marketplace `GET inventory`, `GET readiness`, `GET approval` | Session-derived inventory, asset readiness, and the holder's live approval for one token |
-| Marketplace `POST prepare` | Strict action request: buy/cancel/expire, approve/list/revoke, or trustline; returns unsigned transaction |
-| `POST /api/auth/challenge`, `/verify`; `GET /api/auth/session`; `POST /api/auth/logout` | SEP-53 message proof, then a signer-weight check on Horizon; encrypted cookie session (24-hour idle limit, 3-day absolute limit) |
-| `POST /api/auth/sep10/challenge`, `POST /api/auth/sep10/verify` | Transaction-proof fallback; unsupported-message signing differs from wallet rejection. The challenge takes `{ address }` and is POST only |
-| `GET /api/health`, `/api/goldsky/health` | Different health semantics; see [monitoring](../../docs/MONITORING.md) |
-| `/api/uploads/*`, `/api/pinata/*` | Upload services; feature flags and server credentials apply; no AI generation endpoint |
-| `GET /api/render/[daoId]/[tokenId]`, `GET /api/render?contract=&token=` | Token artwork renderer; the query form is the `renderer_base` on-chain `token_uri` points at |
-| `POST /api/csp-report` | Content-Security-Policy violation reports from browsers; logged as `[csp-report]`, never stored |
-| `GET /api/dao/[daoId]/token/[tokenId]` | The decoded on-chain `token_uri` JSON |
-| `GET /api/slugs/[slug]` | Slug availability from the index: the DAO holding it and the number of pending requests |
-| `GET /api/dashboard` | The signed-in account's dashboard; requires a session |
-| `GET /api/feedback/me` | Whether the signed-in account sees the Flag it tab (`tester`) and reads the inbox (`admin`); `enabled: false` when the store is not set up |
-| `POST /api/feedback`; `GET /api/feedback/mine?cursor&since` | Testers: send a flag (30 an hour; 3 MB body), and page their own flags with `changedSince` for the tab's dot. Never the fixed-in link |
-| `GET /api/feedback/inbox?status&kind&cursor`, `GET`/`PATCH /api/feedback/inbox/[id]`, `GET .../screenshots/[0-2]` | Platform admin: the inbox with counts, one report, triage (status, note, fixed-in link), and screenshots (`private, no-store`) |
-| `GET`/`POST /api/feedback/testers`, `DELETE /api/feedback/testers/[address]` | Platform admin: the tester list; audited |
-| `GET /api/platform/registry`, `/tribes`, `/vote-sources` | The indexed implementation registry and the hashes tribes run, every tribe with the contracts its storage check reads, and the approved vote sources |
+| Endpoint                                                                                                                                                     | Interface                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/dao/[daoId]`                                                                                                                                       | `{ daoId, status, indexedAt }`; 404 absent, 503 unavailable                                                                                          |
+| `GET /api/dao/[daoId]/proposals/[proposalId]`                                                                                                                | Chain/indexed state sources, timing, quorum, action vectors, receipt/status; no-store                                                                |
+| DAO `proposals`, proposal `votes` and `comments`, `activity-feed`, `tokens`, `tokens/unseeded`, `members`, `auctions`, auction `bids`, `governance/settings` | Existing scoped read surfaces; bounds live in route handlers                                                                                         |
+| Treasury `GET history?page=0`, `GET readiness?assetCode=XLM`, `POST prepare`                                                                                 | 12 execution calls/page (0–1000); funding request `{ assetCode: "XLM"                                                                                | "USDC", amount: "decimal" }`; same-origin/session-derived unsigned transfer |
+| `GET /api/dao/[daoId]/tokens/[tokenId]`, `POST /tokens/prepare`                                                                                              | Current/indexed holder source; strict transfer/approve/revoke/delegate requests, session-derived actor                                               |
+| `GET /api/dao/[daoId]/auctions/history`                                                                                                                      | Scoped terminal history with limit/offset and optional matching network                                                                              |
+| Claims `GET`, `GET lists`, `GET history`, `POST prepare`                                                                                                     | Live allocation state, the open lists, separate indexed claims, unsigned Merkle claim preparation; not allocation writes                             |
+| `GET /api/marketplace`                                                                                                                                       | Community directory                                                                                                                                  |
+| `GET /api/marketplace/offers`                                                                                                                                | Pool and resale offers across scoped communities, not bid/offer-making support                                                                       |
+| `GET /api/dao/[daoId]/marketplace`                                                                                                                           | DAO listings, sales, and verified live config                                                                                                        |
+| Marketplace `GET listing`, `GET comments`                                                                                                                    | `kind`, `id`, `eventId` identify a specific scoped listing; `comments` takes `kind` and `id`                                                         |
+| Marketplace `GET inventory`, `GET readiness`, `GET approval`                                                                                                 | Session-derived inventory, asset readiness, and the holder's live approval for one token                                                             |
+| Marketplace `POST prepare`                                                                                                                                   | Strict action request: buy/cancel/expire, approve/list/revoke, or trustline; returns unsigned transaction                                            |
+| `POST /api/auth/challenge`, `/verify`; `GET /api/auth/session`; `POST /api/auth/logout`                                                                      | SEP-53 message proof, then a signer-weight check on Horizon; encrypted cookie session (24-hour idle limit, 3-day absolute limit)                     |
+| `POST /api/auth/sep10/challenge`, `POST /api/auth/sep10/verify`                                                                                              | Transaction-proof fallback; unsupported-message signing differs from wallet rejection. The challenge takes `{ address }` and is POST only            |
+| `GET /api/health`, `/api/goldsky/health`                                                                                                                     | Different health semantics; see [monitoring](../../docs/MONITORING.md)                                                                               |
+| `/api/uploads/*`, `/api/pinata/*`                                                                                                                            | Upload services; feature flags and server credentials apply; no AI generation endpoint                                                               |
+| `GET /api/render/[daoId]/[tokenId]`, `GET /api/render?contract=&token=`                                                                                      | Token artwork renderer; the query form is the `renderer_base` on-chain `token_uri` points at                                                         |
+| `POST /api/csp-report`                                                                                                                                       | Content-Security-Policy violation reports from browsers; logged as `[csp-report]`, never stored                                                      |
+| `GET /api/dao/[daoId]/token/[tokenId]`                                                                                                                       | The decoded on-chain `token_uri` JSON                                                                                                                |
+| `GET /api/slugs/[slug]`                                                                                                                                      | Slug availability from the index: the DAO holding it and the number of pending requests                                                              |
+| `GET /api/dashboard`                                                                                                                                         | The signed-in account's dashboard; requires a session                                                                                                |
+| `GET /api/feedback/me`                                                                                                                                       | Whether the signed-in account sees the Flag it tab (`tester`) and reads the inbox (`admin`); `enabled: false` when the store is not set up           |
+| `POST /api/feedback`; `GET /api/feedback/mine?cursor&since`                                                                                                  | Testers: send a flag (30 an hour; 3 MB body), and page their own flags with `changedSince` for the tab's dot. Never the fixed-in link                |
+| `GET /api/feedback/inbox?status&kind&cursor`, `GET`/`PATCH /api/feedback/inbox/[id]`, `GET .../screenshots/[0-2]`                                            | Platform admin: the inbox with counts, one report, triage (status, note, fixed-in link), and screenshots (`private, no-store`)                       |
+| `GET`/`POST /api/feedback/testers`, `DELETE /api/feedback/testers/[address]`                                                                                 | Platform admin: the tester list; audited                                                                                                             |
+| `GET /api/platform/registry`, `/tribes`, `/vote-sources`                                                                                                     | The indexed implementation registry and the hashes tribes run, every tribe with the contracts its storage check reads, and the approved vote sources |
 
 Rendering, transaction preparation, claims, health, and CSP reports are rate limited per client (429 with `Retry-After`), and unexpected failures answer with a short message while the detail goes to the server log; see "API errors and rate limits" in [SECURITY_MODEL.md](../../docs/SECURITY_MODEL.md#api-errors-and-rate-limits). Response headers and the page Content-Security-Policy are described under "Response headers" there.
 

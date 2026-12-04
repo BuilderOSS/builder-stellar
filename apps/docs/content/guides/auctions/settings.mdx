@@ -4,12 +4,12 @@ Four settings decide how a tribe's auctions run: the starting price, how long ea
 
 ## The settings
 
-| Setting | What it does | Allowed values |
-|---|---|---|
-| **Starting price** | The lowest first bid an auction accepts. It is also called the reserve price. | At least 0.0001 of the payment asset |
-| **Each auction runs for** | How long an auction lasts from the moment it starts. | 5 minutes to 30 days |
-| **A late bid adds** | If a bid arrives with less than this much time left, the auction is extended by this amount from the time of the bid. It gives other bidders time to respond. | 1 minute to 1 day |
-| **Minimum bid increase (%)** | How much higher than the top bid each new bid must be. With a top bid of 100 XLM and 5%, the next bid must be at least 105 XLM. | 1 to 100 |
+| Setting                      | What it does                                                                                                                                                  | Allowed values                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| **Starting price**           | The lowest first bid an auction accepts. It is also called the reserve price.                                                                                 | At least 0.0001 of the payment asset |
+| **Each auction runs for**    | How long an auction lasts from the moment it starts.                                                                                                          | 5 minutes to 30 days                 |
+| **A late bid adds**          | If a bid arrives with less than this much time left, the auction is extended by this amount from the time of the bid. It gives other bidders time to respond. | 1 minute to 1 day                    |
+| **Minimum bid increase (%)** | How much higher than the top bid each new bid must be. With a top bid of 100 XLM and 5%, the next bid must be at least 105 XLM.                               | 1 to 100                             |
 
 The payment asset, shown as **Paid in**, is fixed once the first bid is placed. There is no limit on late-bid extensions: every bid with less than the late-bid time left extends the auction again.
 
@@ -23,11 +23,17 @@ The payment asset, shown as **Paid in**, is fixed once the first bid is placed. 
 
 1. **Open Manage, then Auction.** **Auction now** shows the current auction and whether it is **Running**, **Paused**, or **Not launched yet**, with every current setting: **Starting price**, **Each auction runs for**, **A late bid adds**, **Minimum bid increase**, and **Paid in**.
 
-   <Shot id="auctions/settings/01" alt="The Manage Auction page with the Auction now card listing the current settings" />
+   <Shot
+     id="auctions/settings/01"
+     alt="The Manage Auction page with the Auction now card listing the current settings"
+   />
 
 2. **Change the values.** Under **Change auction settings**, edit one or more fields. Each field shows its current value as "Now:", and a **Changed** label with **Undo** once you edit it.
 
-   <Shot id="auctions/settings/02" alt="The Change auction settings card with the starting price edited and marked Changed" />
+   <Shot
+     id="auctions/settings/02"
+     alt="The Change auction settings card with the starting price edited and marked Changed"
+   />
 
 3. **Choose what happens to auctions (after launch only).** Settings can only change while auctions are paused, so the app adds **Pause auctions** to the proposal for you. Under **When the changes are done**, choose **Resume auctions** to restart bidding with the new settings, or **Keep auctions paused** to resume later with a separate vote. You can also tick **Also cancel the current auction**, which refunds the top bid and sends the token to the Treasury.
 
@@ -35,7 +41,10 @@ The payment asset, shown as **Paid in**, is fixed once the first bid is placed. 
 
 4. **Check the plan.** The box below lists every step in order, with the old and new values, for example "Change the starting price: 10 XLM → 25 XLM". After launch, the box is titled "If the proposal passes, it will".
 
-   <Shot id="auctions/settings/04" alt="The plan box listing Pause auctions, Change the starting price and Resume auctions" />
+   <Shot
+     id="auctions/settings/04"
+     alt="The plan box listing Pause auctions, Change the starting price and Resume auctions"
+   />
 
 5. **Submit.** Before launch, choose **Apply 1 change now** (or the number of changes) and sign each one in your wallet. After launch, choose **Add 3 steps to proposal** (or the number of steps), then finish and submit the proposal. See [Write a proposal](/guides/proposals/write/).
 
@@ -46,17 +55,18 @@ The payment asset, shown as **Paid in**, is fixed once the first bid is placed. 
 <Disclosure title="Contracts, fees, and waits">
   The settings live in the tribe's Auction contract. Its setters are `set_reserve_price`, `set_duration`, `set_time_buffer`, and `set_min_bid_increment`. Each one needs the module admin and works only while auctions are paused.
 
-  Before launch, the module admin is the launch admin and the auction is paused, so each change is one transaction. After launch, the admin is the tribe's Treasury. A proposal runs `pause`, then the setters, then `unpause` if you chose **Resume auctions**, all in one execution after the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
+Before launch, the module admin is the launch admin and the auction is paused, so each change is one transaction. After launch, the admin is the tribe's Treasury. A proposal runs `pause`, then the setters, then `unpause` if you chose **Resume auctions**, all in one execution after the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
 
-  A pause does not end a running auction early. Its end time stays the same, and it can be settled after that time. A new duration applies to auctions that start after the change. The other settings also reach the running auction: a new starting price applies to its first bid if no one has bid yet, and a new minimum bid increase or late-bid time applies from its next bid.
+A pause does not end a running auction early. Its end time stays the same, and it can be settled after that time. A new duration applies to auctions that start after the change. The other settings also reach the running auction: a new starting price applies to its first bid if no one has bid yet, and a new minimum bid increase or late-bid time applies from its next bid.
 
-  A running auction keeps its end time while auctions are paused, but no one can bid. If the pause lasts past the end, the top bidder wins once someone settles. To give other bidders a chance, resume auctions before the end, or cancel the current auction in the same proposal.
+A running auction keeps its end time while auctions are paused, but no one can bid. If the pause lasts past the end, the top bidder wins once someone settles. To give other bidders a chance, resume auctions before the end, or cancel the current auction in the same proposal.
 
-  Only `cancel_auction`, which also needs the admin while paused, ends a running auction early. It refunds the top bid and sends the token to the Treasury. It also works on an auction whose end has passed, until someone settles it, so a proposal can refund the winner instead of selling the token. That is the way out when the auction can never be settled, for example when the Treasury can no longer receive the payment asset. Anyone can settle an ended auction first, even while auctions are paused.
+Only `cancel_auction`, which also needs the admin while paused, ends a running auction early. It refunds the top bid and sends the token to the Treasury. It also works on an auction whose end has passed, until someone settles it, so a proposal can refund the winner instead of selling the token. That is the way out when the auction can never be settled, for example when the Treasury can no longer receive the payment asset. Anyone can settle an ended auction first, even while auctions are paused.
 
-  The payment asset changes only with a separate advanced action, and only before anyone has ever bid, in any auction. Before launch, keep the asset chosen at creation: launch is refused if a module no longer uses it.
+The payment asset changes only with a separate advanced action, and only before anyone has ever bid, in any auction. Before launch, keep the asset chosen at creation: launch is refused if a module no longer uses it.
 
-  Each direct change costs a Stellar network fee in XLM. Every change emits an event and is public on chain.
+Each direct change costs a Stellar network fee in XLM. Every change emits an event and is public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

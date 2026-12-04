@@ -10,9 +10,13 @@ import { appServerEnv } from '../src/app-env.ts';
 import { E2E_APP_PORT } from '../src/network.ts';
 import { E2E_ROOT } from '../src/run.ts';
 
-const child = spawn('pnpm', ['--dir', resolve(E2E_ROOT, '../web'), 'exec', 'next', 'start', '--port', String(E2E_APP_PORT)], {
-  env: { ...process.env, ...appServerEnv() },
-  stdio: 'inherit'
-});
+const child = spawn(
+  'pnpm',
+  ['--dir', resolve(E2E_ROOT, '../web'), 'exec', 'next', 'start', '--port', String(E2E_APP_PORT)],
+  {
+    env: { ...process.env, ...appServerEnv() },
+    stdio: 'inherit'
+  }
+);
 child.on('exit', (code) => process.exit(code ?? 0));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal));

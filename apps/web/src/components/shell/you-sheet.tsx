@@ -20,6 +20,7 @@ import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
+import { useOwnsName } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
@@ -60,6 +61,16 @@ const networkStatus = css({
 // One line where it fits; wraps on narrow screens, each separator travelling with the link after it.
 // Link buttons line up with the text above them.
 const flushLink = css({ px: '0' });
+// A quiet pointer, never a prompt: no icon, no dismiss, nothing that asks for attention.
+/** The guide's "Get a name for your own account": both name services, what each name works as, and the cost. */
+const GET_A_NAME_HREF = `${docsHref('concepts/wallets-and-stellar')}#get-a-name-for-your-own-account`;
+const nameHint = css({
+  textStyle: 'micro',
+  fontWeight: '400',
+  color: 'ink.muted',
+  m: '0',
+  '& a': { color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '2px', _hover: { color: 'ink' } }
+});
 const footerLinks = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -216,6 +227,9 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const preference = useThemePreference();
   // Only the live Manager admin sees the link; the page itself is readable by anyone.
   const isPlatformAdmin = useIsPlatformAdmin(wallet.isAuthenticated ? wallet.address : null);
+  // Only asked where the hint could show. Hidden until the answer is a clear "no name", so it never
+  // flashes in and stays away when the check fails.
+  const ownsName = useOwnsName(wallet.isAuthenticated && !site ? wallet.address : null);
 
   return (
     <Sheet
@@ -298,6 +312,15 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
               How wallets work
             </Button>
           </div>
+          {/* Only for an address that owns no .xlm name; never on white-label sites, which carry no
+              third-party pointers (as with Guides and Discord). */}
+          {site || ownsName !== false ? null : (
+            <p className={nameHint}>
+              <a href={GET_A_NAME_HREF} target="_blank" rel="noopener noreferrer">
+                Get a .xlm name for this address
+              </a>
+            </p>
+          )}
         </section>
       ) : (
         <section className={block} aria-label="Wallet">

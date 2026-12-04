@@ -11,13 +11,19 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 1. Under **How are votes counted?**, keep **Token-weighted** (Default): one membership, one vote, and members can delegate their votes. Or choose **Neural Quorum Governance (NQG)**, where each member's voting power is their NQG score. NQG is marked Soon on a network where the platform hasn't made it available yet. It can be chosen only when memberships change hands only with the tribe's approval, which you set on the Membership step.
 
-   <Shot id="create/voting/01" alt="The How are votes counted? choices with Token-weighted selected and NQG marked Soon" />
+   <Shot
+     id="create/voting/01"
+     alt="The How are votes counted? choices with Token-weighted selected and NQG marked Soon"
+   />
 
    If you choose NQG, fill in two more fields:
    - **NQG contract**: the address (starting with C) of the NQG governance contract that publishes scores. Under the field, the app shows the contract's current round and how many accounts have a score, or says that this round's scores aren't published yet.
    - **Wait before new scores count**: how long a new round of scores waits after it is copied into your tribe before it counts, so members can check it first and vote to drop it. It must be at least the wait before voting opens, the voting period, and the safety delay together, plus 1 day, and at most 30 days.
 
-   <Callout title="The NQG contract's administrator decides every score" description="Whoever runs the NQG contract sets each member's score, so members trust them with their voting power. Only members get voting power: an account with a score but no membership has none. Your tribe can switch to another NQG contract, or change the wait, by a vote. The app doesn't prepare those proposals yet." />
+   <Callout
+     title="The NQG contract's administrator decides every score"
+     description="Whoever runs the NQG contract sets each member's score, so members trust them with their voting power. Only members get voting power: an account with a score but no membership has none. Your tribe can switch to another NQG contract, or change the wait, by a vote. The app doesn't prepare those proposals yet."
+   />
 
 2. Under **How fast should decisions happen?**, choose a pace. Each pace sets five rules: the wait before voting opens, how long voting stays open, the [safety delay](/reference/glossary#safety-delay), the [quorum](/reference/glossary#quorum), and the votes needed to propose.
    - **Super fast** (marked Testnet): votes open after 5 minutes and run 10 minutes, a 5-minute safety delay, 1% quorum, and 1 vote to propose. It also sets auctions to 5 minutes, with 1 minute added by a late bid. Use it to try the whole cycle on testnet.
@@ -33,9 +39,15 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
    - **Votes needed to propose**: a number of tokens, not a percentage, or whole votes from NQG scores with NQG. It must be at least 1.
    - **Vote source**: shown only when the platform has approved other vote sources. It lists "The tribe's token (token-weighted)" and each approved source.
 
-   <Shot id="create/voting/03" alt="Advanced settings open with the three timings, the quorum, and the votes needed to propose" />
+   <Shot
+     id="create/voting/03"
+     alt="Advanced settings open with the three timings, the quorum, and the votes needed to propose"
+   />
 
-   <Callout title="A vote source can't be changed later" description="If you choose an approved vote source, that contract decides every member's voting power. It is fixed when the tribe is created and can't be changed, even by a vote. Memberships still come from your tribe's token." />
+   <Callout
+     title="A vote source can't be changed later"
+     description="If you choose an approved vote source, that contract decides every member's voting power. It is fixed when the tribe is created and can't be changed, even by a vote. Memberships still come from your tribe's token."
+   />
 
 4. Select **Continue to review**.
 
@@ -50,11 +62,12 @@ Check the votes needed to propose against your founder tokens. If the founders h
 <Disclosure title="Contracts, fees, and waits">
   Nothing in this section is sent to the network yet. Your choices are saved in the draft in this browser.
 
-  When you create the tribe, these rules are set on its Governor contract (the contract for proposals and votes): voting delay, voting period, queue delay (the safety delay), quorum in basis points (1,000 basis points is 10%), and the proposal threshold. The Governor reads voting power from the tribe's token, or from the vote source you chose.
+When you create the tribe, these rules are set on its Governor contract (the contract for proposals and votes): voting delay, voting period, queue delay (the safety delay), quorum in basis points (1,000 basis points is 10%), and the proposal threshold. The Governor reads voting power from the tribe's token, or from the vote source you chose.
 
-  With NQG, the same transaction creates the tribe's own NQG vote source (an `nqg-votes` contract), connected to the NQG contract you named, the tribe's token, and its treasury. It counts votes with 9 decimal places, so the threshold you enter is multiplied by 10<sup>9</sup>. The platform checks that the NQG contract answers before it creates anything.
+With NQG, the same transaction creates the tribe's own NQG vote source (an `nqg-votes` contract), connected to the NQG contract you named, the tribe's token, and its treasury. It counts votes with 9 decimal places, so the threshold you enter is multiplied by 10<sup>9</sup>. The platform checks that the NQG contract answers before it creates anything.
 
-  The contracts accept each timing from 5 minutes (300 seconds) to 30 days (2,592,000 seconds). After launch, the Governor's admin is the tribe's Treasury, so only a passed proposal can change a rule.
+The contracts accept each timing from 5 minutes (300 seconds) to 30 days (2,592,000 seconds). After launch, the Governor's admin is the tribe's Treasury, so only a passed proposal can change a rule.
+
 </Disclosure>
 
 ## If something goes wrong

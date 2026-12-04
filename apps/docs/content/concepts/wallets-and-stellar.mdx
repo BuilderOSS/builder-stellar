@@ -15,6 +15,44 @@ Contracts have addresses too. A contract address starts with C. Each of a tribe'
 
 Wallets that work with Tribe Builder include Freighter, xBull, LOBSTR, Albedo, and Hana in a browser. On a phone, a wallet that supports WalletConnect, such as Freighter Mobile, works when the app offers it.
 
+### Names instead of addresses
+
+Where the app asks for someone's address, such as a payment recipient, a new member, or a delegate, you can type a name instead:
+
+- **A .xlm name**, such as `alice.xlm`, registered with [Soroban Domains](https://sorobandomains.org).
+- **A federation address**, such as `alice*lobstr.co` or `alice*xlm.domains`, which some wallets and name services give their users.
+
+The app looks the name up and shows the address it points to in full. Check that address before you continue: the proposal or transaction keeps the address, not the name.
+
+A few names can't be used:
+
+- A name that has expired, or that points to no address.
+- A federation address that needs a memo, as exchange deposit addresses often do. Tribe actions can't include a memo, so use the account address instead.
+- On testnet, a .xlm name that points to a contract. The names are registered on mainnet, and a mainnet contract doesn't exist on testnet. A name that points to an account works on both, because an account address is the same on every network.
+
+The app doesn't show names in place of addresses elsewhere.
+
+#### Two services sell .xlm names
+
+Two separate services sell names that end in .xlm. Neither is run by the Stellar Development Foundation or by Tribe Builder.
+
+|                                    | Soroban Domains                                  | XLM Domains                        |
+| ---------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| Website                            | [sorobandomains.org](https://sorobandomains.org) | [xlm.domains](https://xlm.domains) |
+| Where a lookup's answer comes from | A smart contract on Stellar mainnet              | The service's own server           |
+| How to type a name here            | `alice.xlm`                                      | `alice*xlm.domains`                |
+
+The two lists are separate, so the same name can belong to different people. When you type `alice.xlm`, Tribe Builder always looks it up with Soroban Domains. To use an XLM Domains name, type it as `alice*xlm.domains`.
+
+#### Get a name for your own account
+
+You can register a name with either service. Each sets its own terms and price; neither is run by Tribe Builder.
+
+- A [Soroban Domains](https://sorobandomains.org) name works when people type `alice.xlm` here, and in wallets that read .xlm names, such as xBull.
+- An [XLM Domains](https://xlm.domains) name works here when people type `alice*xlm.domains`.
+
+The **You** sheet links to this section in small text under your address, unless your address already owns a Soroban Domains name.
+
 ## XLM and network fees
 
 XLM is the Stellar network's own currency. You need some XLM for two reasons:

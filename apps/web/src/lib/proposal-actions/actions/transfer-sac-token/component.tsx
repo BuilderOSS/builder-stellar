@@ -5,7 +5,7 @@
 import { css } from 'styled-system/css';
 import { Stack } from 'styled-system/jsx';
 
-import { Button, FieldHelperText, FieldLabel, Input, Select, Skeleton } from '@/components/ui';
+import { AddressInput, Button, FieldHelperText, FieldLabel, Input, Select, Skeleton } from '@/components/ui';
 import { getTreasuryAssets } from '@/lib/assets-config';
 
 import { useActionFormContext } from '../../context';
@@ -86,11 +86,11 @@ export function TransferSacTokenForm({
 
       <Stack gap="2">
         <FieldLabel htmlFor="recipient">Recipient</FieldLabel>
-        <Input
+        <AddressInput
           id="recipient"
           value={value.recipient}
-          onChange={(e) => onChange({ ...value, recipient: e.target.value })}
-          placeholder="Recipient address (G… or C…)"
+          onChange={(recipient) => onChange({ ...value, recipient })}
+          placeholder="Recipient address (G… or C…) or name"
           disabled={disabled}
           aria-invalid={!!(validationErrors && !validationErrors.valid && validationErrors.fields?.recipient)}
           aria-describedby={
@@ -104,7 +104,7 @@ export function TransferSacTokenForm({
             {validationErrors.fields.recipient}
           </FieldHelperText>
         ) : (
-          <FieldHelperText>A Stellar address starting with G or C</FieldHelperText>
+          <FieldHelperText>A Stellar address starting with G or C, or a name such as alice.xlm</FieldHelperText>
         )}
       </Stack>
 

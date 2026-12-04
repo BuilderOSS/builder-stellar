@@ -18,7 +18,10 @@ Your tribe runs on a set of contracts: the membership token, proposals and votes
    - **Newer release not approved**: a newer release exists, but it is not approved for this upgrade.
    - **Version withdrawn**: the platform withdrew this release.
 
-   <Shot id="setup/contracts/02" alt="The Contracts list showing each contract with its release number and an Up to date status" />
+   <Shot
+     id="setup/contracts/02"
+     alt="The Contracts list showing each contract with its release number and an Up to date status"
+   />
 
 3. If the card above the list says that upgrades are available, read the release notes under each one. They say what the new release changes.
 
@@ -28,7 +31,10 @@ Your tribe runs on a set of contracts: the membership token, proposals and votes
 
    <Shot id="setup/contracts/05" alt="The upgrades card showing Everything is up to date" />
 
-<Callout title="A tribe can't launch on a withdrawn release" description="If a contract runs a withdrawn release, the checklist adds the step Upgrade your contracts and launch stays unavailable. Apply the upgrade first. If no replacement release is approved yet, wait for one." />
+<Callout
+  title="A tribe can't launch on a withdrawn release"
+  description="If a contract runs a withdrawn release, the checklist adds the step Upgrade your contracts and launch stays unavailable. Apply the upgrade first. If no replacement release is approved yet, wait for one."
+/>
 
 To see the address of each contract and the exact code it runs, open **Technical details** below the **Contracts** list. **Advanced: check a specific release** is for checking a release by its code fingerprint (hash).
 
@@ -39,9 +45,10 @@ You can also add a module before launch, such as claim lists if you left them ou
 <Disclosure title="Contracts, fees, and waits">
   Releases are approved by the Tribe Builder factory contract (the Manager). It keeps a list of approved contract code and of the upgrades allowed from one release to the next. A tribe's contracts can move only to approved code.
 
-  During setup, each upgrade is one transaction from the launch admin to that contract. Each has a Stellar network fee, which your wallet shows before you sign. Changes apply as soon as each transaction confirms.
+During setup, each upgrade is one transaction from the launch admin to that contract. Each has a Stellar network fee, which your wallet shows before you sign. Changes apply as soon as each transaction confirms.
 
-  At launch, the Manager checks that every contract runs approved code that has not been withdrawn. After launch, each contract's admin is the [Treasury](/reference/glossary#treasury). An upgrade then goes into a [proposal](/reference/glossary#proposal), and it runs only if members vote for it. The Treasury's own upgrade goes in a separate proposal.
+At launch, the Manager checks that every contract runs approved code that has not been withdrawn. After launch, each contract's admin is the [Treasury](/reference/glossary#treasury). An upgrade then goes into a [proposal](/reference/glossary#proposal), and it runs only if members vote for it. The Treasury's own upgrade goes in a separate proposal.
+
 </Disclosure>
 
 ## If something goes wrong

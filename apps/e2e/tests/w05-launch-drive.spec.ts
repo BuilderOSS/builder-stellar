@@ -65,7 +65,9 @@ async function claimWithProof(page: Page, wallet: E2ESigner, role: string, fixtu
   const review = page.getByRole('heading', { name: 'Claim 1 token from the launch drive' });
   await waitForVisible(review, 'claim review', { governingS: 30 });
   await expect(
-    page.getByText(/You pay 1(\.0+)? XLM, held by the claims module until the tribe launches\. If the drive fails, you can take it back\./)
+    page.getByText(
+      /You pay 1(\.0+)? XLM, held by the claims module until the tribe launches\. If the drive fails, you can take it back\./
+    )
   ).toBeVisible();
   await expect(page.getByText('Checks passed. Nothing is signed or sent yet.')).toBeVisible();
   await expectNoHorizontalScroll(page);
@@ -86,9 +88,12 @@ test.describe('W05 drive states', { tag: '@matrix' }, () => {
       await page.goto(`/dao/${fixture.daoId}/claims`);
       await waitForVisible(page.getByRole('heading', { name: 'Claim your tokens', level: 1 }), 'claims page');
       await waitForVisible(driveCard(page), 'drive card');
-      await expect(page.getByText('Connect the wallet that is on a claim list to see your tokens, or to take back a payment.')).toBeVisible();
+      await expect(
+        page.getByText('Connect the wallet that is on a claim list to see your tokens, or to take back a payment.')
+      ).toBeVisible();
       await expect(driveCard(page).getByRole('progressbar', { name: 'People who have claimed' })).toBeVisible();
-      if (state.live) await expect(driveCard(page).getByText('Enough people claimed and the tribe launched.')).toBeVisible();
+      if (state.live)
+        await expect(driveCard(page).getByText('Enough people claimed and the tribe launched.')).toBeVisible();
       else if (phase === 'failed')
         await expect(driveCard(page).getByText(/^The drive ended before the tribe launched\./)).toBeVisible();
       else await expect(driveCard(page).getByText(/people needed by /)).toBeVisible();
@@ -147,20 +152,25 @@ test.describe('W05 launch drive', { tag: '@chain' }, () => {
     expect((await claimState(page, ready.daoId)).live).toBe(true);
     await waitForIndexed<{ status: string }>(
       page.request,
-      { label: 'drive tribe live', path: `/api/dao/${ready.daoId}`, predicate: (body) => body.status === 'operational' },
+      {
+        label: 'drive tribe live',
+        path: `/api/dao/${ready.daoId}`,
+        predicate: (body) => body.status === 'operational'
+      },
       { governingS: 0 }
     );
     await waitForIndexed<{ claimedBy?: string | null }>(
       page.request,
-      { label: 'drive link claimed', path: `/api/slugs/${ready.slug}`, predicate: (body) => body.claimedBy === ready.daoId },
+      {
+        label: 'drive link claimed',
+        path: `/api/slugs/${ready.slug}`,
+        predicate: (body) => body.claimedBy === ready.daoId
+      },
       { governingS: 0 }
     );
   });
 
-  test('the drive ends short, the claimer takes the payment back and the link is freed', async ({
-    page,
-    wallet
-  }) => {
+  test('the drive ends short, the claimer takes the payment back and the link is freed', async ({ page, wallet }) => {
     requireVerifiedManager();
     const fail = drive('fail');
     const head = await latestLedger();
@@ -180,7 +190,9 @@ test.describe('W05 launch drive', { tag: '@chain' }, () => {
     await waitForLedgerTime(fail.deadline + 1, { governingS: remaining, label: 'drive deadline' });
     await page.reload();
     await waitForVisible(
-      driveCard(page).getByText('The drive ended before the tribe launched. Everyone who paid can take their payment back.'),
+      driveCard(page).getByText(
+        'The drive ended before the tribe launched. Everyone who paid can take their payment back.'
+      ),
       'drive failed',
       { governingS: 30 }
     );

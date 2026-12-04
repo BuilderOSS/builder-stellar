@@ -23,7 +23,10 @@ You can let someone else vote with your tokens. They become your [delegate](/ref
 
 3. **Enter the delegate.** Type their address in **Delegate address**. Delegation applies to every token you hold in this tribe, not only this one. To take your votes back, choose **Vote for myself again**.
 
-   <Shot id="members/delegate/03" alt="A delegate address entered, with the note that it applies to every token you hold here" />
+   <Shot
+     id="members/delegate/03"
+     alt="A delegate address entered, with the note that it applies to every token you hold here"
+   />
 
 4. **Review.** Choose **Review**. The app checks that you still hold the token and prepares the transaction. The summary names how many tokens' votes move, your current delegate, and your current voting power. "Checks passed. Review the details below. Nothing is signed yet." means it is ready.
 
@@ -42,11 +45,12 @@ Each proposal counts votes at a fixed point in time, called its snapshot: the le
 <Disclosure title="Contracts, fees, and waits">
   The app calls `delegate` on the tribe's Token contract, with your account and the delegate's. Your tokens' voting units move from your current delegate to the new one. Your tokens stay in your wallet. Votes other members delegated to you stay with you.
 
-  New holders are delegated to themselves automatically, so you don't need to delegate to vote for yourself. **Vote for myself again** delegates back to your own address.
+New holders are delegated to themselves automatically, so you don't need to delegate to vote for yourself. **Vote for myself again** delegates back to your own address.
 
-  The contract always refuses the Treasury, or a tribe contract that holds memberships without votes, as a delegate: votes there would count toward quorum, but nobody could cast them. If the tribe has members-only delegation on, it also refuses a delegate who holds no token. You can always delegate to yourself. Delegations made before either rule applied stay in place.
+The contract always refuses the Treasury, or a tribe contract that holds memberships without votes, as a delegate: votes there would count toward quorum, but nobody could cast them. If the tribe has members-only delegation on, it also refuses a delegate who holds no token. You can always delegate to yourself. Delegations made before either rule applied stay in place.
 
-  You pay the Stellar network fee in XLM. Delegations are public on chain.
+You pay the Stellar network fee in XLM. Delegations are public on chain.
+
 </Disclosure>
 
 ## If something goes wrong

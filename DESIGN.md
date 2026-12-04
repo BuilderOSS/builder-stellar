@@ -207,7 +207,7 @@ All primitives live in `apps/web/src/components/ui` and are styled with Panda re
 - **Actions:** Button (primary, secondary, ghost, danger), IconButton, ConfirmAction, ActionBar.
 - **Surfaces:** Card, ListRow, Section, PageHeader, Sheet, Dialog, Popover, Tooltip, Menu, Disclosure.
 - **Over modals** (`ui/over-modals.tsx`): one element may stay usable while a Sheet or Dialog is open: the testers' Flag it tools. Sheet and Dialog keep pointer events on it, let focus and screen readers reach it (an `aria-controls` link to its non-modal region), and stay open on an Escape it handles itself. It sits on the `flag` layer (70): above sheets (`overlay`, 60), below toasts (`toast`, 80). Nothing else uses that layer.
-- **Inputs:** Field, Input, Textarea, Select, AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput, FilterRail.
+- **Inputs:** Field, Input, Textarea, Select, AddressInput (an address or a .xlm or federation name; the form keeps the address), AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput, FilterRail.
 - **Feedback:** Callout, Toast, Skeleton, EmptyState, ErrorState, Spinner, ProgressSteps.
 - **Identity and data:** CommunityCard, Avatar, Crest, Address, Amount, Countdown, Chip, StatusBadge, VoteTally, MembershipCard, Pagination, DataList.
 - **Help for newcomers** (`components/help`, `components/shell/wallet-intro.tsx`): `WhatsATribe` (a Sheet from the home hero and footer), `WalletIntro` (before the first Connect, once per browser, reopened from the You sheet), and `GlossaryTerm` (a Popover, so it works on touch) for Treasury, Proposal, Delegate, Quorum, Launch admin, and Safety delay. Each explains in plain words with the DAO term beneath.
