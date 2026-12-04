@@ -64,3 +64,39 @@ export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>
 export function releaseNote(module: UpgradeModule, version: string) {
   return RELEASE_NOTES[module]?.[version] ?? null;
 }
+
+/** Compares dotted numeric versions ("0.6.1" > "0.6.0"); missing parts count as 0. */
+function compareVersions(a: string, b: string) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+/**
+ * The notes of every release an upgrade from `from` to `to` brings, oldest first, so a tribe that
+ * skips a release (0.4.0 straight to 0.6.1) still reads what each one changes. With no known `from`,
+ * only `to`'s note. Empty when no release in the range has a note.
+ */
+export function releaseNotesBetween(module: UpgradeModule, from: string | null | undefined, to: string) {
+  const notes = RELEASE_NOTES[module] ?? {};
+  if (!from) {
+    const note = notes[to];
+    return note ? [{ version: to, note }] : [];
+  }
+  return Object.keys(notes)
+    .filter((version) => compareVersions(version, from) > 0 && compareVersions(version, to) <= 0)
+    .sort(compareVersions)
+    .map((version) => ({ version, note: notes[version] }));
+}
+
+/** `releaseNotesBetween` as one text: a single note as it is, several each led by its version. */
+export function releaseNotesText(module: UpgradeModule, from: string | null | undefined, to: string) {
+  const notes = releaseNotesBetween(module, from, to);
+  if (notes.length === 0) return null;
+  if (notes.length === 1) return notes[0].note;
+  return notes.map(({ version, note }) => `${version}: ${note}`).join('\n\n');
+}
