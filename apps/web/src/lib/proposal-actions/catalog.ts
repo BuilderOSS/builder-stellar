@@ -29,6 +29,8 @@ export type SettingValues = {
   marketplace?: (MarketplaceConfig & { assetCode?: string }) | null;
   /** Whether the tribe's ClaimMinter has `close_list`; releases up to 0.5.0 don't. */
   claimsCanCloseLists?: boolean;
+  /** Whether the tribe's Marketplace has sale gates (`pool_gate`); releases before private sales don't. */
+  marketHasSaleGates?: boolean;
 };
 
 /** Where an action sits in the picker. "Elsewhere" actions are prepared on their own page and never picked. */
@@ -389,6 +391,8 @@ const MARKET_TYPES = new Set<ProposalActionType>([
   'set-pool-gate',
   'set-resale-gate'
 ]);
+/** Market actions whose calls take or set a sale gate, so they need a market with private sales. */
+const SALE_GATE_MARKET_TYPES = new Set<ProposalActionType>(['open-pool', 'set-pool-gate', 'set-resale-gate']);
 
 const MODULE_FIX: Pick<Availability & { available: false }, 'fixHref' | 'fixLabel'> = {
   fixHref: ACTION_SOURCES.membership.href,
@@ -411,6 +415,13 @@ export function actionAvailability(
     return {
       available: false,
       reason: 'This tribe’s claims module is an earlier release that cannot close lists. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
+  if (SALE_GATE_MARKET_TYPES.has(type) && values.marketHasSaleGates === false)
+    return {
+      available: false,
+      reason: 'This tribe’s market is an earlier release without sale gates. Upgrade it first.',
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };
