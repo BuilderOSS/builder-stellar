@@ -728,8 +728,8 @@ fn set_quorum_bps_zero_fails() {
 fn set_quorum_bps_above_max_fails() {
     let (_e, _token, _treasury, governor, _target, _owner) = setup();
 
-    // Try to set quorum above 100% (should fail)
-    governor.set_quorum_bps(&10_001);
+    // Try to set quorum above `common::MAX_QUORUM_BPS` (50%) (should fail)
+    governor.set_quorum_bps(&5_001);
 }
 
 #[test]
@@ -1245,7 +1245,7 @@ fn constructor_rejects_quorum_above_max() {
         &Address::generate(&e),
         &Address::generate(&e),
         1,
-        10_001,
+        5_001,
         300,
     );
 }
@@ -2366,9 +2366,20 @@ fn account_without_adapter_weight_cannot_propose_or_vote() {
 #[test]
 fn proposal_threshold_is_checked_against_the_adapter_supply() {
     let (e, adapter, treasury, governor, _target) = setup_with_adapter();
-    adapter.set_votes(&Address::generate(&e), &10);
+    let holder = Address::generate(&e);
+    adapter.set_votes(&holder, &10);
     // The admin is the Treasury once live; mock_all_auths covers it.
     let _ = treasury;
+    // The supply is read at the previous ledger, as `propose` reads it:
+    // weight added in this ledger does not count yet.
+    governor.set_proposal_threshold(&11);
+    next_ledger(&e, 5);
+    assert_eq!(
+        governor.try_set_proposal_threshold(&11),
+        Err(Ok(CustomGovernorError::InvalidProposalThreshold.into()))
+    );
+    // Raising the weight in this ledger does not lift the bound either.
+    adapter.set_votes(&holder, &20);
     assert_eq!(
         governor.try_set_proposal_threshold(&11),
         Err(Ok(CustomGovernorError::InvalidProposalThreshold.into()))
@@ -3138,6 +3149,488 @@ mod hardening {
         // The proposer can.
         e.mock_all_auths();
         governor.cancel(&targets, &functions, &args, &hash, &proposer);
+        assert_eq!(governor.proposal_state(&id), ProposalState::Canceled);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Audit 0.6.0 fixes: GOV-01 (Treasury rules at propose), GOV-02 (cancel and
+// proposer binding), GOV-03 (the Treasury cannot vote or propose), GOV-04
+// (`HasVoted` TTL), GOV-05 (quorum bound), and the recovery cancel.
+// ---------------------------------------------------------------------------
+
+mod audit_fixes {
+    use super::*;
+    use crate::storage::{HAS_VOTED_TTL, PROPOSER_SUFFIX_LEN};
+    use soroban_sdk::{testutils::storage::Persistent as _, Symbol};
+    use stellar_governance::governor::GovernorError;
+    use treasury::{AuthNode, TreasuryError, MAX_AUTH_NODES};
+
+    /// Targets, functions, arguments, and the error the Treasury refuses with.
+    type RefusedCase = (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>, TreasuryError);
+
+    /// `active()`: the environment, the Governor, the proposal's actions, its
+    /// description hash, and its proposer.
+    type ActiveProposal = (
+        Env,
+        DaoGovernorContractClient<'static>,
+        Vec<Address>,
+        Vec<Symbol>,
+        Vec<Vec<Val>>,
+        BytesN<32>,
+        Address,
+    );
+
+    /// A launched Governor with one proposer holding a vote at the previous
+    /// ledger.
+    fn world() -> (
+        Env,
+        DaoTreasuryContractClient<'static>,
+        DaoGovernorContractClient<'static>,
+        TargetContractClient<'static>,
+        Address,
+    ) {
+        let (e, token, treasury, governor, target, owner) = setup();
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        (e, treasury, governor, target, proposer)
+    }
+
+    fn set_value_node(e: &Env, target: &Address) -> AuthNode {
+        AuthNode {
+            contract: target.clone(),
+            fn_name: symbol_short!("set_value"),
+            args: vec![e, 1u32.into_val(e)],
+            sub: Vec::new(e),
+        }
+    }
+
+    fn authorize_args(e: &Env, nodes: Vec<AuthNode>) -> Vec<Val> {
+        vec![e, nodes.into_val(e)]
+    }
+
+    /// GOV-01: every structural rule of `treasury.execute` is applied at
+    /// `propose`, which fails with the Treasury's own error code.
+    #[test]
+    fn propose_refuses_actions_the_treasury_would_refuse() {
+        let (e, treasury, governor, target, proposer) = world();
+        let t = treasury.address.clone();
+        let x = target.address.clone();
+        let auth = Symbol::new(&e, "authorize");
+        let set = symbol_short!("set_value");
+        let one = authorize_args(&e, vec![&e, set_value_node(&e, &x)]);
+        let set_args = vec![&e, 1u32.into_val(&e)];
+        let hash: Val = BytesN::from_array(&e, &[1u8; 32]).into_val(&e);
+        let consume_node = AuthNode {
+            contract: governor.address.clone(),
+            fn_name: Symbol::new(&e, "consume"),
+            args: Vec::new(&e),
+            sub: Vec::new(&e),
+        };
+        let mut wide = Vec::new(&e);
+        for _ in 0..=MAX_AUTH_NODES {
+            wide.push_back(set_value_node(&e, &x));
+        }
+        let cases: std::vec::Vec<RefusedCase> = std::vec![
+            // A dangling `authorize`.
+            (
+                vec![&e, t.clone()],
+                vec![&e, auth.clone()],
+                vec![&e, one.clone()],
+                TreasuryError::InvalidAuthorization,
+            ),
+            // Two in a row.
+            (
+                vec![&e, t.clone(), t.clone(), x.clone()],
+                vec![&e, auth.clone(), auth.clone(), set.clone()],
+                vec![&e, one.clone(), one.clone(), set_args.clone()],
+                TreasuryError::InvalidAuthorization,
+            ),
+            // Followed by a self call.
+            (
+                vec![&e, t.clone(), t.clone()],
+                vec![&e, auth.clone(), Symbol::new(&e, "migrate")],
+                vec![&e, one.clone(), Vec::<Val>::new(&e)],
+                TreasuryError::InvalidAuthorization,
+            ),
+            // A malformed tree, and one over the node budget.
+            (
+                vec![&e, t.clone(), x.clone()],
+                vec![&e, auth.clone(), set.clone()],
+                vec![&e, vec![&e, 7u32.into_val(&e)], set_args.clone()],
+                TreasuryError::InvalidAuthorization,
+            ),
+            (
+                vec![&e, t.clone(), x.clone()],
+                vec![&e, auth.clone(), set.clone()],
+                vec![&e, authorize_args(&e, wide), set_args.clone()],
+                TreasuryError::InvalidAuthorization,
+            ),
+            // A tree node for the Governor's `consume`.
+            (
+                vec![&e, t.clone(), x.clone()],
+                vec![&e, auth.clone(), set.clone()],
+                vec![
+                    &e,
+                    authorize_args(&e, vec![&e, consume_node]),
+                    set_args.clone(),
+                ],
+                TreasuryError::CannotConsume,
+            ),
+            // An unknown self call, and malformed allowlisted ones.
+            (
+                vec![&e, t.clone()],
+                vec![&e, Symbol::new(&e, "launch")],
+                vec![&e, Vec::<Val>::new(&e)],
+                TreasuryError::UnknownSelfCall,
+            ),
+            (
+                vec![&e, t.clone()],
+                vec![&e, Symbol::new(&e, "upgrade")],
+                vec![&e, vec![&e, hash, 1u32.into_val(&e)]],
+                TreasuryError::InvalidSelfCallArgs,
+            ),
+            (
+                vec![&e, t.clone()],
+                vec![&e, Symbol::new(&e, "migrate")],
+                vec![&e, vec![&e, hash]],
+                TreasuryError::InvalidSelfCallArgs,
+            ),
+        ];
+        for (i, (targets, functions, args, error)) in cases.into_iter().enumerate() {
+            let r = governor.try_propose(
+                &targets,
+                &functions,
+                &args,
+                &String::from_str(&e, "refused by the treasury"),
+                &proposer,
+            );
+            assert_eq!(r.err().unwrap().unwrap(), error.into(), "case {i}");
+        }
+        assert_eq!(governor.proposal_count(), 0);
+
+        // What the Treasury can run is proposed as before.
+        governor.propose(
+            &vec![&e, t.clone(), x.clone(), t.clone()],
+            &vec![&e, auth, set, Symbol::new(&e, "upgrade")],
+            &vec![&e, one, set_args, vec![&e, hash, hash]],
+            &String::from_str(&e, "runnable"),
+            &proposer,
+        );
+        assert_eq!(governor.proposal_count(), 1);
+    }
+
+    /// A Treasury without `check_actions`, as released before it.
+    #[contract]
+    pub struct OldTreasury;
+
+    #[contractimpl]
+    impl OldTreasury {
+        pub fn governor(_e: &Env) -> u32 {
+            0
+        }
+    }
+
+    /// GOV-01: a Treasury that lacks `check_actions` (an older release) is
+    /// skipped, so proposals still work while the Treasury is not upgraded.
+    #[test]
+    fn an_older_treasury_without_check_actions_is_skipped() {
+        let e = Env::default();
+        e.mock_all_auths();
+        e.ledger().set_sequence_number(100);
+        let owner = Address::generate(&e);
+        let adapter =
+            VoteAdapterMockClient::new(&e, &e.register(VoteAdapterMock, (owner.clone(), 0u32)));
+        let old = e.register(OldTreasury, ());
+        let id = e.register(
+            DaoGovernorContract,
+            (
+                owner,
+                adapter.address.clone(),
+                old.clone(),
+                300_u32,
+                300_u32,
+                300_u32,
+                1_u128,
+                1_000_u32,
+                Address::generate(&e),
+                BytesN::from_array(&e, &[0u8; 32]),
+            ),
+        );
+        let governor = DaoGovernorContractClient::new(&e, &id);
+        governor.launch(&old);
+        let proposer = Address::generate(&e);
+        adapter.set_votes(&proposer, &1);
+        next_ledger(&e, 5);
+        // An unknown self call: the new Treasury would refuse it here.
+        governor.propose(
+            &vec![&e, old],
+            &vec![&e, Symbol::new(&e, "launch")],
+            &vec![&e, Vec::<Val>::new(&e)],
+            &String::from_str(&e, "older treasury"),
+            &proposer,
+        );
+        assert_eq!(governor.proposal_count(), 1);
+    }
+
+    /// The proposal Active for voting, with no vote cast yet.
+    fn active() -> ActiveProposal {
+        let (e, _treasury, governor, target, proposer) = world();
+        let targets = vec![&e, target.address.clone()];
+        let functions = vec![&e, symbol_short!("set_value")];
+        let args = proposal_args(&e);
+        let description = String::from_str(&e, "cancel me");
+        governor.propose(&targets, &functions, &args, &description, &proposer);
+        e.ledger().set_timestamp(2_301);
+        let hash = description_hash(&e, &description);
+        (e, governor, targets, functions, args, hash, proposer)
+    }
+
+    /// GOV-02: once any vote (For, Against or Abstain) is cast, the proposer
+    /// cannot cancel; before, it can, while Active as while Pending.
+    #[test]
+    fn cancel_is_refused_once_a_vote_is_cast() {
+        for vote_type in [0u32, 1, 2] {
+            let (e, governor, targets, functions, args, hash, proposer) = active();
+            governor.cast_vote(
+                &governor.proposal_ids(&0, &1).get(0).unwrap(),
+                &vote_type,
+                &String::from_str(&e, ""),
+                &proposer,
+            );
+            let r = governor.try_cancel(&targets, &functions, &args, &hash, &proposer);
+            assert_eq!(
+                r.err().unwrap().unwrap(),
+                GovernorError::ProposalNotCancellable.into(),
+                "vote type {vote_type}"
+            );
+        }
+        let (_e, governor, targets, functions, args, hash, proposer) = active();
+        let id = governor.cancel(&targets, &functions, &args, &hash, &proposer);
+        assert_eq!(governor.proposal_state(&id), ProposalState::Canceled);
+    }
+
+    fn strkey(address: &Address) -> std::string::String {
+        let s = address.to_string();
+        let mut buf = std::vec![0u8; s.len() as usize];
+        s.copy_into_slice(&mut buf);
+        std::string::String::from_utf8(buf).unwrap()
+    }
+
+    /// GOV-02: a description ending `#proposer=<strkey>` can be proposed only
+    /// by that address (`ProposerMismatch`), so no one else can make the same
+    /// proposal first. Without the suffix, or with a shorter look-alike,
+    /// anyone may propose it as before.
+    #[test]
+    fn a_proposer_suffix_binds_the_proposal_to_its_proposer() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        let proposer = Address::generate(&e);
+        let other = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        token.mint(&owner, &other);
+        e.ledger().set_sequence_number(200);
+        let targets = vec![&e, target.address.clone()];
+        let functions = vec![&e, symbol_short!("set_value")];
+        let suffix = std::format!("#proposer={}", strkey(&proposer));
+        assert_eq!(suffix.len() as u32, PROPOSER_SUFFIX_LEN);
+        let text = std::format!("# Fund the garden\n\nBody.{suffix}");
+        let description = String::from_str(&e, &text);
+
+        let r = governor.try_propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &description,
+            &other,
+        );
+        assert_eq!(
+            r.err().unwrap().unwrap(),
+            CustomGovernorError::ProposerMismatch.into()
+        );
+        // A contract address is checked the same way.
+        let r = governor.try_propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &String::from_str(&e, &std::format!("x#proposer={}", strkey(&target.address))),
+            &proposer,
+        );
+        assert_eq!(
+            r.err().unwrap().unwrap(),
+            CustomGovernorError::ProposerMismatch.into()
+        );
+
+        let id = governor.propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &description,
+            &proposer,
+        );
+        assert_eq!(governor.proposal_proposer(&id), proposer);
+        // The suffix alone, as the whole description, also binds.
+        governor.propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &String::from_str(&e, &suffix),
+            &proposer,
+        );
+        // Not a suffix: too short, or not at the end.
+        for text in ["#proposer=GABC", &std::format!("{suffix} and more")] {
+            governor.propose(
+                &targets,
+                &functions,
+                &proposal_args(&e),
+                &String::from_str(&e, text),
+                &other,
+            );
+        }
+        assert_eq!(governor.proposal_count(), 4);
+    }
+
+    /// GOV-03: the Treasury can neither propose nor vote, even with votes
+    /// delegated to it.
+    #[test]
+    fn the_treasury_cannot_propose_or_vote() {
+        let (e, adapter, treasury, governor, target) = setup_with_adapter();
+        let holder = Address::generate(&e);
+        adapter.set_votes(&treasury.address, &10);
+        adapter.set_votes(&holder, &10);
+        next_ledger(&e, 5);
+        let targets = vec![&e, target.address.clone()];
+        let functions = vec![&e, symbol_short!("set_value")];
+        let r = governor.try_propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &String::from_str(&e, "by the treasury"),
+            &treasury.address,
+        );
+        assert_eq!(
+            r.err().unwrap().unwrap(),
+            GovernorError::InsufficientProposerVotes.into()
+        );
+        let id = governor.propose(
+            &targets,
+            &functions,
+            &proposal_args(&e),
+            &String::from_str(&e, "by a holder"),
+            &holder,
+        );
+        e.ledger().set_timestamp(e.ledger().timestamp() + 301);
+        next_ledger(&e, 0);
+        let r = governor.try_cast_vote(&id, &1, &String::from_str(&e, ""), &treasury.address);
+        assert_eq!(
+            r.err().unwrap().unwrap(),
+            CustomGovernorError::ZeroVotingWeight.into()
+        );
+        assert!(!governor.has_voted(&id, &treasury.address));
+        governor.cast_vote(&id, &1, &String::from_str(&e, ""), &holder);
+    }
+
+    /// GOV-04: `cast_vote` gives the voter's `HasVoted` record
+    /// `HAS_VOTED_TTL`, so it outlives the longest voting period on a
+    /// network whose minimum TTL is shorter.
+    #[test]
+    fn has_voted_outlives_the_longest_voting_period() {
+        let (e, _treasury, governor, target, proposer) = world();
+        e.ledger().with_mut(|l| {
+            l.max_entry_ttl = 3_110_400;
+            l.min_persistent_entry_ttl = 120_960;
+        });
+        governor.set_voting_period(&crate::MAX_VOTING_PERIOD);
+        let id = governor.propose(
+            &vec![&e, target.address.clone()],
+            &vec![&e, symbol_short!("set_value")],
+            &proposal_args(&e),
+            &String::from_str(&e, "long vote"),
+            &proposer,
+        );
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&id, &1, &String::from_str(&e, ""), &proposer);
+        let key = stellar_governance::governor::storage::GovernorStorageKey::HasVoted(
+            id.clone(),
+            proposer.clone(),
+        );
+        let ttl = e.as_contract(&governor.address, || e.storage().persistent().get_ttl(&key));
+        assert_eq!(ttl, HAS_VOTED_TTL);
+        const { assert!(HAS_VOTED_TTL > 120_960) };
+        // Just before the vote ends, at 5-second ledgers, the record is live.
+        let seconds = crate::MAX_VOTING_PERIOD as u64 - 2;
+        e.ledger().with_mut(|l| {
+            l.timestamp += seconds;
+            l.sequence_number += (seconds / 5) as u32;
+        });
+        assert_eq!(governor.proposal_state(&id), ProposalState::Active);
+        let ttl = e.as_contract(&governor.address, || e.storage().persistent().get_ttl(&key));
+        assert!(ttl > common::ttl::DAY_IN_LEDGERS / 2, "ttl {ttl}");
+        assert!(governor.has_voted(&id, &proposer));
+    }
+
+    /// GOV-05: the quorum is bounded at `common::MAX_QUORUM_BPS` (5,000) by
+    /// the setter and the constructor; a higher value stored by an earlier
+    /// release is kept and still used.
+    #[test]
+    fn quorum_is_bounded_at_half_the_voting_supply() {
+        let (e, _treasury, governor, target, proposer) = world();
+        governor.set_quorum_bps(&common::MAX_QUORUM_BPS);
+        assert_eq!(governor.quorum_bps(), 5_000);
+        assert_eq!(
+            governor.try_set_quorum_bps(&5_001).err().unwrap().unwrap(),
+            CustomGovernorError::InvalidQuorumBps.into()
+        );
+        register_with(
+            &e,
+            &Address::generate(&e),
+            &Address::generate(&e),
+            1,
+            5_000,
+            300,
+        );
+
+        // A stored 9,000 (an earlier release allowed it) stays in force.
+        e.as_contract(&governor.address, || {
+            stellar_governance::governor::set_quorum(&e, 9_000);
+        });
+        next_ledger(&e, 0);
+        assert_eq!(governor.quorum_bps(), 9_000);
+        let id = governor.propose(
+            &vec![&e, target.address.clone()],
+            &vec![&e, symbol_short!("set_value")],
+            &proposal_args(&e),
+            &String::from_str(&e, "old quorum"),
+            &proposer,
+        );
+        assert_eq!(governor.proposal(&id).quorum, 1);
+    }
+
+    /// A recovery proposal can be cancelled while a migration is due; an
+    /// ordinary one cannot (`StorageVersionMismatch`).
+    #[test]
+    fn a_recovery_proposal_can_be_cancelled_while_a_migration_is_due() {
+        let (e, treasury, governor, _target, proposer) = world();
+        e.as_contract(&governor.address, || {
+            e.storage().instance().set(
+                &common::ns(&e, common::upgrade::UpgradeKey::StorageVersion),
+                &(crate::STORAGE_VERSION + 1),
+            );
+        });
+        let hash: Val = BytesN::from_array(&e, &[7u8; 32]).into_val(&e);
+        let targets = vec![&e, treasury.address.clone()];
+        let functions = vec![&e, Symbol::new(&e, "upgrade")];
+        let args = vec![&e, vec![&e, hash, hash]];
+        let description = String::from_str(&e, "recover");
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        governor.cancel(
+            &targets,
+            &functions,
+            &args,
+            &description_hash(&e, &description),
+            &proposer,
+        );
         assert_eq!(governor.proposal_state(&id), ProposalState::Canceled);
     }
 }

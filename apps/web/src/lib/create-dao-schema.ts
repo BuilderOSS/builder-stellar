@@ -5,6 +5,7 @@ import { getNetworkConfig } from '@/config/networks';
 
 import { getTreasuryAssets } from './assets-config';
 import { decimalToStroops, MIN_RESERVE_PRICE_STROOPS } from './auction-values';
+import { isSafeContractText, SAFE_TEXT_MESSAGE } from './contract-text';
 import {
   isProfileImageUrl,
   isProfileLinkUrl,
@@ -13,13 +14,22 @@ import {
   MAX_PROFILE_LINKS,
   profileBytes
 } from './dao-profile';
+import { formatDuration } from './duration';
 import {
+  MAX_AUCTION_TIME_BUFFER_SECONDS,
   MAX_MARKETPLACE_FEE_BPS,
+  MIN_AUCTION_TIME_BUFFER_SECONDS,
   validateQueueDelay,
   validateVotingDelay,
   validateVotingPeriod
 } from './governance-limits';
-import { DEFAULT_NQG_ACTIVATION_DELAY, MAX_NQG_ACTIVATION_DELAY } from './nqg';
+import {
+  DEFAULT_NQG_ACTIVATION_DELAY,
+  MAX_NQG_ACTIVATION_DELAY,
+  minNqgActivationDelay,
+  NQG_CYCLE_TOO_LONG,
+  nqgCycleTooLong
+} from './nqg';
 import {
   isValidHttpUrl,
   isValidStellarAddress,
@@ -44,10 +54,13 @@ export const creationAssets = (network: CreationNetwork) =>
         : asset
     );
 const withinContractString = (value: string) => new TextEncoder().encode(value).length <= 256;
+// The Metadata contract refuses a renderer base that does not start with
+// `https://` or `http://` (lower case) or is not safe text (InvalidName).
 const httpUrl = z
   .string()
-  .refine(isValidHttpUrl, 'Enter an HTTP or HTTPS URL')
-  .refine(withinContractString, 'Use at most 256 bytes');
+  .refine((value) => isValidHttpUrl(value) && /^https?:\/\//.test(value), 'Enter an HTTP or HTTPS URL')
+  .refine(withinContractString, 'Use at most 256 bytes')
+  .refine(isSafeContractText, SAFE_TEXT_MESSAGE);
 const templatedUrl = httpUrl.refine(
   (value) => withinContractString(value.replaceAll('{daoId}', 'C'.repeat(56))),
   'The resolved tribe URL must fit within 256 bytes'
@@ -71,11 +84,9 @@ const identitySchema = z.object({
     .trim()
     .min(2, 'Use at least 2 characters')
     .refine((value) => utf8Length(value) <= MAX_TOKEN_NAME_BYTES, TOKEN_NAME_LENGTH_MESSAGE)
-    // The on-chain token JSON copies the name verbatim (InvalidName).
-    .refine(
-      (value) => !/["\\\u0000-\u001f\u007f]/.test(value),
-      'Names cannot contain quotes, backslashes or line breaks'
-    ),
+    // The on-chain token JSON copies the name verbatim and wallets show it:
+    // the token's `common::is_safe_text` check (InvalidName, 7207).
+    .refine(isSafeContractText, SAFE_TEXT_MESSAGE),
   tokenSymbol: z
     .string()
     .refine(isValidTokenSymbol, `Use capital letters or numbers, up to ${MAX_TOKEN_SYMBOL_LENGTH} characters`),
@@ -111,7 +122,7 @@ const auctionSchema = z.object({
       ctx.addIssue({ code: 'custom', message: 'Use an amount from 0.0001 with up to 7 decimal places (within i128)' });
   }),
   duration: z.number().int().min(300).max(2_592_000),
-  timeBuffer: z.number().int().min(1).max(86_400),
+  timeBuffer: z.number().int().min(MIN_AUCTION_TIME_BUFFER_SECONDS).max(MAX_AUCTION_TIME_BUFFER_SECONDS),
   /** Only approved wallets bid (docs/designs/private-sales.md); the gate is set in Setup. Older drafts: open. */
   private: z.boolean().default(false)
 });
@@ -138,11 +149,11 @@ const tokenSettingsSchema = z.object({
   daoRecovery: z.boolean()
 });
 export const OPEN_MEMBERSHIP = { transfersLocked: false, membersOnlyDelegation: false, daoRecovery: false };
-const governanceSchema = z.object({
+const governanceObject = z.object({
   votingDelay: timing(validateVotingDelay),
   votingPeriod: timing(validateVotingPeriod),
   queueDelay: timing(validateQueueDelay),
-  quorumBps: z.number().int().min(1).max(10_000),
+  quorumBps: z.number().int().min(1).max(5_000), // common::MAX_QUORUM_BPS (50%)
   proposalThreshold: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   /**
    * Where voting power comes from: '' for the tribe's token (token-weighted), else a vote source
@@ -163,13 +174,37 @@ const governanceSchema = z.object({
   nqgEnabled: z.boolean().default(false),
   /** The NQG contract scores are copied from. Kept while NQG is switched off, so it isn't retyped. */
   nqgSource: z.string().trim().default(''),
-  /** Seconds a new NQG round waits after it is copied before it counts (members can check it first). */
+  /**
+   * Seconds a new NQG round waits after it is copied before it counts (members can check it first).
+   * With NQG on, at least the Governor's cycle plus a day (`governanceSchema`); a draft with NQG off
+   * keeps whatever it saved.
+   */
   nqgActivationDelay: z
     .number()
     .int()
     .min(0)
     .max(MAX_NQG_ACTIVATION_DELAY, 'At most 30 days.')
     .default(DEFAULT_NQG_ACTIVATION_DELAY)
+});
+/**
+ * With NQG on, the Manager refuses a wait shorter than the wait before voting opens, the voting
+ * period and the safety delay together, plus one day (`InvalidNqgConfig`, 7151): members need a full
+ * vote to drop a bad round before it counts.
+ */
+const governanceSchema = governanceObject.superRefine((governance, ctx) => {
+  if (!governance.nqgEnabled) return;
+  // The cycle plus a day is over the 30-day cap: no wait fits, so ask for shorter timings instead.
+  if (nqgCycleTooLong(governance)) {
+    ctx.addIssue({ code: 'custom', path: ['nqgActivationDelay'], message: NQG_CYCLE_TOO_LONG });
+    return;
+  }
+  const shortest = minNqgActivationDelay(governance);
+  if (governance.nqgActivationDelay < shortest)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['nqgActivationDelay'],
+      message: `At least ${formatDuration(shortest, { style: 'long', maxUnits: 4 })} with these timings: the wait before voting opens, the voting period, and the safety delay together, plus 1 day.`
+    });
 });
 const draftConfigurationObject = z.object({
   basicInfo: basicInfoSchema,

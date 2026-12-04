@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
+import { isMissingFunction } from './nqg-sync';
+import { canRestage, contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
 
 // The SDK keeps a spec client's error cases by doc text; the code is mapped back from the spec.
 const client = {
@@ -36,6 +37,12 @@ describe('contract error codes from a spec client', () => {
     expect(await probeCall(calls, 'err')).toMatchObject({ ok: false, code: 7909 });
     expect(await probeCall(calls, 'big')).toMatchObject({ ok: false, code: null });
   });
+
+  it('reports a function the spec does not have as missing, not as a contract error', async () => {
+    const probe = await probeCall(client as unknown as Parameters<typeof probeCall>[0], 'prune');
+    expect(probe).toEqual({ ok: false, code: null, text: 'function prune not found in the contract spec' });
+    expect(isMissingFunction(probe)).toBe(true);
+  });
 });
 
 describe('mapEntries', () => {
@@ -45,5 +52,14 @@ describe('mapEntries', () => {
     expect(mapEntries(new Map([['GB', 1n]]))).toEqual([['GB', 1n]]);
     expect(mapEntries({ GC: 2n })).toEqual([['GC', 2n]]);
     expect(mapEntries(undefined)).toEqual([]);
+  });
+});
+
+describe('canRestage', () => {
+  it('is true only for an adapter whose spec has prune and checkpoint_count', () => {
+    const fn = async () => ({ result: 0 });
+    expect(canRestage({ open_epoch: fn, prune: fn, checkpoint_count: fn })).toBe(true);
+    expect(canRestage({ open_epoch: fn, prune: fn })).toBe(false);
+    expect(canRestage({ open_epoch: fn })).toBe(false);
   });
 });

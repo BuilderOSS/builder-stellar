@@ -59,7 +59,8 @@ pub struct GovernanceConfig {
     pub queue_delay: u32,
     /// Votes needed to propose; at least 1.
     pub proposal_threshold: u128,
-    /// Quorum in basis points of the voting supply, 1 ..= 10,000.
+    /// Quorum in basis points of the voting supply, 1 ..=
+    /// `common::MAX_QUORUM_BPS` (5,000, 50%).
     pub quorum_bps: u32,
     /// Where voting power comes from. Permanent once the DAO is created
     /// (docs/designs/governance-adapter.md).
@@ -93,7 +94,10 @@ pub struct NqgVoteConfig {
     /// SCF's own token).
     pub decimals: u32,
     /// Seconds between the end of staging and the earliest activation, at
-    /// most `common::MAX_NQG_ACTIVATION_DELAY`.
+    /// most `common::MAX_NQG_ACTIVATION_DELAY` (30 days) and at least
+    /// `common::MIN_NQG_ACTIVATION_DELAY` (one day) plus the Governor's
+    /// voting delay, voting period and queue delay, so a proposal to
+    /// abandon a bad staged epoch can pass before it takes effect.
     pub activation_delay: u64,
 }
 
@@ -107,8 +111,9 @@ pub struct AuctionConfig {
     pub duration: u64,
     /// Lowest first bid, at least `common::MIN_RESERVE_PRICE`.
     pub reserve_price: i128,
-    /// Seconds a late bid extends the auction to (1 ..=
-    /// `common::MAX_AUCTION_TIME_BUFFER`).
+    /// Seconds a late bid extends the auction to
+    /// (`common::MIN_AUCTION_TIME_BUFFER ..= common::MAX_AUCTION_TIME_BUFFER`,
+    /// one minute to one day).
     pub time_buffer: u64,
     pub payment_asset: Address,
 }

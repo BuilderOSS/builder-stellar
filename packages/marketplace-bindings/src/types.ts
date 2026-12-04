@@ -13,7 +13,8 @@ export const MarketplaceError = {
    */
   7702 : { message: "InvalidPrice" },
   /**
-   * Expiry is not in the future
+   * Expiry is not in the future, or (for a listing) more than
+   * `MAX_LISTING_DURATION` (180 days) after the ledger time
    */
   7703 : { message: "InvalidExpiry" },
   /**
@@ -452,7 +453,8 @@ export interface Pool {
  */
 export interface Listing {
   /**
-   * Purchases stop, and `expire` opens, at this ledger timestamp.
+   * Purchases stop, and `expire` opens, at this ledger timestamp. At most
+   * [`MAX_LISTING_DURATION`] after the listing was made.
    */
   expires_at: bigint;
   /**
@@ -497,7 +499,10 @@ export interface MarketplaceConfig {
    */
   default_secondary_fee_bps: number;
   /**
-   * The Manager that approves upgrades and performs the launch.
+   * The Manager that approves upgrades and performs the launch. Also
+   * stored under its own key ([`DataKey::Manager`]), which `upgrade`,
+   * `migrate` and `version` read, so a later layout of this struct cannot
+   * lock the upgrade path.
    */
   manager: string;
   /**
@@ -619,7 +624,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

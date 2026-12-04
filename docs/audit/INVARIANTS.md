@@ -2,7 +2,7 @@
 
 These are the properties the contracts must keep, each with the tests that check it. A property is **Covered** when tests assert it directly, **Partial** when they assert only part of it (the missing part is named), and **Missing** when no test asserts it. Test names are function names in the linked file; search the file for `fn <name>`.
 
-The list was checked against `dev` at `f51d301`, which includes pull requests 118 to 130. The tests in [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) and [`audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) were added afterwards. They close INV-04, INV-10, INV-12, INV-13, INV-14, INV-18, INV-22, and INV-28, now Covered, and add property tests to INV-01 and INV-05, and the authorization-scope check to INV-16; INV-07, INV-08, INV-11, INV-27, INV-32, and INV-33 remain Partial. IDs are stable: a new property takes the next number and sits in the section it belongs to. When a contract change adds a test, link it here.
+The list was checked against `dev` at `f51d301`, which includes pull requests 118 to 130. The tests in [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) and [`audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) were added afterwards. They close INV-04, INV-10, INV-12, INV-13, INV-14, INV-18, INV-22, and INV-28, now Covered, and add property tests to INV-01 and INV-05, and the authorization-scope check to INV-16; INV-07, INV-08, INV-11, INV-27, INV-32, and INV-33 remain Partial. The list then reflects the fixes for the internal audit of tag `contracts-0.6.0` (audit 0.6.0) on branch `fix/audit-0.6.0`: INV-02 and INV-12, which that audit found the code broke, now hold as stated, and INV-39 to INV-44 are new. IDs are stable: a new property takes the next number and sits in the section it belongs to. When a contract change adds a test, link it here.
 
 ## Summary
 
@@ -46,6 +46,12 @@ The list was checked against `dev` at `f51d301`, which includes pull requests 11
 | [INV-36](#inv-36-every-module-halts-on-a-mismatched-layout) | Every module halts on a mismatched layout | Covered |
 | [INV-37](#inv-37-a-drive-opens-only-on-current-or-announced-claimminter-code) | A drive opens only on current or announced ClaimMinter code | Covered |
 | [INV-38](#inv-38-only-a-non-voting-module-brings-tokens-into-its-custody) | Only a non-voting module brings tokens into its custody | Covered |
+| [INV-39](#inv-39-every-late-bid-extends-the-auction) | Every late bid extends the auction | Covered |
+| [INV-40](#inv-40-the-upgrade-notice-is-bounded) | The upgrade notice is bounded | Covered |
+| [INV-41](#inv-41-a-migration-moves-one-layout-step) | A migration moves one layout step | Covered |
+| [INV-42](#inv-42-a-vote-record-outlives-the-vote) | A vote record outlives the vote | Covered |
+| [INV-43](#inv-43-propose-applies-the-treasurys-structural-rules) | `propose` applies the Treasury's structural rules | Covered |
+| [INV-44](#inv-44-a-listing-runs-at-most-180-days) | A listing runs at most 180 days | Covered |
 
 ## Votes and supply
 
@@ -61,11 +67,13 @@ Each account's voting units equal its token balance, and are zero for the Treasu
 
 ### INV-02: System holders never vote
 
-The Treasury and non-voting modules are never auto-delegated and cannot cast a vote (`ZeroVotingWeight`, 7512); a system holder that delegates moves no votes.
+The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 5002), even with votes delegated to it. A non-voting module's tokens carry no votes.
+
+One delegation is kept on purpose: a delegation made to an address before it was registered as a non-voting module stays until the holder changes it. Those votes belong to a voting holder, so they stay in the supply, and the module could cast them if its code calls the Governor ([KI-14](KNOWN_ISSUES.md#ki-14-modules-can-be-delegates)). Once the holder moves the delegation away, it cannot come back.
 
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `system_held_tokens_and_votes_through_a_real_proposal`.
-- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `system_holders_are_never_auto_delegated_on_any_receive_path`, `treasury_delegating_explicitly_cannot_conjure_votes`.
-- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cast_vote_fails_with_zero_weight`.
+- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `system_holders_are_never_auto_delegated_on_any_receive_path`, `treasury_delegating_explicitly_cannot_conjure_votes`, `nobody_delegates_to_dao_custody_whatever_the_switches` (including the delegation kept from before registration).
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cast_vote_fails_with_zero_weight`, `the_treasury_cannot_propose_or_vote`.
 
 **Covered.**
 
@@ -79,9 +87,10 @@ Votes and the voting supply are read at the ledger before `propose`. The quorum 
 
 ### INV-04: One vote per account, and only the proposer cancels
 
-An account votes once per proposal, with a known vote type (OpenZeppelin `count_vote`: `AlreadyVoted`, `InvalidVoteType`). Only the proposer can cancel, and only while the proposal is `Pending` or `Active` (`ProposalNotCancellable`).
+An account votes once per proposal, with a known vote type (OpenZeppelin `count_vote`: `AlreadyVoted`, `InvalidVoteType`). Only the proposer can cancel, and only while the proposal is `Pending` or `Active` and nobody has voted on it, For, Against, or Abstain (`ProposalNotCancellable`). While a migration is due, only a recovery proposal can be cancelled. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519).
 
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_second_vote_fails_already_voted`, `an_unknown_vote_type_fails_invalid_vote_type`, `only_the_proposer_can_cancel` (another account, with its own authorization, cannot cancel; the proposer then can).
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cancel_is_refused_once_a_vote_is_cast`, `a_proposer_suffix_binds_the_proposal_to_its_proposer`, `a_recovery_proposal_can_be_cancelled_while_a_migration_is_due`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `protocol_runs_on_chain_state_only` has the proposer cancel a pending proposal.
 - [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 5009, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
 
@@ -91,19 +100,19 @@ An account votes once per proposal, with a known vote type (OpenZeppelin `count_
 
 ### INV-05: Mint allowance accounting
 
-The admin mints without an allowance. Every other minter must be a registered module and spends its `mint_allowance`; minting past it fails (`AllowanceExceeded`) and leaves it unchanged. `u32::MAX` is unlimited and never decremented, and an increase that reaches it saturates to unlimited. `increase_mint_allowance`, `decrease_mint_allowance`, and `release_mint_allowance` change it as documented, and `unregister_module` sets it to zero. All of a ClaimMinter's lists draw on its one allowance.
+The admin mints without an allowance. Every other minter must be a registered module and spends its `mint_allowance`; minting past it fails (`AllowanceExceeded`) and leaves it unchanged. `u32::MAX` is unlimited and never decremented, and an increase that reaches it saturates to unlimited. `increase_mint_allowance`, `decrease_mint_allowance`, and `release_mint_allowance` change it as documented, and `unregister_module` sets it to zero. All of a ClaimMinter's lists draw on its one allowance, but during an assurance drive only the drive's list can claim ([INV-12](#inv-12-handoff-freezes-setup)).
 
 - [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `module_mints_within_its_allowance_and_stops_at_zero`, `an_unlimited_allowance_is_never_spent`, `an_increase_that_reaches_the_cap_saturates_to_unlimited`, `allowances_add_subtract_and_release`, `unregistering_zeroes_the_allowance_and_emits`.
-- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `free_lists_share_the_drives_allowance`.
+- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `free_lists_pause_during_a_drive_and_keep_its_allowance`.
 - [`contracts/e2e/src/audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) `minted_plus_remaining_equals_granted_over_generated_sequences`: a property test (64 generated sequences of up to 40 steps) over module mints and batch mints, admin mints, increases (some saturating to unlimited), decreases (some from unlimited), releases, unregistering and registering again. Each module mints only to its own recipient. After every step each module's allowance equals a model of the rules above, and while it is finite, the tokens it minted (read from its recipient's balance) plus its remaining allowance equal the net amount granted to it. Refused mints and increases change nothing.
 
 **Covered.**
 
 ### INV-06: The module registry
 
-One module per kind (`KindTaken`), at most `MAX_MODULES` (`TooManyModules`), the Treasury never a module. In Setup only the Manager registers; once Live only the admin, the Treasury. A non-voting module is unregistered only when it holds no tokens (`ModuleHoldsTokens`, 7222), so tokens it holds for others never lose their custody path; a voting module may leave while holding tokens. The admin can empty the Auction and the Marketplace while they are paused (`cancel_auction`, `return_listing`, `close_pool` and `sweep_pool`, and `recover_token`); nobody else can add a token meanwhile ([INV-38](#inv-38-only-a-non-voting-module-brings-tokens-into-its-custody)), and `return_listing` skips a listing that is gone, so a seller who cancels one cannot make the removal fail; only a listing made before the market is paused can still delay it ([KI-19](KNOWN_ISSUES.md#ki-19-a-listing-made-during-the-vote-can-delay-removing-the-marketplace)).
+One module per kind (`KindTaken`), at most `MAX_MODULES` (`TooManyModules`), the Treasury never a module (`TreasuryIsNotAModule`, 7226), and the built-in custody kinds `auction` and `marketplace` only as non-voting (`InvalidKind`, 7211). In Setup only the Manager registers; once Live only the admin, the Treasury. Between the `open_assurance` handoff and launch nobody registers or unregisters a module (`Frozen`, 7225). A non-voting module is unregistered only when it holds no tokens (`ModuleHoldsTokens`, 7222), so tokens it holds for others never lose their custody path; a voting module may leave while holding tokens. The admin can empty the Auction and the Marketplace while they are paused (`cancel_auction`, `return_listing`, `close_pool` and `sweep_pool`, and `recover_token`); nobody else can add a token meanwhile ([INV-38](#inv-38-only-a-non-voting-module-brings-tokens-into-its-custody)), and `return_listing` skips a listing that is gone, so a seller who cancels one cannot make the removal fail; only a listing made before the market is paused can still delay it ([KI-19](KNOWN_ISSUES.md#ki-19-a-listing-made-during-the-vote-can-delay-removing-the-marketplace)).
 
-- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `kinds_are_built_in_or_custom_and_unique`, `the_registry_is_capped`, `registration_needs_the_manager_in_setup_and_the_admin_once_live`, `the_treasury_is_never_a_module_even_with_an_empty_registry`, `a_non_voting_module_holding_tokens_cannot_be_unregistered_until_empty`, `unregistering_a_custody_module_holding_escrow_under_the_lock_is_refused`, `a_voting_module_holding_tokens_can_be_unregistered_and_keeps_its_votes`.
+- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `kinds_are_built_in_or_custom_and_unique`, `the_auction_and_marketplace_kinds_must_be_non_voting`, `the_registry_is_capped`, `the_registry_is_frozen_between_the_handoff_and_launch`, `registration_needs_the_manager_in_setup_and_the_admin_once_live`, `the_treasury_is_never_a_module_even_with_an_empty_registry`, `a_non_voting_module_holding_tokens_cannot_be_unregistered_until_empty`, `unregistering_a_custody_module_holding_escrow_under_the_lock_is_refused`, `a_voting_module_holding_tokens_can_be_unregistered_and_keeps_its_votes`.
 - [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `the_admin_returns_a_listing_to_its_seller_while_paused`, `a_listing_cancelled_or_expired_before_execution_is_skipped`, `only_the_admin_returns_a_listing`, `recover_token_moves_only_unrecorded_tokens_to_the_treasury`, `only_the_admin_recovers_a_token`.
 - [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `recover_token_sends_a_stray_token_to_the_treasury_but_never_the_lot`.
 - [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `unregistering_the_marketplace_while_it_holds_escrow_under_a_lock_is_refused` (refused while it holds a listing, pool stock, and a stray token, then emptied and unregistered) `cutting_the_auction_allowance_mid_auction_still_settles_it` (the Auction emptied and unregistered), and `a_listing_cancelled_during_the_removal_vote_does_not_block_it` (by real proposals: one pauses the market, the next returns the listings and unregisters it while a seller cancels one of them during the vote).
@@ -112,9 +121,10 @@ One module per kind (`KindTaken`), at most `MAX_MODULES` (`TooManyModules`), the
 
 ### INV-38: Only a non-voting module brings tokens into its custody
 
-A `transfer`, `transfer_from`, `agent_transfer`, `mint` or `batch_mint` to a registered non-voting module fails `ModuleCustodyClosed` (7224) unless the module is the call's minter, spender or transfer agent, or already owns the token, and a refused call moves nothing. The Auction's own mint, the Marketplace's `list` pull and its `restock` mint pass. The Treasury, voting modules and members still take tokens from anyone, and an unregistered module is an ordinary address again.
+A `transfer`, `transfer_from`, `agent_transfer`, `mint` or `batch_mint` to a registered non-voting module fails `ModuleCustodyClosed` (7224) unless the module is the call's minter, spender or transfer agent, or already owns the token, and a refused call moves nothing. The Auction's own mint, the Marketplace's `list` pull and its `restock` mint pass. One exception: the built-in Auction or Marketplace (a registered non-voting module of kind `auction` or `marketplace`) may `transfer` a token straight into another non-voting module, so an auction settles, and a listing is cancelled, expires, or is returned, when the winner or seller became a custody module after bidding or listing. The token stays in DAO custody and no vote moves; `transfer_from`, `agent_transfer`, `mint`, and `batch_mint` keep the rule. A custom non-voting module gets no exception: its `transfer` into any module's custody is refused. The Treasury, voting modules and members still take tokens from anyone, and an unregistered module is an ordinary address again.
 
-- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `nobody_else_can_put_a_token_in_a_modules_custody`, `each_module_still_brings_its_own_tokens_in`, `a_transfer_agent_reaches_a_modules_custody_only_as_that_module`, `a_voting_module_takes_tokens_from_anyone`, `under_the_lock_the_treasury_reaches_a_module_only_through_it`, `a_token_sent_while_a_removal_is_pending_cannot_block_it`.
+- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `nobody_else_can_put_a_token_in_a_modules_custody`, `each_module_still_brings_its_own_tokens_in`, `a_transfer_agent_reaches_a_modules_custody_only_as_that_module`, `a_voting_module_takes_tokens_from_anyone`, `under_the_lock_the_treasury_reaches_a_module_only_through_it`, `a_token_sent_while_a_removal_is_pending_cannot_block_it`, `a_custody_module_hands_a_token_to_another_custody_module`, `only_a_custody_modules_own_transfer_reaches_another_module`.
+- [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `a_winner_or_seller_registered_as_custody_later_still_receives_its_token`, on the built WASM.
 - [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `unregistering_the_marketplace_while_it_holds_escrow_under_a_lock_is_refused` and `cutting_the_auction_allowance_mid_auction_still_settles_it` (a member's send to the real Marketplace and Auction refused); [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `a_dao_without_optional_modules_launches_and_registers_external_code` (an outside vault pulls its token in).
 - [`contracts/e2e/src/voting_invariant.rs`](../../contracts/e2e/src/voting_invariant.rs) `voting_units_match_balances_and_checkpoints_add_up`: every random mint, batch mint, transfer and agent transfer into custody by anyone but the module is refused and moves nothing; the module's pull and self-mint then pass.
 
@@ -178,23 +188,24 @@ Before launch these fail with `NotLive` (7001): auction `unpause`; Marketplace `
 
 ### INV-12: Handoff freezes Setup
 
-After `open_assurance` hands every admin to the Treasury, nothing in Setup can change until launch: settings, artwork, mints, allowances, claim lists, registrations, and upgrades.
+After `open_assurance` hands every admin to the Treasury, nothing in Setup can change until launch: settings, artwork, mints, allowances, claim lists, registrations, and upgrades. Mints hold because the Treasury cannot act before launch, and the ClaimMinter refuses claims on every list without assurance terms (`ListsFrozen`, 7834), so only the drive's own list mints. The Token refuses `register_module` and `unregister_module` from anyone (`Frozen`, 7225). The only code change is the Manager's recovery of a failed drive ([INV-26](#inv-26-recovery-upgrades-of-a-failed-drive)).
 
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `a_met_drive_launches_with_the_stored_config_and_releases_the_escrow`.
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `handoff_is_the_managers_freezes_settings_and_stays_in_setup`.
 - [`contracts/metadata/src/test.rs`](../../contracts/metadata/src/test.rs) `handoff_is_the_managers_freezes_artwork_and_stays_in_setup`.
-- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `handoff_freezes_the_lists_until_launch`. The Token's switches and `create_module` are also checked ([`contracts/token/src/test.rs`](../../contracts/token/src/test.rs), [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs)).
+- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `handoff_freezes_the_lists_until_launch`, `free_lists_pause_during_a_drive_and_keep_its_allowance`.
+- [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `the_registry_is_frozen_between_the_handoff_and_launch`. The Token's switches and `create_module` are also checked ([`contracts/token/src/test.rs`](../../contracts/token/src/test.rs), [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs)).
 
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `after_handoff_the_launch_admin_cannot_change_an_allowance_or_upgrade`, on the built WASM: after `open_assurance`, the launch admin's signature no longer raises or lowers the ClaimMinter's allowance, and no longer upgrades any of the seven contracts along a path the registry approved (an authorization error, with the code unchanged). Before the handoff the same signature raised the allowance, and with the admin's authorization mocked the same upgrades apply.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `after_handoff_the_launch_admin_cannot_change_an_allowance_or_upgrade`, on the built WASM: after `open_assurance`, the launch admin's signature no longer raises or lowers the ClaimMinter's allowance, and no longer upgrades any of the seven contracts along a path the registry approved (an authorization error, with the code unchanged). Before the handoff the same signature raised the allowance, and with the admin's authorization mocked the same upgrades apply. `a_free_list_is_paused_during_a_drive_and_reopens_at_launch`: a free Setup list refuses claims during the drive (`ListsFrozen`) and accepts them after launch.
 
 **Covered.**
 
 ### INV-13: Launch checks
 
-`launch_dao` and `launch_when_ready` refuse when the factory is paused, the launch admin is no longer the Token admin, the slug is taken, a contract runs unregistered or revoked code, the voting supply is zero, an outside vote source is neither approved nor running a registered, non-revoked `NqgVotes` implementation with the Treasury as its admin, a source that gates by membership names another token or the Token has transfers unlocked (`VoteSourceWrongToken`, `VoteSourceNeedsLockedToken`), or a module's payment asset changed. The code check reads what each contract runs (`address.executable()`), not the hash it reports, and covers the core four and every registered module before the Manager calls into any of them. `open_assurance` runs the same code check before a drive opens.
+`launch_dao` and `launch_when_ready` refuse when the factory is paused, the launch admin is no longer the Token admin, the slug is taken, a contract runs unregistered or revoked code, the voting supply is zero, an outside vote source is neither approved nor running a registered, non-revoked `NqgVotes` implementation with the Treasury as its admin, a source that gates by membership names another token or the Token has transfers unlocked (`VoteSourceWrongToken`, `VoteSourceNeedsLockedToken`), or a module's payment asset changed. The code check reads what each contract runs (`address.executable()`), not the hash it reports, and covers the core four and every registered module before the Manager calls into any of them. `open_assurance` runs the same code check before a drive opens, and the vote-source, gate, and payment-asset checks too, since the drive's freeze would make them unfixable; it does not run the supply checks.
 
-- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `launch_dao_is_blocked_while_the_factory_is_paused`, `launch_rejects_each_contract_on_revoked_or_unregistered_code`, `launch_checks_the_code_the_host_runs_not_the_hash_a_contract_reports`, `open_assurance_checks_the_code_every_contract_runs`, `launch_with_zero_supply_returns_launch_supply_zero`, `launch_dao_rejects_payment_asset_changed_during_setup`, and the slug and vote-source tests.
-- [`contracts/e2e/src/manager_hardening.rs`](../../contracts/e2e/src/manager_hardening.rs) `launch_checks_the_code_each_contract_runs`, on the built module WASM.
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `launch_dao_is_blocked_while_the_factory_is_paused`, `launch_rejects_each_contract_on_revoked_or_unregistered_code`, `launch_checks_the_code_the_host_runs_not_the_hash_a_contract_reports`, `open_assurance_checks_the_code_every_contract_runs`, `launch_with_zero_supply_returns_launch_supply_zero`, `launch_dao_rejects_payment_asset_changed_during_setup`, `open_assurance_runs_the_launch_checks_the_freeze_would_make_unfixable`, and the slug and vote-source tests.
+- [`contracts/e2e/src/manager_hardening.rs`](../../contracts/e2e/src/manager_hardening.rs) `launch_checks_the_code_each_contract_runs`, on the built module WASM, and `open_assurance_refuses_a_payment_asset_the_freeze_would_strand`.
 
 - [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_launch_that_fails_at_any_contract_leaves_every_contract_as_it_was` triggers `LaunchAdminNotOwner` (7126) by launching the Token before `launch_dao`. With the deployed code the launch admin holds the Token until a drive or a launch hands it over, and `launch_dao` during a drive does not run this check, so the test reaches it only by that earlier launch.
 
@@ -236,7 +247,7 @@ A proposal can call the Treasury itself only for `authorize`, `upgrade`, and `mi
 
 ### INV-17: The proposal threshold
 
-The threshold is nonzero, and not above the voting supply when it is set. `propose` caps it at the voting supply at the snapshot and never below 1, and `votes_needed_to_propose()` returns that requirement.
+The threshold is nonzero, and not above the voting supply at the previous ledger (the supply `propose` reads) when it is set. `propose` caps it at the voting supply at the snapshot and never below 1, and `votes_needed_to_propose()` returns that requirement.
 
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `set_proposal_threshold_zero_fails`, `threshold_above_the_voting_supply_is_capped_at_the_supply`, `threshold_below_the_voting_supply_is_unchanged`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `test_governor_proposal_threshold_exceeds_supply`.
@@ -245,9 +256,10 @@ The threshold is nonzero, and not above the voting supply when it is set. `propo
 
 ### INV-18: Governance parameter bounds
 
-The voting delay, voting period, and queue delay are each 300 seconds to 30 days; the quorum is 1 to 10,000 basis points. Both the constructor and the setters check them.
+The voting delay, voting period, and queue delay are each 300 seconds to 30 days; the quorum is 1 to 5,000 basis points (`common::MAX_QUORUM_BPS`). Both the constructor and the setters check them, and the Manager checks the quorum at `create_dao`. A higher quorum stored by an earlier release is kept until changed.
 
-- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `setters_accept_exact_max_and_reject_above`, `constructor_rejects_short_voting_delay`, `set_quorum_bps_zero_fails`, and the over-10,000 quorum case.
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `setters_accept_exact_max_and_reject_above`, `constructor_rejects_short_voting_delay`, `set_quorum_bps_zero_fails`, `set_quorum_bps_above_max_fails`, `constructor_rejects_quorum_above_max`, `quorum_is_bounded_at_half_the_voting_supply`.
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `create_dao_caps_quorum_at_half_the_voting_supply`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `test_governor_queue_delay_minimum_300`.
 
 - [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_governor_constructed_with_a_voting_period_under_300_seconds_is_refused` (the constructor, `InvalidVotingPeriod`, 7505) and `a_voting_period_under_300_seconds_is_refused_by_the_setter_and_the_manager` (`set_voting_period` refuses 0, 1, and 299 and keeps its value, and accepts 300; the Manager's `create_dao` refuses 299 with `InvalidGovernanceTiming`, 7118).
@@ -267,17 +279,18 @@ A `Succeeded` proposal that is not queued expires 14 days after voting ends; a `
 
 ### INV-20: The upgrade path
 
-A module upgrade needs the admin's authorization, a Manager approval for the exact `from` to `to` pair, a non-revoked target, and the module's current hash equal to `from`. `migrate` runs only when the stored storage version is older (`NothingToMigrate`, 7012).
+A module upgrade needs the admin's authorization, a Manager approval for the exact `from` to `to` pair that has not been withdrawn (`revoke_upgrade`), a non-revoked target, and the module's current hash equal to `from`. The Manager refuses to approve a path from a hash to itself. `migrate` runs only when the stored storage version is older (`NothingToMigrate`, 7012), and only one step older ([INV-41](#inv-41-a-migration-moves-one-layout-step)).
 
 - [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `upgrade_hash_mismatch`, `upgrade_not_approved`, `migrate_advances_storage_version_once`.
-- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `test_revoked_target_is_rejected_for_approval_and_for_existing_approval`.
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `test_revoked_target_is_rejected_for_approval_and_for_existing_approval`, `revoke_upgrade_withdraws_an_approval_and_a_new_one_restarts_the_notice`, `revoke_upgrade_requires_admin_auth`, `a_revoked_recovery_approval_refuses_and_a_new_one_restarts_the_notice`, `approve_upgrade_refuses_a_path_to_the_same_hash`.
+- [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `upgrade_migrate_and_version_survive_an_undecodable_config`, `a_contract_without_the_key_falls_back_to_the_config`, and [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `upgrades_find_the_manager_without_the_config`: the Marketplace and the ClaimMinter find the Manager under its own key, so a later config layout cannot block an upgrade.
 - Each crate's `upgrade_rejects_unauthorized_caller`, for example in [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs).
 
 **Covered.**
 
 ### INV-21: The Manager's upgrade notice
 
-The Manager's own upgrade applies only `upgrade_delay()` ledgers after its approval and only to the hash announced as latest; re-approving or re-announcing does not restart the clock, and a shorter delay waits out the notice in force.
+The Manager's own upgrade applies only `upgrade_delay()` ledgers after its approval and only to the hash announced as latest; re-approving or re-announcing does not restart the clock, and a shorter delay waits out the notice in force. The notice's bounds are [INV-40](#inv-40-the-upgrade-notice-is-bounded).
 
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `manager_upgrade_waits_out_its_notice`.
 
@@ -296,7 +309,7 @@ While the Governor's or the Treasury's stored storage version differs from its c
 
 ### INV-36: Every module halts on a mismatched layout
 
-While the Token's, Metadata's, Auction's, Marketplace's, ClaimMinter's or Manager's stored storage version differs from its code's, every entry point on it that changes state fails with its own `StorageVersionMismatch` (Token 7223, Metadata 7320, Auction 7421, Marketplace 7730, ClaimMinter 7831, Manager 7147). `upgrade`, `migrate`, the ClaimMinter's `recovery_upgrade`, and the views stay outside the gate. The ClaimMinter's and the Manager's `migrate` need no authorisation; the others stay admin-only, which the Treasury reaches by proposal because the Governor and the Treasury never call a gated entry point to run one. While a Manager migration is due, only the steps of its own upgrade stay open: `register_implementation` and `set_latest_implementation` for the name `Manager`, `approve_upgrade` to a hash registered as `Manager`, and `upgrade_manager`. A Manager with no stored version reads as version 1.
+While the Token's, Metadata's, Auction's, Marketplace's, ClaimMinter's or Manager's stored storage version differs from its code's, every entry point on it that changes state fails with its own `StorageVersionMismatch` (Token 7223, Metadata 7320, Auction 7421, Marketplace 7730, ClaimMinter 7831, Manager 7147). `upgrade`, `migrate`, the ClaimMinter's `recovery_upgrade`, and the views stay outside the gate. The ClaimMinter's and the Manager's `migrate` need no authorisation; the others stay admin-only, which the Treasury reaches by proposal because the Governor and the Treasury never call a gated entry point to run one. While a Manager migration is due, only the steps of its own upgrade stay open: `register_implementation` and `set_latest_implementation` for the name `Manager`, `approve_upgrade` and `revoke_upgrade` to a hash registered as `Manager`, and `upgrade_manager`. A Manager with no stored version reads as version 1.
 
 - [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `a_skipped_migration_halts_every_state_change_until_migrate`, `code_older_than_its_data_stays_halted_with_upgrade_open`.
 - [`contracts/metadata/src/test.rs`](../../contracts/metadata/src/test.rs), [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) and [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `a_skipped_migration_halts_every_state_change_until_migrate`.
@@ -350,9 +363,9 @@ A drive is `Met` once `threshold_claimers` distinct addresses have claimed, coun
 
 ### INV-25: Claims
 
-A claim needs a Merkle proof for the claimer's own leaf; a claimer's total stays within the leaf amount and the list's total; the price is at most `max_price`; the list has not ended; and the mint stays within the ClaimMinter's allowance. `close_list` ends a list, but not the assurance list before launch. The contract and the web's tree builder hash leaves and nodes the same way, as the shared vectors in [`contracts/minter/test-vectors/merkle-v1.json`](../../contracts/minter/test-vectors/merkle-v1.json) pin, and no leaf `claim` can hash has a node's length.
+A list needs a root that is not all zeros (`InvalidRoot`, 7835). A claim needs a Merkle proof for the claimer's own leaf; a claimer's total stays within the leaf amount and the list's total; the price is at most `max_price`; the list has not ended; the mint stays within the ClaimMinter's allowance; and, during an assurance drive, the list is the drive's own (`ListsFrozen`, 7834). A claim record is restored if it archived, never read as absent, so a claimer cannot claim twice ([KI-17](KNOWN_ISSUES.md#ki-17-archival-assumptions)). `close_list` ends a list, but not the assurance list before launch. The contract and the web's tree builder hash leaves and nodes the same way, as the shared vectors in [`contracts/minter/test-vectors/merkle-v1.json`](../../contracts/minter/test-vectors/merkle-v1.json) pin, and no leaf `claim` can hash has a node's length.
 
-- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `claims_check_the_proof_the_list_and_the_batch_size`, `a_free_setup_list_is_claimed_in_parts`, `a_live_list_pays_the_treasury_in_any_asset`, `the_dao_closes_a_setup_list_after_launch`, `close_list_is_the_admins_and_spares_an_open_drive`, `the_contract_hashes_the_shared_leaf_vectors`, `the_contract_accepts_the_web_builders_proofs`, `a_muxed_address_leaf_is_node_sized_but_can_never_be_claimed`.
+- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `claims_check_the_proof_the_list_and_the_batch_size`, `a_free_setup_list_is_claimed_in_parts`, `a_live_list_pays_the_treasury_in_any_asset`, `the_dao_closes_a_setup_list_after_launch`, `close_list_is_the_admins_and_spares_an_open_drive`, `the_contract_hashes_the_shared_leaf_vectors`, `the_contract_accepts_the_web_builders_proofs`, `a_muxed_address_leaf_is_node_sized_but_can_never_be_claimed`, `a_free_claim_on_the_drive_reports_no_escrow`.
 - [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs) `a_claim_minter_stops_at_its_allowance`.
 - [`apps/web/src/lib/minter/tree.test.ts`](../../apps/web/src/lib/minter/tree.test.ts): the shared vectors block, for the web's `buildClaimTree`.
 
@@ -360,19 +373,21 @@ A claim needs a Merkle proof for the claimer's own leaf; a claimer's total stays
 
 ### INV-26: Recovery upgrades of a failed drive
 
-`recover_claims` works only for the launch admin recorded for the pending DAO, only after the drive has failed by the Manager's own rule, and only to an approved hash that the registry announces as latest for its name (`UpgradeNotLatest`, 7131). It waits out the upgrade notice since the later of the approval and the announcement, never less than seven days of ledgers, and the same notice in seconds since the drive's deadline, never less than seven days (`UpgradeDelayNotElapsed`, 7130). Members therefore have at least seven days after a drive fails, and after each recovery target is announced, to take their refunds with the code in place, even if the notice is lowered.
+`recover_claims` works only for the launch admin recorded for the pending DAO, only after the drive has failed by the Manager's own rule, and only to an approved hash, registered as `ClaimMinter` (`InvalidImplementationName`), that the registry announces as latest for its name (`UpgradeNotLatest`, 7131). It emits `ClaimsRecovered`. It waits out the upgrade notice since the later of the approval and the announcement, never less than seven days of ledgers, and the same notice in seconds since the drive's deadline, never less than seven days (`UpgradeDelayNotElapsed`, 7130). Members therefore have at least seven days after a drive fails, and after each recovery target is announced, to take their refunds with the code in place, even if the notice is lowered.
 
-- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `recover_claims_waits_for_a_failed_drive_and_needs_the_launch_admin`, `a_lying_claim_minter_is_still_recovered_after_the_deadline`, `recovery_waits_out_the_notice_after_the_deadline_so_members_refund_first`, `a_newly_registered_recovery_target_waits_for_its_announcement_and_notice` (approval and announcement in different ledgers), `a_lowered_notice_still_leaves_members_the_refund_floor` (including a second recovery right after a first).
-- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `recovery_upgrade_is_the_managers_and_only_before_launch`.
+The ClaimMinter's `recovery_upgrade` applies the failed-drive rule itself, whatever the Manager's code: an assurance list exists (`NotAssurance`), its deadline has passed and the Token is not Live (`NotFailed`), and more than `MIN_RECOVERY_REFUND_WINDOW` (7 days) has passed since the deadline (`RecoveryTooEarly`, 7832). It reads the deadline from its own instance key, falling back to the list for an older drive. Its `launch` releases the escrow only for a Met drive at or before its deadline (`AssuranceNotMet`, 7833).
+
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `recover_claims_waits_for_a_failed_drive_and_needs_the_launch_admin`, `a_lying_claim_minter_is_still_recovered_after_the_deadline`, `recovery_waits_out_the_notice_after_the_deadline_so_members_refund_first`, `a_newly_registered_recovery_target_waits_for_its_announcement_and_notice` (approval and announcement in different ledgers), `a_lowered_notice_still_leaves_members_the_refund_floor` (including a second recovery right after a first), `recover_claims_moves_only_to_claim_minter_code`.
+- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `recovery_upgrade_is_the_managers_and_only_after_a_failed_drive`, `recovery_reads_the_deadline_from_an_older_drives_list`, `launch_releases_escrow_only_for_a_met_drive`.
 - [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs) `a_failed_drive_refunds_recovers_and_frees_its_slug`, which announces the target and waits out the notice.
 
 **Covered.**
 
 ### INV-27: Auction settlement and refunds
 
-Settlement needs `now >= end_time` on both paths, paused or not. A settlement completes even when the Auction can no longer mint: with its allowance at 0, `settle_and_create_new` pauses the Auction instead of starting the next auction. `cancel_auction` refunds the leader and sends the token to the Treasury. An outbid refund is pushed, or credited and pulled with `withdraw_refund` if the push fails. Configuration changes need the Auction paused. `recover_token` never takes the token of an auction that has not settled (`TokenInAuction`, 7420). The Auction's balance equals the live bid plus the credited refunds.
+Settlement needs `now >= end_time` on both paths, paused or not. A settlement completes even when the Auction can no longer mint: with its allowance at 0, `settle_and_create_new` pauses the Auction instead of starting the next auction. `cancel_auction` (the admin, while paused) refunds the leader and sends the token to the Treasury, for a running auction or an ended one that nobody has settled yet ([KI-23](KNOWN_ISSUES.md#ki-23-an-ended-auction-can-be-cancelled-until-someone-settles-it)). `unpause` keeps a running auction's end time ([KI-24](KNOWN_ISSUES.md#ki-24-a-pause-that-spans-the-end-of-an-auction-hands-the-lot-to-the-leader)). An outbid refund is pushed, or credited and pulled with `withdraw_refund` if the push fails. Configuration changes need the Auction paused, and they reach the running auction ([KI-22](KNOWN_ISSUES.md#ki-22-auction-setting-changes-reach-the-running-auction)). `recover_token` never takes the token of an auction that has not settled (`TokenInAuction`, 7420). The Auction's balance of the payment asset is at least the live bid plus the credited refunds: an amount sent to it directly is in neither, and no function moves it.
 
-- [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `paused_settle_before_end_time_is_rejected`, `paused_settle_after_end_time_settles_to_the_winner`, `cancel_with_bidder_refunds_and_sends_nft_to_treasury`, `deferred_refund_then_withdraw`, `settle_completes_and_pauses_when_the_mint_allowance_is_cut_mid_auction`, `settle_with_an_allowance_left_starts_the_next_auction`, `recover_token_sends_a_stray_token_to_the_treasury_but_never_the_lot`; the `refunds` module's `assert_invariant` checks the balance equality.
+- [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `paused_settle_before_end_time_is_rejected`, `paused_settle_after_end_time_settles_to_the_winner`, `cancel_with_bidder_refunds_and_sends_nft_to_treasury`, `deferred_refund_then_withdraw`, `settle_completes_and_pauses_when_the_mint_allowance_is_cut_mid_auction`, `settle_with_an_allowance_left_starts_the_next_auction`, `recover_token_sends_a_stray_token_to_the_treasury_but_never_the_lot`, `cancel_after_the_end_refunds_the_winner_until_someone_settles`, `unpause_keeps_the_end_so_a_pause_spanning_it_hands_the_lot_to_the_leader`; the `refunds` module's `assert_invariant` checks the balance equality.
 - [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `cutting_the_auction_allowance_mid_auction_still_settles_it`, on the built WASM.
 
 **Partial:** only `set_duration` is tested for needing a pause.
@@ -398,14 +413,68 @@ A pool enforces its per-buyer and per-period caps, reserves its own share of the
 
 ### INV-35: Payment assets are Stellar Asset Contracts
 
-Wherever a payment asset is set, it must be a Stellar Asset Contract: the Manager's `create_dao`, `create_module`, and `open_assurance` (`InvalidPaymentAsset`, 7146); the Auction's constructor and `set_payment_token` (`NotStellarAsset`, 7419); the Marketplace's constructor, `set_payment_asset`, and `open_pool` (`NotStellarAsset`, 7728). Accounts, undeployed addresses, and other contracts are refused. A list opened after launch may still use another asset, because the ClaimMinter does not check one.
+Wherever a payment asset is set, it must be a Stellar Asset Contract: the Manager's `create_dao`, `create_module`, and `open_assurance` (`InvalidPaymentAsset`, 7146); the Auction's constructor and `set_payment_token` (`NotStellarAsset`, 7419); the Marketplace's constructor, `set_payment_asset`, and `open_pool` (`NotStellarAsset`, 7728). The ClaimMinter refuses a list with a price opened after launch in anything else (`NotStellarAsset`, 7836); Setup lists use the asset the Manager recorded and checked, and a free list moves no asset. Accounts, undeployed addresses, and other contracts are refused.
 
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `create_dao_requires_a_stellar_asset_contract_for_every_payment_asset`, `create_module_requires_a_stellar_asset_contract`, `open_assurance_refuses_a_recorded_asset_that_is_not_a_stellar_asset_contract`.
+- [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `a_priced_live_list_needs_a_stellar_asset`.
 - [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `constructor_refuses_a_payment_token_that_is_not_a_stellar_asset`, `constructor_refuses_an_account_as_payment_token`, `constructor_refuses_an_undeployed_contract_address_as_payment_token`, `set_payment_token_refuses_anything_but_a_stellar_asset`.
 - [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `the_constructor_refuses_an_asset_that_is_not_a_stellar_asset`, `set_payment_asset_refuses_anything_but_a_stellar_asset`, `a_pool_refuses_an_asset_that_is_not_a_stellar_asset`.
 - [`contracts/e2e/src/manager_hardening.rs`](../../contracts/e2e/src/manager_hardening.rs) `a_payment_asset_must_be_a_stellar_asset_contract`; [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `a_payment_asset_that_is_not_a_stellar_asset_is_refused_everywhere`.
 
 **Covered.** The check cannot tell which issuer flags an asset has ([KI-10](KNOWN_ISSUES.md#ki-10-payment-assets-must-be-plain-stellar-asset-contracts)), and launch does not repeat it for an asset recorded before the check existed.
+
+### INV-39: Every late bid extends the auction
+
+A bid that arrives with less than `time_buffer` left moves the auction's end to the time of the bid plus `time_buffer`, every time, with no cap; `extension_count` only counts the extensions. A bid with more time left does not move the end. The time buffer is 60 to 86,400 seconds (`InvalidTimeBuffer`, 7417), in the constructor, `set_time_buffer`, and the Manager's `create_dao` and `create_module`, so a buffer is always long enough to answer a late bid. Each extension needs a higher bid, so an auction runs long only while people keep outbidding each other.
+
+- [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `late_bids_keep_extending_past_ten`, `an_early_bid_does_not_extend`.
+- [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `test_auction_late_bids_extend_without_a_cap`, on the built WASM.
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `create_module_checks_the_auction_time_buffer`.
+
+**Covered.**
+
+### INV-40: The upgrade notice is bounded
+
+The Manager's upgrade notice (`upgrade_delay()`) is at most `MAX_UPGRADE_DELAY` (30 days of ledgers) and, on the public network, at least `RECOMMENDED_UPGRADE_DELAY` (7 days of ledgers); test networks have no floor. The constructor and `set_upgrade_delay` refuse anything else (`InvalidUpgradeDelay`, 7152), and the notice in force is clamped to the same bounds, so a value recorded before the bounds existed cannot exceed them. No value can block every later upgrade and recovery for good.
+
+- [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `upgrade_notice_is_capped`, `public_network_notice_has_a_seven_day_floor`.
+- [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `constructor_refuses_a_notice_of_u32_max`, `constructor_refuses_a_notice_above_thirty_days`, `constructor_takes_any_notice_up_to_thirty_days_on_a_test_network`, `set_upgrade_delay_refuses_a_notice_above_thirty_days`, `constructor_refuses_a_short_notice_on_the_public_network`, `the_public_network_keeps_the_notice_between_seven_and_thirty_days`.
+
+**Covered.**
+
+### INV-41: A migration moves one layout step
+
+`common::upgrade::migrate` moves the stored layout from `STORAGE_VERSION - 1` to `STORAGE_VERSION` only. A layout more than one step older fails `MigrationUnsupported` (7014) and changes nothing, so a module's rewrite never runs on data two layouts back. Code that can rewrite several older layouts uses `migrate_steps`, which runs one rewrite per step, in order, records each step, and refuses a layout older than the oldest it supports.
+
+- [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `migrate_refuses_a_layout_more_than_one_step_back`, `migrate_steps_runs_each_step_in_order`, `migrate_advances_storage_version_once`.
+
+**Covered.** Every crate is at layout 1, so no module's own rewrite exercises a multi-step migration yet.
+
+### INV-42: A vote record outlives the vote
+
+`cast_vote` gives the voter's OpenZeppelin `HasVoted(proposal_id, voter)` record `HAS_VOTED_TTL` (31 days of ledgers), longer than the longest voting period (30 days), and gives the proposal's vote tally the proposal's own TTL. Neither archives while the proposal takes votes, so `has_voted` reads the record without a restore. A record that did archive would be restored, never read as absent, so a second vote is still refused ([KI-17](KNOWN_ISSUES.md#ki-17-archival-assumptions)).
+
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `has_voted_outlives_the_longest_voting_period`.
+
+**Covered.**
+
+### INV-43: `propose` applies the Treasury's structural rules
+
+`propose` calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` without running anything: matching vector lengths (`InvalidProposalLength`, 7604), the order of `authorize` actions and each authorisation tree (`InvalidAuthorization`, 7605), the self-call allowlist and argument shapes (`UnknownSelfCall`, 7602, `InvalidSelfCallArgs`, 7603), and no `consume` (`CannotConsume`, 7606). `propose` fails with the Treasury's own error, so a proposal the Treasury would always refuse never reaches a vote. `execute` and `check_actions` share one walk over the actions (`for_each_action`), so the two cannot disagree. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check ([KI-30](KNOWN_ISSUES.md#ki-30-older-treasuries-skip-the-governors-action-check)). The check does not cover what the actions would do when run.
+
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `propose_refuses_actions_the_treasury_would_refuse`, `an_older_treasury_without_check_actions_is_skipped`.
+- [`contracts/treasury/src/test.rs`](../../contracts/treasury/src/test.rs) `check_actions_accepts_runnable_actions_without_running_them`, `a_direct_call_needs_no_entry`.
+- [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `unknown_self_call_is_refused_at_propose`, on the built WASM.
+
+**Covered.**
+
+### INV-44: A listing runs at most 180 days
+
+`list` refuses an `expires_at` that is not in the future or is more than `MAX_LISTING_DURATION` (180 days) after the ledger time (`InvalidExpiry`, 7703). A pool's expiry has no maximum. The DAO's renewal sweep lists every listing slot without reading it (its pages read instance storage only), so it renews an expired listing until anyone calls `expire`, or the seller `cancel`, which deletes it.
+
+- [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `a_listing_runs_at_most_180_days`, `renewal_keys_list_every_listing_slot_without_reading_it`.
+
+**Covered.**
 
 ## Membership switches
 
@@ -430,7 +499,7 @@ A slug is unique. It is claimed at launch, or when a drive opens; `release_slug`
 
 ### INV-32: Error codes are unique per crate
 
-Each crate's error codes sit in its own block of 100 in 7000 to 7899, outside OpenZeppelin's ranges.
+Each crate's error codes sit in its own block of 100 in 7000 to 7999 (the NQG vote adapter uses 7900), outside OpenZeppelin's ranges.
 
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `error_codes_are_unique_per_crate_block`.
 - [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `error_codes_sit_in_the_common_block`.
@@ -439,12 +508,12 @@ Each crate's error codes sit in its own block of 100 in 7000 to 7899, outside Op
 
 ### INV-33: Storage and TTL
 
-Storage keys do not collide; entry points extend their contract's instance; shared code is bumped only briefly; a proposal's entries outlive its lifecycle ([INV-19](#inv-19-proposal-expiry)); and a DAO kept alive only by the permissionless sweep still works, with its renewal inventory matching the ledger.
+Storage keys do not collide, and every key is namespaced (`common::ns`), the NQG adapter's included. Every entry point that changes state extends its contract's instance (`common::ttl::extend_instance`), the Token's `approve`, `approve_for_all`, and `delegate` included. Most views do not extend the instance or the entries they read. The exceptions: the NQG adapter's vote reads extend its instance, the checkpoint they use, and the voter's power, and the Metadata's `token_uri` renews the entries it reads. Shared code is bumped only briefly; a proposal's entries outlive its lifecycle ([INV-19](#inv-19-proposal-expiry)); and a DAO kept alive only by the permissionless sweep still works, with its renewal inventory matching the ledger. The sweep lists every Marketplace listing slot without reading it, and skips an expired or closed claim list other than the assurance list. It never skips an open list: the ClaimMinter tracks at most 32 open lists' expiries, and a list opened while that many are open, and every later one, is always swept.
 
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `a_dao_kept_alive_by_the_sweep_alone_works_after_a_year`, `protocol_runs_on_chain_state_only`, `calls_bump_instance_long_and_shared_code_only_briefly`.
-- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `state_changing_entrypoint_extends_instance_ttl`; each crate's `storage_keys_do_not_collide`; the `renewal_keys` tests in the Auction, Marketplace, and ClaimMinter.
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `state_changing_entrypoint_extends_instance_ttl`; [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `approvals_and_delegation_renew_the_instance`; each crate's `storage_keys_do_not_collide`; [`contracts/nqg-votes/src/test.rs`](../../contracts/nqg-votes/src/test.rs) `keys_are_namespaced`; the `renewal_keys` tests in the Auction, Marketplace (`renewal_keys_list_every_listing_slot_without_reading_it`), and ClaimMinter (`renewal_keys_skip_dead_lists_but_keep_the_drive`, `renewal_keys_keep_every_open_list_once_tracking_is_full`).
 
-**Partial:** instance extension is sampled at one entry point per crate, and the Token, Treasury, and Auction have no unit test for it.
+**Partial:** instance extension is sampled at one or a few entry points per crate, and the Treasury and Auction have no unit test for it.
 
 ## Test helpers
 

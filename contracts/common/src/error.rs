@@ -65,6 +65,9 @@ pub enum CommonError {
     NothingToMigrate = 7012,
     /// `StorageVersion` missing from storage.
     StorageVersionNotSet = 7013,
+    /// `migrate` called on a stored layout older than the running code can
+    /// migrate from (more than one step back for `upgrade::migrate`).
+    MigrationUnsupported = 7014,
 }
 
 /// Unwrap `v` or abort the invocation with `err`.

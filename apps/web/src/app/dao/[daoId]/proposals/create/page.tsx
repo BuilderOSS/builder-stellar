@@ -227,7 +227,9 @@ export default function ProposalCreatePage() {
 
       // Encode args and metadata
       const encodedArgs = encodeProposalCallArgs(targets, functions, args, { ...config, pendingModules });
-      const description = encodeProposalMetadata(metadata);
+      // Ends `#proposer=<address>`: the Governor accepts this description only from this proposer,
+      // so no one else can submit the same proposal first.
+      const description = encodeProposalMetadata(metadata, session.address);
 
       // Create governor client
       const governor = new GovernorClient({

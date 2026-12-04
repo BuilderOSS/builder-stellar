@@ -6,7 +6,10 @@
 //!
 //! - Register contract implementation versions with WASM hashes (records are
 //!   immutable; revocation is permanent)
-//! - Approve directional upgrade paths between implementations of one name
+//! - Approve directional upgrade paths between implementations of one name,
+//!   and withdraw an approval (`revoke_upgrade`)
+//! - Bound the upgrade notice: at most 30 days of ledgers, and at least 7
+//!   days on the public network (`common::upgrade::is_valid_delay`)
 //! - Announce the latest implementation per name (`latest_pointer`): the only
 //!   target of the Manager's own upgrade and of `recover_claims`, each after
 //!   the upgrade notice (D42)
@@ -53,8 +56,8 @@
 //!   run), every entry point that changes state fails
 //!   `StorageVersionMismatch`, apart from `migrate` (anyone may call it),
 //!   `upgrade_manager`, and the registry steps for the Manager's own upgrade
-//!   (`register_implementation`, `set_latest_implementation` and
-//!   `approve_upgrade` for the `Manager` name only). The views stay open, so
+//!   (`register_implementation`, `set_latest_implementation`,
+//!   `approve_upgrade` and `revoke_upgrade` for the `Manager` name only). The views stay open, so
 //!   every DAO can still read the registry
 //! - See `docs/SECURITY_MODEL.md` for the trust model
 

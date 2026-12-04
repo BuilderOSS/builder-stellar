@@ -14,15 +14,23 @@
 //! 2. `stage` walks the map in map order, in batches. Each score is clamped
 //!    at 0, scaled from 18 decimals to `decimals`, and kept only for holders
 //!    of the membership token. The epoch's total is summed as it goes.
-//! 3. `activate`, at least `activation_delay` seconds after staging ended,
+//! 3. During the activation delay, `prune` removes accounts that no longer
+//!    hold the membership token (membership is checked per batch, so a
+//!    token moved between batches could have counted twice).
+//! 4. `activate`, at least `activation_delay` seconds after staging ended,
 //!    appends a `(ledger, epoch, total)` checkpoint. Reads at that ledger and
 //!    later see the epoch, so a proposal snapshotted before it keeps the
 //!    previous epoch.
 //!
 //! Every step re-checks NQG's round and map hash (`SourceChanged`), so a
-//! recalculation mid-copy can never produce a mixed epoch. The three sync
-//! steps are permissionless: anyone may run the keeper. The admin is the
-//! DAO's Treasury, so configuration changes go through a proposal.
+//! recalculation mid-copy can never produce a mixed epoch. The sync steps
+//! are permissionless: anyone may run the keeper. The admin is the DAO's
+//! Treasury, so configuration changes go through a proposal. Vote reads
+//! give 0 to an account that holds no membership token now.
+//!
+//! Storage keys are namespaced (`common::ns`). Checkpoints are one
+//! persistent entry each, counted in the instance, so history grows without
+//! one entry growing with it.
 //!
 //! The adapter only reads `get_current_round` and `get_voting_powers` from
 //! NQG, which both the old and current SCF interfaces provide.

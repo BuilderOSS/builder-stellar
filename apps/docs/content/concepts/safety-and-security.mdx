@@ -23,7 +23,7 @@ The operator controls the Manager, Tribe Builder's registry and factory contract
 
 By pausing or withdrawing, the operator can stop a launch drive that has enough claims, so that it ends in refunds.
 
-If a launch drive fails and its claims contract can't pay refunds, the operator can publish a fixed claims release, which the tribe's launch admin may then apply to that contract. The fix takes over the held payments, so it can apply only once at least 7 days have passed since the drive's deadline and since the fix was published. Members can take their payments back with the original code in that time. See [Claim refunds](/guides/claims/refund).
+If a launch drive fails and its claims contract can't pay refunds, the operator can publish a fixed claims release, which the tribe's launch admin may then apply to that contract. The fix takes over the held payments, so it can apply only once at least 7 days have passed since the drive's deadline and since the fix was published. The claims contract enforces the failed drive and the 7 days after the deadline itself, so not even a changed Manager can replace its code during a drive that can still launch. Members can take their payments back with the original code in that time. See [Claim refunds](/guides/claims/refund).
 
 The operator is a single address. Passing the role to another address takes two steps: one to propose it and one to accept it. Its own upgrades of the Manager wait out a notice period, which Manage → Contract upgrades shows.
 
@@ -45,7 +45,7 @@ The operator is a single address. Passing the role to another address takes two 
 
 - **A majority vote.** A passed proposal can do anything the rules allow, including spending the whole treasury.
 - **Membership switches.** A tribe can vote to lock transfers, and to let the tribe move any membership. Together, a majority could lock memberships and then take them. The app flags these switches in proposal review.
-- **Founder supply.** The launch admin can mint any number of founder tokens before launch. With the shortest timings, a holder of most votes could pass and run a proposal about 15 minutes after launch. A free claim list opened before launch also stays claimable after launch, until it closes. The claims page and Manage → Membership show these unclaimed tokens, and a proposal can close such a list early. See [Close a list early](/guides/claims/create#close-a-list-early).
+- **Founder supply.** The launch admin can mint any number of founder tokens before launch. With the shortest timings, a holder of most votes could pass and run a proposal about 15 minutes after launch. A free claim list opened before launch also stays claimable after launch, until it closes. While a launch drive runs, such lists are paused, so they can't use the mint allowance granted for the drive. The claims page and Manage → Membership show these unclaimed tokens, and a proposal can close such a list early. See [Close a list early](/guides/claims/create#close-a-list-early).
 - **No veto after queueing.** Once a proposal is queued, only expiry stops it.
 - **Upgrade code.** The chain checks that an upgrade is approved, not what the new code does.
 - **Outside modules.** A contract registered by proposal that Tribe Builder didn't deploy is not checked by Tribe Builder.

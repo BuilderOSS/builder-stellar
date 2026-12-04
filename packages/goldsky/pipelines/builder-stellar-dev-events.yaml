@@ -495,6 +495,8 @@ transforms:
           ManagerInitialized: ['admin'], ImplementationRegistered: ['wasm_hash'], UpgradeApproved: ['from_hash', 'to_hash'],
           ImplementationRevoked: ['wasm_hash'], DaoCreated: ['token_address', 'deployer', 'launch_admin'], FactoryPaused: [], FactoryUnpaused: [],
           DaoLaunched: ['token_address'], CurrentImplementationsUpdated: [], ManagerUpgraded: ['from_hash', 'to_hash'],
+          // An approved upgrade path withdrawn (revoke_upgrade), and a failed drive's ClaimMinter recovered.
+          UpgradeApprovalRevoked: ['from_hash', 'to_hash'], ClaimsRecovered: ['token_address'],
           // Membership models: a module deployed into a pending DAO, an assurance drive opened (its
           // slug reserved) and a failed drive's slug released.
           ModuleCreated: ['token_address', 'kind'], AssuranceOpened: ['token_address'], SlugReleased: ['token_address', 'slug'],
@@ -504,7 +506,7 @@ transforms:
           NqgVotesDeployed: ['token_address'], CurrentNqgVotesUpdated: [],
           // NQG vote adapter (contracts/nqg-votes): one per NQG tribe, copying NQG rounds in epochs.
           EpochOpened: ['epoch'], EpochStaged: ['epoch'], EpochActivated: ['epoch'], EpochReinstated: ['epoch'],
-          EpochAbandoned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
+          EpochAbandoned: ['epoch'], EpochPruned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
           // AdminChanged is emitted by the Manager (its own admin handover) and, with the same shape,
           // by every DAO module at launch (contracts/common/src/admin.rs: launch admin -> Treasury).
           AdminProposed: ['current_admin', 'proposed_admin'], AdminProposalCancelled: ['current_admin', 'cancelled_admin'], AdminChanged: ['old_admin', 'new_admin'],
@@ -523,7 +525,7 @@ transforms:
           Upgraded: ['from_hash', 'to_hash'], Migrated: [],
           // Token (custom + OpenZeppelin non-fungible/votes)
           // MetadataUpdated (token 0.2.0+): rename; all data, no topics.
-          TokenInitialized: ['admin'], MetadataUpdated: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
+          TokenInitialized: ['admin'], MetadataUpdated: [], MetadataHookFailed: [], MintAllowanceChanged: ['module'], ModuleRegistered: ['kind'], ModuleUnregistered: ['kind'], MintWithMinter: ['minter', 'to'], MintBatchWithMinter: ['minter'],
           Mint: ['to'], Transfer: ['from', 'to'], Approve: ['approver', 'token_id'], ApproveForAll: ['owner'],
           DelegateChanged: ['delegator'], DelegateVotesChanged: ['delegate'],
           // Membership switches (docs/designs/locked-tokens.md): all data, no topics.
@@ -638,8 +640,8 @@ transforms:
           // AdminChanged, UpgradeDelayChanged) cannot be resolved by name at all.
           function roleForEvent(name) {
             var canonical = toCanonical(name);
-            if (/^(MintBatchWithMinter|MetadataUpdated|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
-            if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
+            if (/^(MintBatchWithMinter|MetadataUpdated|MetadataHookFailed|DaoRecoveryChanged|DaoTransfer|TransfersLockChanged|MembersOnlyDelegationChanged|TransferAgentChanged|AgentTransfer)$/.test(canonical)) return 'token';
+            if (/^(Manager|Implementation|CurrentImplementations|LatestImplementation|UpgradeApproved|UpgradeApprovalRevoked|ClaimsRecovered|Dao|Factory|Admin|PendingSlug|Slug|ModuleCreated|AssuranceOpened)/.test(canonical)) return 'manager';
             if (/^(ListOpened|ListClosed|Claimed|EscrowReleased|Refunded|ClaimMinter)/.test(canonical)) return 'claims';
             if (/^(Marketplace|Listing|Secondary|PaymentAsset|Pool|ResaleGate)/.test(canonical)) return 'marketplace';
             if (/^(Proposal|Vote|Governor|Quorum|Voting|Queue)/.test(canonical)) return 'governor';
@@ -826,7 +828,9 @@ transforms:
           // The Manager's own upgrade changes the factory and registry every DAO relies on: public.
           ManagerUpgraded: true,
           // A revoked implementation reaches the feed of every DAO running it (app.activity_feed).
-          ImplementationRevoked: true
+          ImplementationRevoked: true,
+          // A failed drive's ClaimMinter moved to new code: the code holding members' refunds changed.
+          ClaimsRecovered: true
         };
 
         var kindMap = {
@@ -835,6 +839,7 @@ transforms:
           MintWithMinter: 'token.mint',
           MintBatchWithMinter: 'token.batch_mint',
           MintAllowanceChanged: 'token.mint_allowance_changed',
+          MetadataHookFailed: 'token.metadata_hook_failed',
           ModuleRegistered: 'token.module_registered',
           ModuleUnregistered: 'token.module_unregistered',
           MetadataUpdated: 'token.metadata_updated',
@@ -893,6 +898,8 @@ transforms:
           AdminProposed: 'manager.admin_proposed',
           AdminChanged: 'manager.admin_changed',
           UpgradeApproved: 'manager.upgrade_approved',
+          UpgradeApprovalRevoked: 'manager.upgrade_approval_revoked',
+          ClaimsRecovered: 'manager.claims_recovered',
           ImplementationRevoked: 'manager.implementation_revoked',
           ImplementationRegistered: 'manager.implementation_registered',
           VoteSourceApproved: 'manager.vote_source_approved',
@@ -904,6 +911,7 @@ transforms:
           EpochActivated: 'nqg-votes.epoch_activated',
           EpochReinstated: 'nqg-votes.epoch_reinstated',
           EpochAbandoned: 'nqg-votes.epoch_abandoned',
+          EpochPruned: 'nqg-votes.epoch_pruned',
           SourceSet: 'nqg-votes.source_set',
           ActivationDelaySet: 'nqg-votes.activation_delay_set',
           CurrentImplementationsUpdated: 'manager.implementations_updated',
@@ -955,6 +963,7 @@ transforms:
           MintWithMinter: 'Token minted',
           MintBatchWithMinter: 'Tokens batch minted',
           MintAllowanceChanged: 'Mint allowance changed',
+          MetadataHookFailed: 'Artwork traits not set at mint',
           ModuleRegistered: 'Module added',
           ModuleUnregistered: 'Module removed',
           MetadataUpdated: 'Community renamed',
@@ -1015,6 +1024,8 @@ transforms:
           AdminProposed: 'Manager admin proposed',
           AdminChanged: 'Manager admin changed',
           UpgradeApproved: 'Upgrade approved',
+          UpgradeApprovalRevoked: 'Upgrade approval withdrawn',
+          ClaimsRecovered: 'Claim minter recovered',
           ImplementationRevoked: 'Implementation revoked',
           ImplementationRegistered: 'Implementation registered',
           VoteSourceApproved: 'Vote source approval changed',
@@ -1025,6 +1036,7 @@ transforms:
           EpochActivated: 'NQG scores now count',
           EpochReinstated: 'Earlier NQG scores count again',
           EpochAbandoned: 'NQG score copy dropped',
+          EpochPruned: 'NQG scores pruned',
           SourceSet: 'NQG contract changed',
           ActivationDelaySet: 'NQG wait changed',
           CurrentImplementationsUpdated: 'Implementations updated',
@@ -1225,6 +1237,8 @@ transforms:
           EpochActivated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' (NQG round ' + (pick(data, ['nqg_round']) || '?') + ') now counts'; },
           EpochReinstated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' counts again'; },
           EpochAbandoned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' dropped' + (pick(data, ['by_admin']) === 'true' ? ' by the tribe' : ' (it could no longer count)'); },
+          EpochPruned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ': ' + (pick(data, ['pruned']) || '0') + ' accounts without a membership removed'; },
+          MetadataHookFailed: function() { var n = pick(data, ['count']) || '1'; return 'Traits not set for ' + n + ' token' + (n === '1' ? '' : 's') + ' from #' + (pick(data, ['first_token_id']) || '?') + '; seed them from Manage → Artwork'; },
           SourceSet: function() { return 'Scores now come from NQG contract ' + (pick(data, ['source']) || '?'); },
           ActivationDelaySet: function() { return 'New NQG rounds now wait ' + (pick(data, ['activation_delay']) || '?') + ' seconds before they count'; },
           NqgVotesDeployed: function() { return 'NQG vote source ' + (pick(data, ['adapter']) || '?') + ' created, with scores from ' + (pick(data, ['source']) || '?'); },
@@ -1232,6 +1246,17 @@ transforms:
           VoteSourceApproved: function() {
             var name = pick(data, ['name']) || 'unknown';
             return (pick(data, ['approved']) === 'true' ? 'Vote source approved: ' : 'Vote source withdrawn: ') + name;
+          },
+          UpgradeApprovalRevoked: function() {
+            var from = pick(data, ['from_hash']);
+            var to = pick(data, ['to_hash']);
+            return 'Upgrade from code ' + (from ? String(from).slice(0, 8) : '?') + ' to ' + (to ? String(to).slice(0, 8) : '?') +
+              ' is no longer approved; approving it again restarts its notice';
+          },
+          ClaimsRecovered: function() {
+            var to = pick(data, ['to_hash']);
+            return 'Claim minter ' + (pick(data, ['claim_minter']) || '?') + ' moved to code ' + (to ? String(to).slice(0, 8) : '?') +
+              ' after its assurance drive failed, so members can take their refunds';
           },
           ImplementationRevoked: function() {
             var h = pick(data, ['wasm_hash']);

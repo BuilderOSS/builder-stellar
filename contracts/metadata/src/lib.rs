@@ -17,13 +17,16 @@
 //! ## Randomness limitation
 //!
 //! The artwork seed is `keccak256(token_id, ledger sequence, ledger timestamp,
-//! host PRNG u64)`. None of these inputs is an unbiasable randomness source: a
-//! party who controls when the mint happens (for example a bidder or a
-//! marketplace buyer choosing which ledger to submit in, or simulating
-//! outcomes off-chain and only submitting favourable ones) can grind for traits
-//! they prefer. This is a documented limitation, not a bug; a VRF/commit-reveal
-//! source is out of scope. Do not rely on trait rarity for anything of
-//! financial value that an adversary could grind.
+//! host PRNG u64)`, drawn in the mint's own transaction. None of these inputs
+//! is an unbiasable randomness source. A party who controls the mint can grind
+//! for traits they prefer: by choosing which ledger to submit in, or by
+//! minting from a wrapper contract (for example around `claim` or
+//! `settle_and_create_new`) that reads the new token's traits and panics if it
+//! dislikes them, which reverts the mint and its payment for the cost of a
+//! fee. Simulation does not reveal the host PRNG, so the atomic revert is the
+//! practical route. This is a documented limitation, not a bug; a seed drawn in
+//! a later transaction (VRF or commit-reveal) is out of scope. Do not rely on
+//! trait rarity for anything of financial value that an adversary could grind.
 //!
 //! ## Usage
 //!

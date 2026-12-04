@@ -15,7 +15,7 @@ export function marketplaceErrorMessage(error: unknown, { showUnknown = true }: 
   const messages: Record<string, string> = {
     '7701': "The market isn't set up yet.",
     '7702': 'The price must be greater than zero.',
-    '7703': 'Choose an expiry in the future.',
+    '7703': 'Choose an end in the future. A listing can run for at most 180 days.',
     '7704': 'This token already has a listing. Refresh the marketplace.',
     '7705': 'This listing is no longer available. Refresh before trying again.',
     '7706': 'This listing has expired. It can no longer be purchased.',

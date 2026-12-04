@@ -26,16 +26,20 @@ pub enum Error {
     TooManyItems = 7308,
     /// `get_items` was given a `limit` above `MAX_PAGE`
     LimitTooHigh = 7309,
-    /// `regenerate`: the token does not exist. `get_attributes`: the token
-    /// has no selections (it does not exist, or was minted before artwork)
+    /// `regenerate` or `get_attributes`: the token was never minted (its id
+    /// is not below the Token's `minted()` count)
     TokenNotMinted = 7310,
     /// `regenerate` called for a token that already has attributes
     AlreadySeeded = 7311,
     /// A settings or artwork string, or the `token_uri` name, is longer than
     /// its cap
     StringTooLong = 7312,
-    /// A string copied into the token JSON (an artwork name, the renderer
-    /// base or the `token_uri` name) contains `"`, `\` or a control character
+    /// A string copied into the token JSON or a layer URL (an artwork name,
+    /// the renderer base, an IPFS group's base URI or extension, or the
+    /// `token_uri` name) is not safe text (`common::is_safe_text`: invalid
+    /// UTF-8, `"`, `\`, a control character or a bidirectional control), or
+    /// the renderer base does not start with `https://` or `http://`, or an
+    /// IPFS group's base URI does not start with `ipfs://`
     InvalidName = 7313,
     /// More than `MAX_IPFS_GROUPS` distinct IPFS groups
     TooManyIpfsGroups = 7314,
@@ -47,9 +51,10 @@ pub enum Error {
     ProfileSeqMismatch = 7317,
     /// The token JSON would exceed its buffer (a string over its cap)
     TokenUriTooLong = 7318,
-    /// `token_uri`: the token has no selections, because it was minted before
-    /// any artwork (`regenerate` seeds it) or was never minted (`token_uri`
-    /// does not check existence)
+    /// The token has no selections. `get_attributes`: it was minted before
+    /// any artwork or its mint hook failed (`regenerate` seeds it).
+    /// `token_uri`: the same, or it was never minted (`token_uri` does not
+    /// check existence; the Token checks it first)
     NotSeeded = 7319,
     /// The stored data layout is not the one this code expects: an upgrade
     /// whose `migrate` has not run yet, or an upgrade to code with an older

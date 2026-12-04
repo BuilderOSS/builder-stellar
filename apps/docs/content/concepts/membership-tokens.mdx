@@ -14,7 +14,7 @@ The tribe's token contract records who holds each token. It also counts votes, u
 
 A tribe's artwork is a set of **layers**, such as background, body, and accessory. Each layer has several options, called **traits**. A tribe can have up to 16 layers.
 
-When a token is created, the tribe's metadata contract picks one trait from each layer for that token. The choice is pseudo-random: it depends on the token number and the state of the network at that moment. The combined image is that token's picture. You can see a token's traits under **Traits** on its token page.
+When a token is created, the tribe's metadata contract picks one trait from each layer for that token. The choice is pseudo-random: it depends on the token number and the state of the network at that moment. It is not a fair draw: a person who mints a token can retry until they get traits they like, so do not treat rare traits as a guarantee of value. The combined image is that token's picture. You can see a token's traits under **Traits** on its token page.
 
 The image files are stored on IPFS, a public file network. The token's description, with its name, image link, and traits, is built on chain.
 

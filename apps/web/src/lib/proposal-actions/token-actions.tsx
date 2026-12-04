@@ -3,6 +3,7 @@
 import { css } from 'styled-system/css';
 
 import { Field, FieldHelperText, FieldLabel, Input } from '@/components/ui';
+import { isSafeContractText, SAFE_TEXT_MESSAGE } from '@/lib/contract-text';
 import {
   isValidStellarAddress,
   isValidTokenSymbol,
@@ -20,15 +21,14 @@ const fieldError = (result: ValidationResult | undefined, key: string) =>
 
 export type TokenMetadataDraft = { name: string; symbol: string };
 
-/** The on-chain token JSON copies the name verbatim, so the token rejects these (InvalidName, 7207). */
-export const UNSAFE_NAME_CHARACTERS = /["\\\u0000-\u001f\u007f]/;
-
 function validateTokenMetadata(data: TokenMetadataDraft): ValidationResult {
   const fields: Record<string, string> = {};
   const name = data.name.trim();
   if (name.length < 2) fields.name = 'Use at least 2 characters';
   else if (utf8Length(name) > MAX_TOKEN_NAME_BYTES) fields.name = TOKEN_NAME_LENGTH_MESSAGE;
-  else if (UNSAFE_NAME_CHARACTERS.test(name)) fields.name = 'Names cannot contain quotes, backslashes or line breaks';
+  // The on-chain token JSON copies the name verbatim and wallets show it, so
+  // the token refuses anything but safe text (`common::is_safe_text`, InvalidName 7207).
+  else if (!isSafeContractText(name)) fields.name = SAFE_TEXT_MESSAGE;
   if (!isValidTokenSymbol(data.symbol.trim()))
     fields.symbol = `Use capital letters or numbers, up to ${MAX_TOKEN_SYMBOL_LENGTH} characters`;
   const first = Object.values(fields)[0];

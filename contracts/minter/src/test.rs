@@ -288,6 +288,31 @@ fn claims_emit_the_claim_and_the_list_its_terms() {
     );
 }
 
+/// `Claimed.escrowed` says a payment went into escrow, so a claim that pays
+/// nothing never reports it, even on the drive.
+#[test]
+fn a_free_claim_on_the_drive_reports_no_escrow() {
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    let (id, tree) = d.open(&[(&alice, 1)], 0, terms(1));
+    d.cm.claim(&id, &alice, &1, &1, &tree.proofs[0], &0);
+    let events = d.env.events().all();
+    assert_eq!(
+        events.events().last().unwrap(),
+        &Claimed {
+            list_id: id,
+            claimer: alice.clone(),
+            amount: 1,
+            first_token_id: 0,
+            paid: 0,
+            escrowed: false,
+            claimed: 1,
+        }
+        .to_xdr(&d.env, &d.cm.address)
+    );
+    assert_eq!(d.cm.get_claim(&id, &alice).escrowed, 0);
+}
+
 #[test]
 fn setup_lists_need_artwork_and_the_configured_asset() {
     let d = Dao::new();
@@ -388,6 +413,84 @@ fn a_live_list_pays_the_treasury_in_any_asset() {
     assert_eq!(d.cm.get_list(&id).unwrap().escrow, 0);
 }
 
+/// A priced list opened after launch must use a Stellar Asset Contract, whose
+/// `transfer` is the host's; a free list moves no asset, so any will do.
+#[test]
+fn a_priced_live_list_needs_a_stellar_asset() {
+    let d = Dao::new();
+    d.launch();
+    let alice = Address::generate(&d.env);
+    let tree = Tree::new(&d.env, &[(&alice, 1)]);
+    // The DAO's own Token: a contract, not a Stellar Asset Contract.
+    let lookalike = d.token.address.clone();
+    let open = |price: i128| {
+        d.cm.try_open_list(
+            &tree.root,
+            &uri(&d.env),
+            &lookalike,
+            &price,
+            &(NOW + DAY),
+            &10,
+            &None,
+        )
+    };
+    assert_eq!(open(5).err().unwrap().unwrap(), E::NotStellarAsset);
+    assert!(open(0).is_ok());
+}
+
+/// `open_list` and `claim` read Setup and Live from the same place, the
+/// Token: a ClaimMinter whose own flag never moved (one a DAO registered
+/// itself, never launched by the Manager) still opens Live lists once the
+/// Token is Live.
+#[test]
+fn open_list_reads_the_tokens_lifecycle() {
+    let d = Dao::new();
+    d.token.launch(&d.treasury, &Vec::new(&d.env));
+    let alice = Address::generate(&d.env);
+    let tree = Tree::new(&d.env, &[(&alice, 1)]);
+    let usd = d
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&d.env))
+        .address();
+    // Any asset and a price, without the Manager: the Live rules.
+    let args: Vec<Val> = (
+        tree.root.clone(),
+        uri(&d.env),
+        usd.clone(),
+        7i128,
+        NOW + DAY,
+        10u32,
+        Option::<AssuranceTerms>::None,
+    )
+        .into_val(&d.env);
+    d.env.mock_auths(&[MockAuth {
+        address: &d.launch_admin,
+        invoke: &MockAuthInvoke {
+            contract: &d.cm.address,
+            fn_name: "open_list",
+            args,
+            sub_invokes: &[],
+        },
+    }]);
+    d.cm.open_list(&tree.root, &uri(&d.env), &usd, &7, &(NOW + DAY), &10, &None);
+    d.env.mock_all_auths();
+    assert_eq!(
+        d.cm.try_open_list(
+            &tree.root,
+            &uri(&d.env),
+            &d.asset,
+            &0,
+            &(NOW + 30 * DAY),
+            &10,
+            &terms(1)
+        )
+        .err()
+        .unwrap()
+        .unwrap(),
+        E::AssuranceNotAllowed
+    );
+}
+
 #[test]
 fn assurance_terms_are_only_for_setup() {
     let d = Dao::new();
@@ -453,6 +556,22 @@ fn open_list_validates_its_terms() {
     assert_eq!(
         open("ipfs://x", 1, later, 10, bad(1, later + 1)),
         E::InvalidAssurance
+    );
+    // The all-zero root is the unset value, which no proof reaches.
+    assert_eq!(
+        d.cm.try_open_list(
+            &BytesN::from_array(&d.env, &[0u8; 32]),
+            &uri(&d.env),
+            &d.asset,
+            &0,
+            &later,
+            &10,
+            &None
+        )
+        .err()
+        .unwrap()
+        .unwrap(),
+        E::InvalidRoot
     );
 }
 
@@ -628,7 +747,7 @@ fn close_list_is_the_admins_and_spares_an_open_drive() {
         E::ListNotFound
     );
     let (free, _) = d.open(&[(&alice, 1)], 0, None);
-    let (drive, _) = d.open(&[(&alice, 1)], 10, terms(1));
+    let (drive, drive_tree) = d.open(&[(&alice, 1)], 10, terms(1));
     // The drive's refunds and release depend on it until launch.
     assert_eq!(
         d.cm.try_close_list(&drive).err().unwrap().unwrap(),
@@ -653,6 +772,8 @@ fn close_list_is_the_admins_and_spares_an_open_drive() {
     assert_eq!(d.env.auths()[0].0, d.launch_admin);
 
     // After launch the drive's list can be closed like any other.
+    d.fund(&alice, 10);
+    d.cm.claim(&drive, &alice, &1, &1, &drive_tree.proofs[0], &10);
     d.launch();
     d.cm.close_list(&drive);
 }
@@ -776,6 +897,59 @@ fn a_met_drive_that_misses_its_deadline_also_fails() {
     assert_eq!(d.cm.refund(&id, &alice), 10);
 }
 
+/// `launch` releases the escrow only for a Met drive before its deadline,
+/// whatever the Manager decided (MED-1): an Open drive and a Met drive past
+/// its deadline are refused with `AssuranceNotMet`, and nothing moves.
+#[test]
+fn launch_releases_escrow_only_for_a_met_drive() {
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    let bob = Address::generate(&d.env);
+    d.fund(&alice, 100);
+    d.fund(&bob, 100);
+    let (id, tree) = d.open(&[(&alice, 1), (&bob, 1)], 10, terms(2));
+    d.cm.claim(&id, &alice, &1, &1, &tree.proofs[0], &10);
+    // Open: one claimer of two.
+    d.token.launch(&d.treasury, &Vec::new(&d.env));
+    assert_eq!(
+        d.cm.try_launch(&d.treasury, &false).err().unwrap().unwrap(),
+        E::AssuranceNotMet
+    );
+    assert_eq!(d.balance(&d.cm.address), 10);
+    assert_eq!(d.cm.admin(), d.launch_admin);
+
+    // Met, but past the deadline.
+    let late = Dao::new();
+    let alice = Address::generate(&late.env);
+    late.fund(&alice, 100);
+    let (late_id, late_tree) = late.open(&[(&alice, 1)], 10, terms(1));
+    late.cm
+        .claim(&late_id, &alice, &1, &1, &late_tree.proofs[0], &10);
+    late.env.ledger().set_timestamp(NOW + 10 * DAY + 1);
+    late.token.launch(&late.treasury, &Vec::new(&late.env));
+    assert_eq!(
+        late.cm
+            .try_launch(&late.treasury, &false)
+            .err()
+            .unwrap()
+            .unwrap(),
+        E::AssuranceNotMet
+    );
+    assert_eq!(late.balance(&late.cm.address), 10);
+
+    // Met at the deadline itself: the launch releases the escrow.
+    let met = Dao::new();
+    let alice = Address::generate(&met.env);
+    met.fund(&alice, 100);
+    let (met_id, met_tree) = met.open(&[(&alice, 1)], 10, terms(1));
+    met.cm
+        .claim(&met_id, &alice, &1, &1, &met_tree.proofs[0], &10);
+    met.env.ledger().set_timestamp(NOW + 10 * DAY);
+    met.launch();
+    assert_eq!(met.balance(&met.treasury), 10);
+    assert_eq!(met.cm.admin(), met.treasury);
+}
+
 #[test]
 fn one_assurance_list_per_claim_minter() {
     let d = Dao::new();
@@ -809,12 +983,24 @@ fn one_assurance_list_per_claim_minter() {
 // DaoModule: launch, handoff, payment asset, renewal keys
 // ============================================================================
 
+/// After the handoff, in Setup, nobody can open or close a list, and lists
+/// without assurance terms take no claims (`ListsFrozen`, MED-2) until
+/// launch; before the handoff the launch admin's free lists work.
 #[test]
 fn handoff_freezes_the_lists_until_launch() {
     let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    let (free, free_tree) = d.open(&[(&alice, 2)], 0, None);
+    d.cm.claim(&free, &alice, &2, &1, &free_tree.proofs[0], &0);
     d.cm.handoff(&d.treasury);
     assert_eq!(d.cm.admin(), d.treasury);
-    let alice = Address::generate(&d.env);
+    assert_eq!(
+        d.cm.try_claim(&free, &alice, &2, &1, &free_tree.proofs[0], &0)
+            .err()
+            .unwrap()
+            .unwrap(),
+        E::ListsFrozen
+    );
     let tree = Tree::new(&d.env, &[(&alice, 1)]);
     let args: Vec<Val> = (
         tree.root.clone(),
@@ -859,6 +1045,9 @@ fn handoff_freezes_the_lists_until_launch() {
     assert_eq!(d.cm.admin(), d.treasury);
     assert!(d.cm.try_handoff(&d.treasury).is_err());
     assert!(d.cm.try_launch(&d.treasury, &false).is_err());
+    // Live: the free list claims again, until its own expiry.
+    d.cm.claim(&free, &alice, &2, &1, &free_tree.proofs[0], &0);
+    assert_eq!(d.cm.get_claim(&free, &alice).claimed, 2);
 }
 
 #[test]
@@ -929,6 +1118,150 @@ fn payment_asset_and_renewal_keys() {
     });
 }
 
+/// The sweep stops paying for a list once it has expired or been closed
+/// (S-05), except the assurance list, which may hold escrow that refunds
+/// need. `renewal_keys` reads only instance storage; lists opened before
+/// expiries were tracked are always listed.
+#[test]
+fn renewal_keys_skip_dead_lists_but_keep_the_drive() {
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    d.fund(&alice, 100);
+    let ids = |page: common::modules::RenewalPage| {
+        let mut out = std::vec::Vec::new();
+        for (key, _) in page.keys.iter() {
+            for id in 0..10u32 {
+                let k: Val = common::ns(&d.env, crate::ClaimsKey::List(id)).into_val(&d.env);
+                if k.to_xdr(&d.env) == key.to_xdr(&d.env) {
+                    out.push(id);
+                }
+            }
+        }
+        out
+    };
+    let (closed, _) = d.open(&[(&alice, 1)], 0, None); // 0
+    let (_short, _) = d.open(&[(&alice, 1)], 0, None); // 1, expires in 30 days
+    let (drive, tree) = d.open(&[(&alice, 1)], 10, terms(2)); // 2
+    d.cm.claim(&drive, &alice, &1, &1, &tree.proofs[0], &10);
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![0, 1, 2]);
+
+    // A closed list is dead at once.
+    d.cm.close_list(&closed);
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![1, 2]);
+
+    // Past every expiry: the free list is dead; the failed drive still holds
+    // escrow for its refund, so it stays.
+    d.env.ledger().set_timestamp(NOW + 30 * DAY);
+    assert_eq!(d.cm.assurance_state(&drive), AssuranceState::Failed);
+    assert_eq!(d.cm.get_list(&drive).unwrap().escrow, 10);
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![2]);
+
+    // A new list is listed, and opening it forgets the expired ones.
+    let fresh = d.cm.open_list(
+        &Tree::new(&d.env, &[(&alice, 1)]).root,
+        &uri(&d.env),
+        &d.asset,
+        &0,
+        &(NOW + 60 * DAY),
+        &10,
+        &None,
+    ); // 3
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![2, fresh]);
+    d.env.as_contract(&d.cm.address, || {
+        let open = crate::storage::open_list_expiries(&d.env);
+        assert_eq!(open.len(), 1);
+        assert_eq!(open.get(fresh), Some(NOW + 60 * DAY));
+    });
+    // Pages still cover the id space, whatever they leave out.
+    let first = d.cm.renewal_keys(&0, &2);
+    assert_eq!(first.next_cursor, Some(2));
+    assert!(first.keys.is_empty());
+
+    // Lists opened before this code tracked expiries are always listed.
+    d.env.as_contract(&d.cm.address, || {
+        d.env.storage().instance().set(
+            &common::ns(&d.env, crate::ClaimsKey::ExpiryTrackedFrom),
+            &2u32,
+        );
+    });
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![0, 1, 2, 3]);
+}
+
+/// The tracked expiries are capped at `MAX_TRACKED_OPEN_LISTS` open lists. A
+/// list opened while that many are open is not tracked, and it and every
+/// later list are always swept, so no open list is left out; tracked lists
+/// that are closed or have expired are still left out, and the assurance list
+/// is always kept.
+#[test]
+fn renewal_keys_keep_every_open_list_once_tracking_is_full() {
+    use crate::MAX_TRACKED_OPEN_LISTS;
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    let ids = |page: common::modules::RenewalPage| {
+        let mut out = std::vec::Vec::new();
+        for (key, _) in page.keys.iter() {
+            for id in 0..40u32 {
+                let k: Val = common::ns(&d.env, crate::ClaimsKey::List(id)).into_val(&d.env);
+                if k.to_xdr(&d.env) == key.to_xdr(&d.env) {
+                    out.push(id);
+                }
+            }
+        }
+        out
+    };
+    let root = Tree::new(&d.env, &[(&alice, 1)]).root;
+    let long = || {
+        d.cm.open_list(
+            &root,
+            &uri(&d.env),
+            &d.asset,
+            &0,
+            &(NOW + 60 * DAY),
+            &10,
+            &None,
+        )
+    };
+    let tracking = || {
+        d.env.as_contract(&d.cm.address, || {
+            (
+                crate::storage::open_list_expiries(&d.env).len(),
+                crate::storage::untracked_from(&d.env),
+            )
+        })
+    };
+    let (drive, _) = d.open(&[(&alice, 1)], 10, terms(2)); // 0
+    let (closed, _) = d.open(&[(&alice, 1)], 0, None); // 1
+    d.cm.close_list(&closed);
+    let (short, _) = d.open(&[(&alice, 1)], 0, None); // 2, expires in 30 days
+                                                      // The drive, the short list and 30 long ones fill the map.
+    for _ in 0..30 {
+        long();
+    }
+    assert_eq!(MAX_TRACKED_OPEN_LISTS, 32);
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS, None));
+    // The 33rd and 34th open lists are not tracked.
+    let over = long(); // 33
+    let after = long(); // 34
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS, Some(over)));
+    let open: std::vec::Vec<u32> = (0..=after).filter(|id| *id != closed).collect();
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), open);
+
+    // Past the short list's expiry: it is left out, the failed drive is kept
+    // for its refunds, and the untracked lists stay.
+    d.env.ledger().set_timestamp(NOW + 30 * DAY);
+    let kept: std::vec::Vec<u32> = open.iter().copied().filter(|id| *id != short).collect();
+    assert!(kept.contains(&drive) && kept.contains(&over) && kept.contains(&after));
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), kept);
+
+    // A list opened after the map filled is always swept, even once there is
+    // room again (the drive and the short list have expired), and even
+    // after it is closed.
+    let later = long(); // 35
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS - 2, Some(over)));
+    d.cm.close_list(&later);
+    assert!(ids(d.cm.renewal_keys(&0, &200)).contains(&later));
+}
+
 // ============================================================================
 // Upgrades
 // ============================================================================
@@ -966,16 +1299,66 @@ fn the_dao_admin_upgrades_to_an_approved_hash() {
     });
 }
 
+/// `recovery_upgrade` checks the failed-drive rule itself (MED-1), so even a
+/// hostile Manager cannot use it under an open or Met drive, a Live Token,
+/// or before members have had `MIN_RECOVERY_REFUND_WINDOW` to refund.
 #[test]
-fn recovery_upgrade_is_the_managers_and_only_before_launch() {
+fn recovery_upgrade_is_the_managers_and_only_after_a_failed_drive() {
     use common::testutils::empty_wasm;
     let d = Dao::new();
-    d.cm.handoff(&d.treasury); // frozen, as during an assurance drive
     let to = empty_wasm(&d.env);
     d.mgr.approve(&hash(&d.env), &to);
     d.mgr.register(&to, &String::from_str(&d.env, "0.2.0"));
-    // The launch admin cannot use it.
     let v2 = String::from_str(&d.env, "0.2.0");
+    let refused = |dao: &Dao, error: soroban_sdk::Error| {
+        let to = empty_wasm(&dao.env);
+        let v2 = String::from_str(&dao.env, "0.2.0");
+        assert_eq!(
+            dao.cm
+                .try_recovery_upgrade(&hash(&dao.env), &to, &v2)
+                .err()
+                .unwrap()
+                .unwrap(),
+            error
+        );
+        dao.env.as_contract(&dao.cm.address, || {
+            assert_eq!(common::upgrade::current_hash(&dao.env), hash(&dao.env));
+        });
+    };
+
+    // No drive, nothing to recover.
+    refused(&d, E::NotAssurance.into());
+
+    let alice = Address::generate(&d.env);
+    let bob = Address::generate(&d.env);
+    d.fund(&alice, 100);
+    d.fund(&bob, 100);
+    let (id, tree) = d.open(&[(&alice, 1), (&bob, 1)], 10, terms(2));
+    d.cm.handoff(&d.treasury); // frozen, as `open_assurance` leaves it
+    let deadline = NOW + 10 * DAY;
+
+    // An open drive, then a Met one: either can still launch.
+    refused(&d, E::NotFailed.into());
+    d.cm.claim(&id, &alice, &1, &1, &tree.proofs[0], &10);
+    d.cm.claim(&id, &bob, &1, &1, &tree.proofs[1], &10);
+    assert_eq!(d.cm.assurance_state(&id), AssuranceState::Met);
+    refused(&d, E::NotFailed.into());
+    d.env.ledger().set_timestamp(deadline);
+    refused(&d, E::NotFailed.into());
+
+    // Failed, but members still have their week to refund.
+    d.env.ledger().set_timestamp(deadline + 1);
+    assert_eq!(d.cm.assurance_state(&id), AssuranceState::Failed);
+    refused(&d, E::RecoveryTooEarly.into());
+    d.env
+        .ledger()
+        .set_timestamp(deadline + crate::MIN_RECOVERY_REFUND_WINDOW);
+    refused(&d, E::RecoveryTooEarly.into());
+    d.env
+        .ledger()
+        .set_timestamp(deadline + crate::MIN_RECOVERY_REFUND_WINDOW + 1);
+
+    // The launch admin cannot use it.
     let args: Vec<Val> = (hash(&d.env), to.clone(), v2.clone()).into_val(&d.env);
     d.env.mock_auths(&[MockAuth {
         address: &d.launch_admin,
@@ -988,23 +1371,6 @@ fn recovery_upgrade_is_the_managers_and_only_before_launch() {
     }]);
     assert!(d.cm.try_recovery_upgrade(&hash(&d.env), &to, &v2).is_err());
     d.env.mock_all_auths();
-    // Live modules never take it.
-    let live = Dao::new();
-    live.launch();
-    let live_to = empty_wasm(&live.env);
-    live.mgr.approve(&hash(&live.env), &live_to);
-    assert_eq!(
-        live.cm
-            .try_recovery_upgrade(
-                &hash(&live.env),
-                &live_to,
-                &String::from_str(&live.env, "0.2.0")
-            )
-            .err()
-            .unwrap()
-            .unwrap(),
-        common::CommonError::AlreadyLive.into()
-    );
     // A stale `from` is refused; the Manager vouches for the target.
     assert_eq!(
         d.cm.try_recovery_upgrade(&to, &to, &v2)
@@ -1013,6 +1379,103 @@ fn recovery_upgrade_is_the_managers_and_only_before_launch() {
             .unwrap(),
         common::CommonError::HashMismatch.into()
     );
+    d.cm.recovery_upgrade(&hash(&d.env), &to, &v2);
+    d.env.as_contract(&d.cm.address, || {
+        assert_eq!(common::upgrade::current_hash(&d.env), to);
+    });
+
+    // A Live Token: the drive cannot have failed, even if this module never
+    // went Live with it.
+    let launched = Dao::new();
+    let to = empty_wasm(&launched.env);
+    launched.mgr.approve(&hash(&launched.env), &to);
+    let alice = Address::generate(&launched.env);
+    launched.fund(&alice, 100);
+    let (lid, ltree) = launched.open(&[(&alice, 1)], 10, terms(1));
+    launched
+        .cm
+        .claim(&lid, &alice, &1, &1, &ltree.proofs[0], &10);
+    launched.cm.handoff(&launched.treasury);
+    launched
+        .token
+        .launch(&launched.treasury, &Vec::new(&launched.env));
+    launched
+        .env
+        .ledger()
+        .set_timestamp(deadline + crate::MIN_RECOVERY_REFUND_WINDOW + 1);
+    refused(&launched, E::NotFailed.into());
+
+    // Live modules never take it.
+    let live = Dao::new();
+    live.launch();
+    let to = empty_wasm(&live.env);
+    live.mgr.approve(&hash(&live.env), &to);
+    refused(&live, common::CommonError::AlreadyLive.into());
+}
+
+/// The Manager has its own key (UPG-04): upgrades and `version` never decode
+/// the config, so a release that changes the config layout can still
+/// upgrade. A ClaimMinter built before the key existed falls back to the
+/// config.
+#[test]
+fn upgrades_find_the_manager_without_the_config() {
+    use common::testutils::empty_wasm;
+    let d = Dao::new();
+    let to = empty_wasm(&d.env);
+    d.mgr.approve(&hash(&d.env), &to);
+    d.mgr.register(&to, &String::from_str(&d.env, "0.2.0"));
+    let config_key = common::ns(&d.env, crate::ClaimsKey::Config);
+    let manager_key = common::ns(&d.env, crate::ClaimsKey::Manager);
+    d.env.as_contract(&d.cm.address, || {
+        let stored: Address = d.env.storage().instance().get(&manager_key).unwrap();
+        assert_eq!(stored, d.mgr.address);
+        // Without the key, the config answers.
+        d.env.storage().instance().remove(&manager_key);
+    });
+    assert_eq!(d.cm.version(), String::from_str(&d.env, "0.1.0"));
+    d.env.as_contract(&d.cm.address, || {
+        d.env.storage().instance().set(&manager_key, &d.mgr.address);
+        // A config this code cannot decode.
+        d.env.storage().instance().set(&config_key, &7u32);
+    });
+    assert!(d.cm.try_get_config().is_err());
+    assert_eq!(d.cm.version(), String::from_str(&d.env, "0.1.0"));
+    d.cm.upgrade(&hash(&d.env), &to);
+    d.env.as_contract(&d.cm.address, || {
+        assert_eq!(common::upgrade::current_hash(&d.env), to);
+    });
+}
+
+/// A drive opened before the `AssuranceDeadline` key existed is still
+/// guarded: `recovery_upgrade` falls back to the list's own deadline.
+#[test]
+fn recovery_reads_the_deadline_from_an_older_drives_list() {
+    use common::testutils::empty_wasm;
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    d.open(&[(&alice, 1)], 10, terms(1));
+    d.cm.handoff(&d.treasury);
+    d.env.as_contract(&d.cm.address, || {
+        d.env
+            .storage()
+            .instance()
+            .remove(&common::ns(&d.env, crate::ClaimsKey::AssuranceDeadline));
+    });
+    let to = empty_wasm(&d.env);
+    d.mgr.approve(&hash(&d.env), &to);
+    let v2 = String::from_str(&d.env, "0.2.0");
+    let deadline = NOW + 10 * DAY;
+    d.env.ledger().set_timestamp(deadline + 1);
+    assert_eq!(
+        d.cm.try_recovery_upgrade(&hash(&d.env), &to, &v2)
+            .err()
+            .unwrap()
+            .unwrap(),
+        E::RecoveryTooEarly.into()
+    );
+    d.env
+        .ledger()
+        .set_timestamp(deadline + crate::MIN_RECOVERY_REFUND_WINDOW + 1);
     d.cm.recovery_upgrade(&hash(&d.env), &to, &v2);
     d.env.as_contract(&d.cm.address, || {
         assert_eq!(common::upgrade::current_hash(&d.env), to);
@@ -1314,19 +1777,22 @@ fn a_muxed_address_leaf_is_node_sized_but_can_never_be_claimed() {
 // Known behaviour, documented in docs/SECURITY_MODEL.md
 // ============================================================================
 
-/// One allowance serves every list. A free Setup list stays claimable during
-/// a drive and can use allowance that `open_assurance` granted for the drive,
-/// so drive claimers can meet the Token's `AllowanceExceeded` before the
-/// drive's `total` is reached. Nobody can add allowance until launch.
+/// One allowance serves every list, but during a drive only the drive draws
+/// on it (MED-2): a free Setup list is claimable before the drive opens,
+/// paused (`ListsFrozen`) while the admin is the Treasury in Setup, and open
+/// again after launch. Nobody can add allowance until launch.
 #[test]
-fn free_lists_share_the_drives_allowance() {
+fn free_lists_pause_during_a_drive_and_keep_its_allowance() {
     let d = Dao::new();
     d.token.decrease_mint_allowance(&d.cm.address, &1_000);
+    d.token.increase_mint_allowance(&d.cm.address, &1);
     let alice = Address::generate(&d.env);
     let bob = Address::generate(&d.env);
     d.fund(&bob, 100);
-    // A free list opened without allowance of its own.
+    // A free list: founders claim from it before the drive opens.
     let (free, free_tree) = d.open(&[(&alice, 3)], 0, None);
+    d.cm.claim(&free, &alice, &3, &1, &free_tree.proofs[0], &0);
+    assert_eq!(d.token.mint_allowance(&d.cm.address), 0);
     // The drive, as `open_assurance` opens it: the list, an allowance of its
     // total, and the freeze.
     let tree = Tree::new(&d.env, &[(&bob, 3)]);
@@ -1342,19 +1808,24 @@ fn free_lists_share_the_drives_allowance() {
     d.token.increase_mint_allowance(&d.cm.address, &3);
     d.cm.handoff(&d.treasury);
 
-    d.cm.claim(&free, &alice, &3, &3, &free_tree.proofs[0], &0);
-    assert_eq!(d.token.mint_allowance(&d.cm.address), 0);
-    // The Token's `AllowanceExceeded` propagates.
+    // The free list is paused; the drive's allowance is the drive's.
     assert_eq!(
-        d.cm.try_claim(&drive, &bob, &3, &1, &tree.proofs[0], &10)
+        d.cm.try_claim(&free, &alice, &3, &2, &free_tree.proofs[0], &0)
             .err()
+            .unwrap()
             .unwrap(),
-        Err(soroban_sdk::InvokeError::Contract(
-            token::TokenError::AllowanceExceeded as u32
-        ))
+        E::ListsFrozen
     );
-    assert_eq!(d.cm.get_list(&drive).unwrap().minted, 0);
-    assert_eq!(d.balance(&bob), 100);
+    d.cm.claim(&drive, &bob, &3, &3, &tree.proofs[0], &10);
+    assert_eq!(d.cm.get_list(&drive).unwrap().minted, 3);
+    assert_eq!(d.token.mint_allowance(&d.cm.address), 0);
+
+    // After launch the free list reopens, within whatever allowance the DAO
+    // grants it.
+    d.launch();
+    d.token.increase_mint_allowance(&d.cm.address, &2);
+    d.cm.claim(&free, &alice, &3, &2, &free_tree.proofs[0], &0);
+    assert_eq!(d.cm.get_claim(&free, &alice).claimed, 3);
 }
 
 /// A refund goes only to the address that paid. While that address can't

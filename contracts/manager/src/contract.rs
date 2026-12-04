@@ -11,7 +11,8 @@ use common::modules::{
     AssuranceState, AssuranceTerms, MintGrant, KIND_AUCTION, KIND_CLAIMS, KIND_MARKETPLACE,
 };
 use soroban_sdk::{
-    contract, contractimpl, Address, Bytes, BytesN, Env, Executable, String, Symbol, Val, Vec,
+    contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Executable, String,
+    Symbol, Val, Vec,
 };
 
 use crate::error::ManagerError;
@@ -23,6 +24,8 @@ use common::upgrade::LatestPointer;
 const NQG_VOTES_NAME: &str = "NqgVotes";
 /// The salt label of a DAO's NQG adapter (`predict_vote_adapter`).
 const NQG_VOTES_SALT: &str = "nqg_votes";
+/// The registry name of the ClaimMinter (`contracts/minter`).
+const CLAIM_MINTER_NAME: &str = "ClaimMinter";
 
 /// OpenZeppelin non-fungible caps on the collection name and symbol.
 const MAX_TOKEN_NAME_LENGTH: u32 = 40;
@@ -39,9 +42,9 @@ pub struct ManagerContract;
 // Parameter bounds come from `common` so the Manager and each module validate
 // against the same values.
 use common::{
-    BPS_DENOMINATOR as MAX_BPS, MAX_AUCTION_DURATION, MAX_AUCTION_TIME_BUFFER, MAX_FEE_BPS,
-    MAX_GOVERNANCE_DELAY, MAX_STRING_LENGTH, MIN_AUCTION_DURATION, MIN_GOVERNANCE_DELAY,
-    MIN_RESERVE_PRICE,
+    MAX_AUCTION_DURATION, MAX_AUCTION_TIME_BUFFER, MAX_FEE_BPS, MAX_GOVERNANCE_DELAY,
+    MAX_QUORUM_BPS, MAX_STRING_LENGTH, MIN_AUCTION_DURATION, MIN_AUCTION_TIME_BUFFER,
+    MIN_GOVERNANCE_DELAY, MIN_RESERVE_PRICE,
 };
 /// Min 4 so only meaningful slugs are used; max 63 is the DNS label limit
 /// (leaves room for `<slug>.example.com` subdomains later).
@@ -57,11 +60,9 @@ pub const MAX_ASSURANCE_WINDOW: u64 = 90 * 86_400;
 /// `common::ttl::DAY_IN_LEDGERS`.
 pub const SECONDS_PER_LEDGER: u64 = 86_400 / common::ttl::DAY_IN_LEDGERS as u64;
 /// Shortest time members have after a failed drive's deadline to take their
-/// refunds before a recovery upgrade can apply (7 days, seconds). A lowered
-/// upgrade notice takes effect only after the old one, but before the
-/// deadline members cannot act on that warning, so the refund time has its
-/// own floor.
-pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
+/// refunds before a recovery upgrade can apply (7 days, seconds); defined in
+/// `common` and shared with the ClaimMinter.
+pub use common::MIN_RECOVERY_REFUND_WINDOW;
 /// The same floor in ledgers, for the notice a recovery target waits after
 /// its approval and announcement: a lowered notice cannot let a newly
 /// announced target (for example a second recovery right after a first)
@@ -88,7 +89,20 @@ impl ManagerContract {
     /// * `upgrade_delay` - the upgrade notice in ledgers, for
     ///   `upgrade_manager` and `recover_claims`
     ///   (`common::upgrade::RECOMMENDED_UPGRADE_DELAY` on a public network,
-    ///   short on testnet); changeable with `set_upgrade_delay`
+    ///   short on testnet); changeable with `set_upgrade_delay`. It must be
+    ///   within `common::upgrade::is_valid_delay`: at most
+    ///   `common::upgrade::MAX_UPGRADE_DELAY` (30 days of ledgers), and on
+    ///   the public network at least `RECOMMENDED_UPGRADE_DELAY` (7 days)
+    ///
+    /// `current_hash` is not compared with the code the host runs
+    /// (`executable()`): the host's test environment gives every natively
+    /// registered contract the hash of empty WASM, which the platform's own
+    /// tests do not pass. The deploy script passes the hash of the WASM it
+    /// installs, and `upgrade_manager` keeps the two in step afterwards.
+    ///
+    /// # Panics
+    ///
+    /// * `InvalidUpgradeDelay` - `upgrade_delay` is outside the bounds above
     pub fn __constructor(
         env: Env,
         admin: Address,
@@ -96,6 +110,9 @@ impl ManagerContract {
         version: String,
         upgrade_delay: u32,
     ) {
+        if !common::upgrade::is_valid_delay(&env, upgrade_delay) {
+            panic_with_error!(&env, ManagerError::InvalidUpgradeDelay);
+        }
         write_admin(&env, &admin);
         common::upgrade::init_delay(&env, upgrade_delay);
         env.storage().instance().set(
@@ -248,10 +265,12 @@ impl ManagerContract {
     /// # Errors
     ///
     /// * `ImplementationNotFound` - One or both implementations don't exist
-    /// * `InvalidUpgradePath` - Target is revoked, or the names differ
+    /// * `InvalidUpgradePath` - Target is revoked, the names differ, or
+    ///   `from_hash == to_hash` (an upgrade to the running code)
     ///
     /// A revoked SOURCE is allowed on purpose: after revoking a vulnerable
     /// hash the admin must still be able to approve a migration off it.
+    /// `revoke_upgrade` withdraws an approval.
     pub fn approve_upgrade(
         env: Env,
         from_hash: BytesN<32>,
@@ -260,6 +279,9 @@ impl ManagerContract {
         Self::require_current_layout_or_recovery_target(&env, &to_hash)?;
         // Check authorization
         Self::require_admin(&env)?;
+        if from_hash == to_hash {
+            return Err(ManagerError::InvalidUpgradePath);
+        }
 
         // Both implementations must exist; only the target must be active.
         let from_impl: ImplementationVersion = get_persistent::<ImplementationVersion>(
@@ -312,6 +334,39 @@ impl ManagerContract {
         Ok(())
     }
 
+    /// Withdraw the approval of an upgrade path (admin only), for example
+    /// one approved by mistake or to code later found unsafe. Every module's
+    /// `upgrade` on the path, `upgrade_manager` and `recover_claims` then
+    /// refuse it. Approving the path again records a new approval ledger, so
+    /// the upgrade notice starts over.
+    ///
+    /// Gated like `approve_upgrade`: while a Manager migration is due it
+    /// still works for a path to a hash registered as `Manager`.
+    ///
+    /// # Errors
+    ///
+    /// * `UpgradeApprovalNotFound` - the path is not approved
+    pub fn revoke_upgrade(
+        env: Env,
+        from_hash: BytesN<32>,
+        to_hash: BytesN<32>,
+    ) -> Result<(), ManagerError> {
+        Self::require_current_layout_or_recovery_target(&env, &to_hash)?;
+        Self::require_admin(&env)?;
+        let key = ManagerKey::UpgradeApproval(from_hash.clone(), to_hash.clone());
+        if !has_persistent(&env, &key) {
+            return Err(ManagerError::UpgradeApprovalNotFound);
+        }
+        remove_persistent(&env, &key);
+        UpgradeApprovalRevoked {
+            from_hash,
+            to_hash,
+            ledger: env.ledger().sequence() as u64,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     /// Revoke an implementation (emergency measure). Permanent: a record is
     /// never un-revoked.
     ///
@@ -325,6 +380,14 @@ impl ManagerContract {
     /// implementation or the latest (`get_latest_implementation`), and a
     /// pending DAO running it cannot launch. Contracts already running it
     /// keep running it and may still upgrade away from it.
+    ///
+    /// A DAO in an assurance drive cannot upgrade away: the drive froze its
+    /// contracts, and only `recover_claims` (after a failed drive) changes
+    /// the ClaimMinter's code. So revoking a hash such a DAO runs stops it
+    /// from launching even once its drive is `Met`: the deadline then
+    /// passes, the drive fails, and members take refunds. This is by
+    /// design (code the platform revoked never goes Live); check the open
+    /// drives before revoking a hash they run.
     ///
     /// # Arguments
     ///
@@ -378,11 +441,14 @@ impl ManagerContract {
     /// Approving probes every read the Governor makes, plus `decimals`.
     /// Withdrawing an approval stops new DAOs and pending DAOs from
     /// launching with the source; DAOs already launched keep it (it is
-    /// permanent in their Governor).
+    /// permanent in their Governor). A withdrawal ignores `name` (it may be
+    /// empty) and does not probe the source.
     ///
     /// # Errors
     ///
     /// * `InvalidVoteSource` - `source` does not answer the interface
+    /// * `StringEmpty` / `StringTooLong` - approving with an empty name or
+    ///   one longer than `common::MAX_STRING_LENGTH`
     pub fn approve_vote_source(
         env: Env,
         source: Address,
@@ -391,9 +457,9 @@ impl ManagerContract {
     ) -> Result<(), ManagerError> {
         Self::require_current_layout(&env)?;
         Self::require_admin(&env)?;
-        Self::validate_string(&name)?;
         let key = ManagerKey::ApprovedVoteSource(source.clone());
         if approved {
+            Self::validate_string(&name)?;
             let client = VoteSourceClient::new(&env, &source);
             let mut answers = matches!(client.try_get_total_supply(), Ok(Ok(_)))
                 && matches!(client.try_decimals(), Ok(Ok(_)))
@@ -490,6 +556,16 @@ impl ManagerContract {
     /// Deploy the DAO's NQG adapter from the current `NqgVotes`
     /// implementation: scores from `nqg.source`, gated by `token`, governed
     /// by `treasury`, named after the Token. Returns its address.
+    ///
+    /// The adapter's `activation_delay` must be at least
+    /// `common::MIN_NQG_ACTIVATION_DELAY` (one day) and at least the
+    /// Governor's whole cycle (voting delay, voting period and queue delay,
+    /// from the creation params) plus that day, so members can pass a
+    /// proposal to abandon a bad staged epoch before it takes effect; and at
+    /// most `common::MAX_NQG_ACTIVATION_DELAY`. The cycle is the one set at
+    /// creation: the launch admin can change the Governor's timing in Setup,
+    /// and a launched DAO by proposal, so keep the delay above the cycle
+    /// when changing it.
     fn deploy_nqg_adapter(
         env: &Env,
         nqg: &NqgVoteConfig,
@@ -500,7 +576,13 @@ impl ManagerContract {
         if !params.initial_config.token_settings.transfers_locked {
             return Err(ManagerError::VoteSourceNeedsLockedToken);
         }
+        let governance = &params.initial_config.governance;
+        let cycle = u64::from(governance.voting_delay)
+            + u64::from(governance.voting_period)
+            + u64::from(governance.queue_delay);
+        let min_activation_delay = cycle.saturating_add(common::MIN_NQG_ACTIVATION_DELAY);
         if nqg.decimals > common::NQG_DECIMALS
+            || nqg.activation_delay < min_activation_delay
             || nqg.activation_delay > common::MAX_NQG_ACTIVATION_DELAY
             || !matches!(
                 NqgSourceClient::new(env, &nqg.source).try_get_current_round(),
@@ -646,8 +728,8 @@ impl ManagerContract {
     /// Until it runs, every entry point that changes state fails
     /// `StorageVersionMismatch`, except the path that upgrades the Manager
     /// again: `register_implementation` and `set_latest_implementation` for
-    /// the name `Manager`, `approve_upgrade` to a hash registered as
-    /// `Manager`, and `upgrade_manager`. If a migration fails, the admin
+    /// the name `Manager`, `approve_upgrade` and `revoke_upgrade` to a hash
+    /// registered as `Manager`, and `upgrade_manager`. If a migration fails, the admin
     /// installs fixed code through that path, after the usual notice. The
     /// path reads and writes only the keys a release must keep readable by
     /// both its code and the code before it: the admin, the upgrade notice,
@@ -1207,19 +1289,31 @@ impl ManagerContract {
     /// # Validation
     ///
     /// - The factory must not be paused (`FactoryPaused`)
-    /// - Token voting supply must be > 0 (at least one token minted to a holder
-    ///   other than the Treasury or a non-voting module)
-    /// - launch_admin must be the current token admin (`LaunchAdminNotOwner`)
-    /// - The requested slug must still be unclaimed (`SlugTaken`; change it with
-    ///   `update_pending_slug`)
     /// - The core contracts and every registered module must CURRENTLY run a
     ///   registered, non-revoked hash, as the host reports their code
     ///   (`executable()`, not their own `wasm_hash()`), checked before the
     ///   Manager calls into them (`PendingDaoUsesRevokedImplementation`)
+    /// - Without a drive, launch_admin must be the current token admin
+    ///   (`LaunchAdminNotOwner`). During a drive this check is skipped: the
+    ///   drive already handed every admin to the Treasury, and the list must
+    ///   be `Met` before its deadline (`AssuranceNotMet`, `AssuranceFailed`)
+    /// - The requested slug must still be unclaimed, unless the DAO's drive
+    ///   reserved it (`SlugTaken`; change it with `update_pending_slug`)
+    /// - Token voting supply must be > 0 (at least one token minted to a holder
+    ///   other than the Treasury or a non-voting module) (`LaunchSupplyZero`)
+    /// - A vote source other than the Token must still be approved, or be
+    ///   this DAO's NQG adapter (`VoteSourceNotApproved`); a source that
+    ///   gates by membership must gate by this DAO's Token
+    ///   (`VoteSourceWrongToken`) and the Token must lock transfers
+    ///   (`VoteSourceNeedsLockedToken`); and it must answer
+    ///   `get_total_supply` (`InvalidVoteSource`) with more than zero
+    ///   (`LaunchSupplyZero`)
     /// - Every module's `payment_asset()` must equal the asset recorded at its
     ///   creation (`PaymentAssetMismatch`)
     ///
     /// All checks run before any launch call, so a refusal launches nothing.
+    /// `open_assurance` runs the same checks apart from the supply ones
+    /// (`check_launchable`), since a drive freezes the DAO.
     ///
     /// # Effects
     ///
@@ -1271,9 +1365,17 @@ impl ManagerContract {
     /// 2. records the drive (list, deadline, launch config) and reserves the
     ///    DAO's slug (`SlugClaimed`), so no other DAO can launch with it;
     /// 3. hands every contract's admin to the Treasury without going Live,
-    ///    which freezes settings, artwork, mints, allowances, registrations
-    ///    and upgrades until launch. Founders and artwork must be in place
-    ///    before.
+    ///    which freezes settings, artwork, allowances, registrations and
+    ///    upgrades until launch. Mints are frozen too: the Treasury cannot
+    ///    mint before launch, and the ClaimMinter stops free lists from
+    ///    minting while its drive is open, so the drive's own list is the
+    ///    only way to mint. Founders and artwork must be in place before.
+    ///
+    /// Because the freeze makes a mistake unfixable, the drive opens only if
+    /// the DAO could launch as configured: the same vote-source, gate and
+    /// payment-asset checks as `launch_dao` (`check_launchable`). The supply
+    /// checks are not run: claims add members, and an NQG adapter has no
+    /// power until its first epoch is synced.
     ///
     /// The ClaimMinter holds members' payments, and the launch admin may have
     /// upgraded it in Setup to any approved, registered code. So the drive
@@ -1298,8 +1400,14 @@ impl ManagerContract {
     /// * `InvalidPaymentAsset` - the recorded claims asset is not a Stellar
     ///   Asset Contract (possible only for a DAO created before the creation
     ///   check)
+    /// * `VoteSourceNotApproved` / `VoteSourceWrongToken` /
+    ///   `VoteSourceNeedsLockedToken` - the vote source could not launch
+    /// * `PaymentAssetMismatch` - a module's payment asset changed in Setup
     /// * `DeadlineTooFar` - more than `MAX_ASSURANCE_WINDOW` away
-    /// * `SlugTaken` - another DAO launched with the slug
+    /// * `NqgDriveTooShort` - the DAO votes through an NQG adapter with no
+    ///   voting power yet, and the deadline is no later than now plus the
+    ///   adapter's `activation_delay` (see `require_nqg_drive_time`)
+    /// * `SlugTaken` - another DAO holds the slug
     /// * ClaimMinter errors for the list terms (block 7800)
     pub fn open_assurance(
         env: Env,
@@ -1325,7 +1433,7 @@ impl ManagerContract {
         // Members' money goes into the ClaimMinter and the DAO freezes, so
         // every contract must run registered, active code first, as at
         // launch.
-        Self::require_dao_code(&env, &pending.addresses)?;
+        let registry = Self::require_dao_code(&env, &pending.addresses)?;
         let nft = NftClient::new(&env, &token_address);
         // The handoff below needs the launch admin to still hold the Token.
         if nft.admin() != pending.launch_admin {
@@ -1343,6 +1451,9 @@ impl ManagerContract {
         // creation check existed may have recorded any contract, and the
         // drive's escrow and refunds move through this asset.
         Self::require_stellar_asset(&asset)?;
+        // The freeze below makes the DAO's configuration unfixable, so the
+        // drive opens only if a Met drive could launch with it.
+        Self::check_launchable(&env, &pending, &registry, &nft)?;
         if list.deadline
             > env
                 .ledger()
@@ -1351,6 +1462,7 @@ impl ManagerContract {
         {
             return Err(ManagerError::DeadlineTooFar);
         }
+        Self::require_nqg_drive_time(&env, &pending.addresses, list.deadline)?;
         Self::require_slug_unclaimed(&env, &pending.slug)?;
 
         // 1. The list and its allowance (the ClaimMinter checks the terms,
@@ -1476,7 +1588,8 @@ impl ManagerContract {
     ///   and the Token is not Live; ClaimMinter's state machine is never
     ///   asked), so the upgrade cannot change whether the DAO launches.
     /// - `to_hash` is approved from `from_hash` in the registry, not revoked,
-    ///   and is the hash announced as latest for its name (`latest_pointer`).
+    ///   registered as `ClaimMinter`, and is the hash announced as latest for
+    ///   that name (`latest_pointer`).
     /// - The Manager's upgrade notice has passed since the approval and the
     ///   announcement (`upgrade_delay()` ledgers, at least
     ///   `MIN_RECOVERY_NOTICE_LEDGERS`) and since the drive's deadline (in
@@ -1484,12 +1597,16 @@ impl ManagerContract {
     ///   least seven days after the drive fails, and after each recovery
     ///   target is announced, to refund with the code in place.
     ///
+    /// Emits `ClaimsRecovered`; the ClaimMinter emits its own `Upgraded`.
+    ///
     /// # Errors
     ///
     /// * `DaoNotFound` / `NoAssurance`
     /// * `AssuranceNotFailed` - the drive may still launch
     /// * `InvalidUpgradePath` - the path is not approved, or the target is
-    ///   revoked or named differently
+    ///   revoked or named differently from the running code
+    /// * `InvalidImplementationName` - the target is not registered as
+    ///   `ClaimMinter`
     /// * `UpgradeNotLatest` - `to_hash` is not the latest for its name
     /// * `UpgradeDelayNotElapsed` - the notice has not passed since the
     ///   approval or the announcement, or the refund time since the deadline
@@ -1524,6 +1641,11 @@ impl ManagerContract {
         let version: ImplementationVersion =
             get_persistent(&env, &ManagerKey::Implementation(to_hash.clone()))
                 .ok_or(ManagerError::ImplementationNotFound)?;
+        // Only ClaimMinter code takes over the escrow. The approval already
+        // ties the target's name to the running code's; this names it.
+        if version.name != String::from_str(&env, CLAIM_MINTER_NAME) {
+            return Err(ManagerError::InvalidImplementationName);
+        }
         // The new code takes over the escrow, so a recovery waits out the
         // same notice as the Manager's own upgrade (D42): only to the
         // announced latest, counted from the later of the approval and the
@@ -1553,6 +1675,13 @@ impl ManagerContract {
         if env.ledger().timestamp() <= assurance.deadline.saturating_add(refund_window) {
             return Err(ManagerError::UpgradeDelayNotElapsed);
         }
+        ClaimsRecovered {
+            token_address,
+            claim_minter: assurance.claim_minter.clone(),
+            from_hash: from_hash.clone(),
+            to_hash: to_hash.clone(),
+        }
+        .publish(&env);
         ClaimsClient::new(&env, &assurance.claim_minter).recovery_upgrade(
             &from_hash,
             &to_hash,
@@ -1892,36 +2021,16 @@ impl ManagerContract {
         if nft.total_supply() <= 0 {
             return Err(ManagerError::LaunchSupplyZero);
         }
+        Self::check_launchable(&env, &pending, &registry, &nft)?;
         // A DAO voting through another source launches only while that
-        // source is still approved and has voting power: with none, no one
-        // could propose and every quorum would be zero.
-        let vote_source =
-            match GovernorVoteSourceClient::new(&env, &addresses.governor).try_vote_source() {
-                Ok(Ok(source)) => source,
-                _ => addresses.token.clone(), // Governor 0.4.0 votes with the token
-            };
+        // source has voting power: with none, no one could propose and every
+        // quorum would be zero.
+        let vote_source = Self::dao_vote_source(&env, &addresses);
         if vote_source != addresses.token {
-            if !Self::is_vote_source_approved(env.clone(), vote_source.clone())
-                && !Self::is_nqg_adapter(&env, &vote_source, &addresses.treasury)
-            {
-                return Err(ManagerError::VoteSourceNotApproved);
-            }
-            Self::require_gate_fits(&env, &vote_source, &addresses.token, || {
-                nft.transfers_locked()
-            })?;
             match VoteSourceClient::new(&env, &vote_source).try_get_total_supply() {
                 Ok(Ok(0)) => return Err(ManagerError::LaunchSupplyZero),
                 Ok(Ok(_)) => {}
                 _ => return Err(ManagerError::InvalidVoteSource),
-            }
-        }
-        // Payment assets are tunable in Setup; each module launches only with
-        // the asset recorded when it was created.
-        for entry in registry.iter() {
-            let recorded = Self::recorded_asset(&env, &pending, &entry.kind);
-            let current = DaoModuleClient::new(&env, &entry.address).payment_asset();
-            if recorded != Some(current) {
-                return Err(ManagerError::PaymentAssetMismatch);
             }
         }
 
@@ -1979,6 +2088,102 @@ impl ManagerContract {
         Ok(())
     }
 
+    /// The launch checks a drive must also pass before it opens, since its
+    /// freeze makes them unfixable (`launch_pending` and `open_assurance`):
+    ///
+    /// - a vote source other than the Token is approved, or is this DAO's
+    ///   NQG adapter (`VoteSourceNotApproved`);
+    /// - a source that gates by membership gates by this DAO's Token, and
+    ///   the Token locks transfers (`require_gate_fits`);
+    /// - every module's `payment_asset()` is the asset recorded at its
+    ///   creation (`PaymentAssetMismatch`).
+    ///
+    /// The supply checks are left to the launch: a drive's claims add
+    /// members, and an NQG adapter has no power before its first sync.
+    /// `registry` is the module registry `require_dao_code` returned, so
+    /// every contract called here runs checked code.
+    fn check_launchable(
+        env: &Env,
+        pending: &PendingDao,
+        registry: &Vec<common::modules::ModuleEntry>,
+        nft: &NftClient,
+    ) -> Result<(), ManagerError> {
+        let addresses = &pending.addresses;
+        let vote_source = Self::dao_vote_source(env, addresses);
+        if vote_source != addresses.token {
+            if !Self::is_vote_source_approved(env.clone(), vote_source.clone())
+                && !Self::is_nqg_adapter(env, &vote_source, &addresses.treasury)
+            {
+                return Err(ManagerError::VoteSourceNotApproved);
+            }
+            Self::require_gate_fits(env, &vote_source, &addresses.token, || {
+                nft.transfers_locked()
+            })?;
+        }
+        // Payment assets are tunable in Setup; each module launches only with
+        // the asset recorded when it was created.
+        for entry in registry.iter() {
+            let recorded = Self::recorded_asset(env, pending, &entry.kind);
+            let current = DaoModuleClient::new(env, &entry.address).payment_asset();
+            if recorded != Some(current) {
+                return Err(ManagerError::PaymentAssetMismatch);
+            }
+        }
+        Ok(())
+    }
+
+    /// A drive for a DAO that votes through an NQG adapter with no voting
+    /// power yet (`get_total_supply` is 0) must end later than now plus the
+    /// adapter's `activation_delay` plus one day (`MIN_NQG_ACTIVATION_DELAY`,
+    /// time to copy the scores in and send the activation and the launch)
+    /// (`NqgDriveTooShort`). Launch needs voting
+    /// power (`LaunchSupplyZero`) and a drive launches only before its
+    /// deadline, while scores take effect at least `activation_delay` after
+    /// they are staged; a shorter drive could be Met but never launch, and
+    /// its freeze would leave members only refunds.
+    ///
+    /// The adapter is recognised by its `config()` view, so this covers the
+    /// adapter `create_dao` deploys (`is_nqg_adapter`) and an approved one
+    /// alike. A source with voting power already, or one without that view,
+    /// is not checked. `check_launchable` has already accepted the source.
+    fn require_nqg_drive_time(
+        env: &Env,
+        addresses: &DaoAddresses,
+        deadline: u64,
+    ) -> Result<(), ManagerError> {
+        let vote_source = Self::dao_vote_source(env, addresses);
+        if vote_source == addresses.token {
+            return Ok(());
+        }
+        if !matches!(
+            VoteSourceClient::new(env, &vote_source).try_get_total_supply(),
+            Ok(Ok(0))
+        ) {
+            return Ok(());
+        }
+        if let Ok(Ok(config)) = NqgAdapterClient::new(env, &vote_source).try_config() {
+            let earliest = env
+                .ledger()
+                .timestamp()
+                .saturating_add(config.activation_delay)
+                .saturating_add(common::MIN_NQG_ACTIVATION_DELAY);
+            if deadline <= earliest {
+                return Err(ManagerError::NqgDriveTooShort);
+            }
+        }
+        Ok(())
+    }
+
+    /// The vote source the DAO's Governor uses: its `vote_source()`, or the
+    /// Token for a Governor older than that view (0.4.0 votes with the
+    /// Token).
+    fn dao_vote_source(env: &Env, addresses: &DaoAddresses) -> Address {
+        match GovernorVoteSourceClient::new(env, &addresses.governor).try_vote_source() {
+            Ok(Ok(source)) => source,
+            _ => addresses.token.clone(),
+        }
+    }
+
     /// Check the code of a pending DAO's core contracts and registered
     /// modules (`require_active_code`) before the Manager calls into any of
     /// them, and return the registry. The CURRENT code is read (not the hash
@@ -2010,6 +2215,15 @@ impl ManagerContract {
     /// The host reports the code (`executable()`). A contract's own
     /// `wasm_hash()` is only what its storage says, and a contract running
     /// other code could report any registered hash.
+    ///
+    /// The record's name is not compared with the slot (Token, Governor,
+    /// ClaimMinter, and so on). A pending contract starts on the current
+    /// implementation for its slot (`current_wasm` checks the name), and its
+    /// only way to other code is `upgrade` along an approved path, which
+    /// requires both hashes to share a name (`is_upgrade_approved`), so its
+    /// name cannot drift. Comparing it here would also need one name per
+    /// hash, which the unit tests' native contracts (all on the hash of
+    /// empty WASM) cannot give.
     fn require_active_code(env: &Env, contract: &Address) -> Result<(), ManagerError> {
         let hash = match contract.executable() {
             Some(Executable::Wasm(hash)) => hash,
@@ -2039,7 +2253,7 @@ impl ManagerContract {
         if current.as_ref() == Some(&running) {
             return Ok(());
         }
-        let latest = Self::latest_pointer(env.clone(), String::from_str(env, "ClaimMinter"));
+        let latest = Self::latest_pointer(env.clone(), String::from_str(env, CLAIM_MINTER_NAME));
         match latest {
             Some(latest)
                 if latest.wasm_hash == running
@@ -2116,9 +2330,21 @@ impl ManagerContract {
     /// Change the Manager's upgrade notice (admin only). A longer notice
     /// applies at once; a shorter one only after the notice in force has
     /// passed, so the notice cannot be cut to rush an upgrade through.
+    ///
+    /// # Errors
+    ///
+    /// * `InvalidUpgradeDelay` - `ledgers` is outside
+    ///   `common::upgrade::is_valid_delay`: above
+    ///   `common::upgrade::MAX_UPGRADE_DELAY` (30 days of ledgers), or on the
+    ///   public network below `RECOMMENDED_UPGRADE_DELAY` (7 days). The cap
+    ///   keeps a mistaken or hostile value from blocking every later upgrade
+    ///   and recovery for good.
     pub fn set_upgrade_delay(env: Env, ledgers: u32) -> Result<(), ManagerError> {
         Self::require_current_layout(&env)?;
         Self::require_admin(&env)?;
+        if !common::upgrade::is_valid_delay(&env, ledgers) {
+            return Err(ManagerError::InvalidUpgradeDelay);
+        }
         common::upgrade::set_delay(&env, ledgers);
         Ok(())
     }
@@ -2135,8 +2361,14 @@ impl ManagerContract {
             .map(|approval| approval.approved_ledger)
     }
 
-    /// Load a `Current*Wasm` hash, verify it is an active implementation with the
-    /// expected name, and return it with its registered version.
+    /// Load a `Current*Wasm` hash and return it once it is registered, not
+    /// revoked, and registered under `expected_name`.
+    ///
+    /// # Errors
+    ///
+    /// * `CurrentImplementationsNotSet` - no hash is set for the slot
+    /// * `ImplementationNotFound` - the hash is unregistered, revoked, or
+    ///   registered under another name
     fn current_wasm(
         env: &Env,
         key: &ManagerKey,
@@ -2176,8 +2408,9 @@ impl ManagerContract {
         Self::require_current_layout(env)
     }
 
-    /// The gate for `approve_upgrade`: while a migration is due, it still
-    /// approves a path to a hash registered as `Manager`.
+    /// The gate for `approve_upgrade` and `revoke_upgrade`: while a
+    /// migration is due, they still work for a path to a hash registered as
+    /// `Manager`.
     fn require_current_layout_or_recovery_target(
         env: &Env,
         to_hash: &BytesN<32>,
@@ -2400,7 +2633,7 @@ impl ManagerContract {
         {
             return Err(ManagerError::InvalidGovernanceTiming);
         }
-        if config.governance.quorum_bps == 0 || config.governance.quorum_bps > MAX_BPS {
+        if config.governance.quorum_bps == 0 || config.governance.quorum_bps > MAX_QUORUM_BPS {
             return Err(ManagerError::InvalidQuorumBps);
         }
         if config.governance.proposal_threshold == 0 {
@@ -2455,7 +2688,9 @@ impl ManagerContract {
                 if auction.reserve_price < MIN_RESERVE_PRICE {
                     return Err(ManagerError::InvalidParamBounds);
                 }
-                if auction.time_buffer == 0 || auction.time_buffer > MAX_AUCTION_TIME_BUFFER {
+                if !(MIN_AUCTION_TIME_BUFFER..=MAX_AUCTION_TIME_BUFFER)
+                    .contains(&auction.time_buffer)
+                {
                     return Err(ManagerError::InvalidTimeBuffer);
                 }
             }

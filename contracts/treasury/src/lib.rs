@@ -19,6 +19,9 @@
 //! - **No `consume` actions**: no action, and no node of an `authorize` tree,
 //!   may call the Governor's `consume`, so a proposal cannot mark another one
 //!   Executed without running it
+//! - **Checked before the vote**: `check_actions` applies the structural
+//!   rules of `execute` without running anything; the Governor calls it from
+//!   `propose`
 //! - **Storage-layout gate**: while the stored layout differs from the
 //!   code's, `launch` and `handoff` refuse to run, and `execute` runs only a
 //!   recovery proposal (only `upgrade` and `migrate` calls on this Treasury

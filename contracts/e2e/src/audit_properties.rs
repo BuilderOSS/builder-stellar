@@ -6,8 +6,11 @@
 //!   Marketplace, and a vault module among them), delegations, and
 //!   registering a holder as a non-voting module. A send or another
 //!   minter's mint into a non-voting module is refused and changes nothing
-//!   (INV-38); the module then pulls the token in, or the Auction and
-//!   Marketplace mint to themselves. The Token has no burn: a
+//!   (INV-38), unless the sender is the Auction or Marketplace (custody to
+//!   custody; the vault, a custom module, gets no such exception); the
+//!   module then pulls the token in, or the Auction and
+//!   Marketplace mint to themselves. A delegation to the vault while it is
+//!   custody is refused and changes nothing. The Token has no burn: a
 //!   token's voting unit is burned only when it moves into custody or its
 //!   holder becomes a non-voting module, and every minted token stays held.
 //! - INV-05: mint-allowance accounting, over module mints, admin mints,
@@ -278,6 +281,12 @@ impl VoteWorld {
         holder != TREASURY && self.non_voting(holder)
     }
 
+    /// The Auction or the Marketplace: the only modules whose own `transfer`
+    /// puts a token straight into another module's custody.
+    fn builtin_custody(&self, holder: usize) -> bool {
+        (TREASURY + 1..VAULT).contains(&holder)
+    }
+
     fn voting_units(&self, account: &Address) -> u128 {
         self.e.as_contract(&self.token.address, || {
             stellar_governance::votes::get_voting_units(&self.e, account)
@@ -408,10 +417,12 @@ impl VoteWorld {
                     return "self-transfer skipped";
                 }
                 let from_index = self.holders.iter().position(|h| *h == from).unwrap();
-                if self.custody_module(*to) {
+                if self.custody_module(*to) && !self.builtin_custody(from_index) {
                     // A direct send into a module is refused and changes
-                    // nothing; the module pulls the token in, as the
-                    // Marketplace does when it lists one.
+                    // nothing, from the vault too (a custom module); the
+                    // module pulls the token in, as the Marketplace does when
+                    // it lists one. The Auction or Marketplace sends it
+                    // straight in (the `else` branch).
                     let before = self.books();
                     let error = refused(self.token.try_transfer(&from, to_address, &id));
                     assert_eq!(error, TokenError::ModuleCustodyClosed.into());
@@ -430,6 +441,7 @@ impl VoteWorld {
                 }
             }
             VoteStep::Delegate { account, delegatee } => {
+                let delegatee_index = delegatee;
                 let account = &self.holders[*account];
                 let delegatee = match *delegatee {
                     d if d < WALLETS => self.holders[d].clone(),
@@ -437,6 +449,13 @@ impl VoteWorld {
                     _ => self.outsider.clone(),
                 };
                 let before = self.books();
+                if *delegatee_index == WALLETS && self.vault_registered {
+                    // The vault is custody now: never a delegatee.
+                    let error = refused(self.token.try_delegate(account, &delegatee));
+                    assert_eq!(error, TokenError::DelegateNotMember.into());
+                    assert_eq!(self.books(), before, "a refused delegation moved votes");
+                    return "delegate to custody refused";
+                }
                 match self.token.try_delegate(account, &delegatee) {
                     Ok(_) => "delegate",
                     Err(_) => {
@@ -536,6 +555,7 @@ fn voting_units_equal_non_custody_balances_over_generated_sequences() {
             ("move between custodians", 30),
             ("delegate", 50),
             ("same delegate refused", 10),
+            ("delegate to custody refused", 3),
             ("register a holder (its units burn)", 5),
             ("register refused", 15),
             ("unregister", 3),

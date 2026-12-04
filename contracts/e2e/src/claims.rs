@@ -179,9 +179,11 @@ fn largest_paid_claim(live: bool) -> u32 {
 /// limit. That is more than the batch-mint event budget
 /// (`common::BATCH_MINT_EVENT_BUDGET`, 13,500), because the payment and
 /// `Claimed` events come on top. The test asset's code has 3 characters; a
-/// 12-character code adds about 12 bytes. An asset that is not a Stellar
-/// Asset Contract, which a list opened after launch may use, can emit
-/// events of any size.
+/// 12-character code adds about 12 bytes. Every priced list uses a Stellar
+/// Asset Contract: the Manager checks the Setup asset, and `open_list`
+/// refuses any other asset for a priced list after launch
+/// (`NotStellarAsset`), so no payment emits events of a custom asset's
+/// choosing.
 #[test]
 fn the_largest_paid_claim_fits_the_event_limit() {
     const LIMIT: u32 = 16_384;

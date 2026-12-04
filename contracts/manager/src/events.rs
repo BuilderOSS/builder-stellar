@@ -64,6 +64,29 @@ pub struct UpgradeApproved {
     pub approved_ledger: u64,
 }
 
+/// Emitted by `revoke_upgrade`: the path is no longer approved. Approving
+/// it again records a new approval ledger, so its notice starts over.
+#[contractevent]
+pub struct UpgradeApprovalRevoked {
+    #[topic]
+    pub from_hash: BytesN<32>,
+    #[topic]
+    pub to_hash: BytesN<32>,
+    /// The ledger the approval was removed at.
+    pub ledger: u64,
+}
+
+/// Emitted by `recover_claims`, before the failed drive's ClaimMinter moves
+/// from `from_hash` to `to_hash` (the ClaimMinter's own `Upgraded` follows).
+#[contractevent]
+pub struct ClaimsRecovered {
+    #[topic]
+    pub token_address: Address,
+    pub claim_minter: Address,
+    pub from_hash: BytesN<32>,
+    pub to_hash: BytesN<32>,
+}
+
 /// Emitted by `revoke_implementation`.
 #[contractevent]
 pub struct ImplementationRevoked {

@@ -981,18 +981,90 @@ fn batch_mint_emits_one_minter_event_for_the_range() {
     ));
 }
 
-#[test]
-fn batch_mint_extends_owner_entries() {
+/// Remaining TTL of token `id`'s `Owner` entry.
+fn owner_ttl(e: &Env, client: &DaoTokenContractClient, id: u32) -> u32 {
     use soroban_sdk::testutils::storage::Persistent as _;
-    let (e, client, owner) = setup();
-    let alice = Address::generate(&e);
-    client.batch_mint(&owner, &vec![&e, alice.clone()], &vec![&e, 2u128]);
-    let ttl = e.as_contract(&client.address, || {
+    e.as_contract(&client.address, || {
         e.storage()
             .persistent()
-            .get_ttl(&stellar_tokens::non_fungible::NFTStorageKey::Owner(1))
-    });
-    assert!(ttl >= common::ttl::PERSISTENT_TTL_THRESHOLD);
+            .get_ttl(&stellar_tokens::non_fungible::NFTStorageKey::Owner(id))
+    })
+}
+
+/// `batch_mint` gives a voting recipient's `Owner` entries OpenZeppelin's own
+/// owner TTL (as `owner_of` renews them) and DAO custody's the long policy.
+#[test]
+fn batch_mint_extends_owner_entries_by_recipient() {
+    use stellar_tokens::non_fungible::OWNER_EXTEND_AMOUNT;
+    let (e, client, owner) = setup();
+    let alice = Address::generate(&e);
+    let treasury = client.treasury();
+    let ids = client.batch_mint(
+        &owner,
+        &vec![&e, alice.clone(), treasury.clone()],
+        &vec![&e, 2u128, 2u128],
+    );
+    for id in [ids.get(0).unwrap(), ids.get(1).unwrap()] {
+        assert_eq!(owner_ttl(&e, &client, id), OWNER_EXTEND_AMOUNT);
+    }
+    for id in [ids.get(2).unwrap(), ids.get(3).unwrap()] {
+        assert!(owner_ttl(&e, &client, id) > common::ttl::PERSISTENT_TTL_THRESHOLD * 2);
+    }
+    // A non-voting module minting its own stock gets the long policy too.
+    let market = client.marketplace().unwrap();
+    client.increase_mint_allowance(&market, &1);
+    launch(&e, &client, &[]);
+    let stock = client.batch_mint(&market, &vec![&e, market.clone()], &vec![&e, 1u128]);
+    assert!(
+        owner_ttl(&e, &client, stock.get(0).unwrap()) > common::ttl::PERSISTENT_TTL_THRESHOLD * 2
+    );
+}
+
+/// `mint` leaves a voting recipient's `Owner` entry as OpenZeppelin writes
+/// it, and gives a token minted into custody (an auction lot) the long policy.
+#[test]
+fn mint_into_custody_extends_the_owner_entry() {
+    use stellar_tokens::non_fungible::OWNER_TTL_THRESHOLD;
+    let (e, client, owner) = setup();
+    let alice = Address::generate(&e);
+    let voting = client.mint(&owner, &alice);
+    assert!(owner_ttl(&e, &client, voting) < OWNER_TTL_THRESHOLD);
+    let treasury = client.treasury();
+    let held = client.mint(&owner, &treasury);
+    assert!(owner_ttl(&e, &client, held) > common::ttl::PERSISTENT_TTL_THRESHOLD * 2);
+    let auction = client.auction().unwrap();
+    client.increase_mint_allowance(&auction, &1);
+    launch(&e, &client, &[]);
+    let lot = client.mint(&auction, &auction);
+    assert!(owner_ttl(&e, &client, lot) > common::ttl::PERSISTENT_TTL_THRESHOLD * 2);
+}
+
+/// `approve`, `approve_for_all` and `delegate` renew the instance like
+/// every other entry point.
+#[test]
+fn approvals_and_delegation_renew_the_instance() {
+    use common::testutils::{advance_ledgers, instance_ttl};
+    use common::ttl::INSTANCE_TTL_THRESHOLD;
+    let (e, client, owner) = setup();
+    let treasury = client.treasury();
+    // Held by custody, so its `Owner` entry outlives the ageing below.
+    let id = client.mint(&owner, &treasury);
+    let (bob, carol) = (Address::generate(&e), Address::generate(&e));
+    let age = |e: &Env| {
+        let fresh = instance_ttl(e, &client.address);
+        assert!(fresh >= INSTANCE_TTL_THRESHOLD);
+        advance_ledgers(e, fresh - INSTANCE_TTL_THRESHOLD + 1);
+        instance_ttl(e, &client.address)
+    };
+    let aged = age(&e);
+    client.approve(&treasury, &bob, &id, &(e.ledger().sequence() + 100));
+    assert!(instance_ttl(&e, &client.address) > aged);
+    let aged = age(&e);
+    client.approve_for_all(&carol, &bob, &(e.ledger().sequence() + 100));
+    assert!(instance_ttl(&e, &client.address) > aged);
+    let aged = age(&e);
+    client.delegate(&carol, &bob);
+    assert!(instance_ttl(&e, &client.address) > aged);
 }
 
 #[test]
@@ -1302,21 +1374,43 @@ mod delegation_security {
     }
 
     #[test]
-    fn delegating_to_the_treasury_keeps_those_votes_in_the_voting_supply() {
+    fn nobody_delegates_to_dao_custody_whatever_the_switches() {
         let w = world();
         let alice = Address::generate(&w.e);
         w.mint_to(&alice);
         w.mint_to(&alice);
-        // A holder may delegate to any address, including the Treasury. Those
-        // units belong to a voting-capable holder, so they stay in the supply;
-        // the Treasury can only use them through a passed proposal.
-        w.token.delegate(&alice, &w.treasury);
-        assert_eq!(w.token.get_votes(&w.treasury), 2);
-        assert_eq!(w.token.get_total_supply(), 2);
-        assert_eq!(w.token.get_delegate(&w.treasury), None);
-        w.token.delegate(&alice, &alice);
-        assert_eq!(w.token.get_votes(&w.treasury), 0);
+        assert!(!w.token.members_only_delegation());
+        // Votes delegated to the Treasury or a custody module would count
+        // toward quorum but could be cast only by proposal, or never, so
+        // custody is never a delegatee, even with members-only delegation off.
+        for custody in [&w.treasury, &w.auction, &w.marketplace] {
+            assert_fails_with!(
+                soroban_sdk::Error::from(TokenError::DelegateNotMember),
+                w.token.try_delegate(&alice, custody)
+            );
+            assert_eq!(w.token.get_votes(custody), 0);
+        }
+        assert_eq!(w.token.get_delegate(&alice), Some(alice.clone()));
         assert_eq!(w.token.get_votes(&alice), 2);
+        assert_eq!(w.token.get_total_supply(), 2);
+        // Custody may still name itself (no units move: it holds none).
+        w.token.delegate(&w.treasury, &w.treasury);
+        // A delegation made before its delegatee became custody stays: the
+        // units are a voting holder's, so they stay in the supply.
+        let vault = stub(&w.e);
+        w.token.delegate(&alice, &vault);
+        w.token
+            .register_module(&Symbol::new(&w.e, "custom_vault"), &vault, &true);
+        assert_eq!(w.token.get_delegate(&alice), Some(vault.clone()));
+        assert_eq!(w.token.get_votes(&vault), 2);
+        assert_eq!(w.token.get_total_supply(), 2);
+        // Moving away is allowed; coming back is not.
+        w.token.delegate(&alice, &alice);
+        assert_eq!(w.token.get_votes(&vault), 0);
+        assert_fails_with!(
+            soroban_sdk::Error::from(TokenError::DelegateNotMember),
+            w.token.try_delegate(&alice, &vault)
+        );
     }
 
     #[test]
@@ -1463,25 +1557,45 @@ fn single_token_approval_is_readable_expires_and_clears_on_transfer() {
     assert!(client.try_token_uri(&999).is_err());
 }
 
-/// The name is copied verbatim into the on-chain token JSON.
+/// The name is copied verbatim into the on-chain token JSON and wallets show
+/// both: each must be `common::is_safe_text`.
 #[test]
-fn collection_name_may_not_contain_json_breaking_characters() {
+fn collection_name_and_symbol_must_be_safe_text() {
     let (e, client, _owner) = setup();
-    for bad in ["Club \"X\"", "back\\slash", "tab\tname"] {
-        assert_eq!(
-            client
-                .try_set_metadata(&String::from_str(&e, bad), &String::from_str(&e, "X"))
-                .err()
-                .unwrap()
-                .unwrap(),
-            crate::error::TokenError::InvalidName.into()
+    let invalid: soroban_sdk::Error = crate::error::TokenError::InvalidName.into();
+    for bad in [
+        "Club \"X\"",
+        "back\\slash",
+        "tab\tname",
+        "del\u{7f}",
+        "c1\u{85}name",
+        "abc\u{202e}cba",
+        "iso\u{2066}late",
+    ] {
+        assert_fails_with!(
+            invalid,
+            client.try_set_metadata(&String::from_str(&e, bad), &String::from_str(&e, "X"))
+        );
+        assert_fails_with!(
+            invalid,
+            client.try_set_metadata(&String::from_str(&e, "Club"), &String::from_str(&e, bad))
         );
     }
+    // Not valid UTF-8.
+    let raw = String::from_bytes(&e, &[b'A', 0xff, b'B']);
+    assert_fails_with!(
+        invalid,
+        client.try_set_metadata(&raw, &String::from_str(&e, "X"))
+    );
+    assert_fails_with!(
+        invalid,
+        client.try_set_metadata(&String::from_str(&e, "Club"), &raw)
+    );
     client.set_metadata(
-        &String::from_str(&e, "Lantern's Club"),
+        &String::from_str(&e, "Lantern's Café 🎩"),
         &String::from_str(&e, "LC"),
     );
-    assert_eq!(client.name(), String::from_str(&e, "Lantern's Club"));
+    assert_eq!(client.name(), String::from_str(&e, "Lantern's Café 🎩"));
 }
 
 #[test]
@@ -1571,6 +1685,84 @@ fn mint_and_batch_mint_seed_attributes_after_a_rename() {
     let hooks = HookCounterClient::new(&e, &metadata);
     assert_eq!(hooks.single(), 1);
     assert_eq!(hooks.batch(), 3);
+    assert_eq!(hook_failures(&e), 0, "a working hook publishes no failure");
+}
+
+/// `MetadataHookFailed` events published so far.
+fn hook_failures(e: &Env) -> usize {
+    use soroban_sdk::testutils::Events as _;
+    use soroban_sdk::xdr::{ContractEventBody, ScSymbol, ScVal};
+    let sym = ScVal::Symbol(ScSymbol("metadata_hook_failed".try_into().unwrap()));
+    e.events()
+        .all()
+        .events()
+        .iter()
+        .filter(|ev| match &ev.body {
+            ContractEventBody::V0(b) => b.topics.first() == Some(&sym),
+        })
+        .count()
+}
+
+/// Stands in for a broken Metadata contract: every mint hook fails.
+#[soroban_sdk::contract]
+struct BrokenHook;
+
+#[soroban_sdk::contractimpl]
+impl BrokenHook {
+    pub fn on_minted(_e: Env, _token_id: u32) -> bool {
+        panic!("broken")
+    }
+    pub fn on_minted_batch(_e: Env, _first: u32, _count: u32) -> bool {
+        panic!("broken")
+    }
+}
+
+/// A failing metadata hook never blocks a mint, and says so with
+/// `MetadataHookFailed` for the ids left without attributes.
+#[test]
+fn a_failed_metadata_hook_is_announced_and_the_mint_stands() {
+    use crate::events::MetadataHookFailed;
+    use soroban_sdk::testutils::Events as _;
+    use soroban_sdk::Event as _;
+    let e = Env::default();
+    e.mock_all_auths();
+    let owner = Address::generate(&e);
+    let metadata = e.register(BrokenHook, ());
+    let token_id = e.register(
+        DaoTokenContract,
+        (
+            owner.clone(),
+            Address::generate(&e),
+            String::from_str(&e, "Broken"),
+            String::from_str(&e, "B"),
+            metadata,
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0u8; 32]),
+            common::modules::TokenSettings::default(),
+        ),
+    );
+    let client = DaoTokenContractClient::new(&e, &token_id);
+    let alice = Address::generate(&e);
+    // `events().all()` holds the last call's events, so check before reading.
+    let id = client.mint(&owner, &alice);
+    assert!(e.events().all().events().contains(
+        &MetadataHookFailed {
+            first_token_id: id,
+            count: 1,
+        }
+        .to_xdr(&e, &client.address)
+    ));
+    assert_eq!(client.owner_of(&id), alice);
+    let ids = client.batch_mint(&owner, &vec![&e, alice.clone()], &vec![&e, 3u128]);
+    assert!(e.events().all().events().contains(
+        &MetadataHookFailed {
+            first_token_id: 1,
+            count: 3,
+        }
+        .to_xdr(&e, &client.address)
+    ));
+    assert_eq!(ids.len(), 3);
+    assert_eq!(client.balance(&alice), 4);
 }
 
 /// Stands in for the Metadata contract: counts the mint hooks it receives.
@@ -1898,7 +2090,7 @@ mod review {
                     .err()
                     .unwrap()
                     .unwrap(),
-                TokenError::ModuleAlreadyRegistered.into()
+                TokenError::TreasuryIsNotAModule.into()
             );
         }
     }
@@ -2006,6 +2198,47 @@ mod review {
             common::CommonError::AlreadyLive.into()
         );
         let _ = manager;
+    }
+
+    /// MED-1: after the Manager's `open_assurance` handoff the token is
+    /// frozen in Setup, and the registry with it, even for the Manager.
+    /// Launch opens it again to the Treasury.
+    #[test]
+    fn the_registry_is_frozen_between_the_handoff_and_launch() {
+        let (e, client, _owner, _manager) = setup_with_manager();
+        let treasury = wired_treasury(&e, &client);
+        let claims = module(&e, &client, "claims", false);
+        client.handoff(&treasury);
+        let frozen: soroban_sdk::Error = TokenError::Frozen.into();
+        let kind = Symbol::new(&e, "custom_late");
+        let late = stub(&e);
+        assert_fails_with!(frozen, client.try_register_module(&kind, &late, &false));
+        assert_fails_with!(frozen, client.try_unregister_module(&claims));
+        assert_eq!(client.modules().len(), 3);
+        client.launch(&treasury, &grants(&e, &[]));
+        client.register_module(&kind, &late, &false);
+        client.unregister_module(&claims);
+        assert_eq!(client.module(&kind), Some(late));
+        assert_eq!(client.module(&Symbol::new(&e, "claims")), None);
+    }
+
+    /// The built-in custody kinds hold tokens for others, so they register
+    /// only as non-voting.
+    #[test]
+    fn the_auction_and_marketplace_kinds_must_be_non_voting() {
+        let (e, client, _owner, _m) = setup_with_manager();
+        for kind in ["auction", "marketplace"] {
+            let kind = Symbol::new(&e, kind);
+            let current = client.module(&kind).unwrap();
+            client.unregister_module(&current);
+            let address = stub(&e);
+            assert_fails_with!(
+                soroban_sdk::Error::from(TokenError::InvalidKind),
+                client.try_register_module(&kind, &address, &false)
+            );
+            client.register_module(&kind, &address, &true);
+            assert_eq!(client.module(&kind), Some(address));
+        }
     }
 }
 
@@ -2799,5 +3032,96 @@ mod module_custody {
         // registered non-voting modules only.
         d.token.transfer(&alice, &d.market, &spare);
         assert_eq!(d.token.get_votes(&d.market), 1);
+    }
+
+    /// AUC-03: an auction settles, and a listing is cancelled or returned,
+    /// when the winner or the seller became a custody module after it bid or
+    /// listed. The Auction or Marketplace hands the token straight to it,
+    /// under the lock too, and no vote moves.
+    #[test]
+    fn a_custody_module_hands_a_token_to_another_custody_module() {
+        let d = live();
+        let vault = stub(&d.e);
+        let alice = Address::generate(&d.e);
+        d.token.increase_mint_allowance(&d.auction, &1);
+        let lot = d.token.mint(&d.auction, &d.auction);
+        let listed = d.token.mint(&d.treasury, &vault);
+        pull_into_custody(&d.e, &d.token, &d.market, &vault, listed);
+        d.token.mint(&d.treasury, &alice);
+        // The winner and the seller is registered as custody afterwards.
+        d.token
+            .register_module(&Symbol::new(&d.e, "custom_vault"), &vault, &true);
+        d.token.set_transfers_locked(&true);
+        let supply = |d: &Live| {
+            d.e.as_contract(&d.token.address, || {
+                d.e.storage().instance().get::<_, u32>(
+                    &stellar_governance::votes::VotesStorageKey::NumTotalSupplyCheckpoints,
+                )
+            })
+        };
+        let before = (supply(&d), d.token.get_total_supply());
+        // Settlement and the listing's return both reach the vault.
+        d.token.transfer(&d.auction, &vault, &lot);
+        d.token.transfer(&d.market, &vault, &listed);
+        assert_eq!(d.token.owner_of(&lot), vault);
+        assert_eq!(d.token.owner_of(&listed), vault);
+        assert_eq!(d.token.balance(&vault), 2);
+        assert_eq!(d.token.get_votes(&vault), 0);
+        assert_eq!((supply(&d), d.token.get_total_supply()), before);
+        // The Marketplace hands one on to the Auction as well.
+        d.token.increase_mint_allowance(&d.market, &1);
+        let stock = d.token.mint(&d.market, &d.market);
+        d.token.transfer(&d.market, &d.auction, &stock);
+        assert_eq!(d.token.owner_of(&stock), d.auction);
+        assert_eq!(d.token.get_total_supply(), 1);
+    }
+
+    /// The exception covers the built-in Auction and Marketplace only: a
+    /// custom non-voting module cannot push a token into the Auction's, the
+    /// Marketplace's, or another custom module's custody. It still moves its
+    /// tokens out to anyone else.
+    #[test]
+    fn a_custom_custody_module_cannot_push_into_another_module() {
+        let d = live();
+        let vault = module(&d.e, &d.token, "custom_vault", true);
+        let other = module(&d.e, &d.token, "custom_other", true);
+        let alice = Address::generate(&d.e);
+        d.token.increase_mint_allowance(&vault, &3);
+        let held = d.token.mint(&vault, &vault);
+        for to in [&d.auction, &d.market, &other] {
+            assert_fails_with!(closed(), d.token.try_transfer(&vault, to, &held));
+        }
+        assert_eq!(d.token.owner_of(&held), vault);
+        d.token.transfer(&vault, &alice, &held);
+        assert_eq!(d.token.owner_of(&held), alice);
+    }
+
+    /// The exception is `transfer` from a custody module only: the Treasury,
+    /// a third-party spender, an agent and a minter still cannot put a token
+    /// in a module's custody.
+    #[test]
+    fn only_a_custody_modules_own_transfer_reaches_another_module() {
+        let d = live();
+        let bob = Address::generate(&d.e);
+        let circle = module(&d.e, &d.token, "custom_circle", false);
+        d.token.set_transfer_agent(&circle, &true);
+        d.token.increase_mint_allowance(&d.auction, &1);
+        let lot = d.token.mint(&d.auction, &d.auction);
+        let t = d.token.mint(&d.treasury, &d.treasury);
+        assert_fails_with!(closed(), d.token.try_transfer(&d.treasury, &d.market, &t));
+        d.token
+            .approve(&d.auction, &bob, &lot, &(d.e.ledger().sequence() + 100));
+        assert_fails_with!(
+            closed(),
+            d.token.try_transfer_from(&bob, &d.auction, &d.market, &lot)
+        );
+        assert_fails_with!(
+            closed(),
+            d.token
+                .try_agent_transfer(&circle, &d.auction, &d.market, &lot)
+        );
+        assert_fails_with!(closed(), d.token.try_mint(&d.auction, &d.market));
+        assert_eq!(d.token.owner_of(&lot), d.auction);
+        assert_eq!(d.token.balance(&d.market), 0);
     }
 }

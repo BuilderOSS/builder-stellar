@@ -58,8 +58,11 @@ born at 7 days, under the 60-day instance threshold. The app's fee guard is ther
 | Shared contract code | 4 days | 2 days | `common::ttl::extend_instance` (code bumped separately, D27); the platform prepays 170 days |
 | Persistent entries (`common::ttl::extend_persistent`) | 365 days, clamped to the network maximum | 30 days | Read or written by a contract call |
 | Governor `ProposalTime(id)`, `ProposalId(seq)` | 120 days | 30 days, and always at `propose` and `queue` | The longest lifecycle is 118 days: up to 74 days from `propose` to the end of the queue window, then up to 44 days from `queue` to the end of the execution window. Each stage fits the TTL its first call sets |
-| Marketplace `Listing(id)` (resales) | 30 days | 7 days | Expired listings can be cleared by anyone |
+| Governor OZ `HasVoted(id, voter)` | 31 days | Always at `cast_vote` | `HAS_VOTED_TTL`: longer than the longest voting period (30 days), so `has_voted` reads it without a restore while the vote is open |
+| Marketplace `Listing(id)` (resales) | 30 days | 7 days | A listing runs at most 180 days. The sweep stops renewing it once it has expired; anyone can then clear it with `expire` |
 | OpenZeppelin owners, balances, votes, checkpoints | 30 days | 29 days | The library, when the entry is read or written |
+| Token `Owner(t)` of a token minted to a voting recipient | 30 days | 29 days | `batch_mint` applies OpenZeppelin's owner TTL, as `owner_of` does; `mint` leaves the entry as OpenZeppelin writes it |
+| Token `Owner(t)` of a token minted into DAO custody | 365 days, clamped to the network maximum | 30 days | `mint` and `batch_mint` apply `extend_persistent` when the recipient is the Treasury or a non-voting module (an auction lot, pool stock, a Treasury mint), so a lot does not archive during a 30-day auction |
 | Asset contract (SAC) balances | 30 days | 29 days | The host, when the balance is read or written |
 
 The host extends when the TTL is at or below the threshold (`common` test `thresholds_include_their_bound`). A
@@ -130,7 +133,7 @@ until artwork exists, so the pages up to the minted count always exist and an ar
 | OZ `VotingDelay`, `VotingPeriod`, `ProposalThreshold`, `NumQuorumCheckpoints`, `TokenContract` | instance | Governance settings | | instance |
 | OZ `QuorumCheckpoint(i)` | persistent | Quorum rate history | ~170 B each | Sweep: **the latest only** (D33) |
 | OZ `ProposalVote(id)` | persistent | Vote tallies; a vote renews it to the proposal's 120 days when fewer than 30 remain, so the first vote always does (it is read last at `queue`), the sweep to the full term while live | | Sweep while live, when present |
-| OZ `HasVoted(id, voter)` | persistent | One vote record, 30 days | | Holder |
+| OZ `HasVoted(id, voter)` | persistent | One vote record; `cast_vote` gives it 31 days (`HAS_VOTED_TTL`). An archived record is restored when read, never read as absent, so a second vote stays refused | | Holder |
 
 Each proposal stores its quorum when it is created, from the voting supply at the previous ledger (the snapshot
 ledger, read from the two latest checkpoints only) and the current rate, so `proposal_state`, `queue` and
@@ -152,16 +155,31 @@ Manage → Storage renewal says so.
 | Treasury `Governor`, `Manager` | instance | Wiring | instance |
 | Auction `Config`, `Auction`, `Manager`, `PaymentTokenLocked`, `Gate` | instance | Settings, the running auction, and who may bid (absent = Open) | instance |
 | Auction `PendingRefund(bidder)` | persistent | A refund the bidder can withdraw | Holder |
-| Marketplace `Config`, `NextPoolId`, `OpenPools`, `ResaleGate` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts, who may buy resales (absent = Open) | instance |
-| Marketplace `Listing(id)` | persistent | An open resale | Sweep while open (`renewal_keys` lists every slot up to the minted count; only present ones are renewed) |
+| Marketplace `Config`, `NextPoolId`, `OpenPools`, `ResaleGate`, `Manager` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts, who may buy resales (absent = Open), and the Manager under its own key, which the upgrade path reads (absent on a Marketplace deployed before it: the config's copy is used) | instance |
+| Marketplace `Listing(id)` | persistent | An open resale, at most 180 days long | Sweep while it is there (`renewal_keys` lists every slot up to the minted count without reading it, from instance storage only; only present ones are renewed). An expired listing is the seller's to `cancel` or anyone's to `expire`, which deletes it (restoring it first if it archived) |
 | Marketplace `Pool(id)`, `PoolStock(id, page)` | persistent | An open pool's terms and its stocked ids, 64 per page (D15 superseded: a 100-token pool is 3 entries, not 100) | Sweep while open |
 | Marketplace `PoolGate(id)` | persistent | Who may buy from a gated pool (`SaleGate`, at most about 350 bytes; absent = Open) | Sweep while the pool is open (`renewal_keys` lists it after the pool's stock pages) |
 | Marketplace `PoolBuyer(id, buyer)` | persistent | How many a buyer took from a pool | Holder |
 | ClaimMinter `Config`, `NextListId`, `AssuranceList` | instance | Wiring and payment asset, the list counter, the assurance list | instance |
-| ClaimMinter `List(id)` | persistent | `ClaimList { root, tree_uri, asset, price, expires_at, total, minted, claimers, threshold_claimers, deadline, escrow }`; `tree_uri` is `ipfs://`, ≤ 256 B | Sweep |
+| ClaimMinter `Manager`, `AssuranceDeadline` | instance | The Manager under its own key, which upgrades and `version` read, and the assurance list's deadline, which `recovery_upgrade` reads; both fall back to the config or the list on a ClaimMinter built before them | instance |
+| ClaimMinter `ExpiryTrackedFrom`, `OpenListExpiries`, `UntrackedFrom` | instance | The first list id whose expiry is tracked; a map of list id to `expires_at` for the lists still open (`open_list` drops expired ones, `close_list` the one it closes), at most `MAX_TRACKED_OPEN_LISTS` (32); and the first list id opened while the map was full, from which every list is swept | instance |
+| ClaimMinter `List(id)` | persistent | `ClaimList { root, tree_uri, asset, price, expires_at, total, minted, claimers, threshold_claimers, deadline, escrow }`; `tree_uri` is `ipfs://`, ≤ 256 B | Sweep while open; the assurance list always (refunds need it); lists opened before tracking (below `ExpiryTrackedFrom`) always, and so are lists opened once 32 were open (from `UntrackedFrom` on). `renewal_keys` decides from the instance alone, so it answers even when lists have archived |
 | ClaimMinter `Claim(id, claimer)` | persistent | `ClaimRecord { claimed, escrowed }`: progress and any escrowed payment | Holder |
 | Asset `Balance(treasury)` or `Balance(module)` on every asset a module reports (`renewal_keys` `assets`), the auction's payment asset, and every open pool's or list's asset | persistent (SAC) | The DAO's funds and escrow in the assets it trades in | Sweep (holdings) |
 | Asset `Balance(treasury)` on any other asset (donations, fees in a former payment asset) | persistent (SAC) | Funds the inventory cannot discover from chain | Restored when a proposal spends them (the proposal page restores before signing); add them to the sweep with `renew-dao.mjs --asset` |
+
+### NQG vote adapter
+
+A DAO created with `VoteSource::Nqg` has its own adapter (`contracts/nqg-votes`). Every key is namespaced like the others. Each checkpoint is its own entry, so history never grows one entry, and nobody pays rent for the whole history at once.
+
+| Key | Class | Holds | Renewed by |
+|---|---|---|---|
+| `Config`, `LastEpoch`, `Pending`, `LastRound`, `CheckpointCount` | instance | Source, membership token, admin, decimals and delay; the last epoch id; the open or staged epoch; the round of the last activated epoch; how many checkpoints exist | instance (every sync step, vote read and `extend_storage`) |
+| `Checkpoint(i)` | persistent | One activation or reinstate: `(ledger, epoch, total)` | Sweep: **the two latest** (the sweep reads `CheckpointCount`); a vote read extends the one it uses; `extend_storage` extends the two latest |
+| `Epoch(id)` | persistent | One epoch's round, map hash, counts, state, and `activates_at` | Sweep: the epochs of the two latest checkpoints; `extend_storage` likewise |
+| `Power(epoch, account)` | persistent | An account's power in an epoch (absent = 0) | Holder: a vote read extends it; the keeper's `extend_powers` (up to 80 accounts) for members who never vote |
+
+Older checkpoints may archive; a read for a ledger that needs one then needs a restore. A read at the previous ledger never does, because there is at most one checkpoint per ledger.
 
 ### Manager (platform)
 

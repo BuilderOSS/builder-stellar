@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isTransient, parseArgs, sync, variant } from './nqg-keeper.mjs';
+import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isMissingFunction, isTransient, parseArgs, pruneEpoch, recentCheckpoints, sync, variant } from './nqg-keeper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = `C${'A'.repeat(55)}`;
@@ -180,7 +180,8 @@ test('extend covers every holder for the last two epochs', () => {
   const sends = [];
   const call = {
     view(id, method, p) {
-      if (method === 'checkpoints') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }];
+      if (method === 'checkpoint_count') return 3;
+      if (method === 'checkpoint') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }][p.index];
       if (method === 'membership_token') return TOKEN;
       if (id === TOKEN && method === 'minted') return 110;
       if (id === TOKEN && method === 'owner_of') return holders[p.token_id % 100];
@@ -218,4 +219,161 @@ test('a send lost in transit is resumed from the adapter state, not resent', asy
   const out = await sync({ call, adapter: ADAPTER, pollMs: 0, log: quiet });
   assert.equal(out.status, 'up-to-date');
   assert.deepEqual(st.log, ['open_epoch', 'stage', 'activate']);
+});
+
+test('recentCheckpoints falls back to checkpoints() on adapters deployed before checkpoint_count', () => {
+  const call = {
+    view(_id, method) {
+      if (method === 'checkpoint_count') throw new Error('no such function');
+      if (method === 'checkpoints') return [{ epoch: 1 }, { epoch: 2 }, { epoch: 3 }];
+      throw new Error(`unexpected view ${method}`);
+    }
+  };
+  assert.deepEqual(recentCheckpoints({ call, adapter: ADAPTER }), [{ epoch: 2 }, { epoch: 3 }]);
+});
+
+test('pruneEpoch sends only batches that remove someone', () => {
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const outsiders = Array.from({ length: 45 }, (_, i) => `G${String(i).padStart(55, 'B')}`);
+  const sends = [];
+  const call = {
+    view(id, method) {
+      if (method === 'config') return { membership_token: TOKEN, source: 'CNQG' };
+      if (id === TOKEN && method === 'minted') return 1;
+      if (id === TOKEN && method === 'owner_of') return member;
+      if (id === 'CNQG' && method === 'get_voting_powers') return Object.fromEntries([member, ...outsiders].map((a) => [a, '1']));
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, _method, p) => ({ ok: true, value: p.accounts.length > 40 ? 0 : p.accounts.length === 40 ? 0 : p.accounts.length }),
+    send(_id, method, p) {
+      sends.push([method, p.accounts.length]);
+      return { value: p.accounts.length, txHash: null };
+    }
+  };
+  const out = pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet });
+  assert.deepEqual(sends, [['prune', 5]]);
+  assert.equal(out.pruned, 5);
+});
+
+/** A caller for pruneEpoch whose `prune` simulations answer with `probe` (one member, one outsider). */
+function pruneCaller(probe) {
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const outsider = `G${'X'.padStart(55, 'B')}`;
+  const sends = [];
+  const call = {
+    view(id, method) {
+      if (method === 'config') return { membership_token: TOKEN, source: 'CNQG' };
+      if (id === TOKEN && method === 'minted') return 1;
+      if (id === TOKEN && method === 'owner_of') return member;
+      if (id === 'CNQG' && method === 'get_voting_powers') return { [member]: '1', [outsider]: '1' };
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, _method, p) => probe(p),
+    send(_id, method, p) {
+      sends.push([method, p.accounts.length]);
+      return { value: p.accounts.length, txHash: null };
+    }
+  };
+  return { call, sends };
+}
+
+test('missing-function errors are told apart from contract and network errors', () => {
+  assert.equal(isMissingFunction("error: unrecognized subcommand 'prune'"), true);
+  assert.equal(isMissingFunction('HostError: Error(WasmVm, MissingValue) trying to invoke non-existent contract function'), true);
+  assert.equal(isMissingFunction('FunctionNotFoundInContractSpec { function: "prune" }'), true);
+  assert.equal(isMissingFunction('HostError: Error(Contract, #7906)'), false);
+  assert.equal(isMissingFunction('HostError: Error(Storage, MissingValue)'), false);
+  assert.equal(isMissingFunction('client error (SendRequest)'), false);
+});
+
+test('pruneEpoch skips only an adapter without prune', () => {
+  const { call, sends } = pruneCaller(() => ({ ok: false, code: null, text: "error: unrecognized subcommand 'prune'" }));
+  assert.deepEqual(pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet }), { pruned: 0, txs: [] });
+  assert.deepEqual(sends, []);
+});
+
+test('pruneEpoch stops quietly when the epoch moved on meanwhile', () => {
+  const { call, sends } = pruneCaller(() => ({ ok: false, code: NQG_ERR.WrongEpochState, text: `Error(Contract, #${NQG_ERR.WrongEpochState})` }));
+  assert.deepEqual(pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet }), { pruned: 0, txs: [] });
+  assert.deepEqual(sends, []);
+});
+
+test('pruneEpoch raises a contract error or an RPC failure instead of skipping', () => {
+  const contractError = pruneCaller(() => ({ ok: false, code: NQG_ERR.InvalidBatch, text: `Error(Contract, #${NQG_ERR.InvalidBatch})` }));
+  assert.throws(() => pruneEpoch({ call: contractError.call, adapter: ADAPTER, epoch: 2, log: quiet }), (e) => e.code === NQG_ERR.InvalidBatch && /prune would fail/.test(e.message));
+  const rpc = pruneCaller(() => ({ ok: false, code: null, text: 'client error (SendRequest): connection reset' }));
+  assert.throws(() => pruneEpoch({ call: rpc.call, adapter: ADAPTER, epoch: 2, log: quiet }), (e) => e.transient === true);
+  // The empty probe passes, then a batch fails: raised too, not skipped.
+  const batchError = pruneCaller((p) => (p.accounts.length ? { ok: false, code: 7999, text: 'Error(Contract, #7999)' } : { ok: true, value: 0 }));
+  assert.throws(() => pruneEpoch({ call: batchError.call, adapter: ADAPTER, epoch: 2, log: quiet }), /prune would fail/);
+  assert.deepEqual(batchError.sends, []);
+});
+
+test('sync prunes again just before activating, so members who left during the delay are removed', async () => {
+  const { call, st } = fakeAdapter({ waits: 1 });
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const leaver = `G${'L'.padStart(55, 'A')}`;
+  const outsider = `G${'X'.padStart(55, 'B')}`;
+  // Powers copied at staging: both members; the outsider held no token then.
+  const powered = new Set([member, leaver]);
+  let owners = [member, leaver];
+  const view = call.view;
+  call.view = (id, method, p) => {
+    if (method === 'config') return { activation_delay: 60, membership_token: TOKEN, source: 'CNQG' };
+    if (id === TOKEN && method === 'minted') return owners.length;
+    if (id === TOKEN && method === 'owner_of') return owners[p.token_id];
+    if (id === 'CNQG' && method === 'get_voting_powers') return { [member]: '1', [leaver]: '1', [outsider]: '1' };
+    return view(id, method, p);
+  };
+  const removable = (accounts) => accounts.filter((a) => powered.has(a) && !owners.includes(a));
+  const sim = call.sim;
+  call.sim = (id, method, p) => {
+    if (method === 'prune') return { ok: true, code: null, value: removable(p.accounts).length };
+    const r = sim(id, method, p);
+    // The leaver's token moves to the member while the activation delay runs.
+    if (method === 'activate' && r.code === NQG_ERR.ActivationTooEarly) owners = [member, member];
+    return r;
+  };
+  const send = call.send;
+  call.send = (id, method, p) => {
+    if (method !== 'prune') return send(id, method, p);
+    st.log.push('prune');
+    const gone = removable(p.accounts);
+    for (const a of gone) powered.delete(a);
+    return { value: gone.length, txHash: null };
+  };
+  const out = await sync({ call, adapter: ADAPTER, prune: true, pollMs: 0, log: quiet });
+  assert.equal(out.status, 'activated');
+  // Nothing to prune right after staging; the leaver is pruned once the delay has passed, before activate.
+  assert.deepEqual(st.log, ['open_epoch', 'stage', 'prune', 'activate']);
+  assert.equal(powered.has(leaver), false);
+});
+
+test('pruneEpoch halves a batch too large for one transaction and stops quietly when the epoch moved', () => {
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const outsiders = Array.from({ length: 40 }, (_, i) => `G${String(i).padStart(55, 'C')}`);
+  const sizes = [];
+  let sends = 0;
+  const call = {
+    view(id, method) {
+      if (method === 'config') return { membership_token: TOKEN, source: 'CNQG' };
+      if (id === TOKEN && method === 'minted') return 1;
+      if (id === TOKEN && method === 'owner_of') return member;
+      if (id === 'CNQG' && method === 'get_voting_powers') return Object.fromEntries([member, ...outsiders].map((a) => [a, '1']));
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, _m, p) => {
+      if (p.accounts.length > 20) return { ok: false, code: null, text: 'resource limit exceeded' };
+      sizes.push(p.accounts.length);
+      return { ok: true, value: p.accounts.length };
+    },
+    send() {
+      sends += 1;
+      if (sends === 2) throw Object.assign(new Error('prune failed'), { code: NQG_ERR.EpochNotPending });
+      return { value: 20, txHash: null };
+    }
+  };
+  const out = pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet });
+  assert.deepEqual(sizes, [0, 20, 20]); // the empty probe that checks the adapter has prune, then two halves
+  assert.equal(out.pruned, 20);
 });

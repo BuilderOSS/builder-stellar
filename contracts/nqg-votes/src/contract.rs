@@ -1,4 +1,5 @@
 use common::clients::{NftClient, NqgSourceClient};
+use common::ns;
 use common::ttl::{extend_instance, extend_persistent};
 use soroban_sdk::{
     contract, contractimpl, contracttype, panic_with_error, xdr::ToXdr, Address, BytesN, Env, Map,
@@ -7,11 +8,14 @@ use soroban_sdk::{
 
 use crate::error::NqgVotesError;
 use crate::events::{
-    ActivationDelaySet, EpochAbandoned, EpochActivated, EpochOpened, EpochReinstated, EpochStaged,
-    SourceSet,
+    ActivationDelaySet, EpochAbandoned, EpochActivated, EpochOpened, EpochPruned, EpochReinstated,
+    EpochStaged, SourceSet,
 };
 
-pub use common::{MAX_NQG_ACTIVATION_DELAY as MAX_ACTIVATION_DELAY, NQG_DECIMALS};
+pub use common::{
+    MAX_NQG_ACTIVATION_DELAY as MAX_ACTIVATION_DELAY,
+    MIN_NQG_ACTIVATION_DELAY as MIN_ACTIVATION_DELAY, NQG_DECIMALS,
+};
 
 /// The largest `stage` batch. Each member costs a membership-token balance
 /// read and a `Power` write, plus one write for the epoch, which keeps a full
@@ -20,6 +24,9 @@ pub use common::{MAX_NQG_ACTIVATION_DELAY as MAX_ACTIVATION_DELAY, NQG_DECIMALS}
 pub const MAX_STAGE_BATCH: u32 = 40;
 /// The most accounts one `extend_powers` call extends.
 pub const MAX_EXTEND_BATCH: u32 = 80;
+/// The most accounts one `prune` call checks. Like a `stage` batch, each
+/// account may cost a membership-token balance read and a `Power` removal.
+pub const MAX_PRUNE_BATCH: u32 = 40;
 
 /// The adapter's configuration. `decimals` and `membership_token` are fixed
 /// at deployment, so every epoch is in the same units and behind the same
@@ -35,7 +42,8 @@ pub struct Config {
     pub admin: Address,
     /// Decimal places of one vote (9 matches SCF's own token).
     pub decimals: u32,
-    /// Seconds between the end of staging and the earliest activation.
+    /// Seconds between the end of staging and the earliest activation,
+    /// within `MIN_ACTIVATION_DELAY..=MAX_ACTIVATION_DELAY`.
     pub activation_delay: u64,
     /// Display name, for example "<tribe> NQG votes".
     pub name: String,
@@ -67,13 +75,17 @@ pub struct Epoch {
     pub entries: u32,
     /// Entries copied so far.
     pub cursor: u32,
-    /// Accounts given voting power so far.
+    /// Accounts given voting power so far (less any pruned).
     pub members: u32,
-    /// Sum of the voting power given so far.
+    /// Sum of the voting power given so far (less any pruned).
     pub total: u128,
     pub state: EpochState,
     /// When staging ended (seconds; 0 until then).
     pub staged_at: u64,
+    /// The earliest `activate` time (seconds; 0 until staged): `staged_at`
+    /// plus the `activation_delay` in force when staging ended. A later
+    /// `set_activation_delay` does not move it.
+    pub activates_at: u64,
     /// The ledger it activated in (0 until then).
     pub activated_ledger: u32,
 }
@@ -87,6 +99,7 @@ pub struct Checkpoint {
     pub total: u128,
 }
 
+/// Storage keys, each stored namespaced as `common::ns(e, key)` (D30).
 #[contracttype]
 #[derive(Clone)]
 pub(crate) enum Key {
@@ -96,10 +109,13 @@ pub(crate) enum Key {
     LastEpoch,
     /// Instance: the open or staged epoch, if any.
     Pending,
-    /// Instance: the NQG round of the last activated epoch.
+    /// Instance: the NQG round of the last activated epoch (cleared by
+    /// `set_source`).
     LastRound,
-    /// Persistent: every activation, append-only.
-    Checkpoints,
+    /// Instance: how many checkpoints exist.
+    CheckpointCount,
+    /// Persistent: checkpoint `index`, oldest first, append-only.
+    Checkpoint(u32),
     /// Persistent: one epoch.
     Epoch(u32),
     /// Persistent: an account's power in an epoch (absent means 0).
@@ -114,6 +130,14 @@ impl NqgVotes {
     /// `source` is an NQG governance contract, `membership_token` the DAO's
     /// Token, and `admin` the DAO's Treasury. Before `create_dao`, both come
     /// from the Manager's `predict_addresses`.
+    ///
+    /// `activation_delay` must be within `MIN_ACTIVATION_DELAY` (one day)
+    /// and `MAX_ACTIVATION_DELAY` (30 days). The Manager also requires, at
+    /// `create_dao`, that it covers the Governor's voting delay, voting
+    /// period and queue delay plus one day, so that a proposal to abandon a
+    /// staged epoch can pass and run before it activates. That is checked
+    /// once: a later change of the Governor's timings, or of this delay, is
+    /// not checked against the other.
     pub fn __constructor(
         e: &Env,
         source: Address,
@@ -126,7 +150,7 @@ impl NqgVotes {
         if decimals > NQG_DECIMALS {
             panic_with_error!(e, NqgVotesError::InvalidDecimals);
         }
-        if activation_delay > MAX_ACTIVATION_DELAY {
+        if !Self::valid_delay(activation_delay) {
             panic_with_error!(e, NqgVotesError::InvalidActivationDelay);
         }
         let config = Config {
@@ -137,21 +161,24 @@ impl NqgVotes {
             activation_delay,
             name,
         };
-        e.storage().instance().set(&Key::Config, &config);
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         extend_instance(e);
     }
 
     // ---------------------------------------------------------------
-    // Sync: open_epoch -> stage* -> activate (permissionless)
+    // Sync: open_epoch -> stage* -> (prune*) -> activate (permissionless)
     // ---------------------------------------------------------------
 
     /// Start the next epoch from NQG's current round and return its id.
     ///
     /// NQG's round must be newer than the last activated epoch's. With
     /// `restage`, the same round may be copied again, for example after the
-    /// DAO admitted or removed members; that needs the admin, and abandons
-    /// any open or staged epoch first, so a keeper opening a newer round
-    /// can't make the DAO's restage proposal fail.
+    /// DAO admitted or removed members, and any open or staged epoch is
+    /// abandoned first, so a keeper opening a newer round can't make the
+    /// DAO's restage proposal fail. A restage needs the admin once the
+    /// membership token is live, or whenever it would abandon a pending
+    /// epoch. Before launch, with nothing pending, anyone may restage, so a
+    /// founder can pick up members minted after the last copy.
     ///
     /// # Errors
     ///
@@ -162,10 +189,11 @@ impl NqgVotes {
     pub fn open_epoch(e: &Env, restage: bool) -> Result<u32, NqgVotesError> {
         extend_instance(e);
         let config = Self::config(e);
-        if restage {
+        let pending = Self::pending_epoch(e);
+        if restage && (pending.is_some() || NftClient::new(e, &config.membership_token).is_live()) {
             config.admin.require_auth();
         }
-        if let Some(pending) = Self::pending_epoch(e) {
+        if let Some(pending) = pending {
             if !restage {
                 return Err(NqgVotesError::EpochPending);
             }
@@ -175,7 +203,7 @@ impl NqgVotes {
         if map.is_empty() {
             return Err(NqgVotesError::EmptyRound);
         }
-        if let Some(last) = e.storage().instance().get::<_, u32>(&Key::LastRound) {
+        if let Some(last) = e.storage().instance().get::<_, u32>(&ns(e, Key::LastRound)) {
             let allowed = if restage { round >= last } else { round > last };
             if !allowed {
                 return Err(NqgVotesError::RoundNotNewer);
@@ -185,7 +213,7 @@ impl NqgVotes {
         let id = e
             .storage()
             .instance()
-            .get::<_, u32>(&Key::LastEpoch)
+            .get::<_, u32>(&ns(e, Key::LastEpoch))
             .unwrap_or(0)
             + 1;
         let epoch = Epoch {
@@ -198,11 +226,12 @@ impl NqgVotes {
             total: 0,
             state: EpochState::Open,
             staged_at: 0,
+            activates_at: 0,
             activated_ledger: 0,
         };
         Self::write_epoch(e, &epoch);
-        e.storage().instance().set(&Key::LastEpoch, &id);
-        e.storage().instance().set(&Key::Pending, &id);
+        e.storage().instance().set(&ns(e, Key::LastEpoch), &id);
+        e.storage().instance().set(&ns(e, Key::Pending), &id);
         EpochOpened {
             epoch: id,
             nqg_round: round,
@@ -215,6 +244,11 @@ impl NqgVotes {
     /// Copy the next `max` entries of NQG's map into `epoch` and return how
     /// many remain. Entries are taken in map order, so nobody chooses which
     /// accounts are included, and anyone may finish a sync.
+    ///
+    /// Membership is checked per batch. A transfer agent can move a token
+    /// under the lock between batches, so one token may give power to two
+    /// scored accounts; `prune` removes the account that no longer holds one
+    /// before the epoch activates.
     ///
     /// # Errors
     ///
@@ -248,7 +282,7 @@ impl NqgVotes {
             if power == 0 || token.balance(&account) == 0 {
                 continue;
             }
-            let key = Key::Power(ep.id, account);
+            let key = ns(e, Key::Power(ep.id, account));
             e.storage().persistent().set(&key, &power);
             extend_persistent(e, &key);
             ep.total = ep.total.checked_add(power).ok_or(NqgVotesError::Overflow)?;
@@ -258,11 +292,12 @@ impl NqgVotes {
         if ep.cursor == ep.entries {
             ep.state = EpochState::Staged;
             ep.staged_at = e.ledger().timestamp();
+            ep.activates_at = ep.staged_at.saturating_add(config.activation_delay);
             EpochStaged {
                 epoch: ep.id,
                 total: ep.total,
                 members: ep.members,
-                activates_at: ep.staged_at.saturating_add(config.activation_delay),
+                activates_at: ep.activates_at,
             }
             .publish(e);
         }
@@ -270,7 +305,60 @@ impl NqgVotes {
         Ok(ep.entries - ep.cursor)
     }
 
-    /// Activate a staged epoch once `activation_delay` has passed. Reads at
+    /// Remove from the staged `epoch` the power of each of `accounts` that
+    /// no longer holds the membership token, and return how many were
+    /// removed. The epoch's `members` and `total` drop with them. Accounts
+    /// without power in the epoch are skipped, and so are members.
+    ///
+    /// Membership is checked per `stage` batch, so a token moved between
+    /// batches (a transfer agent works under the lock) may have given power
+    /// to two accounts, and a member removed during the sync keeps power in
+    /// the copy. Keepers prune during the activation delay, after which the
+    /// epoch's total, and so every proposal's quorum, counts only members.
+    /// Vote reads already give 0 to an account without a membership.
+    ///
+    /// # Errors
+    ///
+    /// * `EpochNotPending` / `WrongEpochState` - not the staged epoch
+    /// * `InvalidBatch` - more than `MAX_PRUNE_BATCH` accounts
+    pub fn prune(e: &Env, epoch: u32, accounts: Vec<Address>) -> Result<u32, NqgVotesError> {
+        extend_instance(e);
+        let mut ep = Self::pending(e, epoch)?;
+        if ep.state != EpochState::Staged {
+            return Err(NqgVotesError::WrongEpochState);
+        }
+        if accounts.len() > MAX_PRUNE_BATCH {
+            return Err(NqgVotesError::InvalidBatch);
+        }
+        let token = NftClient::new(e, &Self::config(e).membership_token);
+        let mut pruned = 0;
+        for account in accounts.iter() {
+            let key = ns(e, Key::Power(ep.id, account.clone()));
+            let Some(power) = e.storage().persistent().get::<_, u128>(&key) else {
+                continue;
+            };
+            if token.balance(&account) > 0 {
+                continue;
+            }
+            e.storage().persistent().remove(&key);
+            ep.total -= power;
+            ep.members -= 1;
+            pruned += 1;
+        }
+        if pruned > 0 {
+            Self::write_epoch(e, &ep);
+            EpochPruned {
+                epoch: ep.id,
+                pruned,
+                members: ep.members,
+                total: ep.total,
+            }
+            .publish(e);
+        }
+        Ok(pruned)
+    }
+
+    /// Activate a staged epoch once its `activates_at` has passed. Reads at
     /// this ledger and later use it; the Governor snapshots at the previous
     /// ledger, so the first proposal to see it is one created in a later
     /// ledger. Proposals already open keep the epoch they snapshotted.
@@ -278,7 +366,7 @@ impl NqgVotes {
     /// # Errors
     ///
     /// * `EpochNotPending` / `WrongEpochState` - not the staged epoch
-    /// * `ActivationTooEarly` - the delay has not passed
+    /// * `ActivationTooEarly` - `activates_at` has not passed
     /// * `MembershipUnlocked` - the membership token's transfers are unlocked
     /// * `SourceChanged` - NQG changed since `open_epoch`
     /// * `EmptyEpoch` - no member has voting power
@@ -289,10 +377,10 @@ impl NqgVotes {
         if ep.state != EpochState::Staged {
             return Err(NqgVotesError::WrongEpochState);
         }
-        let config = Self::config(e);
-        if e.ledger().timestamp() < ep.staged_at.saturating_add(config.activation_delay) {
+        if e.ledger().timestamp() < ep.activates_at {
             return Err(NqgVotesError::ActivationTooEarly);
         }
+        let config = Self::config(e);
         if !NftClient::new(e, &config.membership_token).transfers_locked() {
             return Err(NqgVotesError::MembershipUnlocked);
         }
@@ -305,8 +393,10 @@ impl NqgVotes {
         ep.state = EpochState::Active;
         ep.activated_ledger = ledger;
         Self::write_epoch(e, &ep);
-        e.storage().instance().remove(&Key::Pending);
-        e.storage().instance().set(&Key::LastRound, &ep.nqg_round);
+        e.storage().instance().remove(&ns(e, Key::Pending));
+        e.storage()
+            .instance()
+            .set(&ns(e, Key::LastRound), &ep.nqg_round);
         EpochActivated {
             epoch: ep.id,
             nqg_round: ep.nqg_round,
@@ -348,9 +438,15 @@ impl NqgVotes {
     /// activation. History is append-only: reads at earlier ledgers keep the
     /// epoch they had. Admin only.
     ///
+    /// A reinstate does not neutralise proposals created while the bad
+    /// epoch was active: each keeps its snapshot, and so the bad epoch's
+    /// weights, until it closes. Only the proposer can cancel one, so the
+    /// defence is to reject a bad epoch before it activates.
+    ///
     /// # Errors
     ///
     /// * `EpochNotReinstatable` - the epoch never activated, or is active now
+    /// * `MembershipUnlocked` - the membership token's transfers are unlocked
     /// * `ActivatedThisLedger` - an epoch already activated in this ledger
     pub fn reinstate_epoch(e: &Env, epoch: u32) -> Result<(), NqgVotesError> {
         let config = Self::config(e);
@@ -359,6 +455,9 @@ impl NqgVotes {
         let ep = Self::epoch(e, epoch).ok_or(NqgVotesError::EpochNotReinstatable)?;
         if ep.state != EpochState::Active || Self::active_epoch(e) == Some(epoch) {
             return Err(NqgVotesError::EpochNotReinstatable);
+        }
+        if !NftClient::new(e, &config.membership_token).transfers_locked() {
+            return Err(NqgVotesError::MembershipUnlocked);
         }
         let ledger = Self::push_checkpoint(e, ep.id, ep.total)?;
         Self::write_epoch(e, &ep);
@@ -375,20 +474,21 @@ impl NqgVotes {
     // Storage renewal (permissionless)
     // ---------------------------------------------------------------
 
-    /// Extend the instance, the checkpoints, and the records of the active
-    /// and previous epochs. The vote reads extend what they touch; a keeper
-    /// calls this and `extend_powers` so a quiet tribe's storage never
-    /// archives between rounds.
+    /// Extend the instance (which holds the checkpoint count), the two
+    /// latest checkpoints, and the records of their epochs (the active and
+    /// previous ones). The vote reads extend what they touch; a keeper calls
+    /// this and `extend_powers` so a quiet tribe's storage never archives
+    /// between rounds.
     pub fn extend_storage(e: &Env) {
         extend_instance(e);
-        let points = Self::checkpoints(e);
-        if points.is_empty() {
-            return;
-        }
-        extend_persistent(e, &Key::Checkpoints);
-        let n = points.len();
-        for i in n.saturating_sub(2)..n {
-            let key = Key::Epoch(points.get_unchecked(i).epoch);
+        let count = Self::checkpoint_count(e);
+        for i in count.saturating_sub(2)..count {
+            let key = ns(e, Key::Checkpoint(i));
+            let Some(point) = e.storage().persistent().get::<_, Checkpoint>(&key) else {
+                continue;
+            };
+            extend_persistent(e, &key);
+            let key = ns(e, Key::Epoch(point.epoch));
             if e.storage().persistent().has(&key) {
                 extend_persistent(e, &key);
             }
@@ -411,9 +511,10 @@ impl NqgVotes {
         if accounts.len() > MAX_EXTEND_BATCH {
             return Err(NqgVotesError::InvalidBatch);
         }
+        extend_instance(e);
         let mut extended = 0;
         for account in accounts.iter() {
-            let key = Key::Power(epoch, account);
+            let key = ns(e, Key::Power(epoch, account));
             if e.storage().persistent().has(&key) {
                 extend_persistent(e, &key);
                 extended += 1;
@@ -429,33 +530,42 @@ impl NqgVotes {
     /// Copy later epochs from another NQG contract. Active epochs are
     /// unaffected, because reads never touch NQG.
     ///
-    /// # Errors
-    ///
-    /// * `EpochPending` - an epoch is open or staged: abandon it first
-    pub fn set_source(e: &Env, source: Address) -> Result<(), NqgVotesError> {
+    /// Any open or staged epoch is abandoned (`EpochAbandoned` with
+    /// `by_admin`), so nobody can block the switch by opening an epoch from
+    /// the old source first. The last activated round is forgotten, so the
+    /// first epoch from the new source may have any round number. Pointing
+    /// back at an earlier source therefore lets its current round be copied
+    /// again.
+    pub fn set_source(e: &Env, source: Address) {
         let mut config = Self::config(e);
         config.admin.require_auth();
-        if Self::pending_epoch(e).is_some() {
-            return Err(NqgVotesError::EpochPending);
-        }
-        config.source = source.clone();
-        e.storage().instance().set(&Key::Config, &config);
         extend_instance(e);
+        if let Some(pending) = Self::pending_epoch(e) {
+            Self::drop_pending(e, pending, true);
+        }
+        e.storage().instance().remove(&ns(e, Key::LastRound));
+        config.source = source.clone();
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         SourceSet { source }.publish(e);
-        Ok(())
     }
 
+    /// Set the delay between the end of staging and the earliest
+    /// activation, for epochs staged from now on (a staged epoch keeps its
+    /// `activates_at`). It is not checked against the Governor's timings:
+    /// keep it longer than voting delay, voting period and queue delay
+    /// together, so a proposal to abandon a bad epoch can run in time.
+    ///
     /// # Errors
     ///
-    /// * `InvalidActivationDelay` - above `MAX_ACTIVATION_DELAY`
+    /// * `InvalidActivationDelay` - outside `MIN_ACTIVATION_DELAY..=MAX_ACTIVATION_DELAY`
     pub fn set_activation_delay(e: &Env, activation_delay: u64) -> Result<(), NqgVotesError> {
         let mut config = Self::config(e);
         config.admin.require_auth();
-        if activation_delay > MAX_ACTIVATION_DELAY {
+        if !Self::valid_delay(activation_delay) {
             return Err(NqgVotesError::InvalidActivationDelay);
         }
         config.activation_delay = activation_delay;
-        e.storage().instance().set(&Key::Config, &config);
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         extend_instance(e);
         ActivationDelaySet { activation_delay }.publish(e);
         Ok(())
@@ -465,18 +575,22 @@ impl NqgVotes {
     // Vote source reads (common::clients::VoteSourceApi, OZ `Votes`)
     // ---------------------------------------------------------------
 
-    /// Voting power of `account` in the active epoch.
+    /// Voting power of `account` in the active epoch: 0 if it holds no
+    /// membership token now.
     pub fn get_votes(e: &Env, account: Address) -> u128 {
-        match Self::read_checkpoints(e).last() {
+        let count = Self::read_count(e);
+        match count.checked_sub(1).and_then(|i| Self::read_point(e, i)) {
             Some(point) => Self::power(e, point.epoch, account),
             None => 0,
         }
     }
 
-    /// Voting power of `account` at a past `ledger`.
+    /// Voting power of `account` at a past `ledger`: its power in the epoch
+    /// active then, or 0 if it holds no membership token now. A member
+    /// removed after a proposal's snapshot therefore cannot vote on it.
     pub fn get_votes_at_checkpoint(e: &Env, account: Address, ledger: u32) -> u128 {
         Self::require_past(e, ledger);
-        match Self::lookup(&Self::read_checkpoints(e), ledger) {
+        match Self::lookup(e, ledger) {
             Some(point) => Self::power(e, point.epoch, account),
             None => 0,
         }
@@ -484,8 +598,10 @@ impl NqgVotes {
 
     /// Total voting power of the active epoch.
     pub fn get_total_supply(e: &Env) -> u128 {
-        Self::read_checkpoints(e)
-            .last()
+        let count = Self::read_count(e);
+        count
+            .checked_sub(1)
+            .and_then(|i| Self::read_point(e, i))
             .map(|p| p.total)
             .unwrap_or(0)
     }
@@ -493,17 +609,14 @@ impl NqgVotes {
     /// Total voting power at a past `ledger`.
     pub fn get_total_supply_at_checkpoint(e: &Env, ledger: u32) -> u128 {
         Self::require_past(e, ledger);
-        Self::lookup(&Self::read_checkpoints(e), ledger)
-            .map(|p| p.total)
-            .unwrap_or(0)
+        Self::lookup(e, ledger).map(|p| p.total).unwrap_or(0)
     }
 
-    /// Equals `get_total_supply_at_checkpoint(current - 1)`.
+    /// Equals `get_total_supply_at_checkpoint(current - 1)`. Reads at most
+    /// the two latest checkpoints (one activation per ledger).
     pub fn voting_supply_at_previous_ledger(e: &Env) -> u128 {
         match e.ledger().sequence().checked_sub(1) {
-            Some(previous) => Self::lookup(&Self::read_checkpoints(e), previous)
-                .map(|p| p.total)
-                .unwrap_or(0),
+            Some(previous) => Self::lookup(e, previous).map(|p| p.total).unwrap_or(0),
             None => 0,
         }
     }
@@ -544,33 +657,46 @@ impl NqgVotes {
     }
 
     pub fn config(e: &Env) -> Config {
-        e.storage().instance().get(&Key::Config).unwrap()
+        e.storage().instance().get(&ns(e, Key::Config)).unwrap()
     }
 
     pub fn epoch(e: &Env, id: u32) -> Option<Epoch> {
-        e.storage().persistent().get(&Key::Epoch(id))
+        e.storage().persistent().get(&ns(e, Key::Epoch(id)))
     }
 
     /// The epoch reads use now, if any has activated.
     pub fn active_epoch(e: &Env) -> Option<u32> {
-        Self::checkpoints(e).last().map(|p| p.epoch)
+        Self::checkpoint_count(e)
+            .checked_sub(1)
+            .and_then(|i| Self::checkpoint(e, i))
+            .map(|p| p.epoch)
     }
 
     /// The open or staged epoch, if any.
     pub fn pending_epoch(e: &Env) -> Option<u32> {
-        e.storage().instance().get(&Key::Pending)
+        e.storage().instance().get(&ns(e, Key::Pending))
     }
 
-    /// Every activation, oldest first.
-    pub fn checkpoints(e: &Env) -> Vec<Checkpoint> {
+    /// How many checkpoints exist (one per activation or reinstate).
+    pub fn checkpoint_count(e: &Env) -> u32 {
         e.storage()
-            .persistent()
-            .get(&Key::Checkpoints)
-            .unwrap_or_else(|| Vec::new(e))
+            .instance()
+            .get(&ns(e, Key::CheckpointCount))
+            .unwrap_or(0)
+    }
+
+    /// Checkpoint `index` (0 is the oldest), if it exists. Old checkpoints
+    /// may archive; reading one then needs a restore.
+    pub fn checkpoint(e: &Env, index: u32) -> Option<Checkpoint> {
+        e.storage().persistent().get(&ns(e, Key::Checkpoint(index)))
     }
 }
 
 impl NqgVotes {
+    fn valid_delay(delay: u64) -> bool {
+        (MIN_ACTIVATION_DELAY..=MAX_ACTIVATION_DELAY).contains(&delay)
+    }
+
     fn require_past(e: &Env, ledger: u32) {
         if ledger >= e.ledger().sequence() {
             panic_with_error!(e, NqgVotesError::FutureLookup);
@@ -578,45 +704,60 @@ impl NqgVotes {
     }
 
     /// An account's power in `epoch`, extending the entry's TTL when it
-    /// exists (a vote read keeps the voter's entry alive).
+    /// exists (a vote read keeps the voter's entry alive). An account that
+    /// no longer holds the membership token reads 0: one balance read on
+    /// the Token, made only when the account has power.
     fn power(e: &Env, epoch: u32, account: Address) -> u128 {
-        let key = Key::Power(epoch, account);
-        match e.storage().persistent().get::<_, u128>(&key) {
-            Some(power) => {
-                extend_persistent(e, &key);
-                power
-            }
-            None => 0,
+        let key = ns(e, Key::Power(epoch, account.clone()));
+        let Some(power) = e.storage().persistent().get::<_, u128>(&key) else {
+            return 0;
+        };
+        extend_persistent(e, &key);
+        if NftClient::new(e, &Self::config(e).membership_token).balance(&account) == 0 {
+            return 0;
         }
+        power
     }
 
-    /// The checkpoints, for a vote read: extends the instance and, when
-    /// they exist, the checkpoints, so a tribe that keeps voting keeps its
-    /// adapter alive even when NQG publishes no new round.
-    fn read_checkpoints(e: &Env) -> Vec<Checkpoint> {
+    /// The checkpoint count, for a vote read: extends the instance, so a
+    /// tribe that keeps voting keeps its adapter alive even when NQG
+    /// publishes no new round.
+    fn read_count(e: &Env) -> u32 {
         extend_instance(e);
-        let points = Self::checkpoints(e);
-        if !points.is_empty() {
-            extend_persistent(e, &Key::Checkpoints);
-        }
-        points
+        Self::checkpoint_count(e)
+    }
+
+    /// Checkpoint `index`, for a vote read: extends it.
+    fn read_point(e: &Env, index: u32) -> Option<Checkpoint> {
+        let key = ns(e, Key::Checkpoint(index));
+        let point = e.storage().persistent().get::<_, Checkpoint>(&key)?;
+        extend_persistent(e, &key);
+        Some(point)
     }
 
     /// Append a checkpoint for `epoch` at this ledger and return the ledger.
     /// One activation per ledger, so no checkpoint is ever overwritten.
     fn push_checkpoint(e: &Env, epoch: u32, total: u128) -> Result<u32, NqgVotesError> {
         let ledger = e.ledger().sequence();
-        let mut points = Self::checkpoints(e);
-        if points.last().is_some_and(|last| last.ledger == ledger) {
-            return Err(NqgVotesError::ActivatedThisLedger);
+        let count = Self::checkpoint_count(e);
+        if let Some(last) = count.checked_sub(1).and_then(|i| Self::checkpoint(e, i)) {
+            if last.ledger == ledger {
+                return Err(NqgVotesError::ActivatedThisLedger);
+            }
         }
-        points.push_back(Checkpoint {
-            ledger,
-            epoch,
-            total,
-        });
-        e.storage().persistent().set(&Key::Checkpoints, &points);
-        extend_persistent(e, &Key::Checkpoints);
+        let key = ns(e, Key::Checkpoint(count));
+        e.storage().persistent().set(
+            &key,
+            &Checkpoint {
+                ledger,
+                epoch,
+                total,
+            },
+        );
+        extend_persistent(e, &key);
+        e.storage()
+            .instance()
+            .set(&ns(e, Key::CheckpointCount), &(count + 1));
         Ok(ledger)
     }
 
@@ -626,7 +767,7 @@ impl NqgVotes {
             ep.state = EpochState::Abandoned;
             Self::write_epoch(e, &ep);
         }
-        e.storage().instance().remove(&Key::Pending);
+        e.storage().instance().remove(&ns(e, Key::Pending));
         EpochAbandoned { epoch, by_admin }.publish(e);
     }
 
@@ -638,7 +779,7 @@ impl NqgVotes {
     }
 
     fn write_epoch(e: &Env, epoch: &Epoch) {
-        let key = Key::Epoch(epoch.id);
+        let key = ns(e, Key::Epoch(epoch.id));
         e.storage().persistent().set(&key, epoch);
         extend_persistent(e, &key);
     }
@@ -687,26 +828,36 @@ impl NqgVotes {
         u128::try_from(value).map_err(|_| NqgVotesError::Overflow)
     }
 
-    /// The last checkpoint at or before `ledger`. The newest is checked
-    /// first: almost every read is for a recent ledger.
-    fn lookup(points: &Vec<Checkpoint>, ledger: u32) -> Option<Checkpoint> {
-        let last = points.last()?;
+    /// The last checkpoint at or before `ledger`, for a vote read (extends
+    /// the instance and the checkpoint found). The newest is checked first,
+    /// then the one before it (enough for any read at the previous ledger,
+    /// since there is one checkpoint per ledger at most), then a binary
+    /// search over the rest.
+    fn lookup(e: &Env, ledger: u32) -> Option<Checkpoint> {
+        let count = Self::read_count(e);
+        let newest = count.checked_sub(1)?;
+        let last = Self::checkpoint(e, newest)?;
         if last.ledger <= ledger {
+            Self::read_point(e, newest);
             return Some(last);
         }
-        let (mut low, mut high) = (0u32, points.len());
+        let before = newest.checked_sub(1)?;
+        let point = Self::checkpoint(e, before)?;
+        if point.ledger <= ledger {
+            Self::read_point(e, before);
+            return Some(point);
+        }
+        // Search indexes 0..before for the last checkpoint at or before `ledger`.
+        let (mut low, mut high) = (0u32, before);
         while low < high {
-            let mid = (low + high) / 2;
-            if points.get_unchecked(mid).ledger <= ledger {
+            let mid = low + (high - low) / 2;
+            if Self::checkpoint(e, mid)?.ledger <= ledger {
                 low = mid + 1;
             } else {
                 high = mid;
             }
         }
-        if low == 0 {
-            None
-        } else {
-            Some(points.get_unchecked(low - 1))
-        }
+        let found = low.checked_sub(1)?;
+        Self::read_point(e, found)
     }
 }

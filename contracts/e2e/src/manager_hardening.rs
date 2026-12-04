@@ -80,3 +80,34 @@ fn launch_checks_the_code_each_contract_runs() {
     f.manager.launch_dao(&f.dao.token, &f.no_launch_modules());
     assert!(f.manager.get_pending_dao(&f.dao.token).is_none());
 }
+
+/// The drive's freeze would make a payment asset changed in Setup permanent,
+/// so `open_assurance` refuses it before opening, granting, reserving or
+/// freezing anything (`check_launchable`, shared with launch).
+#[test]
+fn open_assurance_refuses_a_payment_asset_the_freeze_would_strand() {
+    let f = factory_dao();
+    let e = &f.e;
+    let auction = DaoAuctionContractClient::new(e, &f.auction());
+    let other = e
+        .register_stellar_asset_contract_v2(Address::generate(e))
+        .address();
+    auction.set_payment_token(&other);
+    let now = e.ledger().timestamp();
+    let list = manager::AssuranceListParams {
+        root: BytesN::from_array(e, &[1; 32]),
+        tree_uri: String::from_str(e, "ipfs://bafydrive"),
+        price: 10_000_000,
+        expires_at: now + 30 * 86_400,
+        total: 2,
+        threshold_claimers: 2,
+        deadline: now + 10 * 86_400,
+    };
+    assert_eq!(
+        f.manager
+            .try_open_assurance(&f.dao.token, &list, &f.no_launch_modules()),
+        Err(Ok(M::PaymentAssetMismatch))
+    );
+    assert!(f.manager.get_assurance(&f.dao.token).is_none());
+    assert_eq!(auction.admin(), f.deployer);
+}

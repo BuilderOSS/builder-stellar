@@ -20,7 +20,7 @@
    - **Starting price**: the lowest opening bid (the reserve price). At least 0.0001 in the auction's payment asset.
    - **Minimum bid increase (%)**: how much higher each new bid must be than the last. From 1 to 100.
    - **Each auction runs for**: between 5 minutes and 30 days.
-   - **A late bid adds**: how much time a bid near the end adds to the auction. Up to 1 day.
+   - **A late bid adds**: how much time a bid near the end adds to the auction. 1 minute to 1 day.
 
    <Shot id="manage/auction/02" alt="The Change auction settings card with a new starting price and the Changed label" />
 
@@ -45,7 +45,9 @@
 <Disclosure title="Contracts, fees, and waits">
   Each setting is changed on the tribe's Auction contract: `set_reserve_price`, `set_min_bid_increment`, `set_duration`, and `set_time_buffer`. The contract accepts these only while auctions are paused. During setup, only the launch admin can call them. At launch, control passes to the tribe's Treasury, so after launch they run only as part of a proposal that passes and is executed.
 
-  While auctions are paused, nobody can bid. The current auction can still be settled. Resuming starts a new auction if the last one was settled. Cancelling the current auction refunds the top bidder and sends the token to the Treasury.
+  While auctions are paused, nobody can bid. The current auction can still be settled. Resuming starts a new auction if the last one was settled. If it was not, and it has a top bid with its end passed or less than the late-bid time away, resuming moves its end to the late-bid time from that moment, so other bidders can respond. Cancelling the current auction refunds the top bidder and sends the token to the Treasury; this also works after the end time, until someone settles the auction.
+
+  New settings reach the running auction: a new starting price applies to its first bid if no one has bid yet, a new minimum increase or late-bid time from its next bid, and a new duration from the next auction.
 
   All the steps run together in one execution. If one fails, none of them run, and the proposal stays queued until it is executed or expires. This means a proposal can't leave auctions paused halfway through a change.
 

@@ -98,7 +98,7 @@ function settingHandler(
     validate: (data) => {
       const whole = wholeNumber(data.value, field);
       if (!whole.valid) return whole;
-      // Contract bounds: timings 300..=2_592_000s, quorum 1..=10_000 bps, threshold >= 1 vote (absolute).
+      // Contract bounds: timings 300..=2_592_000s, quorum 1..=5_000 bps, threshold >= 1 vote (absolute).
       const limitError = limitCheck(
         type === 'set-proposal-threshold' ? BigInt(data.value.trim()) : Number(data.value.trim())
       );

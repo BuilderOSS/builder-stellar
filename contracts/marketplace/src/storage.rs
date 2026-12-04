@@ -11,6 +11,12 @@ pub const STORAGE_VERSION: u32 = 1;
 /// Upper bound for the secondary-sale fee (25%).
 pub const MAX_FEE_BPS: u32 = common::MAX_FEE_BPS;
 
+/// Longest a listing may run: `list` refuses an `expires_at` more than 180
+/// days (in seconds) after the ledger time (`InvalidExpiry`). The DAO's
+/// renewal sweep keeps listings alive only until they expire, so this also
+/// bounds how long the DAO pays rent for a seller's listing.
+pub const MAX_LISTING_DURATION: u64 = 180 * 86_400;
+
 /// Listings are re-extended to ~30 days whenever fewer than ~7 days remain.
 /// An expired listing can be cleared by anyone, so listings only need to
 /// outlive their own expiry; any touch renews them.
@@ -29,7 +35,8 @@ pub struct Listing {
     pub seller: Address,
     /// Asking price, in `payment_asset`.
     pub price: i128,
-    /// Purchases stop, and `expire` opens, at this ledger timestamp.
+    /// Purchases stop, and `expire` opens, at this ledger timestamp. At most
+    /// [`MAX_LISTING_DURATION`] after the listing was made.
     pub expires_at: u64,
     /// Fee captured at list time, in basis points of the price.
     pub fee_bps: u32,
@@ -100,7 +107,10 @@ pub struct MarketplaceConfig {
     pub payment_asset: Address,
     /// Fee new listings capture, in basis points (at most `MAX_FEE_BPS`).
     pub default_secondary_fee_bps: u32,
-    /// The Manager that approves upgrades and performs the launch.
+    /// The Manager that approves upgrades and performs the launch. Also
+    /// stored under its own key ([`DataKey::Manager`]), which `upgrade`,
+    /// `migrate` and `version` read, so a later layout of this struct cannot
+    /// lock the upgrade path.
     pub manager: Address,
     /// While true, no new listings, purchases, or pools.
     pub paused: bool,
@@ -130,6 +140,10 @@ pub enum DataKey {
     /// Persistent: pool id -> who may buy from it (`SaleGate`); written only
     /// for a gated pool, absent = Open (DAO-owned).
     PoolGate(u32),
+    /// Instance: the Manager's address, written by the constructor. The
+    /// upgrade path reads it instead of decoding [`MarketplaceConfig`];
+    /// contracts deployed before this key fall back to the config.
+    Manager,
 }
 
 /// The stored configuration. Panics `NotInitialized` before the constructor
@@ -147,6 +161,22 @@ pub fn set_config(e: &Env, config: &MarketplaceConfig) {
     e.storage()
         .instance()
         .set(&common::ns(e, DataKey::Config), config);
+}
+
+/// The Manager: its own key, or the config's copy for a contract deployed
+/// before that key existed.
+pub fn get_manager(e: &Env) -> Address {
+    e.storage()
+        .instance()
+        .get(&common::ns(e, DataKey::Manager))
+        .unwrap_or_else(|| get_config(e).manager)
+}
+
+/// Writes the Manager under its own key (constructor).
+pub fn set_manager(e: &Env, manager: &Address) {
+    e.storage()
+        .instance()
+        .set(&common::ns(e, DataKey::Manager), manager);
 }
 
 /// The listing for `token_id`, if any; renews its TTL (30 days when fewer
@@ -313,7 +343,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 9;
+    pub const VARIANTS: usize = 10;
 
     pub fn index(key: &DataKey) -> usize {
         match key {
@@ -326,6 +356,7 @@ pub(crate) mod key_samples {
             DataKey::PoolBuyer(..) => 6,
             DataKey::ResaleGate => 7,
             DataKey::PoolGate(_) => 8,
+            DataKey::Manager => 9,
         }
     }
 
@@ -344,6 +375,7 @@ pub(crate) mod key_samples {
             DataKey::PoolBuyer(0, a.clone()),
             DataKey::ResaleGate,
             DataKey::PoolGate(0),
+            DataKey::Manager,
         ];
         common::testutils::assert_every_variant_sampled(
             "DataKey",

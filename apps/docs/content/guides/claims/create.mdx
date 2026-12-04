@@ -5,7 +5,7 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 ## Before you start
 
 - The tribe must have a claims module. If it doesn't, the page says "This tribe has no claims module".
-- **Before launch:** connect and sign in with the [launch admin](/reference/glossary#launch-admin) wallet. A list opened in setup is free.
+- **Before launch:** connect and sign in with the [launch admin](/reference/glossary#launch-admin) wallet. A list opened in setup is free. If you plan a launch drive, claim any founder tokens on free lists before you open it: free lists pause while the drive runs and open again at launch.
 - **After launch:** connect and sign in with any wallet. The list goes into a [proposal](/reference/glossary#proposal) draft, and it can have a price. Whether you can submit the proposal is checked when you do. The Treasury must be the tribe's admin.
 - **Before launch, with a price:** use a launch drive instead. People pay to claim, and the tribe launches only when enough of them do. See [Assurance drives](/guides/setup/assurance-drives/).
 - Prepare a CSV file with two columns: the wallet address, then how many tokens it can claim. A header row and extra columns, such as a name, are fine. One list holds up to 10,000 wallets.
@@ -49,6 +49,8 @@ A personal link holds only public information: the proof works for one wallet, a
 
 A list stays open until its closing date, including after launch. So a free list opened during setup can still mint its unclaimed tokens once the tribe is live, up to the claims module's mint allowance. The claims page and Manage → Membership show these tokens as **Founder supply**, and the card of each such list says it was opened during setup. They are not in the token supply until someone claims them.
 
+While a launch drive runs, free lists take no claims: their cards read **Paused**, and claims open again when the tribe launches, until each list's closing date. This keeps the mint allowance granted for the drive for the people on the drive.
+
 To stop claims on a list before its closing date:
 
 - **After launch:** on the list's card in Manage → Claim lists, choose **Close in proposal**. This adds **Close a claim list** to your proposal draft. You can also add it in the proposal composer, under Membership, and choose the list there. The list closes if members vote for it.
@@ -67,7 +69,11 @@ Closing needs a claims module release that has `close_list`. Earlier releases do
 
   After launch, the same two calls go into one proposal and run from the Treasury once the vote passes and the [safety delay](/reference/glossary#safety-delay) ends.
 
-  Payments for claims on a list opened after launch go to the Treasury. A launch drive is the only list whose payments are held until launch.
+  Payments for claims on a list opened after launch go to the Treasury, and a list with a price must use a Stellar Asset Contract. A launch drive is the only list whose payments are held until launch.
+
+  Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches. A drive opened on ClaimMinter 0.6.0 code, which the drive keeps until launch, has no such pause.
+
+  The tribe's storage renewal stops renewing a list once it has closed or passed its closing date. The launch drive's list is always renewed, because refunds after a failed drive need it.
 
   The launch admin pays the network fees in XLM for the direct transactions. The list, its root, and every claim are public.
 
@@ -80,6 +86,7 @@ Closing needs a claims module release that has `close_list`. Earlier releases do
 
 - **"Connect and sign in with the launch admin wallet to open a list."** Before launch, only the launch admin can open a list. Connect that wallet and sign in.
 - **"The launch drive is open, so no other list can open now."** While a launch drive runs, the Treasury holds every module. New lists open only after launch, through a proposal.
+- **A free list reads Paused.** A launch drive is running. Claims on the list open again when the tribe launches.
 - **Rows need fixing.** Nothing is published until every row reads cleanly. Fix the rows named in the preview and upload the file again.
 - **Signing failed after the list was published.** Try again. The app reuses the list it already published to IPFS, so it isn't uploaded twice.
 - **"The tribe or your account changed. Refresh and try again."** The tribe launched, or you switched wallets, while the form was open. Refresh the page.

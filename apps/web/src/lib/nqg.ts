@@ -4,18 +4,70 @@ import { contract } from '@stellar/stellar-sdk';
 /**
  * Neural Quorum Governance in the create flow (docs/designs/governance-adapter.md §4a): the Manager
  * deploys a tribe's own `nqg-votes` adapter at `create_dao`, reading scores from an NQG contract the
- * founder names. These match `common::NQG_DECIMALS` and `MAX_NQG_ACTIVATION_DELAY` in the contracts.
+ * founder names. These match `common::NQG_DECIMALS`, `MIN_NQG_ACTIVATION_DELAY` and
+ * `MAX_NQG_ACTIVATION_DELAY` in the contracts.
  */
 /** Decimal places of one NQG vote. 9 keeps four decimals of an 18-decimal score with plenty of room. */
 export const NQG_VOTE_DECIMALS = 9;
 /** The longest wait the adapter accepts between copying a round and counting it (30 days). */
 export const MAX_NQG_ACTIVATION_DELAY = 2_592_000;
-/** One day: long enough for members to check a new round before it counts. */
-export const DEFAULT_NQG_ACTIVATION_DELAY = 86_400;
+/** The shortest wait the adapter accepts (one day): long enough for members to check a new round. */
+export const MIN_NQG_ACTIVATION_DELAY = 86_400;
+/**
+ * The wait a draft saved before the NQG settings existed opens with. It is NQG-off there; switching
+ * NQG on asks for at least `minNqgActivationDelay` of the draft's timings.
+ */
+export const DEFAULT_NQG_ACTIVATION_DELAY = MIN_NQG_ACTIVATION_DELAY;
+
+/** The Governor timings the shortest NQG wait depends on, in seconds. */
+export type GovernorCycle = { votingDelay: number; votingPeriod: number; queueDelay: number };
+
+/**
+ * The shortest wait the Manager accepts at `create_dao` (`InvalidNqgConfig`, 7151): the wait before
+ * voting opens, the voting period and the safety delay together, plus one day. Members then have time
+ * to pass a proposal that drops a bad round before it counts.
+ */
+export function minNqgActivationDelay(cycle: GovernorCycle): number {
+  return cycle.votingDelay + cycle.votingPeriod + cycle.queueDelay + MIN_NQG_ACTIVATION_DELAY;
+}
+
+/**
+ * Shown instead of an impossible range when the Governor's cycle leaves no room for the wait: the
+ * cycle plus one day must fit within `MAX_NQG_ACTIVATION_DELAY`, so the cycle is at most 29 days.
+ */
+export const NQG_CYCLE_TOO_LONG =
+  'NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days. Shorten them to use NQG.';
+
+/** True when no wait the adapter accepts is long enough for these timings. */
+export function nqgCycleTooLong(cycle: GovernorCycle): boolean {
+  return minNqgActivationDelay(cycle) > MAX_NQG_ACTIVATION_DELAY;
+}
 
 /** When a copied round starts to count, in words: "as soon as it is copied" or "1 day after it is copied". */
 export function nqgWaitPhrase(seconds: number, format: (seconds: number) => string): string {
   return seconds > 0 ? `${format(seconds)} after it is copied` : 'as soon as it is copied';
+}
+
+/**
+ * Why a launch drive ending at `deadline` can't open for a tribe that votes with NQG scores and has
+ * none active yet, or null when it can. The Manager refuses a deadline no later than now plus the
+ * adapter's activation delay (`NqgDriveTooShort`, 7154): the first scores count only after that
+ * wait, and the tribe needs voting power to launch before the drive ends. `wait` is that delay, or
+ * null when the tribe does not vote with NQG or already has active scores.
+ */
+/** The margin the Manager adds to the activation delay for a drive (`MIN_NQG_ACTIVATION_DELAY`, one day). */
+export const NQG_DRIVE_MARGIN_SECONDS = 86_400;
+
+export function nqgDriveTooShort(
+  deadline: number,
+  now: number,
+  wait: number | null,
+  format: (seconds: number) => string
+): string | null {
+  // The contract adds a day's margin for copying the scores in and sending the activation and the launch.
+  const needed = wait === null ? 0 : wait + NQG_DRIVE_MARGIN_SECONDS;
+  if (wait === null || deadline > now + needed) return null;
+  return `Your tribe's NQG scores count only ${format(wait)} after they are copied, and it needs them to launch. Make the drive at least a day longer than that, or activate the first scores before you open the drive.`;
 }
 
 type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };

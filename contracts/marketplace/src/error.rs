@@ -9,7 +9,8 @@ pub enum MarketplaceError {
     NotInitialized = 7701,
     /// Price is not positive
     InvalidPrice = 7702,
-    /// Expiry is not in the future
+    /// Expiry is not in the future, or (for a listing) more than
+    /// `MAX_LISTING_DURATION` (180 days) after the ledger time
     InvalidExpiry = 7703,
     /// The token is already listed (or, for `recover_token`, is listed)
     ListingExists = 7704,

@@ -41,7 +41,7 @@ Each resale has **Comments** below its details. Anyone signed in can post one. A
 <Disclosure title="Contracts, fees, and waits">
   Buying calls `buy` on the tribe's Marketplace contract with the token, your address, and the highest price you agree to pay, which is the price you reviewed. The contract refuses the purchase if the market is paused, the listing has ended, or the price is now higher.
 
-  In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee.
+  In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee. If the seller's wallet can no longer receive the asset, for example because they removed the trustline, the purchase fails and nothing moves.
 
   Before you sign, the app checks that the listing is the same one you reviewed, with the same seller, price, fee, and end time, and that the transaction pays nothing beyond it. If anything changed, it stops and asks you to reload.
 

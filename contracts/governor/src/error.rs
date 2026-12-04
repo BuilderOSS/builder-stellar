@@ -9,9 +9,10 @@ use soroban_sdk::contracterror;
 pub enum CustomGovernorError {
     /// Queue delay below `MIN_QUEUE_DELAY`
     InvalidQueueDelay = 7501,
-    /// Proposal threshold is zero or exceeds the voting supply
+    /// Proposal threshold is zero or exceeds the voting supply at the
+    /// previous ledger
     InvalidProposalThreshold = 7502,
-    /// Quorum basis points outside 1..=10000
+    /// Quorum basis points outside `1..=common::MAX_QUORUM_BPS` (1 to 5,000)
     InvalidQuorumBps = 7503,
     /// Voting delay below `MIN_VOTING_DELAY`
     InvalidVotingDelay = 7504,
@@ -49,4 +50,7 @@ pub enum CustomGovernorError {
     /// migration is due (anyone may call `migrate`), or the code is older
     /// than the data
     StorageVersionMismatch = 7518,
+    /// The description ends with `#proposer=<address>` naming an address
+    /// other than the proposer
+    ProposerMismatch = 7519,
 }

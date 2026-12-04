@@ -6,6 +6,7 @@ import {
   checkBuildInputs,
   confirmMainnet,
   MAINNET_MIN_UPGRADE_DELAY_LEDGERS,
+  MAX_UPGRADE_DELAY_LEDGERS,
   PUBLIC_NETWORK_PASSPHRASE,
   resolveIdentity,
   uncommittedBuildInputs,
@@ -37,6 +38,12 @@ test('mainnet refuses an upgrade notice under 7 days; other networks may shorten
   assert.equal(upgradeDelayFor('local', 0), 0);
   assert.throws(() => upgradeDelayFor('testnet', -1), /non-negative integer/);
   assert.throws(() => upgradeDelayFor('testnet', '1.5'), /non-negative integer/);
+  // At most 30 days everywhere, as the Manager's constructor requires.
+  assert.equal(MAX_UPGRADE_DELAY_LEDGERS, 518_400);
+  assert.equal(upgradeDelayFor('mainnet', 518_400), 518_400);
+  assert.equal(upgradeDelayFor('testnet', 518_400), 518_400);
+  assert.throws(() => upgradeDelayFor('mainnet', 518_401), /above the maximum/);
+  assert.throws(() => upgradeDelayFor('testnet', 4_294_967_295), /above the maximum/);
 });
 
 test('a mainnet config must carry the public network passphrase', () => {

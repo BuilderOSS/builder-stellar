@@ -1040,7 +1040,7 @@ fn setup_auction_setup_phase() -> (
             500_u64,                     // duration: 500 seconds
             100_0000000_i128,            // reserve price: 100 USDC
             10_u32,                      // min bid increment: 10%
-            50_u64,                      // time buffer: 50 seconds
+            60_u64,                      // time buffer: 60 seconds (the minimum)
             Some(payment_token.clone()), // payment token
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -1600,28 +1600,30 @@ fn test_auction_rejects_non_positive_bid_before_transfer() {
     );
 }
 
+/// MED-5: late bids extend without a cap. Each bid with less than
+/// `time_buffer` left moves the end to `now + time_buffer`, well past the
+/// old cap of ten, so the last bid can always be answered.
 #[test]
-fn test_auction_extension_dos_protection() {
+fn test_auction_late_bids_extend_without_a_cap() {
     let (e, _token, _treasury, auction, owner, _payment_token, payment_client) = setup_auction();
 
     let bidder = Address::generate(&e);
-    payment_client.mint(&bidder, &10_000_000_000_000); // Large amount for many bids
+    payment_client.mint(&bidder, &100_000_000_000_000); // Large amount for many bids
 
     // Start auction
     auction.unpause(&owner);
 
     let auction_state = auction.get_auction();
     let token_id = auction_state.token_id;
+    let buffer = auction.get_config().time_buffer;
 
-    // Place bids within the time buffer until the configured extension cap is hit.
-    for i in 1..=11 {
-        // Get current auction state to know current end_time
+    for i in 1..=15u32 {
         let current_state = auction.get_auction();
 
-        // Advance to within time buffer (25 seconds before current end)
-        e.ledger().set_timestamp(current_state.end_time - 25);
+        // Half a buffer before the current end: inside the time buffer.
+        let now = current_state.end_time - buffer / 2;
+        e.ledger().set_timestamp(now);
 
-        // Place bid with incrementing amounts
         let bid_amount = 1_000000000_i128 << i;
         auction.create_bid(
             &bidder,
@@ -1630,13 +1632,19 @@ fn test_auction_extension_dos_protection() {
             &String::from_str(&e, ""),
             &soroban_sdk::vec![&e],
         );
+
+        let state = auction.get_auction();
+        assert_eq!(state.end_time, now + buffer, "bid {i} extends the end");
+        assert_eq!(state.extension_count, i);
     }
 
-    // The eleventh bid is still valid before the auction's end time. Once the
-    // cap is reached it must be accepted without another extension.
     let final_state = auction.get_auction();
-    assert_eq!(final_state.extension_count, 10);
-    assert_eq!(final_state.highest_bid, 1_000000000_i128 << 11);
+    assert_eq!(final_state.extension_count, 15);
+    assert_eq!(final_state.highest_bid, 1_000000000_i128 << 15);
+    assert_eq!(
+        final_state.end_time,
+        auction_state.end_time + 15 * (buffer - buffer / 2)
+    );
 }
 
 #[test]
@@ -1983,10 +1991,12 @@ fn marketplace_pool_sale_uses_real_token_and_sac() {
 
     let metadata_id = Address::generate(&e);
     let marketplace_id = Address::generate(&e);
+    // A launch admin of its own: the Token treats a Setup admin equal to the
+    // Treasury as a frozen drive (no registrations).
     let token_id = e.register(
         DaoTokenContract,
         (
-            treasury.clone(),
+            Address::generate(&e),
             treasury.clone(),
             String::from_str(&e, "Marketplace DAO"),
             String::from_str(&e, "MDAO"),
@@ -2207,27 +2217,34 @@ fn proposal_upgrades_treasury_via_self_dispatch() {
 }
 
 #[test]
-fn unknown_self_call_is_rejected_and_proposal_stays_queued() {
+/// A self call outside the Treasury's allowlist is refused at `propose`
+/// (the Governor asks `treasury.check_actions`), with the Treasury's
+/// `UnknownSelfCall`, so it never reaches a vote.
+fn unknown_self_call_is_refused_at_propose() {
     let (e, token, treasury, governor, _target, owner) = setup();
     let targets = vec![&e, treasury.address.clone()];
     let functions = vec![&e, Symbol::new(&e, "transfer_ownership")];
     let args = vec![&e, Vec::<Val>::new(&e)];
-    let (id, hash) = queue_proposal(
-        &e,
-        &token,
-        &governor,
-        &owner,
+    let proposer = Address::generate(&e);
+    token.mint(&owner, &proposer);
+    e.ledger().set_sequence_number(200);
+    let r = governor.try_propose(
         &targets,
         &functions,
         &args,
-        "bad self call",
+        &String::from_str(&e, "bad self call"),
+        &proposer,
     );
-    let r = treasury.try_execute(&targets, &functions, &args, &hash);
     assert_eq!(
         r.err().unwrap().unwrap(),
         treasury::TreasuryError::UnknownSelfCall.into()
     );
-    assert_eq!(governor.proposal_state(&id), ProposalState::Queued);
+    assert_eq!(governor.proposal_count(), 0);
+    let r = treasury.try_check_actions(&targets, &functions, &args);
+    assert_eq!(
+        r.err().unwrap().unwrap(),
+        treasury::TreasuryError::UnknownSelfCall.into()
+    );
 }
 
 #[test]
@@ -2863,10 +2880,12 @@ fn real_auth_marketplace_pool_and_secondary_flows() {
 
     let metadata_id = Address::generate(&e);
     let marketplace_id = Address::generate(&e);
+    // A launch admin of its own: the Token treats a Setup admin equal to the
+    // Treasury as a frozen drive (no registrations).
     let token_id = e.register(
         DaoTokenContract,
         (
-            treasury.clone(),
+            Address::generate(&e),
             treasury.clone(),
             String::from_str(&e, "Marketplace DAO"),
             String::from_str(&e, "MDAO"),

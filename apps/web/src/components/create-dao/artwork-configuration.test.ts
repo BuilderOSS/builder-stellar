@@ -43,6 +43,14 @@ describe('artwork planning preserved in Setup', () => {
     );
     expect(() => inspectArtworkDirectory([file('collection/a/b.svg', 'image/svg+xml')])).toThrow('PNG');
   });
+  it('rejects names the contract would refuse', () => {
+    for (const bad of ['say "hi"', 'bidi\u202egpj', 'del\u007f', 'x'.repeat(65)]) {
+      expect(() => artworkBatches([{ name: bad, items: ['cat'] }])).toThrow('64 bytes');
+      expect(() => artworkBatches([{ name: 'head', items: [bad] }])).toThrow('64 bytes');
+    }
+    expect(() => inspectArtworkDirectory([file('collection/head/"cat".png')])).toThrow('64 bytes');
+    expect(artworkBatches([{ name: 'Caf\u00e9', items: ['\u{1f3a9}'] }])).toHaveLength(1);
+  });
   it('rejects empty/new layers without items instead of producing a contract-invalid batch', () => {
     expect(() => artworkBatches([])).toThrow('16');
     expect(() => artworkBatches([{ name: 'head', items: [] }])).toThrow('item');

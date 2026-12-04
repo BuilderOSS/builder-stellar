@@ -12,14 +12,20 @@
 //! of a non-voting holder with `transfer`, `transfer_from` or a mint, the only
 //! paths the Token sees, so random transfers and mints between wallets and the
 //! three system holders cover them. A token reaches a non-voting module only
-//! when the module makes the call (`ModuleCustodyClosed`): a direct send or
-//! another minter's mint to one is refused and moves nothing, and the module
-//! then pulls the token in itself, as the Marketplace does when it lists one,
-//! or the Auction and Marketplace mint to themselves. A vault module that holds tokens is registered
-//! (non-voting) and unregistered at random, and members delegate to it too
-//! (modules can be delegates, review 2 C3). Unregistering the vault while it
-//! holds tokens is refused and moves nothing, so the sequence empties it
-//! first. The membership switches
+//! when the module makes the call (`ModuleCustodyClosed`), or when the
+//! Auction or Marketplace transfers it there (an auction settled to, or a
+//! listing returned to, a module registered after it bid or listed); the
+//! custom vault module gets no such exception. Any other
+//! direct send or another minter's mint to one is refused and moves nothing,
+//! and the module then pulls the token in itself, as the Marketplace does
+//! when it lists one, or the Auction and Marketplace mint to themselves. A
+//! vault module that holds tokens is registered (non-voting) and
+//! unregistered at random, and members delegate to it too while it is not
+//! registered (modules can be delegates, review 2 C3); while it is custody
+//! the delegation is refused (`DelegateNotMember`) and moves nothing, and
+//! delegations made before stay. Unregistering the vault while it holds
+//! tokens is refused and moves nothing, so the sequence empties it first.
+//! The membership switches
 //! (docs/designs/locked-tokens.md) flip at random: locked transfers, members-only
 //! delegation and recovery, with `dao_transfer` and `agent_transfer` in the mix;
 //! a movement or delegation the switches refuse must move nothing. The
@@ -177,6 +183,12 @@ impl World {
         self.non_voting(holder) && *holder != self.system[0]
     }
 
+    /// The Auction or the Marketplace: the only modules whose own `transfer`
+    /// puts a token straight into another module's custody.
+    fn builtin_custody(&self, holder: &Address) -> bool {
+        self.system[1..].contains(holder)
+    }
+
     /// `code`, the error a refused call returned, as a contract error.
     fn refused(code: u32) -> soroban_sdk::Error {
         soroban_sdk::Error::from_contract_error(code)
@@ -280,6 +292,13 @@ impl World {
                     return "skip self-transfer";
                 }
                 let locked = self.token.transfers_locked();
+                if self.custody_module(&to) && self.builtin_custody(&from) {
+                    // The Auction or Marketplace hands the token to another
+                    // custody module (a settlement or a returned listing): no
+                    // vote moves. The vault, a custom module, is refused below.
+                    self.token.transfer(&from, &to, &id);
+                    return "custody module to custody module";
+                }
                 if self.custody_module(&to) {
                     // A direct send into custody is refused: by the lock first
                     // for a holder, by the custody rule otherwise.
@@ -322,7 +341,8 @@ impl World {
             4 => {
                 let account = self.wallets[rng.below(self.wallets.len())].clone();
                 // Half the delegations go to a wallet, a quarter to the vault
-                // and a quarter to an outsider who never holds a token.
+                // (refused while it is custody) and a quarter to an outsider
+                // who never holds a token.
                 let delegatee = match rng.below(4) {
                     0 | 1 => self.wallets[rng.below(self.wallets.len())].clone(),
                     2 => self.vault.clone(),
@@ -339,10 +359,13 @@ impl World {
                 );
                 match self.token.try_delegate(&account, &delegatee) {
                     Ok(_) => "delegate",
-                    // A delegation the members-only rule refuses moves no votes.
+                    // A delegation to custody, or one the members-only rule
+                    // refuses, moves no votes.
                     Err(err) => {
                         assert_eq!(err.unwrap(), soroban_sdk::Error::from_contract_error(7221));
-                        assert!(self.token.members_only_delegation());
+                        assert!(
+                            self.token.members_only_delegation() || self.non_voting(&delegatee)
+                        );
                         let after = (
                             self.token.get_delegate(&account),
                             self.token.get_votes(&delegatee),
@@ -519,6 +542,7 @@ fn voting_units_match_balances_and_checkpoints_add_up() {
         ("dao_transfer refused", 10),
         ("agent_transfer", 20),
         ("pull into custody", 10),
+        ("custody module to custody module", 3),
         ("module mints to itself", 5),
         ("mint into custody refused", 5),
         ("batch_mint into custody refused", 10),

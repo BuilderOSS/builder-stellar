@@ -462,6 +462,26 @@ export async function buildDaoInventory(
     const adapter =
       voteSource && voteSource !== scope.token ? [add('contracts', 'Vote source', instanceKey(voteSource))] : [];
     await fetch([...live, ...checkpoints, ...adapter]);
+    // An NQG adapter (contracts/nqg-votes) counts its checkpoints in its instance, one entry each:
+    // every vote read needs the two latest and their epochs. Per-voter power is the keeper's
+    // `extend_powers`. Other adapters, and NQG adapters deployed before checkpoints were one entry
+    // each, have no count: nothing more.
+    if (voteSource && adapter.length) {
+      const nqgCount = count(native(nsGet(instanceStorage(entry(instanceKey(voteSource))), 'CheckpointCount')));
+      const points = Array.from({ length: Math.min(2, nqgCount) }, (_, i) => nqgCount - 1 - i).map((index) =>
+        add('contracts', `Vote source checkpoint(${index})`, ns(voteSource, 'Checkpoint', u32(index)))
+      );
+      await fetch(points);
+      const epochs = new Set<number>();
+      for (const point of points) {
+        const info = entry(point.key);
+        const epoch = info ? native<{ epoch?: unknown }>(dataValue(info))?.epoch : undefined;
+        if (epoch !== undefined) epochs.add(Number(epoch));
+      }
+      await fetch(
+        [...epochs].map((id) => add('contracts', `Vote source epoch(${id})`, ns(voteSource, 'Epoch', u32(id))))
+      );
+    }
   }
 
   const present: DaoInventory['present'] = [];

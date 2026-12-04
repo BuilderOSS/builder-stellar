@@ -9,7 +9,8 @@
 //! in for `set_neuron_result` + `calculate_voting_powers`, which may run
 //! again and overwrite the round.
 //!
-//! `MembershipTokenMock` answers the two Token reads the adapter makes.
+//! `MembershipTokenMock` answers the three Token reads the adapter makes
+//! (`transfers_locked`, `balance`, and `is_live`).
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env, Map, I256};
 
@@ -79,6 +80,7 @@ impl NqgSourceMock {
 enum TokenKey {
     Locked,
     Balance(Address),
+    Live,
 }
 
 #[contract]
@@ -94,6 +96,10 @@ impl MembershipTokenMock {
         e.storage().instance().set(&TokenKey::Locked, &locked);
     }
 
+    pub fn set_live(e: &Env, live: bool) {
+        e.storage().instance().set(&TokenKey::Live, &live);
+    }
+
     pub fn set_balance(e: &Env, account: Address, balance: u32) {
         e.storage()
             .persistent()
@@ -102,6 +108,11 @@ impl MembershipTokenMock {
 
     pub fn transfers_locked(e: &Env) -> bool {
         e.storage().instance().get(&TokenKey::Locked).unwrap()
+    }
+
+    /// False until `set_live(true)`.
+    pub fn is_live(e: &Env) -> bool {
+        e.storage().instance().get(&TokenKey::Live).unwrap_or(false)
     }
 
     pub fn balance(e: &Env, account: Address) -> u32 {

@@ -141,6 +141,22 @@ pub struct MintBatchWithMinter {
     pub count: u32,
 }
 
+/// Emitted by `mint` and `batch_mint` when the metadata contract's
+/// `on_minted` / `on_minted_batch` hook fails for the range
+/// `[first_token_id, first_token_id + count)`. The mint itself stands (a
+/// broken metadata contract never blocks minting), but those tokens have no
+/// attributes page until the metadata contract's `regenerate` seeds them, so
+/// the storage sweep and indexers can find them from this event. About 100
+/// bytes, and published only in place of the hook's own `SeedsGenerated`
+/// (whose events a failed call discards), so it never raises a mint's event
+/// cost above `common::BATCH_MINT_EVENT_BUDGET`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MetadataHookFailed {
+    pub first_token_id: u32,
+    pub count: u32,
+}
+
 /// Emitted by `set_metadata` (admin only). OpenZeppelin's `set_metadata`
 /// writes storage silently; this makes a rename visible to indexers.
 #[contractevent]

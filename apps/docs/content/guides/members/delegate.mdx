@@ -7,6 +7,7 @@ You can let someone else vote with your tokens. They become your [delegate](/ref
 - You need to hold at least one of the tribe's tokens, in a wallet connected and signed in on the tribe's network.
 - The tribe must count votes by token. If its votes come from another source, delegating a token doesn't move votes, and the app doesn't offer it. See [Vote sources](/concepts/vote-sources/).
 - Have your delegate's Stellar address ready. It starts with G or C.
+- Your delegate can't be the tribe's treasury, or a tribe contract that holds memberships without votes, such as its auction or market.
 - Some tribes only let you delegate to members. A member here is someone who holds a token that isn't listed for sale.
 - Keep a small amount of XLM for the network fee.
 
@@ -43,7 +44,7 @@ Each proposal counts votes at a fixed point in time, called its snapshot: the le
 
   New holders are delegated to themselves automatically, so you don't need to delegate to vote for yourself. **Vote for myself again** delegates back to your own address.
 
-  If the tribe has members-only delegation on, the contract refuses a delegate who holds no token, or who is the Treasury or a tribe contract that doesn't vote. You can always delegate to yourself. Delegations made before the setting was turned on stay in place.
+  The contract always refuses the Treasury, or a tribe contract that holds memberships without votes, as a delegate: votes there would count toward quorum, but nobody could cast them. If the tribe has members-only delegation on, it also refuses a delegate who holds no token. You can always delegate to yourself. Delegations made before either rule applied stay in place.
 
   You pay the Stellar network fee in XLM. Delegations are public on chain.
 </Disclosure>
@@ -51,6 +52,7 @@ Each proposal counts votes at a fixed point in time, called its snapshot: the le
 ## If something goes wrong
 
 - **The Delegate votes choice is missing.** The tribe's votes come from another source, so delegation doesn't apply.
+- **"Votes can't be delegated to the tribe Treasury or to a tribe contract that holds memberships without votes."** Choose a member's address instead.
 - **"This tribe only lets you delegate to members."** The address holds no token, or only tokens listed for sale. Choose a member, or ask them to hold a token first.
 - **"Live ownership has to load before you can act."** The app couldn't read the token from the chain. Refresh the page.
 - **"Switch your wallet to this tribe's network."** Change the network in your wallet, then try again.

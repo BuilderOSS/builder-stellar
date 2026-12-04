@@ -64,6 +64,7 @@ If a list shows **Claim list unavailable**, you can still claim with a proof fil
 
 - **"This proof doesn't match your account, amount or the list."** The connected wallet may not be the one on the list, or the list was replaced. Check the wallet, or ask the person who manages the list for a new proof.
 - **"This list is not taking claims."** The list has closed, the tribe closed it early, every token has been claimed, or a launch drive has failed. See [Claim refunds](/guides/claims/refund/).
+- **"This list is paused during the launch drive."** While a launch drive runs, only the drive takes claims. The app learns this when the claims contract refuses a claim, so a list can read **Open** until then; after the refusal its card reads **Paused**. A drive opened on an older claims release (ClaimMinter 0.6.0) does not pause other lists, so their claims go through. Claim once the tribe launches, before the list closes. An uploaded proof that matches only a paused list shows the same message.
 - **"The list or your claims changed. Refresh and try again."** Something changed between the review and your signature. Nothing was signed. Refresh and claim again.
 - **"Switch your wallet to this tribe's network."** Change the network in your wallet, then refresh.
 - **The claim was submitted, but the page is still waiting.** Don't claim again while it confirms. Check the transaction hash shown on the page before you retry.

@@ -58,6 +58,17 @@ export function isTransient(text) {
     /client error \(SendRequest\)|timed out|ETIMEDOUT|ECONNRESET|503 Service|502 Bad Gateway|TRY_AGAIN_LATER/i.test(t);
 }
 
+/**
+ * A failure that says the contract has no such function: the CLI finds no function of that name in the
+ * contract's spec, or the host refuses to invoke a non-existent function (Error(WasmVm, MissingValue)).
+ * Only this means "an adapter deployed before that function existed"; any other failure is real.
+ */
+export function isMissingFunction(text) {
+  return /FunctionNotFound|function\b.{0,60}\bnot found|non-existent contract function|unrecognized subcommand|Error\(WasmVm,\s*MissingValue\)/i.test(
+    String(text ?? '')
+  );
+}
+
 export function errorCode(text) {
   const match = String(text ?? '').match(/Error\(Contract,\s*#(\d+)\)/);
   return match ? Number(match[1]) : null;
@@ -166,7 +177,7 @@ export async function sync(opts) {
   }
 }
 
-async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
+async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, prune = false, pollMs = 15_000, timeoutMs = 7_200_000, log = console.log }) {
   const txs = [];
   const started = Date.now();
   const sent = (label, r) => { txs.push({ step: label, txHash: r.txHash }); log(`  ${label}${r.txHash ? ` (tx ${r.txHash})` : ''}`); return r; };
@@ -217,9 +228,25 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
     }
     if (restart) continue;
 
+    // Before it activates, drop the power of scored accounts that hold no membership now (a token moved
+    // between stage batches would otherwise count for two accounts). Adapters older than `prune` skip this.
+    if (prune && variant(ep.state) === 'Staged') {
+      const removed = pruneEpoch({ call, adapter, epoch: id, log });
+      for (const tx of removed.txs) txs.push(tx);
+      reread();
+    }
+
+    let prunedBeforeActivate = false;
     while (variant(ep.state) === 'Staged') {
       const probe = call.sim(adapter, 'activate', { epoch: id });
       if (probe.ok) {
+        // Members may have left during the activation delay: prune once more just before the scores count.
+        if (prune && !prunedBeforeActivate) {
+          prunedBeforeActivate = true;
+          const removed = pruneEpoch({ call, adapter, epoch: id, log });
+          for (const tx of removed.txs) txs.push(tx);
+          if (removed.txs.length) { reread(); continue; }
+        }
         if (!trySend(`activate epoch ${id}`, 'activate', { epoch: id })) continue;
         return { status: 'activated', epoch: id, txs };
       }
@@ -234,8 +261,11 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
       if (probe.code !== NQG_ERR.ActivationTooEarly && probe.code !== NQG_ERR.ActivatedThisLedger) {
         throw new Error(`activate would fail: ${probe.text?.slice(0, 400)}`);
       }
-      const delay = Number(call.view(adapter, 'config', {}).activation_delay);
-      const activatesAt = Number(ep.staged_at) + delay;
+      // Recorded on the epoch at staging by current adapters; older ones use the delay in force now.
+      const activatesAt =
+        ep.activates_at !== undefined && ep.activates_at !== null
+          ? Number(ep.activates_at)
+          : Number(ep.staged_at) + Number(call.view(adapter, 'config', {}).activation_delay);
       if (!wait) return { status: 'waiting', epoch: id, activatesAt, txs };
       if (Date.now() - started > timeoutMs) throw new Error(`timed out waiting to activate epoch ${id} (activates at ${activatesAt})`);
       log(`  waiting to activate epoch ${id} (activation delay ends at ${new Date(activatesAt * 1000).toISOString()})`);
@@ -248,6 +278,94 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
     return { status: variant(ep.state) === 'Active' ? 'up-to-date' : `epoch-${variant(ep.state)}`, epoch: id, txs };
   }
   throw new Error('NQG kept changing during the sync (abandoned three epochs in a row); try again later');
+}
+
+/** The most accounts one `prune` call takes (`MAX_PRUNE_BATCH` in contracts/nqg-votes). */
+export const MAX_PRUNE_BATCH = 40;
+
+/** The accounts of an NQG voting-power map, whether the CLI prints it as an object or as pairs. */
+export function scoredAccounts(map) {
+  if (!map) return [];
+  if (Array.isArray(map)) return map.map((entry) => (Array.isArray(entry) ? entry[0] : entry?.key)).filter(Boolean);
+  return Object.keys(map);
+}
+
+/**
+ * `prune` a Staged epoch: send, in batches of `MAX_PRUNE_BATCH`, the scored accounts that hold no membership
+ * now, and only the batches that would remove someone. Skipped only for adapters without `prune` (the
+ * function is missing); stops when the epoch moved on meanwhile (the caller re-reads it). Any other
+ * contract error or RPC failure is raised.
+ */
+export function pruneEpoch({ call, adapter, epoch, log = console.log }) {
+  const txs = [];
+  const refused = (probe) => {
+    const moved = probe.code === NQG_ERR.EpochNotPending || probe.code === NQG_ERR.WrongEpochState;
+    if (moved) return 'moved';
+    if (probe.code === null && isMissingFunction(probe.text)) return 'missing';
+    throw Object.assign(new Error(`prune would fail: ${String(probe.text ?? '').slice(0, 400)}`), {
+      code: probe.code,
+      transient: probe.code === null && isTransient(probe.text)
+    });
+  };
+  const first = call.sim(adapter, 'prune', { epoch, accounts: [] });
+  if (!first.ok) {
+    const why = refused(first);
+    if (why === 'missing') log('  this adapter has no prune; skipping it');
+    return { pruned: 0, txs };
+  }
+  const config = call.view(adapter, 'config', {});
+  const holders = new Set(tokenHolders({ call, token: config.membership_token }));
+  const candidates = scoredAccounts(call.view(config.source, 'get_voting_powers', {})).filter((a) => !holders.has(a));
+  let pruned = 0;
+  const moved = (code) => code === NQG_ERR.EpochNotPending || code === NQG_ERR.WrongEpochState;
+  // Like staging, a batch too large for one transaction is halved and retried rather than failing the sync.
+  const queue = chunks(candidates, MAX_PRUNE_BATCH);
+  while (queue.length) {
+    const part = queue.shift();
+    const probe = call.sim(adapter, 'prune', { epoch, accounts: part });
+    if (!probe.ok) {
+      if (probe.code === null && part.length > 1 && !isMissingFunction(probe.text) && !isTransient(probe.text)) {
+        const half = Math.ceil(part.length / 2);
+        log(`  prune batch too large for one transaction; retrying with ${half}`);
+        queue.unshift(part.slice(0, half), part.slice(half));
+        continue;
+      }
+      refused(probe);
+      break;
+    }
+    if (Number(probe.value ?? 0) === 0) continue;
+    let r;
+    try {
+      r = call.send(adapter, 'prune', { epoch, accounts: part });
+    } catch (error) {
+      // Another keeper or the app activated or abandoned the epoch between the simulation and the send.
+      if (moved(error?.code)) return { pruned, txs };
+      throw error;
+    }
+    pruned += Number(r.value ?? 0);
+    txs.push({ step: `prune epoch ${epoch}`, txHash: r.txHash });
+    log(`  prune epoch ${epoch}: ${r.value} account(s) without a membership${r.txHash ? ` (tx ${r.txHash})` : ''}`);
+  }
+  return { pruned, txs };
+}
+
+/**
+ * The epochs of the last two checkpoints. Current adapters keep one entry per checkpoint
+ * (`checkpoint_count`, `checkpoint`); adapters deployed before that return them all from `checkpoints`.
+ */
+export function recentCheckpoints({ call, adapter }) {
+  let count;
+  try {
+    count = call.view(adapter, 'checkpoint_count', {});
+  } catch {
+    return (call.view(adapter, 'checkpoints', {}) ?? []).slice(-2);
+  }
+  const out = [];
+  for (let i = Math.max(0, Number(count) - 2); i < Number(count); i++) {
+    const point = call.view(adapter, 'checkpoint', { index: i });
+    if (point) out.push(point);
+  }
+  return out;
 }
 
 /** Split `items` into chunks of at most `size`. */
@@ -271,8 +389,8 @@ export function extend({ call, adapter, log = console.log }) {
   const r = call.send(adapter, 'extend_storage', {});
   txs.push({ step: 'extend_storage', txHash: r.txHash });
   log(`  extend_storage${r.txHash ? ` (tx ${r.txHash})` : ''}`);
-  const points = call.view(adapter, 'checkpoints', {}) ?? [];
-  const epochs = [...new Set(points.slice(-2).map((p) => Number(p.epoch)))];
+  const points = recentCheckpoints({ call, adapter });
+  const epochs = [...new Set(points.map((p) => Number(p.epoch)))];
   if (!epochs.length) return { holders: 0, epochs, extended: 0, txs };
   const holders = tokenHolders({ call, token: call.view(adapter, 'membership_token', {}) });
   let extended = 0;
@@ -296,7 +414,7 @@ export function status({ call, adapter }) {
     nqgRound: call.view(config.source, 'get_current_round', {}),
     active: active === null || active === undefined ? null : call.view(adapter, 'epoch', { id: active }),
     pending: pending === null || pending === undefined ? null : call.view(adapter, 'epoch', { id: pending }),
-    checkpoints: call.view(adapter, 'checkpoints', {})
+    checkpoints: recentCheckpoints({ call, adapter })
   };
 }
 
@@ -312,7 +430,7 @@ export async function main(argv) {
     console.log(`extended ${out.extended} power entries over ${out.holders} holders in epochs [${out.epochs.join(', ')}]`);
     return 0;
   }
-  const out = await sync({ call, adapter: opts.adapter, batch: opts.batch, wait: opts.wait, pollMs: opts.pollS * 1000, timeoutMs: opts.timeoutS * 1000 });
+  const out = await sync({ call, adapter: opts.adapter, batch: opts.batch, wait: opts.wait, prune: true, pollMs: opts.pollS * 1000, timeoutMs: opts.timeoutS * 1000 });
   console.log(`sync: ${out.status}${out.epoch ? ` (epoch ${out.epoch})` : ''}${out.activatesAt ? `; activates at ${new Date(out.activatesAt * 1000).toISOString()}` : ''}`);
   return 0;
 }

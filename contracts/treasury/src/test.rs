@@ -128,6 +128,15 @@ fn self_call_outside_allowlist_is_rejected() {
             r.err().unwrap().unwrap(),
             crate::error::TreasuryError::UnknownSelfCall.into()
         );
+        let checked = treasury.try_check_actions(
+            &vec![&e, treasury.address.clone()],
+            &vec![&e, Symbol::new(&e, name)],
+            &vec![&e, Vec::<Val>::new(&e)],
+        );
+        assert_eq!(
+            checked.err().unwrap().unwrap(),
+            crate::error::TreasuryError::UnknownSelfCall.into()
+        );
     }
 }
 
@@ -135,15 +144,67 @@ fn self_call_outside_allowlist_is_rejected() {
 fn self_call_with_bad_args_is_rejected() {
     let e = Env::default();
     let (treasury, _gov) = setup_live(&e, Address::generate(&e));
-    let r = treasury.try_execute(
-        &vec![&e, treasury.address.clone()],
-        &vec![&e, Symbol::new(&e, "upgrade")],
-        &vec![&e, vec![&e, 1_u32.into_val(&e)]],
-        &desc(&e),
-    );
+    let hash: Val = BytesN::from_array(&e, &[1u8; 32]).into_val(&e);
+    for (function, args) in [
+        ("upgrade", vec![&e, 1_u32.into_val(&e)]),
+        ("upgrade", vec![&e, hash, 1_u32.into_val(&e)]),
+        ("upgrade", vec![&e, hash, hash, hash]),
+        ("migrate", vec![&e, hash]),
+    ] {
+        let targets = vec![&e, treasury.address.clone()];
+        let functions = vec![&e, Symbol::new(&e, function)];
+        let args = vec![&e, args];
+        let r = treasury.try_execute(&targets, &functions, &args, &desc(&e));
+        assert_eq!(
+            r.err().unwrap().unwrap(),
+            crate::error::TreasuryError::InvalidSelfCallArgs.into()
+        );
+        let checked = treasury.try_check_actions(&targets, &functions, &args);
+        assert_eq!(
+            checked.err().unwrap().unwrap(),
+            crate::error::TreasuryError::InvalidSelfCallArgs.into()
+        );
+    }
+}
+
+/// `check_actions` accepts what `execute` would run, runs none of it, and
+/// refuses vectors of different lengths.
+#[test]
+fn check_actions_accepts_runnable_actions_without_running_them() {
+    let e = Env::default();
+    let (treasury, _gov) = setup_live(&e, Address::generate(&e));
+    let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
+    let hash: Val = BytesN::from_array(&e, &[1u8; 32]).into_val(&e);
+    let targets = vec![
+        &e,
+        target.address.clone(),
+        treasury.address.clone(),
+        treasury.address.clone(),
+    ];
+    let functions = vec![
+        &e,
+        symbol_short!("set_value"),
+        Symbol::new(&e, "upgrade"),
+        Symbol::new(&e, "migrate"),
+    ];
+    let args = vec![
+        &e,
+        vec![&e, 7_u32.into_val(&e)],
+        vec![&e, hash, hash],
+        Vec::<Val>::new(&e),
+    ];
+    treasury.check_actions(&targets, &functions, &args);
+    assert_eq!(target.get_value(), 0);
+
+    let mut short = args.clone();
+    short.pop_back();
     assert_eq!(
-        r.err().unwrap().unwrap(),
-        crate::error::TreasuryError::InvalidSelfCallArgs.into()
+        treasury
+            .try_check_actions(&targets, &functions, &short)
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::error::TreasuryError::InvalidProposalLength.into()
     );
 }
 
@@ -521,8 +582,22 @@ fn execute_refuses_an_action_that_calls_the_governors_consume() {
         crate::error::TreasuryError::CannotConsume.into()
     );
     assert_eq!(target.get_value(), 0);
+    let checked = treasury.try_check_actions(
+        &vec![&e, governor.address.clone()],
+        &vec![&e, Symbol::new(&e, "consume")],
+        &vec![&e, consume_call_args(&e)],
+    );
+    assert_eq!(
+        checked.err().unwrap().unwrap(),
+        crate::error::TreasuryError::CannotConsume.into()
+    );
 
     let elsewhere = e.register(MockGovernor, ());
+    treasury.check_actions(
+        &vec![&e, elsewhere.clone()],
+        &vec![&e, Symbol::new(&e, "consume")],
+        &vec![&e, consume_call_args(&e)],
+    );
     treasury.execute(
         &vec![&e, elsewhere],
         &vec![&e, Symbol::new(&e, "consume")],
@@ -744,6 +819,16 @@ mod nested_authorization {
         let w = world();
         let nodes = vec![&w.e, debit_node(&w, 5)];
         assert_eq!(w.treasury.check_authorization(&nodes), 1);
+        w.treasury.check_actions(
+            &vec![&w.e, w.treasury.address.clone(), w.vault.clone()],
+            &vec![
+                &w.e,
+                Symbol::new(&w.e, "authorize"),
+                Symbol::new(&w.e, "pull"),
+            ],
+            &vec![&w.e, authorize_args(&w, nodes.clone()), pull_args(&w, 5)],
+        );
+        assert_eq!(w.ledger.debited(), 0);
         w.treasury.execute(
             &vec![&w.e, w.treasury.address.clone(), w.vault.clone()],
             &vec![
@@ -815,6 +900,33 @@ mod nested_authorization {
             r.err().unwrap().unwrap(),
             TreasuryError::InvalidAuthorization.into()
         );
+        // `check_actions` refuses the same proposal the same way.
+        let checked = w.treasury.try_check_actions(&targets, &functions, &args);
+        assert_eq!(
+            checked.err().unwrap().unwrap(),
+            TreasuryError::InvalidAuthorization.into()
+        );
+    }
+
+    /// The Treasury's own call to a target needs no authorization entry: the
+    /// direct invoker is authorized, with real (not mocked) auth.
+    #[test]
+    fn a_direct_call_needs_no_entry() {
+        let w = world();
+        w.treasury.execute(
+            &vec![&w.e, w.ledger.address.clone()],
+            &vec![&w.e, Symbol::new(&w.e, "debit")],
+            &vec![
+                &w.e,
+                vec![
+                    &w.e,
+                    w.treasury.address.clone().into_val(&w.e),
+                    3_u32.into_val(&w.e),
+                ],
+            ],
+            &desc(&w.e),
+        );
+        assert_eq!(w.ledger.debited(), 3);
     }
 
     /// An `authorize` tree may not hold a node for the Governor's `consume`,
@@ -842,17 +954,19 @@ mod nested_authorization {
                     .unwrap(),
                 cannot
             );
-            let r = w.treasury.try_execute(
-                &vec![&w.e, w.treasury.address.clone(), w.vault.clone()],
-                &vec![
-                    &w.e,
-                    Symbol::new(&w.e, "authorize"),
-                    Symbol::new(&w.e, "pull"),
-                ],
-                &vec![&w.e, authorize_args(&w, nodes), pull_args(&w, 5)],
-                &desc(&w.e),
-            );
+            let targets = vec![&w.e, w.treasury.address.clone(), w.vault.clone()];
+            let functions = vec![
+                &w.e,
+                Symbol::new(&w.e, "authorize"),
+                Symbol::new(&w.e, "pull"),
+            ];
+            let args = vec![&w.e, authorize_args(&w, nodes), pull_args(&w, 5)];
+            let r = w
+                .treasury
+                .try_execute(&targets, &functions, &args, &desc(&w.e));
             assert_eq!(r.err().unwrap().unwrap(), cannot);
+            let checked = w.treasury.try_check_actions(&targets, &functions, &args);
+            assert_eq!(checked.err().unwrap().unwrap(), cannot);
         }
         assert_eq!(w.ledger.debited(), 0);
     }

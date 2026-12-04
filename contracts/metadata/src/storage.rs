@@ -324,11 +324,10 @@ pub fn get_ipfs_data(env: &Env) -> Vec<IpfsGroup> {
         return Vec::new(env);
     }
     let key = common::ns(env, DataKey::IpfsGroups);
-    let groups: Vec<IpfsGroup> = env
-        .storage()
-        .persistent()
-        .get(&key)
-        .unwrap_or(Vec::new(env));
+    // Renew only an entry that exists: extending a missing key traps.
+    let Some(groups) = env.storage().persistent().get::<_, Vec<IpfsGroup>>(&key) else {
+        return Vec::new(env);
+    };
     extend_persistent_ttl(env, &key);
     // Entries past the count are stale (left by a reset).
     groups.slice(0..count.min(groups.len()))

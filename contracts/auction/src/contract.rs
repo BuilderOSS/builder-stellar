@@ -28,7 +28,7 @@ use crate::{
         clear_pending_refund, get_auction, get_config, get_gate, get_pending_refund, has_auction,
         is_payment_token_locked, set_auction, set_config, set_gate, set_payment_token_locked,
         AuctionConfig, AuctionState, DataKey, MAX_AUCTION_DURATION, MAX_BID_INCREMENT_PERCENT,
-        MAX_TIME_BUFFER, MIN_AUCTION_DURATION, MIN_RESERVE_PRICE, STORAGE_VERSION,
+        MAX_TIME_BUFFER, MIN_AUCTION_DURATION, MIN_RESERVE_PRICE, MIN_TIME_BUFFER, STORAGE_VERSION,
     },
 };
 
@@ -82,8 +82,8 @@ pub trait DaoAuctionContractTrait {
     /// The auction configuration (read-only).
     fn get_config(e: &Env) -> AuctionConfig;
 
-    /// Cancel the current auction and refund its leader (the admin, while
-    /// paused).
+    /// Cancel the current auction, running or ended but not settled, and
+    /// refund its leader (the admin, while paused).
     fn cancel_auction(e: &Env);
 
     /// Send a token this contract holds but is not auctioning to the
@@ -96,13 +96,16 @@ pub trait DaoAuctionContractTrait {
     /// Refund credited to `bidder` and not yet withdrawn (read-only).
     fn pending_refund(e: &Env, bidder: Address) -> i128;
 
-    /// Set the duration of later auctions (the admin, while paused).
+    /// Set the duration of the next auctions (the admin, while paused).
     fn set_duration(e: &Env, duration: u64);
-    /// Set the reserve price of later auctions (the admin, while paused).
+    /// Set the reserve price, from the next first bid, the running
+    /// auction's included (the admin, while paused).
     fn set_reserve_price(e: &Env, reserve_price: i128);
-    /// Set the minimum bid increment (the admin, while paused).
+    /// Set the minimum bid increment, from the next bid of the running
+    /// auction (the admin, while paused).
     fn set_min_bid_increment(e: &Env, min_bid_increment_percent: u32);
-    /// Set the anti-sniping time buffer (the admin, while paused).
+    /// Set the anti-sniping time buffer, from the next bid of the running
+    /// auction (the admin, while paused).
     fn set_time_buffer(e: &Env, time_buffer: u64);
     /// Set the payment token before the first bid (the admin, while paused).
     fn set_payment_token(e: &Env, payment_token: Address);
@@ -139,7 +142,10 @@ pub trait DaoAuctionContractTrait {
 impl Pausable for DaoAuctionContract {
     /// Pause bidding (`caller` must be the admin and sign; `Unauthorized`).
     /// A running auction keeps its leader and end time: it settles with
-    /// `settle_auction` once it ends, or the admin cancels it.
+    /// `settle_auction` once it ends, or the admin cancels it. Bids are
+    /// refused while paused but the end time keeps running, so a pause that
+    /// spans the end lets the current leader win: resume before the end, or
+    /// cancel, if others should get a chance to bid.
     fn pause(e: &Env, caller: Address) {
         Self::require_current_layout(e);
         Self::require_caller_is_admin(e, &caller);
@@ -150,6 +156,8 @@ impl Pausable for DaoAuctionContract {
     /// Resume bidding (`caller` must be the admin and sign; Live only). If no
     /// auction is running, starts one, which needs the Auction's mint
     /// allowance: with none left the call fails at the mint and stays paused.
+    /// A running auction keeps its end time: an auction whose end passed
+    /// during the pause can be settled at once.
     fn unpause(e: &Env, caller: Address) {
         Self::require_current_layout(e);
         // Nothing holds mint authority before launch, so unpausing would fail at mint.
@@ -265,7 +273,8 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
     /// * `duration` - seconds per auction, 5 minutes to 30 days (`InvalidConfig`)
     /// * `reserve_price` - smallest first bid, at least `MIN_RESERVE_PRICE` (`InvalidBid`)
     /// * `min_bid_increment_percent` - 1 to 100 (`InvalidConfig`)
-    /// * `time_buffer` - 1 second to 1 day (`InvalidTimeBuffer`)
+    /// * `time_buffer` - 1 minute to 1 day, `MIN_TIME_BUFFER..=MAX_TIME_BUFFER`
+    ///   (`InvalidTimeBuffer`)
     /// * `payment_token` - a Stellar Asset Contract (`NotStellarAsset`)
     /// * `manager`, `current_hash` - upgrade approvals and the running hash
     ///
@@ -300,7 +309,7 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
             panic_with_error!(e, AuctionError::InvalidConfig);
         }
 
-        if time_buffer == 0 || time_buffer > MAX_TIME_BUFFER {
+        if !(MIN_TIME_BUFFER..=MAX_TIME_BUFFER).contains(&time_buffer) {
             panic_with_error!(e, AuctionError::InvalidTimeBuffer);
         }
         require_stellar_asset(e, &payment_token);
@@ -388,9 +397,10 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
     /// the reserve price (first bid) or the last bid plus the minimum
     /// increment, and arrive before the end time (`AuctionOver`). The amount
     /// moves into this contract, the previous leader is refunded (pushed, or
-    /// credited to `PendingRefund` if the push fails), and a bid inside the
-    /// time buffer extends the end time, at most `MAX_AUCTION_EXTENSIONS`
-    /// times. `comment` is optional (empty for none), at most
+    /// credited to `PendingRefund` if the push fails), and a bid with less
+    /// than `time_buffer` left moves the end time to `now + time_buffer`,
+    /// every time (there is no cap; `extension_count` only counts them).
+    /// `comment` is optional (empty for none), at most
     /// `MAX_COMMENT_LENGTH` bytes, and only emitted in `BidPlaced`. The first
     /// bid locks the payment token.
     ///
@@ -491,10 +501,18 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
     }
 
     /// Cancel the current auction (the admin, while paused;
-    /// `AuctionSettled` if it already ended that way). The emergency exit
-    /// for a running auction: the leader's bid is refunded (pushed, or
-    /// credited to `PendingRefund`), the token goes to the Treasury, and no
-    /// new auction starts until `unpause`. Emits `AuctionCancelled`.
+    /// `AuctionSettled` once it is settled or cancelled). The leader's bid
+    /// is refunded (pushed, or credited to `PendingRefund`), the token goes
+    /// to the Treasury, and no new auction starts until `unpause`. Emits
+    /// `AuctionCancelled`.
+    ///
+    /// It works on a running auction (the emergency exit) and also on one
+    /// whose end has passed but that nobody has settled yet: the DAO, by
+    /// proposal, can cancel it and refund the winner instead of selling them
+    /// the token. That is deliberate: it is the only exit when settlement can
+    /// never succeed (for example, the Treasury's trustline for the payment
+    /// asset is frozen, so the proceeds cannot reach it). Anyone can close
+    /// that window by settling first (`settle_auction` works while paused).
     #[when_paused]
     fn cancel_auction(e: &Env) {
         Self::require_current_layout(e);
@@ -508,17 +526,15 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
             panic_with_error!(e, AuctionError::AuctionSettled);
         }
 
-        // Refund highest bidder if there is one
+        // Refund the leader, if any (a leader's bid is always positive).
         if let Some(bidder) = &auction.highest_bidder {
-            if auction.highest_bid > 0 {
-                refund_bid(
-                    e,
-                    auction.token_id,
-                    bidder,
-                    auction.highest_bid,
-                    &config.payment_token,
-                );
-            }
+            refund_bid(
+                e,
+                auction.token_id,
+                bidder,
+                auction.highest_bid,
+                &config.payment_token,
+            );
         }
 
         // Mark as settled to prevent further bids (before the NFT transfer, CEI)
@@ -649,8 +665,9 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
         get_pending_refund(e, &bidder)
     }
 
-    /// Set the duration of later auctions, 5 minutes to 30 days (the admin,
-    /// while paused; `InvalidConfig`). Emits `DurationUpdated`.
+    /// Set the duration of the auctions that start after this call, 5
+    /// minutes to 30 days (the admin, while paused; `InvalidConfig`). The
+    /// running auction keeps its end time. Emits `DurationUpdated`.
     #[when_paused]
     fn set_duration(e: &Env, duration: u64) {
         Self::require_current_layout(e);
@@ -667,8 +684,11 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
         emit_duration_updated(e, duration, &admin);
     }
 
-    /// Set the reserve price of later auctions, at least `MIN_RESERVE_PRICE`
-    /// (the admin, while paused; `InvalidBid`). Emits `ReservePriceUpdated`.
+    /// Set the reserve price, at least `MIN_RESERVE_PRICE` (the admin, while
+    /// paused; a lower value fails with `InvalidBid`, the code shared with a
+    /// non-positive bid). It applies from the next first bid, so it also
+    /// binds the running auction while nobody has bid on it. Emits
+    /// `ReservePriceUpdated`.
     #[when_paused]
     fn set_reserve_price(e: &Env, reserve_price: i128) {
         Self::require_current_layout(e);
@@ -687,7 +707,8 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
     }
 
     /// Set the minimum bid increment, 1 to 100 percent (the admin, while
-    /// paused; `InvalidConfig`). Emits `MinBidIncrementUpdated`.
+    /// paused; `InvalidConfig`). It applies from the next bid, the running
+    /// auction's included. Emits `MinBidIncrementUpdated`.
     #[when_paused]
     fn set_min_bid_increment(e: &Env, min_bid_increment_percent: u32) {
         Self::require_current_layout(e);
@@ -704,14 +725,17 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
         emit_min_bid_increment_updated(e, min_bid_increment_percent, &admin);
     }
 
-    /// Set the anti-sniping time buffer, 1 second to 1 day (the admin, while
-    /// paused; `InvalidTimeBuffer`). Emits `TimeBufferUpdated`.
+    /// Set the anti-sniping time buffer, 1 minute to 1 day,
+    /// `MIN_TIME_BUFFER..=MAX_TIME_BUFFER` (the admin, while paused;
+    /// `InvalidTimeBuffer`). It applies from the next bid, the running
+    /// auction's included. Emits
+    /// `TimeBufferUpdated`.
     #[when_paused]
     fn set_time_buffer(e: &Env, time_buffer: u64) {
         Self::require_current_layout(e);
         let admin = common::admin::require_admin(e);
         common::ttl::extend_instance(e);
-        if time_buffer == 0 || time_buffer > MAX_TIME_BUFFER {
+        if !(MIN_TIME_BUFFER..=MAX_TIME_BUFFER).contains(&time_buffer) {
             panic_with_error!(e, AuctionError::InvalidTimeBuffer);
         }
 
@@ -747,8 +771,9 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
 
     /// Set the payment token (the admin, while paused). It must be a
     /// Stellar Asset Contract (`NotStellarAsset`), and it can no longer
-    /// change once anyone has bid (`InvalidConfig`), so bids and refunds
-    /// always use one asset. Emits `PaymentTokenUpdated`.
+    /// change once anyone has ever bid, in any auction (`InvalidConfig`), so
+    /// bids and refunds always use one asset. Before that first bid it
+    /// applies to the running auction too. Emits `PaymentTokenUpdated`.
     #[when_paused]
     fn set_payment_token(e: &Env, payment_token: Address) {
         Self::require_current_layout(e);

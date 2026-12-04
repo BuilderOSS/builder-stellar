@@ -198,6 +198,13 @@ export function PlatformRegistryAdmin({
             platformActions.approveUpgrade(config, admin, from.hash, to.hash)
           )
         }
+        onWithdraw={(from, to) =>
+          run(
+            `Withdraw approval ${label(from)} → ${to.version}`,
+            `Upgrade to ${to.name} ${to.version} no longer approved`,
+            () => platformActions.revokeUpgrade(config, admin, from.hash, to.hash)
+          )
+        }
       />
       <CurrentSheet
         key={`current-${opened}`}
@@ -222,7 +229,7 @@ export function PlatformRegistryAdmin({
         onOpenChange={(open) => (!open && !busy ? setRevoking(null) : undefined)}
         role="alertdialog"
         title={revoking ? `Revoke ${revoking.name} ${revoking.version}?` : 'Revoke'}
-        description="This can't be undone. New tribes can't be deployed from it, tribes can't upgrade to it, and a pending tribe running it can't launch until it upgrades. Tribes already running it keep working."
+        description="This can't be undone. New tribes can't be deployed from it, tribes can't upgrade to it, and a pending tribe running it can't launch until it upgrades. A tribe in a launch drive can't upgrade, so it can't launch and its drive ends in refunds. Tribes already running it keep working."
         initialFocusEl={() => keepRef.current}
         footer={
           <>
@@ -405,7 +412,8 @@ function ApproveSheet({
   busy,
   error,
   disabled,
-  onSubmit
+  onSubmit,
+  onWithdraw
 }: {
   open: boolean;
   initialFrom?: string;
@@ -416,6 +424,8 @@ function ApproveSheet({
   error: string;
   disabled: boolean;
   onSubmit: (from: RegistryImplementation, to: RegistryImplementation) => void;
+  /** Withdraw an approved path (`revoke_upgrade`); approving it again restarts its notice. */
+  onWithdraw: (from: RegistryImplementation, to: RegistryImplementation) => void;
 }) {
   const [fromHash, setFromHash] = useState(initialFrom ?? '');
   const [toHash, setToHash] = useState('');
@@ -454,13 +464,24 @@ function ApproveSheet({
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            loading={busy}
-            disabled={disabled || Boolean(problem) || approved === true}
-            onClick={() => from && to && onSubmit(from, to)}
-          >
-            {to ? `Approve upgrade to ${to.version}` : 'Approve'}
-          </Button>
+          {approved === true ? (
+            <Button
+              variant="danger"
+              loading={busy}
+              disabled={disabled}
+              onClick={() => from && to && onWithdraw(from, to)}
+            >
+              Withdraw approval
+            </Button>
+          ) : (
+            <Button
+              loading={busy}
+              disabled={disabled || Boolean(problem)}
+              onClick={() => from && to && onSubmit(from, to)}
+            >
+              {to ? `Approve upgrade to ${to.version}` : 'Approve'}
+            </Button>
+          )}
         </>
       }
     >
@@ -496,9 +517,21 @@ function ApproveSheet({
               </option>
             ))}
           </Select>
-          {approved ? <FieldHelperText>This path is already approved.</FieldHelperText> : null}
+          {approved ? (
+            <FieldHelperText>
+              This path is already approved. Withdrawing the approval stops tribes from upgrading along it, and
+              approving it again restarts its notice.
+            </FieldHelperText>
+          ) : null}
         </Field>
-        {error ? <Callout variant="error" title="Not approved" description={error} role="alert" /> : null}
+        {error ? (
+          <Callout
+            variant="error"
+            title={approved === true ? 'Approval not withdrawn' : 'Not approved'}
+            description={error}
+            role="alert"
+          />
+        ) : null}
       </div>
     </Sheet>
   );

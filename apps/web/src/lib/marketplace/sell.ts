@@ -1,6 +1,7 @@
 import type { Route } from 'next';
 
 import { daoRoute } from '@/lib/dao-routes';
+import { expiryInputValue } from '@/lib/expiry-time';
 
 import type { MarketplaceAction, MarketplaceListing } from './types';
 
@@ -30,18 +31,36 @@ export const LISTING_END_PRESETS: Array<{ value: ListingEndPreset; label: string
 ];
 export const DEFAULT_LISTING_END: ListingEndPreset = '7d';
 const DAY_SECONDS = 86_400;
+/** The Marketplace's `MAX_LISTING_DURATION`: a listing ends at most 180 days after it is made. */
+export const MAX_LISTING_DAYS = 180;
+export const MAX_LISTING_SECONDS = MAX_LISTING_DAYS * DAY_SECONDS;
 const PRESET_DAYS: Record<Exclude<ListingEndPreset, 'custom'>, number> = { '1d': 1, '7d': 7, '30d': 30 };
 
 /**
  * The listing end in unix seconds: a preset from now, or the custom local date-time
- * (`datetime-local` value). Null when the custom value is empty, invalid or not in the future.
+ * (`datetime-local` value). Null when the custom value is empty, invalid, not in the future, or
+ * more than `MAX_LISTING_DAYS` away (the contract refuses it with `InvalidExpiry`). The bound
+ * keeps a minute in hand, so a listing signed shortly after it was prepared still fits.
  */
 export function listingEndSeconds(preset: ListingEndPreset, custom: string, nowMs = Date.now()): number | null {
   const now = Math.floor(nowMs / 1000);
   if (preset !== 'custom') return now + PRESET_DAYS[preset] * DAY_SECONDS;
   if (!custom) return null;
   const end = Math.floor(new Date(custom).getTime() / 1000);
-  return Number.isSafeInteger(end) && end > now ? end : null;
+  return Number.isSafeInteger(end) && end > now && end <= latestListingEnd(nowMs) ? end : null;
+}
+
+/** The latest custom end the form accepts, in unix seconds: 180 days from now, less a minute. */
+export function latestListingEnd(nowMs = Date.now()): number {
+  return Math.floor(nowMs / 1000) + MAX_LISTING_SECONDS - 60;
+}
+
+/** `datetime-local` bounds for the custom end, in local time: from now to the latest end. */
+export function listingEndInputBounds(nowMs = Date.now()): { min: string; max: string } {
+  return {
+    min: expiryInputValue(String(Math.floor(nowMs / 1000))),
+    max: expiryInputValue(String(latestListingEnd(nowMs)))
+  };
 }
 
 /** The latest time a JavaScript Date can hold, in milliseconds (about the year 275760). */
@@ -49,8 +68,9 @@ const MAX_DATE_MS = 8.64e15;
 
 /**
  * A readable local date and time, for example "Wednesday 26 November 2026 at 14:05". Null for an
- * end a Date cannot hold: the contract takes any future u64 (up to u64::MAX), and such a listing
- * has no end date in practice, so each sentence says so in its own words instead of "Invalid Date".
+ * end a Date cannot hold: new listings end within 180 days, but a listing made before that limit
+ * could take any future u64 (up to u64::MAX) and has no end date in practice, so each sentence
+ * says so in its own words instead of "Invalid Date".
  */
 export function formatListingEnd(seconds: number | string, locale?: string): string | null {
   const ms = Number(seconds) * 1000;

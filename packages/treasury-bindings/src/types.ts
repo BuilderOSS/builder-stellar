@@ -17,7 +17,8 @@ export const TreasuryError = {
    */
   7603 : { message: "InvalidSelfCallArgs" },
   /**
-   * `targets`, `functions` and `args` lengths differ
+   * `targets`, `functions` and `args` lengths differ (`check_actions`; in
+   * `execute` the Governor's `consume` refuses such vectors first)
    */
   7604 : { message: "InvalidProposalLength" },
   /**
@@ -186,7 +187,12 @@ export const CommonError = {
   /**
    * `StorageVersion` missing from storage.
    */
-  7013 : { message: "StorageVersionNotSet" }
+  7013 : { message: "StorageVersionNotSet" },
+  /**
+   * `migrate` called on a stored layout older than the running code can
+   * migrate from (more than one step back for `upgrade::migrate`).
+   */
+  7014 : { message: "MigrationUnsupported" }
 }
 
 /**

@@ -17,6 +17,22 @@ use crate::storage::*;
 #[contract]
 pub struct DaoTreasuryContract;
 
+/// How `execute` handles one action (see `for_each_action`). In memory only.
+enum Step {
+    /// `authorize` on the Treasury: its trees wait for the next action.
+    Authorize,
+    /// An allowlisted call on the Treasury itself.
+    SelfCall(SelfCall),
+    /// A call on another contract, with the trees of a preceding `authorize`.
+    External(Option<Vec<InvokerContractAuthEntry>>),
+}
+
+/// An allowlisted self call, its arguments decoded. In memory only.
+enum SelfCall {
+    Upgrade(BytesN<32>, BytesN<32>),
+    Migrate,
+}
+
 #[contractimpl]
 impl DaoTreasuryContract {
     /// One-shot, Manager-only launch handoff (Setup -> Live).
@@ -148,6 +164,40 @@ impl DaoTreasuryContract {
         count
     }
 
+    /// Read-only check of a proposal's actions against every structural
+    /// rule `execute` applies, without running anything: the order of
+    /// `authorize` actions (none doubled, none followed by a self call, none
+    /// left dangling), each `authorize` tree (as `check_authorization`), the
+    /// self-call allowlist and its argument shapes (`upgrade` takes two
+    /// `BytesN<32>`, `migrate` none), and no action on the Governor's
+    /// `consume`. The lengths of the three vectors must match
+    /// (`InvalidProposalLength`). Panics with the error `execute` would raise
+    /// (`InvalidProposalLength`, `InvalidAuthorization`, `CannotConsume`,
+    /// `UnknownSelfCall`, `InvalidSelfCallArgs`).
+    ///
+    /// The Governor calls it from `propose`, so a proposal the Treasury would
+    /// always refuse is refused before the vote. It does not check what the
+    /// actions would do when run (an approved upgrade, a target's own rules),
+    /// nor the storage-layout gate. Anyone may call it.
+    pub fn check_actions(
+        e: &Env,
+        targets: Vec<Address>,
+        functions: Vec<Symbol>,
+        args: Vec<Vec<Val>>,
+    ) {
+        if targets.len() != functions.len() || targets.len() != args.len() {
+            panic_with_error!(e, TreasuryError::InvalidProposalLength);
+        }
+        Self::for_each_action(
+            e,
+            &Self::governor(e),
+            &targets,
+            &functions,
+            &args,
+            |_, _, _, _, _| {},
+        );
+    }
+
     /// The Governor whose queued proposals `execute` consumes.
     pub fn governor(e: &Env) -> Address {
         common::error::require(
@@ -180,8 +230,13 @@ impl DaoTreasuryContract {
     ///    - target = this contract, any other function: the internal allowlist
     ///      `self_dispatch` (never `invoke_contract`, which would be a
     ///      forbidden re-entry);
-    ///    - any other target: invoked with the Treasury authorizing exactly
-    ///      that call, plus the trees of a preceding `authorize` action.
+    ///    - any other target: invoked by the Treasury (its own call to the
+    ///      target needs no entry, the direct invoker being authorized),
+    ///      with the trees of a preceding `authorize` action authorized for
+    ///      the deeper calls.
+    ///
+    /// `check_actions` applies the same structural rules without running
+    /// anything; both use `for_each_action`.
     ///
     /// No action, and no node of an `authorize` tree, may call the Governor's
     /// `consume` (`CannotConsume`): with the Treasury's authority it would
@@ -219,56 +274,29 @@ impl DaoTreasuryContract {
             &description_hash,
         );
 
-        let this = e.current_contract_address();
-        let authorize = Symbol::new(e, "authorize");
-        let consume = Symbol::new(e, "consume");
-        let mut pending: Option<Vec<InvokerContractAuthEntry>> = None;
-        for i in 0..targets.len() {
-            let (Some(target), Some(function), Some(call_args)) =
-                (targets.get(i), functions.get(i), args.get(i))
-            else {
-                panic_with_error!(e, TreasuryError::InvalidProposalLength);
-            };
-
-            if target == this && function == authorize {
-                if pending.is_some() {
-                    panic_with_error!(e, TreasuryError::InvalidAuthorization);
+        Self::for_each_action(
+            e,
+            &governor,
+            &targets,
+            &functions,
+            &args,
+            |i, target, function, call_args, step| {
+                match step {
+                    Step::Authorize => {}
+                    Step::SelfCall(call) => Self::self_dispatch(e, call),
+                    Step::External(extra) => {
+                        // The Treasury's authorization of its own call to `target`
+                        // is implicit (it is the direct invoker); only the deeper
+                        // invocations of a preceding `authorize` need entries.
+                        if let Some(extra) = extra {
+                            e.authorize_as_current_contract(extra);
+                        }
+                        e.invoke_contract::<Val>(&target, &function, call_args);
+                    }
                 }
-                pending = Some(Self::auth_entries(e, &call_args));
-            } else if target == this {
-                if pending.is_some() {
-                    panic_with_error!(e, TreasuryError::InvalidAuthorization);
-                }
-                Self::self_dispatch(e, &function, &call_args);
-            } else {
-                // `consume` here would run with the Treasury's authority, the
-                // one caller the Governor accepts.
-                if target == governor && function == consume {
-                    panic_with_error!(e, TreasuryError::CannotConsume);
-                }
-                let mut entries = vec![
-                    e,
-                    InvokerContractAuthEntry::Contract(SubContractInvocation {
-                        context: ContractContext {
-                            contract: target.clone(),
-                            fn_name: function.clone(),
-                            args: call_args.clone(),
-                        },
-                        sub_invocations: vec![e],
-                    }),
-                ];
-                if let Some(extra) = pending.take() {
-                    entries.append(&extra);
-                }
-                e.authorize_as_current_contract(entries);
-                e.invoke_contract::<Val>(&target, &function, call_args);
-            }
-            emit_execute(e, &governor, &target, &function, &proposal_id, i);
-        }
-        // An `authorize` action must be followed by the call it applies to.
-        if pending.is_some() {
-            panic_with_error!(e, TreasuryError::InvalidAuthorization);
-        }
+                emit_execute(e, &governor, &target, &function, &proposal_id, i);
+            },
+        );
 
         proposal_id
     }
@@ -330,28 +358,103 @@ impl DaoTreasuryContract {
         common::upgrade::migrate(e, STORAGE_VERSION);
     }
 
-    /// Allowlisted calls a proposal may aim at the Treasury itself. Authorized
-    /// by the proposal (already consumed from the Governor), so no admin auth.
-    /// The `migrate` self-call cannot complete a migration in the proposal
-    /// that upgrades the Treasury: it still runs the old code
-    /// (`NothingToMigrate`). A later proposal made only of it is a recovery
-    /// proposal and runs the installed code's migration, but calling
-    /// `migrate` directly does the same without a vote.
-    fn self_dispatch(e: &Env, function: &Symbol, args: &Vec<Val>) {
+    /// The structural rules of a proposal's actions, applied in order, shared
+    /// by `execute` (which runs each action in `run`) and `check_actions`
+    /// (which runs nothing), so the two cannot disagree:
+    ///
+    /// - every action has a function and arguments (`InvalidProposalLength`);
+    /// - `authorize` on this contract: its trees must decode and stay within
+    ///   `MAX_AUTH_DEPTH` / `MAX_AUTH_NODES` with no `consume` node
+    ///   (`InvalidAuthorization`, `CannotConsume`), and no earlier
+    ///   `authorize` may still be waiting (`InvalidAuthorization`);
+    /// - any other function on this contract: no `authorize` may be waiting
+    ///   (`InvalidAuthorization`), and it must be an allowlisted self call
+    ///   with the right arguments (`UnknownSelfCall`, `InvalidSelfCallArgs`);
+    /// - any other target: not the Governor's `consume` (`CannotConsume`); it
+    ///   takes the trees of a waiting `authorize`;
+    /// - no `authorize` may be left waiting at the end (`InvalidAuthorization`).
+    fn for_each_action<F>(
+        e: &Env,
+        governor: &Address,
+        targets: &Vec<Address>,
+        functions: &Vec<Symbol>,
+        args: &Vec<Vec<Val>>,
+        mut run: F,
+    ) where
+        F: FnMut(u32, Address, Symbol, Vec<Val>, Step),
+    {
+        let this = e.current_contract_address();
+        let authorize = Symbol::new(e, "authorize");
+        let consume = Symbol::new(e, "consume");
+        let mut pending: Option<Vec<InvokerContractAuthEntry>> = None;
+        for i in 0..targets.len() {
+            let (Some(target), Some(function), Some(call_args)) =
+                (targets.get(i), functions.get(i), args.get(i))
+            else {
+                panic_with_error!(e, TreasuryError::InvalidProposalLength);
+            };
+
+            let step = if target == this && function == authorize {
+                if pending.is_some() {
+                    panic_with_error!(e, TreasuryError::InvalidAuthorization);
+                }
+                pending = Some(Self::auth_entries(e, &call_args));
+                Step::Authorize
+            } else if target == this {
+                if pending.is_some() {
+                    panic_with_error!(e, TreasuryError::InvalidAuthorization);
+                }
+                Step::SelfCall(Self::self_call(e, &function, &call_args))
+            } else {
+                // `consume` here would run with the Treasury's authority, the
+                // one caller the Governor accepts.
+                if target == *governor && function == consume {
+                    panic_with_error!(e, TreasuryError::CannotConsume);
+                }
+                Step::External(pending.take())
+            };
+            run(i, target, function, call_args, step);
+        }
+        // An `authorize` action must be followed by the call it applies to.
+        if pending.is_some() {
+            panic_with_error!(e, TreasuryError::InvalidAuthorization);
+        }
+    }
+
+    /// Decodes an action aimed at the Treasury itself against the allowlist:
+    /// `upgrade(from_hash: BytesN<32>, to_hash: BytesN<32>)` or `migrate()`.
+    /// Panics `UnknownSelfCall` for any other function and
+    /// `InvalidSelfCallArgs` for other arguments.
+    fn self_call(e: &Env, function: &Symbol, args: &Vec<Val>) -> SelfCall {
         if *function == Symbol::new(e, "upgrade") {
             if args.len() != 2 {
                 panic_with_error!(e, TreasuryError::InvalidSelfCallArgs);
             }
-            let from = Self::arg::<BytesN<32>>(e, args, 0);
-            let to = Self::arg::<BytesN<32>>(e, args, 1);
-            Self::do_upgrade(e, &from, &to);
+            SelfCall::Upgrade(
+                Self::arg::<BytesN<32>>(e, args, 0),
+                Self::arg::<BytesN<32>>(e, args, 1),
+            )
         } else if *function == Symbol::new(e, "migrate") {
             if !args.is_empty() {
                 panic_with_error!(e, TreasuryError::InvalidSelfCallArgs);
             }
-            Self::do_migrate(e);
+            SelfCall::Migrate
         } else {
             panic_with_error!(e, TreasuryError::UnknownSelfCall);
+        }
+    }
+
+    /// Runs an allowlisted call a proposal aims at the Treasury itself.
+    /// Authorized by the proposal (already consumed from the Governor), so no
+    /// admin auth. The `migrate` self-call cannot complete a migration in the
+    /// proposal that upgrades the Treasury: it still runs the old code
+    /// (`NothingToMigrate`). A later proposal made only of it is a recovery
+    /// proposal and runs the installed code's migration, but calling
+    /// `migrate` directly does the same without a vote.
+    fn self_dispatch(e: &Env, call: SelfCall) {
+        match call {
+            SelfCall::Upgrade(from, to) => Self::do_upgrade(e, &from, &to),
+            SelfCall::Migrate => Self::do_migrate(e),
         }
     }
 

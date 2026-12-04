@@ -32,6 +32,10 @@ An auction with no bids can still be settled. The token goes to the tribe's Trea
 
 A tribe pauses its auctions by proposal, usually to change a setting. A running auction keeps its end time during a pause. Once that time passes, **Settle (no new auction)** closes it: the winner still receives the token and the bid still goes to the Treasury, but no new auction starts until the tribe resumes auctions.
 
+No one can bid while auctions are paused, so a pause that lasts past the end time lets the top bidder win. Resuming auctions doesn't change the end time.
+
+Until someone settles an ended auction, the tribe can also cancel it by proposal while auctions are paused. The winner's bid is refunded and the token goes to the Treasury. This is meant for an auction that can never be settled, for example when the Treasury can no longer receive the payment asset. Settling first, which anyone can do, closes that option.
+
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">

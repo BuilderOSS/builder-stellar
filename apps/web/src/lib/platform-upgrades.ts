@@ -15,7 +15,9 @@ import { getDeploymentConfig } from '@/lib/deployment-config';
  * D39, D42): the Manager (registry and factory). It upgrades only to the hash the
  * registry announces as latest, and only `upgrade_delay()` ledgers after the later
  * of the approval and the announcement, so "running → latest" is every upgrade
- * that can happen and this display sees it for the full notice. Every other
+ * that can happen and this display sees it for the full notice. A withdrawn
+ * approval (`revoke_upgrade`) reads as no approval, so nothing is pending; an
+ * approval made again has a new ledger, so its notice starts over. Every other
  * contract a DAO runs, its ClaimMinter included, upgrades only by its own vote.
  */
 export type PlatformContract = 'manager';

@@ -41,7 +41,7 @@ fn setup_auction_contract(
             300_u64, // duration: 5 minutes (MIN_AUCTION_DURATION)
             10_000_000_i128,
             10_u32,
-            50_u64, // time_buffer: 50 seconds
+            60_u64, // time_buffer: 60 seconds (MIN_TIME_BUFFER)
             payment_token.clone(),
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),
@@ -83,7 +83,7 @@ fn setup_with_payment_token(
             500_u64, // duration: 500 seconds
             10_000_000_i128,
             10_u32,
-            50_u64, // time_buffer: 50 seconds
+            60_u64, // time_buffer: 60 seconds (MIN_TIME_BUFFER)
             payment_token.clone(),
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),
@@ -120,7 +120,7 @@ fn test_constructor_initializes_correctly() {
     assert_eq!(config.duration, 300);
     assert_eq!(config.reserve_price, 10_000_000);
     assert_eq!(config.min_bid_increment_percent, 10);
-    assert_eq!(config.time_buffer, 50);
+    assert_eq!(config.time_buffer, 60);
     assert_eq!(config.payment_token, payment_token);
 }
 
@@ -150,7 +150,7 @@ fn test_constructor_rejects_zero_duration() {
             0_u64, // Invalid
             10_000_000_i128,
             10_u32,
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -171,7 +171,7 @@ fn test_constructor_rejects_duration_above_max() {
             2_592_001_u64, // MAX_AUCTION_DURATION + 1
             10_000_000_i128,
             10_u32,
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -218,9 +218,17 @@ fn try_register_with_time_buffer(e: &Env, time_buffer: u64) -> bool {
 fn test_constructor_validates_time_buffer() {
     let e = Env::default();
     assert!(!try_register_with_time_buffer(&e, 0));
+    assert!(!try_register_with_time_buffer(&e, 1));
+    assert!(!try_register_with_time_buffer(
+        &e,
+        common::MIN_AUCTION_TIME_BUFFER - 1
+    ));
     assert!(!try_register_with_time_buffer(&e, 86_401));
     assert!(!try_register_with_time_buffer(&e, u64::MAX));
-    assert!(try_register_with_time_buffer(&e, 1));
+    assert!(try_register_with_time_buffer(
+        &e,
+        common::MIN_AUCTION_TIME_BUFFER
+    ));
     assert!(try_register_with_time_buffer(&e, 86_400));
 }
 
@@ -241,7 +249,7 @@ fn test_constructor_rejects_zero_min_bid_increment() {
             100_u64,
             10_000_000_i128,
             0_u32, // Invalid
-            10_u64,
+            60_u64,
             Address::generate(&e),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -344,11 +352,17 @@ fn test_set_time_buffer_bounds() {
     let e = Env::default();
     e.mock_all_auths();
     let (auction, _, _, _, _, _) = setup_auction_contract(&e);
-    auction.set_time_buffer(&1);
+    auction.set_time_buffer(&common::MIN_AUCTION_TIME_BUFFER);
+    assert_eq!(auction.get_config().time_buffer, 60);
     auction.set_time_buffer(&86_400);
     assert_eq!(auction.get_config().time_buffer, 86_400);
-    assert!(auction.try_set_time_buffer(&0).is_err());
-    assert!(auction.try_set_time_buffer(&86_401).is_err());
+    for bad in [0, 1, common::MIN_AUCTION_TIME_BUFFER - 1, 86_401] {
+        assert_eq!(
+            auction.try_set_time_buffer(&bad).err().unwrap().unwrap(),
+            AuctionError::InvalidTimeBuffer.into()
+        );
+    }
+    assert_eq!(auction.get_config().time_buffer, 86_400);
 }
 
 #[test]
@@ -402,7 +416,7 @@ fn launch_without_start_is_one_shot_and_hands_admin_to_treasury() {
             300_u64,
             10_000_000_i128,
             10_u32,
-            50_u64,
+            60_u64,
             payment_token.clone(),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -452,7 +466,7 @@ fn test_get_config() {
     assert_eq!(config.duration, 500);
     assert_eq!(config.reserve_price, 10_000_000);
     assert_eq!(config.min_bid_increment_percent, 10);
-    assert_eq!(config.time_buffer, 50);
+    assert_eq!(config.time_buffer, 60);
     assert_eq!(config.payment_token, payment_token);
 }
 
@@ -549,7 +563,7 @@ fn test_constructor_rejects_low_reserve_price() {
             300_u64,  // Must meet MIN_AUCTION_DURATION
             999_i128, // Too low
             10_u32,
-            10_u64,
+            60_u64,
             Some(payment_token),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -576,7 +590,7 @@ fn test_constructor_rejects_high_min_increment() {
             100_u64,
             10_000_000_i128,
             101_u32, // Too high
-            10_u64,
+            60_u64,
             Some(payment_token),
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
@@ -608,16 +622,11 @@ fn test_set_min_increment_rejects_high_value() {
     auction.set_min_bid_increment(&101);
 }
 
-// Note: Testing extension_count, overflow, DoS, and auth scenarios require
-// mock implementations of token contracts and more complex test infrastructure.
-// These are thoroughly tested in e2e tests where full contract interactions exist.
-//
-// The e2e tests verify:
-// - extension_count is properly tracked and incremented
-// - Maximum extensions limit prevents DoS
-// - Payment currency is locked on first bid
-// - Overflow protection in bid increment calculations
-// - Authorization checks for owner-only functions
+// Bidding, extension and pause flows run against a mock NFT and a real SAC in
+// the `refunds` module below (for example `late_bids_keep_extending_past_ten`
+// and the `unpause_*` tests). The e2e tests cover the same flows with the
+// real Token and Treasury, plus payment-currency locking and the
+// owner-only authorization checks.
 
 mod upgrade_via_common {
     use super::*;
@@ -639,7 +648,7 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac(&e),
                 mgr.address.clone(),
                 from.clone(),
@@ -676,7 +685,7 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac(&e),
                 mgr.address.clone(),
                 from.clone(),
@@ -707,7 +716,7 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac(&e),
                 mgr.address.clone(),
                 from.clone(),
@@ -748,7 +757,7 @@ mod upgrade_via_common {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac(&e),
                 mgr.address.clone(),
                 from.clone(),
@@ -943,7 +952,7 @@ mod refunds {
                 300_u64,
                 10_000_000_i128,
                 10_u32,
-                50_u64,
+                60_u64,
                 sac_addr.clone(),
                 Address::generate(&e),
                 BytesN::from_array(&e, &[0u8; 32]),
@@ -1145,6 +1154,33 @@ mod refunds {
         c.auction.cancel_auction();
         assert!(c.auction.get_auction().settled);
         assert_eq!(nft_holder(&c, id), Some(c.treasury.clone()));
+    }
+
+    /// Ended × no bids × cancel: the unsold token goes to the Treasury, the
+    /// auction is settled, and no payment moves (there is no one to refund).
+    #[test]
+    fn cancel_an_ended_auction_with_no_bids() {
+        let c = setup();
+        let state = c.auction.get_auction();
+        assert!(state.highest_bidder.is_none());
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        let treasury_before = c.token.balance(&c.treasury);
+        c.pause();
+        c.auction.cancel_auction();
+        let after = c.auction.get_auction();
+        assert!(after.settled);
+        assert!(after.highest_bidder.is_none());
+        assert_eq!(
+            nft_holder(&c, state.token_id as u32),
+            Some(c.treasury.clone())
+        );
+        assert_eq!(c.token.balance(&c.auction.address), 0);
+        assert_eq!(c.token.balance(&c.treasury), treasury_before);
+        c.assert_invariant();
+        assert_eq!(
+            c.auction.try_cancel_auction().err().unwrap().unwrap(),
+            AuctionError::AuctionSettled.into()
+        );
     }
 
     #[test]
@@ -1506,6 +1542,118 @@ mod refunds {
         assert_eq!(c.auction.get_auction().token_id, 2);
     }
 
+    /// The smallest bid `bid` accepts after `last` (10% increment).
+    fn next_min(last: i128) -> i128 {
+        last + last * 10 / 100
+    }
+
+    /// MED-5: there is no extension cap. Every bid with less than the time
+    /// buffer left moves the end to `now + time_buffer`, well past ten, and
+    /// `extension_count` keeps counting.
+    #[test]
+    fn late_bids_keep_extending_past_ten() {
+        let mut c = setup();
+        let a = c.funded(1_000_000_000_000);
+        let b = c.funded(1_000_000_000_000);
+        let buffer = c.auction.get_config().time_buffer;
+        let original_end = c.auction.get_auction().end_time;
+        let mut amount = 10_000_000;
+        for i in 0..15u32 {
+            let end = c.auction.get_auction().end_time;
+            let now = end - buffer / 2;
+            c.e.ledger().with_mut(|l| l.timestamp = now);
+            c.bid(if i % 2 == 0 { &a } else { &b }, amount);
+            let state = c.auction.get_auction();
+            assert_eq!(state.end_time, now + buffer, "bid {i} extends the end");
+            assert_eq!(state.extension_count, i + 1);
+            amount = next_min(amount);
+        }
+        // Each late bid, half a buffer before the end, pushed it half a
+        // buffer further: fifteen times, well past the old cap of ten.
+        assert_eq!(
+            c.auction.get_auction().end_time,
+            original_end + 15 * (buffer - buffer / 2)
+        );
+        // The leader cannot settle while the last bid can still be answered.
+        assert_eq!(
+            c.auction
+                .try_settle_and_create_new()
+                .err()
+                .unwrap()
+                .unwrap(),
+            AuctionError::AuctionActive.into()
+        );
+        c.assert_invariant();
+    }
+
+    /// A bid with at least the buffer left leaves the end alone.
+    #[test]
+    fn an_early_bid_does_not_extend() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        let state = c.auction.get_auction();
+        let buffer = c.auction.get_config().time_buffer;
+        c.e.ledger()
+            .with_mut(|l| l.timestamp = state.end_time - buffer);
+        c.bid(&a, 10_000_000);
+        let after = c.auction.get_auction();
+        assert_eq!(after.end_time, state.end_time);
+        assert_eq!(after.extension_count, 0);
+    }
+
+    /// A pause closes bidding but not the clock: `unpause` keeps the end, so
+    /// an auction whose end passed during the pause settles to its leader.
+    #[test]
+    fn unpause_keeps_the_end_so_a_pause_spanning_it_hands_the_lot_to_the_leader() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let before = c.auction.get_auction();
+        c.pause();
+        c.e.ledger()
+            .with_mut(|l| l.timestamp = before.end_time + 1_000);
+        let admin = c.auction.admin();
+        c.auction.unpause(&admin);
+        assert_eq!(c.auction.get_auction().end_time, before.end_time);
+        c.auction.settle_and_create_new();
+        assert_eq!(nft_holder(&c, before.token_id as u32), Some(a.clone()));
+    }
+
+    /// AUC-05: after the end and before anyone settles, the admin (by
+    /// proposal, while paused) can still cancel and refund the winner. It is
+    /// the exit when settlement can never succeed. Settling first closes it.
+    #[test]
+    fn cancel_after_the_end_refunds_the_winner_until_someone_settles() {
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let state = c.auction.get_auction();
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        c.pause();
+        c.auction.cancel_auction();
+        assert!(c.auction.get_auction().settled);
+        assert_eq!(c.token.balance(&a), 100_000_000);
+        assert_eq!(
+            nft_holder(&c, state.token_id as u32),
+            Some(c.treasury.clone())
+        );
+        c.assert_invariant();
+
+        // Once settled, the winner keeps the token: cancel is refused.
+        let mut c = setup();
+        let a = c.funded(100_000_000);
+        c.bid(&a, 10_000_000);
+        let state = c.auction.get_auction();
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        c.pause();
+        c.auction.settle_auction();
+        assert_eq!(
+            c.auction.try_cancel_auction().err().unwrap().unwrap(),
+            AuctionError::AuctionSettled.into()
+        );
+        assert_eq!(nft_holder(&c, state.token_id as u32), Some(a.clone()));
+    }
+
     #[test]
     fn migrate_needs_admin_and_a_newer_layout() {
         let c = setup();
@@ -1807,7 +1955,7 @@ fn register_with_payment_token(e: &Env, payment_token: Address) {
             300_u64,
             10_000_000_i128,
             10_u32,
-            50_u64,
+            60_u64,
             payment_token,
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),

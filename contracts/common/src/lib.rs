@@ -1,5 +1,6 @@
 //! Shared helpers for the DAO module contracts (token, governor, treasury,
-//! auction, marketplace, metadata).
+//! auction, marketplace, metadata, the ClaimMinter, the NQG vote adapter) and
+//! the Manager.
 //!
 //! Library only: this crate exports no `#[contract]`.
 //!
@@ -28,6 +29,27 @@ pub mod ttl;
 pub mod upgrade;
 
 pub use error::CommonError;
+
+/// Whether `bytes` may be copied verbatim into on-chain token JSON or shown
+/// as a name in a wallet: valid UTF-8 with no `"` or `\`, no control
+/// character (C0, DEL or C1), and no bidirectional override or isolate
+/// (U+202A to U+202E, U+2066 to U+2069), which could make a trait or a
+/// collection name display as something else.
+pub fn is_safe_text(bytes: &[u8]) -> bool {
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return false;
+    };
+    !text.chars().any(|c| {
+        matches!(
+            c,
+            '"' | '\\'
+                | '\u{0}'..='\u{1f}'
+                | '\u{7f}'..='\u{9f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
+    })
+}
 
 /// Every storage key this protocol owns is wrapped as `("builder", key)`:
 /// `[Symbol("builder"), [Symbol(variant), args...]]`. A `#[contracttype]`
@@ -63,16 +85,35 @@ pub const MIN_AUCTION_DURATION: u64 = 300;
 /// Upper bound for the auction `duration` (30 days, seconds). There is no
 /// reserve-price cap by design (see docs/SECURITY_MODEL.md).
 pub const MAX_AUCTION_DURATION: u64 = 2_592_000;
+/// Lower bound for the auction anti-snipe `time_buffer` (one minute,
+/// seconds). A bid extends the auction only while less than the buffer
+/// remains, so a buffer of a few seconds (shorter than a ledger) would end
+/// auctions before anyone could answer a last bid.
+pub const MIN_AUCTION_TIME_BUFFER: u64 = 60;
 /// Upper bound for the auction anti-snipe `time_buffer` (one day, seconds).
-/// The lower bound is 1.
 pub const MAX_AUCTION_TIME_BUFFER: u64 = 86_400;
 /// Minimum auction reserve price, in the payment asset's smallest unit.
 pub const MIN_RESERVE_PRICE: i128 = 1_000;
 
 /// Basis-point denominator (10,000 = 100%).
 pub const BPS_DENOMINATOR: u32 = 10_000;
+/// Upper bound for the Governor's `quorum_bps` (50%). Only For and Abstain
+/// votes count toward quorum, so a quorum near 100% lets members who never
+/// vote (a lost key is enough) block every proposal, including the one that
+/// would lower it, with no way out.
+pub const MAX_QUORUM_BPS: u32 = 5_000;
 /// Upper bound for the marketplace secondary-sale fee (25%).
 pub const MAX_FEE_BPS: u32 = 2_500;
+
+/// Shortest time members have after a failed drive's deadline to take their
+/// refunds before a recovery upgrade can replace the ClaimMinter's code (7
+/// days, in seconds). The Manager's `recover_claims` and the ClaimMinter's
+/// `recovery_upgrade` both enforce it (each re-exports it as
+/// `MIN_RECOVERY_REFUND_WINDOW`), so neither relies on the other's code. A
+/// lowered upgrade notice takes effect only after the old one, but before
+/// the deadline members cannot act on that warning, so the refund time has
+/// its own floor.
+pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
 
 /// Maximum length of a configurable string (names, URIs, descriptions).
 pub const MAX_STRING_LENGTH: u32 = 256;
@@ -96,9 +137,14 @@ pub const MAX_PROPOSAL_COMMENT_LENGTH: u32 = 8_192;
 /// NQG scores are fixed point with 18 decimals (`DECIMALS` in SCF's
 /// governance contract); an NQG adapter's `decimals` is at most this.
 pub const NQG_DECIMALS: u32 = 18;
-/// The longest NQG adapter `activation_delay` (30 days, seconds): long
-/// enough for a proposal to abandon a bad epoch, short enough that rounds
-/// still land.
+/// The shortest NQG adapter `activation_delay` (one day, seconds): members
+/// get at least a day to read a staged epoch before it can take effect. At
+/// `create_dao` the Manager also requires the delay to cover the Governor's
+/// whole cycle (voting delay, voting period and queue delay) plus this day,
+/// so a proposal to abandon a bad epoch can pass in time.
+pub const MIN_NQG_ACTIVATION_DELAY: u64 = 86_400;
+/// The longest NQG adapter `activation_delay` (30 days, seconds): short
+/// enough that rounds still land.
 pub const MAX_NQG_ACTIVATION_DELAY: u64 = 2_592_000;
 /// Maximum length in bytes of a bid or listing comment. Bids also emit token
 /// transfer and refund events in the same transaction, so this stays small.

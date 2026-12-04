@@ -631,13 +631,16 @@ fn release_0_6_0_upgrades_dev_in_place() {
         &e.register(NqgSourceMock, (Address::generate(&e), 1u32)),
     );
     let nqg_founder = Address::generate(&e);
+    // The shortest delay the Manager accepts: the Governor's cycle (300
+    // seconds each for voting delay, voting period and queue delay) plus a day.
+    let nqg_delay = 3 * 300 + common::MIN_NQG_ACTIVATION_DELAY;
     let mut params = slug_params_with(&e, &nqg_founder, 1, "dev-nqg", Vec::new(&e));
     params.initial_config.token_settings.transfers_locked = true;
     params.initial_config.governance.vote_source =
         manager::VoteSource::Nqg(manager::NqgVoteConfig {
             source: nqg.address.clone(),
             decimals: 9,
-            activation_delay: 300,
+            activation_delay: nqg_delay,
         });
     params.initial_config.governance.proposal_threshold = 1_000_000_000; // a score of 1.0
     let adapter_id = manager.predict_vote_adapter(&nqg_founder, &1);
@@ -657,7 +660,7 @@ fn release_0_6_0_upgrades_dev_in_place() {
     nqg.set_voting_powers(&powers);
     let epoch = adapter.open_epoch(&false);
     while adapter.stage(&epoch, &40) > 0 {}
-    e.ledger().set_timestamp(e.ledger().timestamp() + 300);
+    e.ledger().set_timestamp(e.ledger().timestamp() + nqg_delay);
     adapter.activate(&epoch);
     manager.launch_dao(
         &nqg_dao.token,

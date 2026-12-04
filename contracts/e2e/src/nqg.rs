@@ -15,7 +15,10 @@ use soroban_sdk::{Map, I256};
 const ONE: i128 = 1_000_000_000_000_000_000;
 /// 10^9: a score of 1.0 in adapter units.
 const VOTE: u128 = 1_000_000_000;
-const DELAY: u64 = 300;
+/// The shortest delay the Manager accepts for these tribes: the Governor's
+/// whole cycle (voting delay, voting period and queue delay, 300 seconds
+/// each in `slug_params_with`) plus one day.
+const DELAY: u64 = 3 * 300 + common::MIN_NQG_ACTIVATION_DELAY;
 
 fn scores(e: &Env, entries: &[(&Address, i128)]) -> Map<Address, I256> {
     let mut map = Map::new(e);
@@ -136,7 +139,7 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     manager.launch_dao(&dao.token, &no_modules());
 
     e.ledger().set_sequence_number(200);
-    e.ledger().set_timestamp(2_000);
+    let start = e.ledger().timestamp();
     let governor = DaoGovernorContractClient::new(&e, &dao.governor);
     let treasury = DaoTreasuryContractClient::new(&e, &dao.treasury);
     assert_eq!(governor.vote_source(), adapter.address);
@@ -148,6 +151,9 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     nqg.set_voting_powers(&scores(&e, &[(&alice, 6 * ONE), (&bob, 100 * ONE)]));
     let epoch2 = adapter.open_epoch(&false);
     adapter.stage(&epoch2, &40);
+    // The proposal is created near the end of the activation delay.
+    let proposed_at = start + DELAY - 300;
+    e.ledger().set_timestamp(proposed_at);
 
     let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
     let targets = vec![&e, target.address.clone()];
@@ -167,7 +173,7 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     assert_eq!(governor.proposal(&proposal_id).quorum, VOTE); // ceil(10 votes × 10%)
 
     e.ledger().set_sequence_number(201);
-    e.ledger().set_timestamp(2_301);
+    e.ledger().set_timestamp(proposed_at + 301);
     adapter.activate(&epoch2);
     e.ledger().set_sequence_number(202);
     assert_eq!(adapter.get_votes(&bob), 100 * VOTE);
@@ -182,13 +188,13 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     governor.cast_vote(&proposal_id, &0, &String::from_str(&e, "no"), &bob);
 
     // Counted on epoch 1: 6 for, 4 against.
-    e.ledger().set_timestamp(2_601);
+    e.ledger().set_timestamp(proposed_at + 601);
     assert_eq!(
         governor.proposal_state(&proposal_id),
         ProposalState::Succeeded
     );
     governor.queue(&targets, &functions, &args, &desc_hash, &0, &alice);
-    e.ledger().set_timestamp(2_901);
+    e.ledger().set_timestamp(proposed_at + 901);
     e.set_auths(&[]);
     treasury.execute(&targets, &functions, &args, &desc_hash);
     assert_eq!(target.get_value(), 42);
@@ -226,7 +232,7 @@ fn unlocking_the_token_stops_nqg_syncs() {
                 &predicted.token,
                 &predicted.treasury,
                 9u32,
-                0u64,
+                DELAY,
                 String::from_str(&e, "NQG"),
             ),
         ),
@@ -250,6 +256,7 @@ fn unlocking_the_token_stops_nqg_syncs() {
     );
     token.set_transfers_locked(&true);
     adapter.stage(&id, &40);
+    e.ledger().set_timestamp(e.ledger().timestamp() + DELAY);
     adapter.activate(&id);
     token.set_transfers_locked(&false);
     assert_eq!(
@@ -284,7 +291,7 @@ fn revoking_nqg_votes_blocks_a_pending_nqg_tribe() {
     );
     let deployer = Address::generate(&e);
     let mut params = slug_params_with(&e, &deployer, 1, "nqg-revoked", Vec::new(&e));
-    params.initial_config.governance.vote_source = nqg_choice(&nqg.address, 0);
+    params.initial_config.governance.vote_source = nqg_choice(&nqg.address, DELAY);
     params.initial_config.token_settings.transfers_locked = true;
     let dao = manager.create_dao(&params);
     let adapter = NqgVotesClient::new(&e, &manager.predict_vote_adapter(&deployer, &1));
@@ -338,7 +345,7 @@ fn launch_refuses_nqg_code_with_another_admin() {
                 predicted.token.clone(),
                 outsider_admin,
                 9u32,
-                0u64,
+                DELAY,
                 String::from_str(&e, "hand-deployed"),
             ),
         );

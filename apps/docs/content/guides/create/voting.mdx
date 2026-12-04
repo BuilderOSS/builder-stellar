@@ -15,7 +15,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
    If you choose NQG, fill in two more fields:
    - **NQG contract**: the address (starting with C) of the NQG governance contract that publishes scores. Under the field, the app shows the contract's current round and how many accounts have a score, or says that this round's scores aren't published yet.
-   - **Wait before new scores count**: how long a new round of scores waits after it is copied into your tribe before it counts, so members can check it first. It starts at 1 day and can be up to 30 days.
+   - **Wait before new scores count**: how long a new round of scores waits after it is copied into your tribe before it counts, so members can check it first and vote to drop it. It must be at least the wait before voting opens, the voting period, and the safety delay together, plus 1 day, and at most 30 days.
 
    <Callout title="The NQG contract's administrator decides every score" description="Whoever runs the NQG contract sets each member's score, so members trust them with their voting power. Only members get voting power: an account with a score but no membership has none. Your tribe can switch to another NQG contract, or change the wait, by a vote." />
 
@@ -29,7 +29,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 3. Open **Advanced settings** to see or change each rule. If you change one, the pace shows as **Custom**.
    - **Wait before voting opens**, **How long voting stays open**, and **Safety delay before a passed vote runs**: each from 5 minutes to 30 days.
-   - **Quorum: share of votes that must take part**: from 0.01% to 100%. For and Abstain votes count toward it.
+   - **Quorum: share of votes that must take part**: from 0.01% to 50%. For and Abstain votes count toward it. A higher quorum would let members who never vote block every proposal.
    - **Votes needed to propose**: a number of tokens, not a percentage, or whole votes from NQG scores with NQG. It must be at least 1.
    - **Vote source**: shown only when the platform has approved other vote sources. It lists "The tribe's token (token-weighted)" and each approved source.
 

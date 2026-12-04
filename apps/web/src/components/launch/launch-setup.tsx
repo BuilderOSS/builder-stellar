@@ -197,7 +197,11 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
                 ) : null
               }
             >
-              {step.id === 'votes' && step.status === 'todo' && nqg && readiness.data?.voteSource ? (
+              {/* Done but not yet launched: offers "Copy scores again" for members who joined since. */}
+              {step.id === 'votes' &&
+              (step.status === 'todo' || step.status === 'done') &&
+              nqg &&
+              readiness.data?.voteSource ? (
                 <NqgScoresAction
                   config={config}
                   token={daoId}

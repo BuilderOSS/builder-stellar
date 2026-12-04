@@ -64,7 +64,7 @@ describe('contract error mapping', () => {
     // Queue raises 5006 for an already-queued proposal too.
     expect(getContractErrorMessage('governor', 5006)).toContain('already queued');
     expect(getContractErrorMessage('governor', 5009)).toBe(
-      'Only the person who made a proposal can cancel it, and only before voting closes.'
+      'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.'
     );
   });
 

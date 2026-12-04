@@ -374,7 +374,8 @@ export function HolderControls({
             />
             {kind === 'delegate' ? (
               <FieldHelperText>
-                Applies to every token you hold here, not just this one. You keep the tokens; only votes move.
+                Applies to every token you hold here, not just this one. You keep the tokens; only votes move. You can’t
+                delegate to the tribe Treasury or to a tribe contract that holds memberships without votes.
                 {membersOnly
                   ? ' This tribe only lets you delegate to members: someone who holds a token that isn’t listed for sale.'
                   : ''}

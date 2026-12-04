@@ -14,7 +14,7 @@ use crate::{
     },
     storage::{
         add_pending_refund, get_auction, get_config, set_auction, AuctionConfig, AuctionState,
-        MAX_AUCTION_EXTENSIONS, PERCENT_DENOMINATOR,
+        PERCENT_DENOMINATOR,
     },
 };
 
@@ -156,12 +156,13 @@ pub(crate) fn process_bid(
     auction.highest_bid = amount;
     auction.highest_bidder = Some(bidder.clone());
 
-    // After the extension cap, accept bids through the original end time but
-    // do not extend again. Rejecting these valid bids would be unfair.
+    // Anti-sniping: a bid with less than the buffer left always moves the
+    // end to `now + time_buffer`, with no cap, so the last bid can always be
+    // answered. Each extension needs a higher bid, which bounds how long an
+    // auction can run by how long people keep outbidding each other.
     let now = e.ledger().timestamp();
     let remaining = auction.end_time.saturating_sub(now);
-    let extended =
-        remaining < config.time_buffer && auction.extension_count < MAX_AUCTION_EXTENSIONS;
+    let extended = remaining < config.time_buffer;
 
     if extended {
         // SECURITY: Use checked arithmetic for time extension
@@ -169,7 +170,8 @@ pub(crate) fn process_bid(
             .checked_add(config.time_buffer)
             .unwrap_or_else(|| panic_with_error!(e, AuctionError::ArithmeticOverflow));
 
-        auction.extension_count += 1;
+        // Informational count only; it never limits extensions.
+        auction.extension_count = auction.extension_count.saturating_add(1);
     }
 
     // Save state
@@ -216,7 +218,9 @@ pub(crate) fn settle_auction_internal(e: &Env) {
 
     // Never settle a running auction, on either path: a pause (needed for any
     // config change) must not let the current leader end the auction early.
-    // `cancel_auction` is the emergency exit for a running auction.
+    // `cancel_auction` (the admin, while paused) is the exit for a running
+    // auction, and for an ended one that cannot settle (for example, a frozen
+    // Treasury trustline), until someone settles it.
     if e.ledger().timestamp() < auction.end_time {
         panic_with_error!(e, AuctionError::AuctionActive);
     }
@@ -255,34 +259,33 @@ pub(crate) fn settle_auction_internal(e: &Env) {
             &(auction.token_id as u32),
         );
 
-        // Transfer proceeds to treasury
-        if auction.highest_bid > 0 {
-            // SECURITY: Only SAC tokens supported for payments
-            let payment_transfer_args = soroban_sdk::vec![
-                e,
-                e.current_contract_address().to_val(),
-                config.treasury.to_val(),
-                auction.highest_bid.into_val(e)
-            ];
+        // Transfer proceeds to treasury. A leader always bid a positive
+        // amount (`validate_bid_amount`), so there is always a payment.
+        // SECURITY: Only SAC tokens supported for payments
+        let payment_transfer_args = soroban_sdk::vec![
+            e,
+            e.current_contract_address().to_val(),
+            config.treasury.to_val(),
+            auction.highest_bid.into_val(e)
+        ];
 
-            e.authorize_as_current_contract(soroban_sdk::vec![
-                e,
-                InvokerContractAuthEntry::Contract(SubContractInvocation {
-                    context: ContractContext {
-                        contract: config.payment_token.clone(),
-                        fn_name: transfer_symbol.clone(),
-                        args: payment_transfer_args.clone(),
-                    },
-                    sub_invocations: soroban_sdk::vec![e],
-                }),
-            ]);
+        e.authorize_as_current_contract(soroban_sdk::vec![
+            e,
+            InvokerContractAuthEntry::Contract(SubContractInvocation {
+                context: ContractContext {
+                    contract: config.payment_token.clone(),
+                    fn_name: transfer_symbol.clone(),
+                    args: payment_transfer_args.clone(),
+                },
+                sub_invocations: soroban_sdk::vec![e],
+            }),
+        ]);
 
-            TokenClient::new(e, &config.payment_token).transfer(
-                &e.current_contract_address(),
-                &config.treasury,
-                &auction.highest_bid,
-            );
-        }
+        TokenClient::new(e, &config.payment_token).transfer(
+            &e.current_contract_address(),
+            &config.treasury,
+            &auction.highest_bid,
+        );
 
         emit_auction_settled(
             e,
@@ -326,6 +329,7 @@ pub(crate) fn settle_auction_internal(e: &Env) {
 
 /// Return `amount` to `bidder`: pushed at once, or credited to
 /// `PendingRefund` when the push fails (`BidRefunded` or `RefundDeferred`).
+/// Only called for a leader's bid, which is always positive.
 pub(crate) fn refund_bid(
     e: &Env,
     token_id: u128,
@@ -333,10 +337,6 @@ pub(crate) fn refund_bid(
     amount: i128,
     payment_token: &Address,
 ) {
-    if amount == 0 {
-        return;
-    }
-
     // SECURITY: Only SAC tokens supported for payments
     let transfer_symbol = Symbol::new(e, "transfer");
     let refund_args = soroban_sdk::vec![

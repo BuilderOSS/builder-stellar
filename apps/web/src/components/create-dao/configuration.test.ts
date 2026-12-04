@@ -153,12 +153,12 @@ describe('one current creation configuration', () => {
     const config = valid();
     const nqg = StrKey.encodeContract(Buffer.alloc(32, 2));
     config.tokenSettings = { ...config.tokenSettings, transfersLocked: true };
-    config.governance = { ...config.governance, nqgEnabled: true, nqgSource: nqg, nqgActivationDelay: 3600 };
+    config.governance = { ...config.governance, nqgEnabled: true, nqgSource: nqg, nqgActivationDelay: 435_600 };
     config.governance.proposalThreshold = 2;
     const { governance } = formDataToCreationParams(config, wallet, 1n).initial_config;
     expect(governance.vote_source).toEqual({
       tag: 'Nqg',
-      values: [{ source: nqg, decimals: 9, activation_delay: 3600n }]
+      values: [{ source: nqg, decimals: 9, activation_delay: 435_600n }]
     });
     expect(governance.proposal_threshold).toBe(2_000_000_000n);
     // Switched off, the address is kept for the draft but not used.

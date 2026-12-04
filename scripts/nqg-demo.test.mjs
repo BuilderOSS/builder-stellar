@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  NQG_ONE, NQG_PHASES, ROUND_2_OVERRIDES, SCALE, USER_ROLES, demoDaoConfig, expectedPower, neuronResults, roleNames
+  ACTIVATION_DELAY_S, DEMO_GOVERNANCE, NQG_ONE, NQG_PHASES, PROPOSE_LEAD_S, PROPOSED_DELAY_S, ROUND_2_OVERRIDES, SCALE, USER_ROLES,
+  demoDaoConfig, expectedPower, neuronResults, roleNames
 } from './nqg-demo.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,7 +54,9 @@ test('the demo DAO config is locked, module-free, chooses NQG, and validates', (
     nonce: 7, owner: ADDRESSES.DAO_OWNER, founders: [ADDRESSES.DAO_OWNER, ADDRESSES.MEMBER_A], nqgSource, runId: 'r'
   });
   assert.deepEqual(config.tokenSettings, { transfersLocked: true, membersOnlyDelegation: true, daoRecovery: false });
-  assert.deepEqual(config.governance.nqg, { source: nqgSource, decimals: 9, activationDelay: 120 });
+  // The Manager's floor: voting delay + voting period + queue delay + one day.
+  assert.deepEqual(config.governance.nqg, { source: nqgSource, decimals: 9, activationDelay: 300 + 300 + 300 + 86_400 });
+  assert.equal(ACTIVATION_DELAY_S, config.governance.votingDelay + config.governance.votingPeriod + config.governance.queueDelay + 86_400);
   assert.equal(config.governance.voteSource, undefined);
   assert.equal(config.governance.proposalThreshold, 1_000_000_000);
   assert.equal(config.claims, undefined);
@@ -63,6 +66,15 @@ test('the demo DAO config is locked, module-free, chooses NQG, and validates', (
   writeFileSync(path, JSON.stringify(config));
   const r = spawnSync('node', [join(root, 'scripts/deploy-dao.mjs'), '--validate-only', path], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr || r.stdout);
+});
+
+test('the demo timings are ones the contracts accept', () => {
+  // The adapter's set_activation_delay takes 86_400..=2_592_000; the proposal must change the value.
+  assert.ok(PROPOSED_DELAY_S >= 86_400 && PROPOSED_DELAY_S <= 2_592_000);
+  assert.notEqual(PROPOSED_DELAY_S, ACTIVATION_DELAY_S);
+  assert.ok(ACTIVATION_DELAY_S <= 2_592_000);
+  // Proposing PROPOSE_LEAD_S before epoch 2 counts leaves its activation inside the voting delay.
+  assert.ok(PROPOSE_LEAD_S > 0 && PROPOSE_LEAD_S < DEMO_GOVERNANCE.votingDelay);
 });
 
 test('refuses a network other than testnet', () => {
@@ -81,7 +93,12 @@ test('deploy-dao refuses an NQG config that is unlocked, combined, or out of bou
     [{ ...base, tokenSettings: { ...base.tokenSettings, transfersLocked: false } }, /transfersLocked/],
     [{ ...base, governance: { ...base.governance, voteSource: nqgSource } }, /exclusive/],
     [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, decimals: 19 } } }, /decimals/],
-    [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, activationDelay: 2_592_001 } } }, /activationDelay/]
+    [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, activationDelay: 2_592_001 } } }, /activationDelay/],
+    // Below the Manager's floor: the Governor's cycle plus one day.
+    [{ ...base, governance: { ...base.governance, nqg: { ...base.governance.nqg, activationDelay: ACTIVATION_DELAY_S - 1 } } }, /activationDelay must be 87300\.\.=2592000/],
+    // A cycle over 29 days leaves no wait the Manager accepts.
+    [{ ...base, governance: { ...base.governance, votingDelay: 2_592_000, nqg: { ...base.governance.nqg, activationDelay: 2_592_000 } } }, /at most|<= 2505600/],
+    [{ ...base, governance: { ...base.governance, quorumBps: 5001 } }, /quorumBps/]
   ];
   for (const [config, message] of cases) {
     const path = join(dir, 'bad.json');
