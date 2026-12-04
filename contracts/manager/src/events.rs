@@ -252,6 +252,25 @@ pub fn emit_implementation_revoked(env: &Env, wasm_hash: &BytesN<32>, revoked_le
     .publish(env);
 }
 
+/// `create_dao` deployed an NQG adapter as the DAO's vote source.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NqgVotesDeployed {
+    #[topic]
+    pub token_address: Address,
+    pub adapter: Address,
+    /// The NQG governance contract the adapter copies scores from.
+    pub source: Address,
+    pub wasm_hash: BytesN<32>,
+}
+
+/// `set_current_nqg_votes`: new NQG DAOs get adapters from `wasm_hash`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CurrentNqgVotesUpdated {
+    pub wasm_hash: BytesN<32>,
+}
+
 /// Publishes `VoteSourceApproved` from `approve_vote_source`, when the admin
 /// approves a vote source or withdraws its approval.
 pub fn emit_vote_source_approved(env: &Env, source: &Address, approved: bool, name: &String) {
@@ -471,6 +490,29 @@ pub fn emit_admin_changed(env: &Env, old_admin: &Address, new_admin: &Address) {
     AdminChanged {
         old_admin: old_admin.clone(),
         new_admin: new_admin.clone(),
+    }
+    .publish(env);
+}
+
+pub fn emit_nqg_votes_deployed(
+    env: &Env,
+    token_address: &Address,
+    adapter: &Address,
+    source: &Address,
+    wasm_hash: &BytesN<32>,
+) {
+    NqgVotesDeployed {
+        token_address: token_address.clone(),
+        adapter: adapter.clone(),
+        source: source.clone(),
+        wasm_hash: wasm_hash.clone(),
+    }
+    .publish(env);
+}
+
+pub fn emit_current_nqg_votes_updated(env: &Env, wasm_hash: &BytesN<32>) {
+    CurrentNqgVotesUpdated {
+        wasm_hash: wasm_hash.clone(),
     }
     .publish(env);
 }

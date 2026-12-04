@@ -6,7 +6,7 @@
  *
  * Usage:
  *   node scripts/nqg-demo.mjs <phase|all> [--state .e2e/nqg-demo-state.json] [--keep-going] [--redo]
- *   phases: preflight(0) build-nqg(1) deploy-manager(2) deploy-nqg(3) deploy-adapter(4) create-dao(5) sync(6)
+ *   phases: preflight(0) build-nqg(1) deploy-manager(2) deploy-nqg(3) enable-nqg(4) create-dao(5) sync(6)
  *           launch(7) governance(8) report(9)
  *
  *   preflight       sends nothing: CLI, keys, balances, built WASMs, the generated DAO config.
@@ -17,9 +17,11 @@
  *   deploy-nqg      deploys SCF's governance contract at round 1, adds SCF's example layers (Neuron1 + Neuron2
  *                   summed, Neuron3 as a product), uploads examples/data/neurons_output.json with its users mapped
  *                   to the demo accounts, and runs calculate_voting_powers.
- *   deploy-adapter  deploys `nqg-votes` for the tribe's predicted Token and Treasury and approves it on the Manager.
- *   create-dao      create_dao (locked, members-only Token; the adapter as vote source) and admin_checklist (one
- *                   token each to four members; the fifth scored account is never a member).
+ *   enable-nqg      uploads the `nqg-votes` WASM, registers it as `NqgVotes` and makes it current
+ *                   (set_current_nqg_votes): what a platform does once to offer NQG.
+ *   create-dao      create_dao with `governance.nqg` (VoteSource::Nqg): the Manager deploys the tribe's adapter,
+ *                   wired to its locked, members-only Token and its Treasury, with no per-tribe approval; then
+ *                   admin_checklist (one token each to four members; the fifth scored account is never a member).
  *   sync            the keeper (scripts/nqg-keeper.mjs) copies round 1 into epoch 1: scores clamped, scaled to 9
  *                   decimals and gated by membership.
  *   launch          launch_dao, which needs the adapter's nonzero total.
@@ -30,7 +32,7 @@
  *   report          assertions, transactions and contract links; writes .e2e/nqg-demo-report.json.
  *
  * Identities (local `stellar keys` names; env overrides). Only public addresses are read or printed.
- *   NQG_MANAGER_ADMIN (testnet-admin)       deploys the demo Manager and the adapter; approves the adapter
+ *   NQG_MANAGER_ADMIN (testnet-admin)       deploys the demo Manager; registers the NqgVotes implementation
  *   NQG_ADMIN         (testnet-admin)       NQG's admin: deploys SCF's contract, uploads neuron results
  *   NQG_KEEPER        (testnet-admin)       runs the keeper and queues and executes the proposal (anyone could)
  *   NQG_DAO_OWNER     (testnet-dev)         deployer and launch admin; member (SCF example user1); votes against
@@ -40,6 +42,7 @@
  *   NQG_OUTSIDER      (e2e-show-operator)   scored by NQG (user5, the highest score) but never a member
  * Never run this next to another script that signs with the same identities (TxBadSeq).
  *
+ * The run before VoteSource::Nqg existed deployed and approved the adapter itself; docs/qa/NQG_DEMO.md records both.
  * About 25 minutes (the 300s governance minimums, three times). Costs testnet XLM in fees only.
  * Safety: refuses any network other than `testnet` (see e2e-testnet.mjs). Never run it in CI.
  * On this Mac, native builds need SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk.
@@ -52,12 +55,12 @@ import { run } from './lib.mjs';
 import {
   ADDRESS_RE, EXPLORER_TX, MIN_BALANCE_STROOPS, NETWORK, TESTNET_PASSPHRASE, TESTNET_RPC,
   artifactTxs, big, cli, descriptionHash, encodeActions, nativeBalance, nativeSac, normalizeState, nowS, paramArgs, readJson,
-  redact, replacer, runPhases, runScript, txHashFrom, val, view, waitFor, write
+  redact, replacer, runPhases, runScript, sleep, txHashFrom, val, view, waitFor, write
 } from './e2e-testnet.mjs';
 import { cliCaller, sync as keeperSync } from './nqg-keeper.mjs';
 
 export const NQG_PHASES = [
-  'preflight', 'build-nqg', 'deploy-manager', 'deploy-nqg', 'deploy-adapter', 'create-dao', 'sync', 'launch', 'governance', 'report'
+  'preflight', 'build-nqg', 'deploy-manager', 'deploy-nqg', 'enable-nqg', 'create-dao', 'sync', 'launch', 'governance', 'report'
 ];
 
 /** SCF's contracts at the commit nqg-compatibility.md cites. */
@@ -132,7 +135,7 @@ export function expectedPower(score, isMember) {
   return isMember && s > 0n ? s / SCALE : 0n;
 }
 
-export function demoDaoConfig(template, { nonce, owner, founders, adapter, runId }) {
+export function demoDaoConfig(template, { nonce, owner, founders, nqgSource, runId }) {
   const config = {
     ...template,
     deployer: owner,
@@ -151,7 +154,8 @@ export function demoDaoConfig(template, { nonce, owner, founders, adapter, runId
       quorumBps: 1000,
       // In adapter units: a score of 1.0.
       proposalThreshold: 10 ** DECIMALS,
-      voteSource: adapter
+      // The Manager deploys the adapter (VoteSource::Nqg).
+      nqg: { source: nqgSource, decimals: DECIMALS, activationDelay: ACTIVATION_DELAY_S }
     },
     founders: founders.map((address) => ({ address, amount: 1 })),
     tokenSettings: { transfersLocked: true, membersOnlyDelegation: true, daoRecovery: false },
@@ -217,6 +221,25 @@ function publishRound(ctx, round, overrides) {
   return powers;
 }
 
+/**
+ * `write`, for a step whose effect can be read back: if the send fails (often a lost reply on testnet RPC), wait
+ * and check `landed()` a few times before failing, so a transaction that went through is not repeated.
+ */
+async function writeOrConfirm(ctx, id, method, params, role, txName, landed) {
+  try {
+    return write(ctx, id, method, params, role, txName);
+  } catch (error) {
+    for (let i = 0; i < 4; i++) {
+      await sleep(10_000);
+      if (landed()) {
+        console.log(`  ${method}: the reply was lost, but it landed`);
+        return { value: undefined, txHash: null };
+      }
+    }
+    throw error;
+  }
+}
+
 function keeper(ctx) {
   return cliCaller({ source: ctx.name('KEEPER'), network: NETWORK });
 }
@@ -249,10 +272,10 @@ async function preflight(ctx) {
   const missing = wasms.filter((n) => !existsSync(join(ctx.root, `target/wasm32v1-none/release/${n}.wasm`)));
   ctx.check('contract WASMs built (incl. nqg_votes)', missing.length === 0, missing.length ? `missing: ${missing.join(', ')} (run: stellar contract build)` : '');
 
-  // A placeholder vote source validates the config's shape; create-dao writes the real adapter in.
+  // A placeholder NQG source validates the config's shape; create-dao writes the real one in.
   const template = readJson(join(ctx.root, 'configs/testnet-builder-claims-dao.json'));
   const founders = MEMBER_ROLES.map((r) => ctx.id(r));
-  const probe = demoDaoConfig(template, { nonce: s.nonce, owner: ctx.id('DAO_OWNER'), founders, adapter: 'C'.padEnd(56, 'A'), runId: s.runId });
+  const probe = demoDaoConfig(template, { nonce: s.nonce, owner: ctx.id('DAO_OWNER'), founders, nqgSource: 'C'.padEnd(56, 'A'), runId: s.runId });
   mkdirSync(join(ctx.root, '.e2e'), { recursive: true });
   const probePath = join('.e2e', `nqg-dao-${s.nonce}.json`);
   writeFileSync(join(ctx.root, probePath), `${JSON.stringify(probe, null, 2)}\n`);
@@ -326,34 +349,32 @@ async function deployNqg(ctx) {
   ctx.check('the outsider (user5) has the highest NQG score', MEMBER_ROLES.every((r) => big(s.rounds[1].OUTSIDER) > big(s.rounds[1][r])), s.rounds[1].OUTSIDER);
 }
 
-async function deployAdapter(ctx) {
+async function enableNqg(ctx) {
   const s = ctx.state;
-  const predicted = view(ctx, s.manager, 'predict_addresses', { creator: ctx.id('DAO_OWNER'), nonce: String(s.nonce) });
-  s.predicted = { token: predicted.token, treasury: predicted.treasury, governor: predicted.governor };
-  ctx.save();
-  if (!s.adapter) {
-    const r = deploy(ctx, join(ctx.root, ADAPTER_WASM), 'MANAGER_ADMIN', {
-      source: s.nqg, membership_token: s.predicted.token, admin: s.predicted.treasury,
-      decimals: String(DECIMALS), activation_delay: String(ACTIVATION_DELAY_S), name: `NQG Demo ${s.nonce} votes`
-    });
-    s.adapter = r.id;
-    ctx.tx('adapter.deploy', r.txHash);
+  if (!s.nqgVotesHash) {
+    const r = cli(['contract', 'upload', '--wasm', join(ctx.root, ADAPTER_WASM), '--source-account', ctx.name('MANAGER_ADMIN'), '--network', NETWORK], { timeout: 300_000 });
+    const hash = r.stdout.trim().split('\n').pop().trim();
+    if (!r.ok || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`upload nqg_votes.wasm failed: ${redact(r.stderr).slice(0, 400)}`);
+    ctx.tx('nqg_votes.upload', txHashFrom(`${r.stderr}\n${r.stdout}`));
+    s.nqgVotesHash = hash;
     ctx.save();
   }
-  const config = view(ctx, s.adapter, 'config');
-  ctx.check('adapter gates by the predicted Token', config.membership_token === s.predicted.token, config.membership_token);
-  ctx.check('adapter admin is the predicted Treasury', config.admin === s.predicted.treasury, config.admin);
-  ctx.check('adapter source is the NQG contract', config.source === s.nqg);
-  if (view(ctx, s.manager, 'is_vote_source_approved', { source: s.adapter }) !== true) {
-    write(ctx, s.manager, 'approve_vote_source', { source: s.adapter, approved: 'true', name: `NQG demo ${s.nonce}` }, 'MANAGER_ADMIN', 'manager.approve_vote_source');
+  ctx.check('uploaded nqg_votes.wasm matches the local build', s.nqgVotesHash === sha256File(join(ctx.root, ADAPTER_WASM)), s.nqgVotesHash);
+  if (!view(ctx, s.manager, 'get_implementation', { wasm_hash: s.nqgVotesHash })) {
+    write(ctx, s.manager, 'register_implementation', { name: '"NqgVotes"', version: '"0.1.0"', wasm_hash: s.nqgVotesHash }, 'MANAGER_ADMIN', 'manager.register_nqg_votes');
   }
-  ctx.check('Manager approved the adapter', view(ctx, s.manager, 'is_vote_source_approved', { source: s.adapter }) === true);
+  if (view(ctx, s.manager, 'current_nqg_votes') !== s.nqgVotesHash) {
+    write(ctx, s.manager, 'set_current_nqg_votes', { wasm_hash: s.nqgVotesHash }, 'MANAGER_ADMIN', 'manager.set_current_nqg_votes');
+  }
+  ctx.check('manager.current_nqg_votes is the uploaded adapter', view(ctx, s.manager, 'current_nqg_votes') === s.nqgVotesHash);
 }
 
 async function createDao(ctx) {
   const s = ctx.state;
   const template = readJson(join(ctx.root, 'configs/testnet-builder-claims-dao.json'));
-  const config = demoDaoConfig(template, { nonce: s.nonce, owner: ctx.id('DAO_OWNER'), founders: MEMBER_ROLES.map((r) => ctx.id(r)), adapter: s.adapter, runId: s.runId });
+  const config = demoDaoConfig(template, { nonce: s.nonce, owner: ctx.id('DAO_OWNER'), founders: MEMBER_ROLES.map((r) => ctx.id(r)), nqgSource: s.nqg, runId: s.runId });
+  s.predicted = view(ctx, s.manager, 'predict_addresses', { creator: ctx.id('DAO_OWNER'), nonce: String(s.nonce) });
+  s.predictedAdapter = view(ctx, s.manager, 'predict_vote_adapter', { creator: ctx.id('DAO_OWNER'), nonce: String(s.nonce) });
   s.daoConfigPath = join('.e2e', `nqg-dao-${s.nonce}.json`);
   writeFileSync(join(ctx.root, s.daoConfigPath), `${JSON.stringify(config, null, 2)}\n`);
   s.config = config;
@@ -367,11 +388,17 @@ async function createDao(ctx) {
   runScript(ctx, 'deploy-dao.mjs', ['admin_checklist', s.daoConfigPath, s.networkConfigPath], 'DAO_OWNER');
   const artifact = readJson(artifactPath);
   s.dao = artifact.addresses;
+  s.adapter = artifact.addresses.voteAdapter;
   for (const [k, h] of Object.entries(artifactTxs(artifact))) ctx.tx(`dao.${k}`, h);
   ctx.save();
   ctx.check('the Token is at the predicted address', s.dao.token === s.predicted.token, s.dao.token);
-  ctx.check('the Treasury is at the predicted address', s.dao.treasury === s.predicted.treasury, s.dao.treasury);
+  ctx.check('the Manager deployed the adapter at predict_vote_adapter', s.adapter === s.predictedAdapter, s.adapter);
   ctx.check('governor.vote_source == adapter', view(ctx, s.dao.governor, 'vote_source') === s.adapter);
+  const adapterConfig = view(ctx, s.adapter, 'config');
+  ctx.check('adapter gates by the Token, is governed by the Treasury, reads the NQG contract',
+    adapterConfig.membership_token === s.dao.token && adapterConfig.admin === s.dao.treasury && adapterConfig.source === s.nqg,
+    JSON.stringify(adapterConfig));
+  ctx.check('the adapter needed no per-tribe approval', view(ctx, s.manager, 'is_vote_source_approved', { source: s.adapter }) === false);
   const settings = view(ctx, s.dao.token, 'settings');
   ctx.check('Token has transfers locked and members-only delegation', settings?.transfers_locked === true && settings?.members_only_delegation === true, JSON.stringify(settings));
   for (const role of MEMBER_ROLES) ctx.check(`${role} holds one membership token`, Number(view(ctx, s.dao.token, 'balance', { account: ctx.id(role) })) === 1);
@@ -428,8 +455,10 @@ async function governance(ctx) {
   ctx.check('OUTSIDER (top NQG score, not a member) cannot propose', !blocked.ok);
 
   if (!g.steps.propose) {
-    const r = write(ctx, dao.governor, 'propose', { ...enc, description: g.description, proposer: ctx.id('MEMBER_A') }, 'MEMBER_A', 'gov.propose');
-    g.proposalId = r.value;
+    const predicted = view(ctx, dao.governor, 'get_proposal_id', { ...enc, description_hash: g.descriptionHash });
+    const exists = () => { try { return !!normalizeState(view(ctx, dao.governor, 'proposal_state', { proposal_id: predicted })); } catch { return false; } };
+    const r = await writeOrConfirm(ctx, dao.governor, 'propose', { ...enc, description: g.description, proposer: ctx.id('MEMBER_A') }, 'MEMBER_A', 'gov.propose', exists);
+    g.proposalId = r.value ?? predicted;
     g.steps.propose = { tx: r.txHash, at: nowS() };
     ctx.save();
   }
@@ -455,13 +484,19 @@ async function governance(ctx) {
 
   await waitFor('voting delay (proposal -> Active)', async () => {
     const st = stateOf();
+    if (!g.steps.vote_MEMBER_A && ['Defeated', 'Expired', 'Canceled'].includes(st)) {
+      throw new Error(`the proposal is ${st}: its voting window closed before the votes were cast. Rerun with a fresh --state`);
+    }
     return { done: atLeast(st, 'Active'), note: `state=${st}` };
   }, { timeoutS: 1200 });
   for (const [role, support] of [['MEMBER_A', '1'], ['DAO_OWNER', '0']]) {
     const key = `vote_${role}`;
     if (!g.steps[key]) {
-      const r = write(ctx, dao.governor, 'cast_vote', { proposal_id: g.proposalId, vote_type: support, reason: 'NQG demo', voter: ctx.id(role) }, role, `gov.${key}`);
-      g.steps[key] = { tx: r.txHash, weight: String(r.value) };
+      const voted = () => view(ctx, dao.governor, 'has_voted', { proposal_id: g.proposalId, account: ctx.id(role) }) === true;
+      const r = await writeOrConfirm(ctx, dao.governor, 'cast_vote', { proposal_id: g.proposalId, vote_type: support, reason: 'NQG demo', voter: ctx.id(role) }, role, `gov.${key}`, voted);
+      // The weight a vote carried is the voter's power at the proposal's snapshot.
+      const weight = r.value ?? view(ctx, s.adapter, 'get_votes_at_checkpoint', { account: ctx.id(role), ledger: String(g.snapshot) });
+      g.steps[key] = { tx: r.txHash, weight: String(weight) };
       ctx.save();
     }
   }
@@ -476,7 +511,7 @@ async function governance(ctx) {
   ctx.check('proposal Succeeded on epoch 1 weights', atLeast(stateOf(), 'Succeeded'));
 
   if (!g.steps.queue) {
-    const r = write(ctx, dao.governor, 'queue', { ...enc, description_hash: g.descriptionHash, eta: '0', operator: ctx.id('KEEPER') }, 'KEEPER', 'gov.queue');
+    const r = await writeOrConfirm(ctx, dao.governor, 'queue', { ...enc, description_hash: g.descriptionHash, eta: '0', operator: ctx.id('KEEPER') }, 'KEEPER', 'gov.queue', () => atLeast(stateOf(), 'Queued'));
     g.steps.queue = { tx: r.txHash };
     ctx.save();
   }
@@ -486,7 +521,7 @@ async function governance(ctx) {
         'execute', ...paramArgs({ ...enc, description_hash: g.descriptionHash })]);
       return { done: sim.ok, note: sim.ok ? 'executable' : 'not yet' };
     }, { timeoutS: 1200 });
-    const r = write(ctx, dao.treasury, 'execute', { ...enc, description_hash: g.descriptionHash }, 'KEEPER', 'gov.execute');
+    const r = await writeOrConfirm(ctx, dao.treasury, 'execute', { ...enc, description_hash: g.descriptionHash }, 'KEEPER', 'gov.execute', () => stateOf() === 'Executed');
     g.steps.execute = { tx: r.txHash };
     ctx.save();
   }
@@ -522,7 +557,7 @@ async function report(ctx) {
 }
 
 const PHASE_FNS = {
-  preflight, 'build-nqg': buildNqg, 'deploy-manager': deployManager, 'deploy-nqg': deployNqg, 'deploy-adapter': deployAdapter,
+  preflight, 'build-nqg': buildNqg, 'deploy-manager': deployManager, 'deploy-nqg': deployNqg, 'enable-nqg': enableNqg,
   'create-dao': createDao, sync: syncPhase, launch, governance, report
 };
 

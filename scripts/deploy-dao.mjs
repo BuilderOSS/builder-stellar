@@ -192,6 +192,17 @@ function validateDaoConfig(config) {
       err('governance.voteSource must be a contract address (C...) the Manager approved, or omitted');
     }
   }
+  // Optional: NQG scores through an adapter the Manager deploys (docs/designs/nqg-compatibility.md).
+  if (gov.nqg !== undefined && gov.nqg !== null) {
+    const nqg = gov.nqg;
+    if (gov.voteSource) err('governance.nqg and governance.voteSource are exclusive: a DAO has one vote source');
+    if (typeof nqg.source !== 'string' || !CONTRACT_RE.test(nqg.source)) err('governance.nqg.source must be the NQG governance contract (C...)');
+    if (!Number.isInteger(nqg.decimals) || nqg.decimals < 0 || nqg.decimals > 18) err('governance.nqg.decimals must be an integer 0..=18');
+    if (!Number.isInteger(nqg.activationDelay) || nqg.activationDelay < 0 || nqg.activationDelay > 2_592_000) {
+      err('governance.nqg.activationDelay must be 0..=2592000 seconds (30 days)');
+    }
+    if (config.tokenSettings?.transfersLocked !== true) err('governance.nqg needs tokenSettings.transfersLocked (VoteSourceNeedsLockedToken)');
+  }
 
   for (const kind of MODULE_KINDS) {
     const section = config[kind];
@@ -250,7 +261,7 @@ function validateDaoConfig(config) {
   }
   // With a vote source the founders' tokens carry no votes, so the threshold is the adapter's to meet
   // (launch checks the adapter has voting power).
-  if (!gov.voteSource && threshold !== null && founderTotal > 0 && threshold > BigInt(founderTotal)) {
+  if (!gov.voteSource && !gov.nqg && threshold !== null && founderTotal > 0 && threshold > BigInt(founderTotal)) {
     err(`governance.proposalThreshold (${threshold}) exceeds the founder supply (${founderTotal}); nobody could propose at launch`);
   }
 
@@ -501,6 +512,20 @@ function writeArtifact({ status, addresses, transactions = {}, error, replaceTra
   console.log(`DAO artifact written to ${daoArtifactPath}`);
 }
 
+/** The VoteSource enum: "Token", { Approved: address }, or { Nqg: { source, decimals, activation_delay } }. */
+function voteSourceArg(governance) {
+  if (governance.nqg) {
+    return {
+      Nqg: {
+        source: governance.nqg.source,
+        decimals: { u32: Number(governance.nqg.decimals) },
+        activation_delay: { u64: String(governance.nqg.activationDelay) }
+      }
+    };
+  }
+  return governance.voteSource ? { Approved: governance.voteSource } : 'Token';
+}
+
 function initialConfig() {
   const u32 = (value) => ({ u32: Number(value) });
   const u64 = (value) => ({ u64: String(value) });
@@ -518,7 +543,7 @@ function initialConfig() {
       queue_delay: u32(queueDelay),
       proposal_threshold: u128(daoConfig.governance.proposalThreshold),
       quorum_bps: u32(daoConfig.governance.quorumBps),
-      vote_source: daoConfig.governance.voteSource ?? null
+      vote_source: voteSourceArg(daoConfig.governance)
     },
     // ModuleSpec enum: one { Variant: config } object per module, each kind at most once.
     modules: MODULE_KINDS.filter((kind) => modules[kind]).map((kind) => {
@@ -582,6 +607,11 @@ if (phase === 'create_dao') {
   const requested = invokeView(managerAddress, 'get_pending_dao', { token_address: addresses.token })?.slug;
   if (requested !== daoConfig.slug) throw new Error(`Pending DAO requests slug "${requested}", expected "${daoConfig.slug}"`);
   console.log(`Slug "${daoConfig.slug}" requested; launch_dao claims it.`);
+  if (daoConfig.governance.nqg) {
+    // The Manager deployed the DAO's NQG adapter: it is the Governor's vote source.
+    addresses.voteAdapter = invokeView(addresses.governor, 'vote_source');
+    console.log(`NQG adapter: ${addresses.voteAdapter}`);
+  }
   transactions.createDao = transaction(output);
   writeArtifact({ status: 'created', addresses, transactions, replaceTransactions: true });
   console.log('Create phase complete. Run admin_checklist next.');

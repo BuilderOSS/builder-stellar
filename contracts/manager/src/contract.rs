@@ -5,7 +5,7 @@
 
 use common::clients::{
     ClaimsClient, DaoModuleClient, GatedVoteSourceClient, GovernorVoteSourceClient, NftClient,
-    TreasuryLaunchClient, VoteSourceClient,
+    NqgAdapterClient, NqgSourceClient, TreasuryLaunchClient, VoteSourceClient,
 };
 use common::modules::{
     AssuranceState, AssuranceTerms, MintGrant, KIND_AUCTION, KIND_CLAIMS, KIND_MARKETPLACE,
@@ -18,6 +18,11 @@ use crate::error::ManagerError;
 use crate::events::*;
 use crate::storage::*;
 use common::upgrade::LatestPointer;
+
+/// The registry name of the NQG adapter (`contracts/nqg-votes`).
+const NQG_VOTES_NAME: &str = "NqgVotes";
+/// The salt label of a DAO's NQG adapter (`predict_vote_adapter`).
+const NQG_VOTES_SALT: &str = "nqg_votes";
 
 /// OpenZeppelin non-fungible caps on the collection name and symbol.
 const MAX_TOKEN_NAME_LENGTH: u32 = 40;
@@ -419,6 +424,115 @@ impl ManagerContract {
         get_persistent::<String>(&env, &ManagerKey::ApprovedVoteSource(source)).is_some()
     }
 
+    /// Set the `NqgVotes` implementation `create_dao` deploys for a DAO that
+    /// chooses NQG (`VoteSource::Nqg`). Admin only. The hash must be
+    /// registered under `NqgVotes` and not revoked. Revoking it stops new NQG
+    /// DAOs and pending ones from launching; launched DAOs keep their
+    /// adapter.
+    ///
+    /// # Errors
+    ///
+    /// * `ImplementationNotFound` - not registered, or revoked
+    /// * `InvalidImplementationName` - registered under another name
+    pub fn set_current_nqg_votes(env: Env, wasm_hash: BytesN<32>) -> Result<(), ManagerError> {
+        Self::require_current_layout(&env)?;
+        Self::require_admin(&env)?;
+        let implementation = Self::active_implementation(&env, &wasm_hash)?;
+        if implementation.name != String::from_str(&env, NQG_VOTES_NAME) {
+            return Err(ManagerError::InvalidImplementationName);
+        }
+        env.storage().instance().set(
+            &common::ns(&env, ManagerKey::CurrentNqgVotesWasm),
+            &wasm_hash,
+        );
+        extend_instance_ttl(&env);
+        emit_current_nqg_votes_updated(&env, &wasm_hash);
+        Ok(())
+    }
+
+    /// The `NqgVotes` implementation new NQG DAOs get, if set. Read-only.
+    pub fn current_nqg_votes(env: Env) -> Option<BytesN<32>> {
+        env.storage()
+            .instance()
+            .get(&common::ns(&env, ManagerKey::CurrentNqgVotesWasm))
+    }
+
+    /// The address `create_dao(creator, nonce)` deploys the DAO's NQG adapter
+    /// at, when it chooses NQG. Read-only.
+    pub fn predict_vote_adapter(env: Env, creator: Address, nonce: u64) -> Address {
+        env.deployer()
+            .with_current_contract(Self::generate_salt(&env, &creator, nonce, NQG_VOTES_SALT))
+            .deployed_address()
+    }
+
+    /// Whether `source` is an NQG adapter for this DAO: it runs a registered,
+    /// non-revoked `NqgVotes` implementation (the host reports the code,
+    /// `executable()`; the adapter can't be upgraded) and its admin is the
+    /// DAO's Treasury. Launch accepts such an adapter without a per-address
+    /// approval, as `create_dao` deploys it. The gate check (`require_gate_fits`)
+    /// separately requires it to gate by the DAO's own locked Token.
+    fn is_nqg_adapter(env: &Env, source: &Address, treasury: &Address) -> bool {
+        let hash = match source.executable() {
+            Some(Executable::Wasm(hash)) => hash,
+            _ => return false,
+        };
+        let registered = matches!(
+            get_persistent::<ImplementationVersion>(env, &ManagerKey::Implementation(hash)),
+            Some(record) if !record.revoked && record.name == String::from_str(env, NQG_VOTES_NAME)
+        );
+        registered
+            && matches!(
+                NqgAdapterClient::new(env, source).try_admin(),
+                Ok(Ok(admin)) if admin == *treasury
+            )
+    }
+
+    /// Deploy the DAO's NQG adapter from the current `NqgVotes`
+    /// implementation: scores from `nqg.source`, gated by `token`, governed
+    /// by `treasury`, named after the Token. Returns its address.
+    fn deploy_nqg_adapter(
+        env: &Env,
+        nqg: &NqgVoteConfig,
+        params: &DaoCreationParams,
+        token: &Address,
+        treasury: &Address,
+    ) -> Result<Address, ManagerError> {
+        if !params.initial_config.token_settings.transfers_locked {
+            return Err(ManagerError::VoteSourceNeedsLockedToken);
+        }
+        if nqg.decimals > common::NQG_DECIMALS
+            || nqg.activation_delay > common::MAX_NQG_ACTIVATION_DELAY
+            || !matches!(
+                NqgSourceClient::new(env, &nqg.source).try_get_current_round(),
+                Ok(Ok(_))
+            )
+        {
+            return Err(ManagerError::InvalidNqgConfig);
+        }
+        let wasm = Self::current_wasm(env, &ManagerKey::CurrentNqgVotesWasm, NQG_VOTES_NAME)?;
+        let adapter = env
+            .deployer()
+            .with_current_contract(Self::generate_salt(
+                env,
+                &params.deployer,
+                params.nonce,
+                NQG_VOTES_SALT,
+            ))
+            .deploy_v2(
+                wasm.clone(),
+                (
+                    nqg.source.clone(),
+                    token.clone(),
+                    treasury.clone(),
+                    nqg.decimals,
+                    nqg.activation_delay,
+                    params.initial_config.token_name.clone(),
+                ),
+            );
+        emit_nqg_votes_deployed(env, token, &adapter, &nqg.source, &wasm);
+        Ok(adapter)
+    }
+
     /// A source that gives power only to members (it answers
     /// `membership_token`, as the NQG adapter does) must gate by this DAO's
     /// Token, and that Token must lock transfers: otherwise a membership
@@ -726,7 +840,11 @@ impl ManagerContract {
     /// * `VoteSourceNotApproved` - the chosen vote source is not approved
     /// * `VoteSourceWrongToken` / `VoteSourceNeedsLockedToken` - the source
     ///   gates by membership, but not by this DAO's Token, or the Token
-    ///   does not lock transfers
+    ///   does not lock transfers (also for `VoteSource::Nqg`)
+    /// * `InvalidNqgConfig` - `VoteSource::Nqg` out of bounds, or its source
+    ///   does not answer
+    /// * `CurrentImplementationsNotSet` - NQG chosen and no `NqgVotes`
+    ///   implementation set (`set_current_nqg_votes`)
     /// * Bounds: `StringEmpty`, `StringTooLong`, `InvalidGovernanceTiming`,
     ///   `InvalidQuorumBps`, `InvalidProposalThreshold`, `InvalidDuration`,
     ///   `InvalidParamBounds`, `InvalidTimeBuffer`, `InvalidFee`
@@ -779,10 +897,13 @@ impl ManagerContract {
         let governor_deployer = env.deployer().with_current_contract(salt("governor"));
         let governor_addr = governor_deployer.deployed_address();
 
-        // The Governor's permanent vote source: the token unless the creator
-        // chose an approved source.
+        // The Governor's permanent vote source: the token, an approved source,
+        // or the NQG adapter deployed here.
         let vote_source = match &governance.vote_source {
-            Some(source) if *source != token_addr => {
+            VoteSource::Nqg(nqg) => {
+                Self::deploy_nqg_adapter(&env, nqg, &params, &token_addr, &treasury_addr)?
+            }
+            VoteSource::Approved(source) if *source != token_addr => {
                 if !Self::is_vote_source_approved(env.clone(), source.clone()) {
                     return Err(ManagerError::VoteSourceNotApproved);
                 }
@@ -1780,7 +1901,9 @@ impl ManagerContract {
                 _ => addresses.token.clone(), // Governor 0.4.0 votes with the token
             };
         if vote_source != addresses.token {
-            if !Self::is_vote_source_approved(env.clone(), vote_source.clone()) {
+            if !Self::is_vote_source_approved(env.clone(), vote_source.clone())
+                && !Self::is_nqg_adapter(&env, &vote_source, &addresses.treasury)
+            {
                 return Err(ManagerError::VoteSourceNotApproved);
             }
             Self::require_gate_fits(&env, &vote_source, &addresses.token, || {

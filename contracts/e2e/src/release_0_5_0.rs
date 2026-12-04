@@ -355,7 +355,7 @@ fn release_0_5_0_upgrades_production_in_place() {
                 queue_delay: 300,
                 proposal_threshold: 1,
                 quorum_bps: 1000,
-                vote_source: None,
+                vote_source: manager::VoteSource::Token,
             },
             modules: Vec::new(&e),
             token_settings: Default::default(),

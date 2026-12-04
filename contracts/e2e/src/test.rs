@@ -3113,7 +3113,7 @@ fn slug_params_with(
                 queue_delay: 300,
                 proposal_threshold: 1,
                 quorum_bps: 1000,
-                vote_source: None,
+                vote_source: manager::VoteSource::Token,
             },
             modules,
             token_settings: Default::default(),

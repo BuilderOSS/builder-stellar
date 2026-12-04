@@ -1,6 +1,6 @@
 //! A tribe that votes with Neural Quorum Governance scores, end to end
-//! (docs/designs/nqg-compatibility.md): an `NqgVotes` adapter deployed for
-//! the tribe's predicted Token and Treasury, approved by the Manager, gating
+//! (docs/designs/nqg-compatibility.md): the Manager deploys an `NqgVotes`
+//! adapter at `create_dao` (or an approved one is named), gating
 //! by the real locked Token, synced from an NQG source, and voting through
 //! the real Governor. A new epoch activated mid-vote leaves the open proposal on
 //! the epoch it snapshotted.
@@ -39,6 +39,27 @@ fn sync(e: &Env, adapter: &NqgVotesClient) {
     adapter.activate(&id);
 }
 
+/// Upload the built `nqg_votes` WASM, register it as `NqgVotes`, and make it
+/// the implementation NQG tribes get. Returns its hash.
+fn register_nqg_votes(e: &Env, manager: &ManagerContractClient) -> BytesN<32> {
+    let hash = upload_module_wasm(e, "nqg_votes");
+    manager.register_implementation(
+        &String::from_str(e, "NqgVotes"),
+        &String::from_str(e, "0.1.0"),
+        &hash,
+    );
+    manager.set_current_nqg_votes(&hash);
+    hash
+}
+
+fn nqg_choice(source: &Address, activation_delay: u64) -> manager::VoteSource {
+    manager::VoteSource::Nqg(manager::NqgVoteConfig {
+        source: source.clone(),
+        decimals: 9,
+        activation_delay,
+    })
+}
+
 #[test]
 fn nqg_tribe_votes_on_frozen_epoch_scores() {
     let e = Env::default();
@@ -59,40 +80,34 @@ fn nqg_tribe_votes_on_frozen_epoch_scores() {
     let manager = ManagerContractClient::new(&e, &manager_id);
     register_factory(&e, &manager);
 
-    // The adapter is deployed first, for the tribe's predicted addresses.
+    // The Manager deploys the adapter: NQG is chosen at creation, from the
+    // registered NqgVotes implementation, with no per-tribe approval.
+    let nqg_hash = register_nqg_votes(&e, &manager);
     let deployer = Address::generate(&e);
-    let predicted = manager.predict_addresses(&deployer, &1);
     let nqg = NqgSourceMockClient::new(
         &e,
         &e.register(NqgSourceMock, (Address::generate(&e), 1u32)),
     );
-    let adapter = NqgVotesClient::new(
-        &e,
-        &e.register(
-            NqgVotes,
-            (
-                &nqg.address,
-                &predicted.token,
-                &predicted.treasury,
-                9u32,
-                DELAY,
-                String::from_str(&e, "NQG tribe votes"),
-            ),
-        ),
-    );
-    manager.approve_vote_source(&adapter.address, &true, &String::from_str(&e, "NQG"));
-
     let mut params = slug_params_with(&e, &deployer, 1, "nqg-tribe", Vec::new(&e));
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source = nqg_choice(&nqg.address, DELAY);
     params.initial_config.governance.proposal_threshold = VOTE; // a score of 1.0
     assert_eq!(
         manager.try_create_dao(&params),
         Err(Ok(M::VoteSourceNeedsLockedToken))
     );
     params.initial_config.token_settings.transfers_locked = true;
+    let adapter_id = manager.predict_vote_adapter(&deployer, &1);
     let dao = manager.create_dao(&params);
-    assert_eq!(dao.token, predicted.token);
-    assert_eq!(dao.treasury, predicted.treasury);
+    let adapter = NqgVotesClient::new(&e, &adapter_id);
+    assert_eq!(
+        adapter_id.executable(),
+        Some(soroban_sdk::Executable::Wasm(nqg_hash))
+    );
+    let config = adapter.config();
+    assert_eq!(config.membership_token, dao.token);
+    assert_eq!(config.admin, dao.treasury);
+    assert_eq!(config.source, nqg.address);
+    assert!(!manager.is_vote_source_approved(&adapter_id));
 
     let token = DaoTokenContractClient::new(&e, &dao.token);
     let alice = Address::generate(&e);
@@ -218,7 +233,8 @@ fn unlocking_the_token_stops_nqg_syncs() {
     );
     manager.approve_vote_source(&adapter.address, &true, &String::from_str(&e, "NQG"));
     let mut params = slug_params_with(&e, &deployer, 1, "nqg-unlock", Vec::new(&e));
-    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.governance.vote_source =
+        manager::VoteSource::Approved(adapter.address.clone());
     params.initial_config.token_settings.transfers_locked = true;
     let dao = manager.create_dao(&params);
     let token = DaoTokenContractClient::new(&e, &dao.token);
@@ -242,4 +258,104 @@ fn unlocking_the_token_stops_nqg_syncs() {
     );
     token.set_transfers_locked(&true);
     manager.launch_dao(&dao.token, &no_modules());
+}
+
+#[test]
+fn revoking_nqg_votes_blocks_a_pending_nqg_tribe() {
+    let e = Env::default();
+    e.mock_all_auths();
+    e.ledger().set_sequence_number(100);
+    e.cost_estimate().budget().reset_unlimited();
+    let manager_id = e.register(
+        ManagerContract,
+        (
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0; 32]),
+            String::from_str(&e, "0.1.0"),
+            TEST_UPGRADE_DELAY,
+        ),
+    );
+    let manager = ManagerContractClient::new(&e, &manager_id);
+    register_factory(&e, &manager);
+    let hash = register_nqg_votes(&e, &manager);
+    let nqg = NqgSourceMockClient::new(
+        &e,
+        &e.register(NqgSourceMock, (Address::generate(&e), 1u32)),
+    );
+    let deployer = Address::generate(&e);
+    let mut params = slug_params_with(&e, &deployer, 1, "nqg-revoked", Vec::new(&e));
+    params.initial_config.governance.vote_source = nqg_choice(&nqg.address, 0);
+    params.initial_config.token_settings.transfers_locked = true;
+    let dao = manager.create_dao(&params);
+    let adapter = NqgVotesClient::new(&e, &manager.predict_vote_adapter(&deployer, &1));
+    DaoTokenContractClient::new(&e, &dao.token).mint(&deployer, &deployer);
+    nqg.set_voting_powers(&scores(&e, &[(&deployer, ONE)]));
+    sync(&e, &adapter);
+
+    // Revoked between create and launch: the adapter's code is no longer
+    // accepted, as a withdrawn approval would not be.
+    manager.revoke_implementation(&hash);
+    assert_eq!(
+        manager.try_launch_dao(&dao.token, &no_modules()),
+        Err(Ok(M::VoteSourceNotApproved))
+    );
+}
+
+#[test]
+fn launch_refuses_nqg_code_with_another_admin() {
+    // A hand-deployed NqgVotes adapter whose admin is not the Treasury, approved
+    // and then withdrawn: its registered code alone must not let the tribe launch.
+    let e = Env::default();
+    e.mock_all_auths();
+    e.ledger().set_sequence_number(100);
+    e.cost_estimate().budget().reset_unlimited();
+    let manager_id = e.register(
+        ManagerContract,
+        (
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0; 32]),
+            String::from_str(&e, "0.1.0"),
+            TEST_UPGRADE_DELAY,
+        ),
+    );
+    let manager = ManagerContractClient::new(&e, &manager_id);
+    register_factory(&e, &manager);
+    let hash = register_nqg_votes(&e, &manager);
+    let nqg = NqgSourceMockClient::new(
+        &e,
+        &e.register(NqgSourceMock, (Address::generate(&e), 1u32)),
+    );
+    let deployer = Address::generate(&e);
+    let predicted = manager.predict_addresses(&deployer, &1);
+    let outsider_admin = Address::generate(&e);
+    let adapter_id = e
+        .deployer()
+        .with_address(Address::generate(&e), BytesN::from_array(&e, &[9; 32]))
+        .deploy_v2(
+            hash,
+            (
+                nqg.address.clone(),
+                predicted.token.clone(),
+                outsider_admin,
+                9u32,
+                0u64,
+                String::from_str(&e, "hand-deployed"),
+            ),
+        );
+    let name = String::from_str(&e, "hand-deployed NQG");
+    manager.approve_vote_source(&adapter_id, &true, &name);
+    let mut params = slug_params_with(&e, &deployer, 1, "nqg-other-admin", Vec::new(&e));
+    params.initial_config.governance.vote_source =
+        manager::VoteSource::Approved(adapter_id.clone());
+    params.initial_config.token_settings.transfers_locked = true;
+    let dao = manager.create_dao(&params);
+    DaoTokenContractClient::new(&e, &dao.token).mint(&deployer, &deployer);
+    nqg.set_voting_powers(&scores(&e, &[(&deployer, ONE)]));
+    sync(&e, &NqgVotesClient::new(&e, &adapter_id));
+
+    manager.approve_vote_source(&adapter_id, &false, &name);
+    assert_eq!(
+        manager.try_launch_dao(&dao.token, &no_modules()),
+        Err(Ok(M::VoteSourceNotApproved))
+    );
 }
