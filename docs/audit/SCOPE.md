@@ -8,12 +8,12 @@ This is the list of contract files and folders in the audit scope, with their si
 
 | | |
 | --- | --- |
-| Commit | `d350dddf8bda540020ede74762ff75ee516950f3` (2026-12-04), the latest commit that changed a file in scope |
-| `contracts/` tree | `8334a61e99032cce1e4be9803f3e581e88daad73` |
+| Commit | `9b178b1928c7d31c3446a25dd5963c92b53058d9` (2026-12-04), the latest commit that changed a file in scope |
+| `contracts/` tree | `41fef9293fcdeda4db82690799ab0793fa7c9b97` |
 | Crates in scope | 10 |
-| Code lines in scope | 10,980 |
+| Code lines in scope | 10,981 |
 | Unit tests in those crates | 671 |
-| Code lines including test-only blocks inside source files | 11,364 |
+| Code lines including test-only blocks inside source files | 11,365 |
 
 To confirm a checkout matches this list, run `git rev-parse HEAD:contracts`: it prints the tree above. To regenerate for another commit or tag, run `node scripts/audit-scope.mjs --ref <tag>`; `--check` reports whether this file is current.
 
@@ -26,14 +26,14 @@ To confirm a checkout matches this list, run `git rev-parse HEAD:contracts`: it 
 | auction | [`contracts/auction/`](../../contracts/auction) | Auction module: sells one new token per auction; refunds outbid bidders | 6 | 1,198 | 80 | 1,810 |
 | common | [`contracts/common/`](../../contracts/common) | Shared library: admin, lifecycle, upgrades, TTL, module kinds, batch budget, and cross-contract clients | 10 | 791 | 30 | 948 |
 | governor | [`contracts/governor/`](../../contracts/governor) | Governor: proposals, voting, quorum, and the queue, on the OpenZeppelin governor | 5 | 1,176 | 96 | 3,087 |
-| manager | [`contracts/manager/`](../../contracts/manager) | Manager: factory, implementation registry, upgrade approvals, slugs, launch, and assurance drives | 5 | 2,415 | 130 | 4,576 |
+| manager | [`contracts/manager/`](../../contracts/manager) | Manager: factory, implementation registry, upgrade approvals, slugs, launch, and assurance drives | 5 | 2,416 | 130 | 4,576 |
 | marketplace | [`contracts/marketplace/`](../../contracts/marketplace) | Marketplace module: escrowed listings and quick-buy pools | 5 | 1,322 | 67 | 2,370 |
 | metadata | [`contracts/metadata/`](../../contracts/metadata) | Metadata: artwork, attributes, token URIs, and the DAO profile hash | 6 | 1,222 | 67 | 2,378 |
 | minter | [`contracts/minter/`](../../contracts/minter) | ClaimMinter module: Merkle claim lists, assurance escrow, refunds, and release | 5 | 743 | 41 | 1,668 |
 | nqg-votes | [`contracts/nqg-votes/`](../../contracts/nqg-votes) | NQG vote adapter: copies Neural Quorum Governance scores into ledger-keyed epochs for the Governor | 4 | 666 | 36 | 1,013 |
 | token | [`contracts/token/`](../../contracts/token) | Token: the membership NFT with votes, mint allowances, the module registry, and membership switches | 5 | 1,031 | 96 | 2,696 |
 | treasury | [`contracts/treasury/`](../../contracts/treasury) | Treasury: holds DAO assets and executes queued proposals | 5 | 416 | 28 | 982 |
-| **Total** | | | **56** | **10,980** | **671** | **21,528** |
+| **Total** | | | **56** | **10,981** | **671** | **21,528** |
 
 9 crates build to their own WASM contract. `common` is a library: every contract compiles it in, so its code is reviewed once and ships in each of them.
 
@@ -188,38 +188,38 @@ Each crate's `Cargo.toml` is in scope with its sources, because it sets the depe
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/manager/src/contract.rs`](../../contracts/manager/src/contract.rs) | 2,703 | 1,657 |  |
+| [`contracts/manager/src/contract.rs`](../../contracts/manager/src/contract.rs) | 2,706 | 1,658 |  |
 | [`contracts/manager/src/error.rs`](../../contracts/manager/src/error.rs) | 162 | 58 |  |
 | [`contracts/manager/src/events.rs`](../../contracts/manager/src/events.rs) | 541 | 416 |  |
 | [`contracts/manager/src/lib.rs`](../../contracts/manager/src/lib.rs) | 81 | 13 | Also 2 lines of test-only code |
 | [`contracts/manager/src/storage.rs`](../../contracts/manager/src/storage.rs) | 548 | 271 | Also 71 lines of test-only code |
 | [`contracts/manager/Cargo.toml`](../../contracts/manager/Cargo.toml) | | | Manifest |
-| **Total** | **4,035** | **2,415** | |
+| **Total** | **4,038** | **2,416** | |
 
 ### marketplace (`contracts/marketplace/`)
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/marketplace/src/contract.rs`](../../contracts/marketplace/src/contract.rs) | 1,183 | 853 |  |
+| [`contracts/marketplace/src/contract.rs`](../../contracts/marketplace/src/contract.rs) | 1,175 | 853 |  |
 | [`contracts/marketplace/src/error.rs`](../../contracts/marketplace/src/error.rs) | 86 | 39 |  |
 | [`contracts/marketplace/src/events.rs`](../../contracts/marketplace/src/events.rs) | 279 | 216 |  |
 | [`contracts/marketplace/src/lib.rs`](../../contracts/marketplace/src/lib.rs) | 40 | 11 | Also 2 lines of test-only code |
 | [`contracts/marketplace/src/storage.rs`](../../contracts/marketplace/src/storage.rs) | 387 | 203 | Also 47 lines of test-only code |
 | [`contracts/marketplace/Cargo.toml`](../../contracts/marketplace/Cargo.toml) | | | Manifest |
-| **Total** | **1,975** | **1,322** | |
+| **Total** | **1,967** | **1,322** | |
 
 ### metadata (`contracts/metadata/`)
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/metadata/src/contract.rs`](../../contracts/metadata/src/contract.rs) | 1,056 | 571 |  |
+| [`contracts/metadata/src/contract.rs`](../../contracts/metadata/src/contract.rs) | 1,058 | 571 |  |
 | [`contracts/metadata/src/error.rs`](../../contracts/metadata/src/error.rs) | 65 | 26 |  |
 | [`contracts/metadata/src/events.rs`](../../contracts/metadata/src/events.rs) | 180 | 127 |  |
 | [`contracts/metadata/src/json.rs`](../../contracts/metadata/src/json.rs) | 110 | 80 |  |
 | [`contracts/metadata/src/lib.rs`](../../contracts/metadata/src/lib.rs) | 63 | 12 | Also 2 lines of test-only code |
 | [`contracts/metadata/src/storage.rs`](../../contracts/metadata/src/storage.rs) | 649 | 406 | Also 49 lines of test-only code |
 | [`contracts/metadata/Cargo.toml`](../../contracts/metadata/Cargo.toml) | | | Manifest |
-| **Total** | **2,123** | **1,222** | |
+| **Total** | **2,125** | **1,222** | |
 
 ### minter (`contracts/minter/`)
 
