@@ -183,7 +183,7 @@
 - The NQG contract that supplies scores comes from `scripts/nqg-demo.mjs` (SCF's governance contract, seeded with SCF's example scores). It is one testnet contract, usable by tribes on either Manager.
 - The tribe needs locked transfers (`VoteSourceNeedsLockedToken`), founders minted before the first score copy, an activation delay of at least voting delay + voting period + queue delay + 1 day, and its scores brought in before it can launch (the keeper script or the launch checklist; see the [vote sources guide](apps/docs/content/concepts/vote-sources.mdx)).
 - Site: public, sections Proposals, Join (claims), Treasury, and Members; an indigo theme that opens in dark (market is light, auctions dark, club system). `theme.test.ts` requires every showcase site to differ from Warm Ink and from each other, and to have its own logo.
-- Rehearse on the dev Manager first (0.6.0 and NqgVotes are live there), checked locally with a dev-only site entry, before the production tribe.
+- No showcase tribe on the dev Manager: it waits for production (the user, 2026-12-04). Phase 6 of the 0.6.1 dev plan already rehearsed the NQG steps there, on `release-061-nqg`.
 - Then add the public host to the Vercel project and WalletConnect, as for the other showcase sites.
 
 **Effort:** M
