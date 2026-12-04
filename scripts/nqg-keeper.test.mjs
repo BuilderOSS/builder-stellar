@@ -348,3 +348,32 @@ test('sync prunes again just before activating, so members who left during the d
   assert.deepEqual(st.log, ['open_epoch', 'stage', 'prune', 'activate']);
   assert.equal(powered.has(leaver), false);
 });
+
+test('pruneEpoch halves a batch too large for one transaction and stops quietly when the epoch moved', () => {
+  const member = `G${'M'.padStart(55, 'A')}`;
+  const outsiders = Array.from({ length: 40 }, (_, i) => `G${String(i).padStart(55, 'C')}`);
+  const sizes = [];
+  let sends = 0;
+  const call = {
+    view(id, method) {
+      if (method === 'config') return { membership_token: TOKEN, source: 'CNQG' };
+      if (id === TOKEN && method === 'minted') return 1;
+      if (id === TOKEN && method === 'owner_of') return member;
+      if (id === 'CNQG' && method === 'get_voting_powers') return Object.fromEntries([member, ...outsiders].map((a) => [a, '1']));
+      throw new Error(`unexpected view ${method}`);
+    },
+    sim: (_id, _m, p) => {
+      if (p.accounts.length > 20) return { ok: false, code: null, text: 'resource limit exceeded' };
+      sizes.push(p.accounts.length);
+      return { ok: true, value: p.accounts.length };
+    },
+    send() {
+      sends += 1;
+      if (sends === 2) throw Object.assign(new Error('prune failed'), { code: NQG_ERR.EpochNotPending });
+      return { value: 20, txHash: null };
+    }
+  };
+  const out = pruneEpoch({ call, adapter: ADAPTER, epoch: 2, log: quiet });
+  assert.deepEqual(sizes, [0, 20, 20]); // the empty probe that checks the adapter has prune, then two halves
+  assert.equal(out.pruned, 20);
+});

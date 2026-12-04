@@ -55,14 +55,19 @@ export function nqgWaitPhrase(seconds: number, format: (seconds: number) => stri
  * wait, and the tribe needs voting power to launch before the drive ends. `wait` is that delay, or
  * null when the tribe does not vote with NQG or already has active scores.
  */
+/** The margin the Manager adds to the activation delay for a drive (`MIN_NQG_ACTIVATION_DELAY`, one day). */
+export const NQG_DRIVE_MARGIN_SECONDS = 86_400;
+
 export function nqgDriveTooShort(
   deadline: number,
   now: number,
   wait: number | null,
   format: (seconds: number) => string
 ): string | null {
-  if (wait === null || deadline > now + wait) return null;
-  return `Your tribe's NQG scores count only ${format(wait)} after they are copied, and it needs them to launch. Make the drive longer than that, or activate the first scores before you open the drive.`;
+  // The contract adds a day's margin for copying the scores in and sending the activation and the launch.
+  const needed = wait === null ? 0 : wait + NQG_DRIVE_MARGIN_SECONDS;
+  if (wait === null || deadline > now + needed) return null;
+  return `Your tribe's NQG scores count only ${format(wait)} after they are copied, and it needs them to launch. Make the drive at least a day longer than that, or activate the first scores before you open the drive.`;
 }
 
 type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };

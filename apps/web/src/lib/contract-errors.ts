@@ -93,7 +93,7 @@ const ERRORS: Record<number, string> = {
   7151: 'The NQG settings are out of range: the wait must be at least the voting delay, voting period and safety delay together plus 1 day, and at most 30 days; or the NQG contract did not answer (InvalidNqgConfig).',
   7152: 'The upgrade notice must be at most 30 days, and at least 7 days on the public network (InvalidUpgradeDelay).',
   7153: 'This upgrade path is not approved, so there is no approval to withdraw (UpgradeApprovalNotFound).',
-  7154: 'The drive would end before the NQG scores could take effect, so the tribe could never launch. Make the drive longer than the NQG activation delay, or activate the first scores first (NqgDriveTooShort).',
+  7154: 'The drive would end before the NQG scores could take effect, so the tribe could never launch. Make the drive more than a day longer than the NQG activation delay, or activate the first scores first (NqgDriveTooShort).',
   7201: 'This module may not mint (MintAuthorityNotAllowed).',
   7202: 'Invalid token input.',
   7203: 'Treasury mismatch.',

@@ -2803,7 +2803,7 @@ mod real_dao {
             ..drive_list(env)
         };
         // The test host's shadow budget (auth recording) is cumulative.
-        for short in [now + DAY / 2, now + delay] {
+        for short in [now + DAY / 2, now + delay, now + delay + DAY] {
             env.cost_estimate().budget().reset_unlimited();
             assert_eq!(
                 dao.client.try_open_assurance(token, &list(short), &launch),
@@ -2813,7 +2813,7 @@ mod real_dao {
             assert!(dao.client.get_slug(token).is_none());
             assert_eq!(dao.token.admin(), dao.launch_admin);
         }
-        // One second longer than the delay is enough.
+        // One second past the delay plus a day's margin is enough.
         dao.metadata.add_properties(
             &vec![env, String::from_str(env, "Background")],
             &vec![
@@ -2831,10 +2831,10 @@ mod real_dao {
         );
         env.cost_estimate().budget().reset_unlimited();
         dao.client
-            .open_assurance(token, &list(now + delay + 1), &launch);
+            .open_assurance(token, &list(now + delay + DAY + 1), &launch);
         assert_eq!(
             dao.client.get_assurance(token).unwrap().deadline,
-            now + delay + 1
+            now + delay + DAY + 1
         );
     }
 

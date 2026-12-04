@@ -317,14 +317,31 @@ export function pruneEpoch({ call, adapter, epoch, log = console.log }) {
   const holders = new Set(tokenHolders({ call, token: config.membership_token }));
   const candidates = scoredAccounts(call.view(config.source, 'get_voting_powers', {})).filter((a) => !holders.has(a));
   let pruned = 0;
-  for (const part of chunks(candidates, MAX_PRUNE_BATCH)) {
+  const moved = (code) => code === NQG_ERR.EpochNotPending || code === NQG_ERR.WrongEpochState;
+  // Like staging, a batch too large for one transaction is halved and retried rather than failing the sync.
+  const queue = chunks(candidates, MAX_PRUNE_BATCH);
+  while (queue.length) {
+    const part = queue.shift();
     const probe = call.sim(adapter, 'prune', { epoch, accounts: part });
     if (!probe.ok) {
+      if (probe.code === null && part.length > 1 && !isMissingFunction(probe.text) && !isTransient(probe.text)) {
+        const half = Math.ceil(part.length / 2);
+        log(`  prune batch too large for one transaction; retrying with ${half}`);
+        queue.unshift(part.slice(0, half), part.slice(half));
+        continue;
+      }
       refused(probe);
       break;
     }
     if (Number(probe.value ?? 0) === 0) continue;
-    const r = call.send(adapter, 'prune', { epoch, accounts: part });
+    let r;
+    try {
+      r = call.send(adapter, 'prune', { epoch, accounts: part });
+    } catch (error) {
+      // Another keeper or the app activated or abandoned the epoch between the simulation and the send.
+      if (moved(error?.code)) return { pruned, txs };
+      throw error;
+    }
     pruned += Number(r.value ?? 0);
     txs.push({ step: `prune epoch ${epoch}`, txHash: r.txHash });
     log(`  prune epoch ${epoch}: ${r.value} account(s) without a membership${r.txHash ? ` (tx ${r.txHash})` : ''}`);

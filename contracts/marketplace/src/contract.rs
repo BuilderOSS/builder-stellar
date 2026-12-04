@@ -148,24 +148,16 @@ impl MarketplaceContract {
 
     /// DAO-owned keys for the renewal sweep (`DaoModule::renewal_keys`).
     ///
-    /// The key space is `Listing(0..minted)`, then for each open pool its
-    /// `Pool(id)`, `PoolStock(id, 0..pages)` (a 100-token pool is 3 pages,
-    /// eng review R8) and `PoolGate(id)`. The bounds come from instance
-    /// storage only, so the page answers even when the entries have
-    /// archived. Most listing slots hold nothing; the sweep renews only what
-    /// it finds. Every `Listing(id)` slot in the window is listed, expired or
-    /// not: the page reads instance storage only, as the `DaoModule` contract
-    /// requires, and never opens a listing entry. A listing runs at most 180
-    /// days (`MAX_LISTING_DURATION`); once it has expired, anyone's `expire`
-    /// (or the seller's `cancel`) deletes it and the slot holds nothing to
-    /// renew. Until then the sweep renews it like any other entry.
-    /// `PoolBuyer` counts are the buyers' (holder class).
+    /// Keys: `Listing(0..minted)`, then per open pool `Pool(id)`,
+    /// `PoolStock(id, 0..pages)` and `PoolGate(id)`. Bounds come from
+    /// instance storage only, so the page answers even when entries have
+    /// archived; no listing entry is read. Every listing slot is listed,
+    /// expired or not; a listing lasts at most 180 days, and `expire` or
+    /// `cancel` deletes it. `PoolBuyer` counts are the buyers'.
     ///
-    /// The only balance the Marketplace holds is the membership token
-    /// (escrowed listings and pool stock): buyers pay the Treasury and the
-    /// seller directly, so no payment asset ever rests here. The configured
-    /// payment asset is reported as well; with no balance entry here, the
-    /// sweep finds nothing to renew for it.
+    /// The Marketplace holds only membership tokens (escrow and pool stock):
+    /// buyers pay the Treasury and seller directly. The payment asset is
+    /// reported too; with no balance here, nothing is renewed for it.
     pub fn renewal_keys(e: &Env, cursor: u32, limit: u32) -> RenewalPage {
         let config = Self::get_config(e);
         let minted = NftClient::new(e, &config.token).minted();

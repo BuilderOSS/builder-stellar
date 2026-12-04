@@ -67,14 +67,14 @@ describe('the launch drive length for an NQG tribe', () => {
   const format = (seconds: number) => `${seconds / 3_600} hours`;
   const now = 1_000;
 
-  it('refuses a drive that ends no later than the wait', () => {
-    for (const deadline of [now + 3_600, now + 86_400]) {
+  it('refuses a drive that ends no later than the wait plus a day', () => {
+    for (const deadline of [now + 3_600, now + 86_400, now + 172_800]) {
       expect(nqgDriveTooShort(deadline, now, 86_400, format)).toContain('count only 24 hours after they are copied');
     }
   });
 
-  it('accepts a drive one second longer than the wait', () => {
-    expect(nqgDriveTooShort(now + 86_401, now, 86_400, format)).toBeNull();
+  it('accepts a drive one second longer than the wait plus a day', () => {
+    expect(nqgDriveTooShort(now + 172_801, now, 86_400, format)).toBeNull();
   });
 
   it('does not apply without NQG or once scores are active', () => {

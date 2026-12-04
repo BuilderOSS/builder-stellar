@@ -252,7 +252,7 @@ Every change needs a passed proposal once the DAO is Live, so members see it bef
 - The adapter's `activation_delay` is 1 to 30 days (`InvalidActivationDelay`, 7903), and a staged epoch keeps the `activates_at` recorded when staging ended.
 - At `create_dao` the Manager requires the delay to cover the Governor's voting delay, voting period, and queue delay plus one day (`InvalidNqgConfig`, 7151).
 - `set_source` abandons any pending epoch itself, so nobody can block a switch of source.
-- The delay also holds back a DAO's first scores. `open_assurance` refuses a drive for a DAO whose NQG adapter has no power yet unless the deadline is later than now plus `activation_delay` (`NqgDriveTooShort`, 7154), since a drive must launch before its deadline and launch needs voting power. The check is conservative: an epoch already staged, which could activate sooner, does not shorten it.
+- The delay also holds back a DAO's first scores. `open_assurance` refuses a drive for a DAO whose NQG adapter has no power yet unless the deadline is later than now plus `activation_delay` plus one day (`NqgDriveTooShort`, 7154; the day covers copying the scores in and sending the activation and the launch), since a drive must launch before its deadline and launch needs voting power. The check is conservative: an epoch already staged, which could activate sooner, does not shorten it.
 
 Two limits remain:
 

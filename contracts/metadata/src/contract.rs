@@ -665,9 +665,11 @@ impl MetadataContract {
         if attributes.is_empty() {
             return Err(Error::NotSeeded);
         }
-        // The token passes its stored name; any caller is held to the JSON
-        // rule so the document is always valid JSON. The strict write rule
-        // is not applied here, so an older stored name still renders.
+        // The token passes its stored name; it is held to the JSON rule (no
+        // `"`, `\` or C0 control), so the structure of the document cannot be
+        // broken. The strict write rule (valid UTF-8, no DEL, C1 or bidi
+        // controls) is not applied here, so a name stored under the older
+        // rule still renders, unchanged.
         Self::check_json_text(&token_name, common::MAX_STRING_LENGTH)?;
         let settings = get_settings(&env)?;
         let counts = get_item_counts(&env);

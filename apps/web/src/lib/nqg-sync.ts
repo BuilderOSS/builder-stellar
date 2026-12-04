@@ -145,12 +145,22 @@ export async function syncNqg(
    * it existed) is skipped; any other refusal, from the contract or the network, stops the sync.
    */
   const prune = async (epoch: number, accounts: string[]): Promise<'done' | 'moved'> => {
+    const queue: string[][] = [];
     for (let start = 0; start < accounts.length; start += MAX_PRUNE_BATCH) {
-      const batch = accounts.slice(start, start + MAX_PRUNE_BATCH);
+      queue.push(accounts.slice(start, start + MAX_PRUNE_BATCH));
+    }
+    while (queue.length) {
+      const batch = queue.shift() as string[];
       const probe = await api.probe('prune', { epoch, accounts: batch });
       if (!probe.ok) {
         if (moved(probe)) return 'moved';
         if (isMissingFunction(probe)) return 'done';
+        // A batch too large for one transaction (no contract code) is halved and retried, as staging is.
+        if (probe.code === null && batch.length > 1) {
+          const half = Math.ceil(batch.length / 2);
+          queue.unshift(batch.slice(0, half), batch.slice(half));
+          continue;
+        }
         throw failure('prune', probe);
       }
       if (Number(probe.value) === 0) continue;

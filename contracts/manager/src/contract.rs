@@ -2134,7 +2134,9 @@ impl ManagerContract {
 
     /// A drive for a DAO that votes through an NQG adapter with no voting
     /// power yet (`get_total_supply` is 0) must end later than now plus the
-    /// adapter's `activation_delay` (`NqgDriveTooShort`). Launch needs voting
+    /// adapter's `activation_delay` plus one day (`MIN_NQG_ACTIVATION_DELAY`,
+    /// time to copy the scores in and send the activation and the launch)
+    /// (`NqgDriveTooShort`). Launch needs voting
     /// power (`LaunchSupplyZero`) and a drive launches only before its
     /// deadline, while scores take effect at least `activation_delay` after
     /// they are staged; a shorter drive could be Met but never launch, and
@@ -2163,7 +2165,8 @@ impl ManagerContract {
             let earliest = env
                 .ledger()
                 .timestamp()
-                .saturating_add(config.activation_delay);
+                .saturating_add(config.activation_delay)
+                .saturating_add(common::MIN_NQG_ACTIVATION_DELAY);
             if deadline <= earliest {
                 return Err(ManagerError::NqgDriveTooShort);
             }
