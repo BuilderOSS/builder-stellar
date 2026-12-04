@@ -82,8 +82,10 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
    `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
 2. After the notice, the second run (the same command) upgrades the Manager. This PR merges into `dev`
    before or after; it adds only release notes, docs and the rehearsal. Tribe creation keeps working throughout.
-3. Each module from its 0.6.0 hash, with a launched dev tribe's config. The script uploads, registers and
-   approves, and writes a proposal payload, but sends nothing to the tribe.
+3. Each module from its 0.6.0 hash, and again from its 0.4.0 hash: every dev tribe still runs 0.4.0
+   (`pre-release-state.json`), since no tribe upgraded to 0.6.0, so both paths are approved. Each run uses a
+   launched dev tribe's config; the script uploads, registers and approves, and writes a proposal payload, but
+   sends nothing to the tribe. `release_0_6_0.rs` rehearses 0.4.0 to this code, `release_0_6_1.rs` 0.6.0 to it.
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
 6. Verify read-only and record `deploys/dev-release-0.6.1/post-release-state.json`.
