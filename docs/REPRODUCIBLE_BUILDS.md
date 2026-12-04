@@ -175,7 +175,7 @@ moved to it on 4 December 2026 ([`deploys/dev-release-0.6.0/`](../deploys/dev-re
 | 25 November 2026 | macOS 26 on Apple silicon, Docker 28.1.1 (`linux/amd64` under emulation) | Container build of the same contracts twice, from `8cf1ac5` and from `f3adbc0` | Identical, all eight contracts |
 | 25 November 2026 | same | Fresh clone, local tag on `bea1fbe`, build image removed, `node scripts/verify-wasm.mjs <tag>` | All eight match `releases/hashes.json`, in 2 min 55 s |
 | 25 November 2026 | same | Native build, `release_0_5_0 --include-ignored` | All eight match the deployed hashes |
-| 4 December 2026 | GitHub's `ubuntu-latest` runner, the Contract release build workflow | Tag `contracts-0.6.0` rebuilt in the container and natively | Both match `releases/hashes.json` ([release record](plans/release-dev-contracts-0.6.0.md#release-record-2026-12-04)) |
+| 4 December 2026 | GitHub's `ubuntu-latest` runner, the Contract release build workflow | Tag `contracts-0.6.0` rebuilt in the container and natively | Both match the tag's `releases/hashes.json` ([release record](plans/release-dev-contracts-0.6.0.md#release-record-2026-12-04)) |
 
 Not yet done: a rebuild on a second person's machine. Record its result here when someone runs it.
 

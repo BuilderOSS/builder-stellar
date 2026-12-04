@@ -1,5 +1,6 @@
 /**
- * The ordered steps of adding or removing a module (docs/PROPOSAL_ACTIONS.md), as plain
+ * The ordered steps of adding or removing a module (apps/docs/content/concepts/modules.mdx, "Adding a
+ * module" and "Removing a module"; contract calls in docs/PROPOSAL_ACTIONS.md), as plain
  * data: what the review lists, and what the proposal runs. No chain access here; the reads that feed
  * these live in `use-module-reads.ts`.
  */
