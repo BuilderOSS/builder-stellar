@@ -1,10 +1,10 @@
 Changes that people using Tribe Builder can see, newest first. Changes reach [dev.tribes.build](https://dev.tribes.build) first, and tribes.build when they are promoted. tribes.build includes everything up to 21 November 2026.
 
-## Next release: contracts 0.6.0
+## On dev.tribes.build, next for tribes.build
 
-Contracts 0.6.0 reach dev.tribes.build first. They reach tribes.build with the next release, together with the other changes in this section.
+Everything in this section runs on dev.tribes.build. It reaches tribes.build with the next release, after the security audit's fixes, which reach dev.tribes.build first.
 
-- **Contracts 0.6.0.** All eight contracts have a new release, 0.6.0, and new tribes start on it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings and funds stay as they are. The main changes:
+- **Contracts 0.6.0, on dev.tribes.build since 4 December 2026.** All eight contracts have a new release, 0.6.0, and new tribes start on it. Existing tribes can upgrade each contract by vote from Manage → Contract upgrades, where each upgrade shows a release note. The treasury's upgrade is a separate proposal. Members, tokens, votes, settings and funds stay as they are. The main changes:
   - a proposal needs at most the votes members hold, so a proposal threshold set higher than that no longer stops new proposals;
   - the payment asset of an auction, a market or a market pool, and of a claims module when it is created, must be a Stellar asset (a Stellar Asset Contract);
   - a module that holds membership tokens, such as the auction or the market, can't be removed until those tokens are returned;
@@ -12,8 +12,11 @@ Contracts 0.6.0 reach dev.tribes.build first. They reach tribes.build with the n
   - if a later release changes how a contract stores its data, the contract refuses changes until that change is complete, and voting keeps working.
 
   See [Upgrades](/concepts/upgrades).
+
 - **Choose who can join.** A tribe can let anyone bid and buy, only members, or only wallets on an approved list. It is set for the auction, for each market pool and for resales, when the tribe is created or later by proposal. Needs contracts 0.6.0.
 - **Neural Quorum Governance (NQG).** A new tribe can count votes with NQG scores instead of one vote per membership. Each new NQG round is brought in from the app, and it counts after a wait the tribe chooses. See [Vote sources](/concepts/vote-sources). Needs contracts 0.6.0.
+- **White-label sites.** A tribe can have its own website at its own address. The site shows only that tribe, in its own colours, with its own name and icon, and only the sections it uses. A site can also be members-only: visitors who aren't members see a welcome page and can still claim an invitation. The first sites are showcases at `*.showcase.tribes.build`. Members sign in on each site separately.
+- **Flag it, for testers.** Testers added by the platform team see a **Flag it** tab on every page. They can point at the part of the page they mean, add screenshots, and follow what happens to each report. See [Flag it](/guides/platform/flag-it).
 - **The claims code, before you pay.** During a launch drive, the drive card and the payment review show which release of the claims contract holds the payments, with its code hash. A drive can open only on the claims code the platform deploys now, or on a release it announced at least one upgrade notice earlier. See [Assurance drives](/guides/setup/assurance-drives).
 - **Memberships go to the auction and the market only through them.** A membership can't be sent directly to the auction or the market: the auction mints the membership it sells, and the market takes one when someone lists it. To give a membership back, send it to the treasury. A vote to remove the market also goes through when a seller cancels a listing it returns. See [Modules](/concepts/modules#removing-a-module).
 - **Updates that need a migration.** After a contract update whose storage migration hasn't run yet, each module refuses changes until it does, so it never writes data in a format it doesn't know. Voting keeps working, so the tribe can still finish the update by vote. See [Upgrades](/concepts/upgrades).

@@ -1,9 +1,9 @@
 # Release plan: contracts 0.6.0 on dev.tribes.build
 
-Status: **in preparation.** Every step marked **(approval)** is outward-facing and waits for an explicit
-go-ahead at the time it runs. The `testnet-admin` key signs only those steps. This release goes to the dev
-Manager only (`CDZOPJBW…26RTYY`, `deploys/dev-testnet-manager.json`). tribes.build is unchanged until a later
-`dev` → `main` promotion.
+Status: **phases 1 to 5 done on 2026-12-04; phase 6 (the proof) to do.** dev.tribes.build runs `dev` @ `5b23d99c` on the
+dev Manager (`CDZOPJBW…26RTYY`), now 0.6.0. Records: `deploys/dev-release-0.6.0/`. Every step marked **(approval)** is
+outward-facing and waits for an explicit go-ahead at the time it runs. tribes.build is unchanged until release 2
+(`docs/plans/release-main-2.md`), which waits for the security audit fixes.
 
 ## What ships
 
@@ -75,7 +75,7 @@ The commit stays in `dev`'s history when the PRs merge with merge commits.
 ## Phase 3: record the dev Manager's state (read-only)
 
 `current_implementations`, the latest pointers, `upgrade_delay`, and every dev tribe's module hashes
-(`manager.module_versions`), saved to `deploys/dev-release-0.6.0/pre-release-state.json` as the rollback
+(each module's `version()`), saved to `deploys/dev-release-0.6.0/pre-release-state.json` as the rollback
 reference.
 
 ## Phase 4: database and indexer (approval)
@@ -115,6 +115,24 @@ All runs from the `contracts-0.6.0` tag, with `WASM_DIR=target/wasm-build/<built
 3. Create one token-weighted tribe with the new code, and launch it.
 4. Create one NQG tribe against a testnet NQG contract (the demo's), bring its scores in from the launch
    checklist, and launch it once they count.
+
+## Release record (2026-12-04)
+
+| Step | Result |
+| --- | --- |
+| 1 | #165 merged as phase 1; `releases/hashes.json` from the pinned container build of `da46bbc0` |
+| 2 | Tag `contracts-0.6.0` on `1765eeaa`; the Contract release build rebuilt it natively and in the container, both matching |
+| 3 | **Not run before the upgrade.** `pre-release-state.json` was reconstructed afterwards from the deploy artifact and the tribes' module versions, which nothing had changed; the latest pointers before the release weren't recorded |
+| 4 | Neon `dev` had migrations to 0016 (0011 to 0016 matching the files); 0017 applied in one transaction with its ledger row. Pipeline `builder-stellar-testnet-dev` applied in place |
+| 5.1 | Manager 0.6.0 (`76937cc1…`) uploaded, registered, approved at ledger 6065119 and announced |
+| 5.3 | After the notice: #154, #156, #158, #159 and #165 merged (03:27 UTC), the dev build went live, and the Manager upgraded (03:30 UTC). Creating a tribe was unavailable for about two minutes |
+| 5.4 | The seven modules registered and approved from their 0.4.0 hashes, with `e2e-w09`'s config. Its proposal payloads are in `deploys/dev-release-0.6.0/`; the claims one targets `e2e-w03-drive-ready-301`'s ClaimMinter (no launched tribe with an artifact has one), so it isn't a usable proposal |
+| 5.5 | All seven announced as latest and set current |
+| 5.6 | NqgVotes 0.6.0 (`d4c94eef…`) registered and current |
+| 5.7 | `version` 0.6.0, storage version 1, tribes and slugs resolve; the indexer shows each new Manager event, `current_nqg_votes_updated` included; `/api/health` healthy |
+| 6 | To do: needs a wallet |
+
+Code TTL extensions cost about 1,100 testnet XLM, almost all on the first extension of each new contract.
 
 ## Rollback
 
