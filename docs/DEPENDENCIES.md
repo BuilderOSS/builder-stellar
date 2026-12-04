@@ -36,9 +36,18 @@ Held back until a contract release, because each changes every contract hash
 | `serde_with` | 3.20.0 | 3.25.0 | `cargo update -p serde_with`. Fixes GHSA-7gcf-g7xr-8hxj |
 | `serde_json` | 1.0.150 | 1.0.154 | `cargo update -p serde_json`, from Dependabot's grouped Cargo update (#186) |
 
-`proptest` stays at 1.6.0: 1.12.0 (#186) changes its random generator, so the fixed-seed property tests
-in `contracts/e2e/src/audit_properties.rs` generate other sequences and their coverage floors need
-retuning. It is a test dependency only and changes no contract hash.
+## Updated on 5 December 2026
+
+One pull request in place of Dependabot's #189, #194, and #209:
+
+| Package | From | To | How |
+| --- | --- | --- | --- |
+| The npm minor and patch group: `lefthook`, `@ark-ui/react`, `lucide-react`, `react`, `react-dom`, `@types/react`, `@axe-core/playwright`, `pagefind`, `playwright-core`, `@playwright/test`, `prettier`, `@creit.tech/stellar-wallets-kit`, `sharp`, `zustand`, `@typescript-eslint/*`, `eslint-config-next`, `eslint-config-prettier`, and `eslint-plugin-prettier` | | Latest within their ranges | Specifiers (#189) |
+| `eslint-plugin-simple-import-sort` (web) | 12.1.1 | 14.0.0 | Specifier (#194) |
+| `proptest` (contract tests only) | 1.6.0 | 1.12.0 | `Cargo.lock` (#209). Its generator changed, so `audit_properties.rs` uses a new default seed (1) that meets every coverage floor; the floors are unchanged. No contract hash changes |
+
+Held back: ESLint 10 (#191) and Panda CSS 2 (#193), which fail the type checks and need their own
+change, and `@next/mdx` 16 (#190), which moves with Next's major version.
 
 ## Updated on 25 November 2026
 

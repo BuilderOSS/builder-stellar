@@ -112,6 +112,10 @@ pub(crate) enum Key {
     /// Instance: the NQG round of the last activated epoch (cleared by
     /// `set_source`).
     LastRound,
+    /// Instance: the NQG round of the last epoch the admin abandoned while it
+    /// still matched NQG (cleared by `set_source`). Only the admin's restage
+    /// may copy that round, or an older one, again.
+    RejectedRound,
     /// Instance: how many checkpoints exist.
     CheckpointCount,
     /// Persistent: checkpoint `index`, oldest first, append-only.
@@ -185,7 +189,9 @@ impl NqgVotes {
     /// * `EpochPending` - an epoch is already open or staged (without `restage`)
     /// * `SourceUnavailable` - NQG has no voting powers for its round
     /// * `EmptyRound` - NQG's map is empty
-    /// * `RoundNotNewer` - the round is not newer (or, with `restage`, older)
+    /// * `RoundNotNewer` - the round is not newer (or, with `restage`, older),
+    ///   or, without `restage`, not newer than the last round the admin
+    ///   rejected with `abandon_epoch`
     pub fn open_epoch(e: &Env, restage: bool) -> Result<u32, NqgVotesError> {
         extend_instance(e);
         let config = Self::config(e);
@@ -207,6 +213,20 @@ impl NqgVotes {
             let allowed = if restage { round >= last } else { round > last };
             if !allowed {
                 return Err(NqgVotesError::RoundNotNewer);
+            }
+        }
+        // A round the DAO rejected (`abandon_epoch` by the admin) is not
+        // copied again without the admin, so the rejection holds until NQG
+        // publishes a newer round.
+        if !restage {
+            if let Some(rejected) = e
+                .storage()
+                .instance()
+                .get::<_, u32>(&ns(e, Key::RejectedRound))
+            {
+                if round <= rejected {
+                    return Err(NqgVotesError::RoundNotNewer);
+                }
             }
         }
 
@@ -412,7 +432,11 @@ impl NqgVotes {
     /// match it, or it was staged with no member's power (`EmptyEpoch`, for
     /// example a sync run before any membership was minted, which the admin
     /// may be unable to drop before the DAO launches). Otherwise only the
-    /// admin may, for example to stop a staged epoch the DAO rejects.
+    /// admin may, for example to stop a staged epoch the DAO rejects. The
+    /// admin's abandon also rejects the epoch's round: `open_epoch` without
+    /// `restage` refuses that round until NQG publishes a newer one, so a
+    /// keeper can't copy it again straight away. The admin may still restage
+    /// it deliberately.
     ///
     /// # Errors
     ///
@@ -425,6 +449,7 @@ impl NqgVotes {
         let by_admin = !empty && Self::read_unchanged(e, &config.source, &ep).is_ok();
         if by_admin {
             config.admin.require_auth();
+            Self::reject_round(e, ep.nqg_round);
         }
         Self::drop_pending(e, epoch, by_admin);
         Ok(())
@@ -544,6 +569,7 @@ impl NqgVotes {
             Self::drop_pending(e, pending, true);
         }
         e.storage().instance().remove(&ns(e, Key::LastRound));
+        e.storage().instance().remove(&ns(e, Key::RejectedRound));
         config.source = source.clone();
         e.storage().instance().set(&ns(e, Key::Config), &config);
         SourceSet { source }.publish(e);
@@ -759,6 +785,15 @@ impl NqgVotes {
             .instance()
             .set(&ns(e, Key::CheckpointCount), &(count + 1));
         Ok(ledger)
+    }
+
+    /// Record `round` as rejected, keeping the newest rejected round.
+    fn reject_round(e: &Env, round: u32) {
+        let key = ns(e, Key::RejectedRound);
+        let rejected: Option<u32> = e.storage().instance().get(&key);
+        if rejected.is_none_or(|r| round > r) {
+            e.storage().instance().set(&key, &round);
+        }
     }
 
     /// Mark the pending epoch abandoned and clear it.

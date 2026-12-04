@@ -257,14 +257,16 @@ The same holds for a drive whose vote source the admin withdraws, or whose NQG a
 - The adapter's `activation_delay` is 1 to 30 days (`InvalidActivationDelay`, 7903), and a staged epoch keeps the `activates_at` recorded when staging ended.
 - At `create_dao` the Manager requires the delay to cover the Governor's voting delay, voting period, and queue delay plus one day (`InvalidNqgConfig`, 7151).
 - `set_source` abandons any pending epoch itself, so nobody can block a switch of source.
+- The admin's `abandon_epoch` also rejects the epoch's round: from contracts 0.7.0, `open_epoch` without `restage` refuses that round (`RoundNotNewer`, 7907) until NQG publishes a newer one, so a keeper cannot copy the rejected round again straight away (audit 0.7.0, NQG-01). `set_source` forgets the rejection with the last activated round.
 - The delay also holds back a DAO's first scores. `open_assurance` refuses a drive for a DAO whose NQG adapter has no power yet unless the deadline is later than now plus `activation_delay` plus one day (`NqgDriveTooShort`, 7154; the day covers copying the scores in and sending the activation and the launch), since a drive must launch before its deadline and launch needs voting power. The check is conservative: an epoch already staged, which could activate sooner, does not shorten it.
 
 Two limits remain:
 
 - The timing check runs only at `create_dao`. A later change of the Governor's timings, or of the delay, is not checked against the other. A DAO that changes either should keep the delay longer than the whole cycle plus a day.
+- An adapter from before contracts 0.7.0 does not reject an abandoned round, and adapters cannot be upgraded. Anyone, including the project's keeper, can open the same round again as soon as the DAO's proposal abandons it, so the DAO must abandon each new copy in turn until NQG publishes a newer round. A lasting rejection on such an adapter takes two proposals: `set_source` to another contract, then back once NQG has moved past the round.
 - `reinstate_epoch` of the previous epoch restores it for later proposals only. A proposal created while a bad epoch was active keeps that epoch's weights until it closes; its proposer can cancel it only while nobody has voted on it ([KI-06](#ki-06-no-veto-once-a-proposal-is-queued), [KI-08](#ki-08-proposal-ids-do-not-include-the-proposer)).
 
-**Code.** [`nqg-votes/src/contract.rs`](../../contracts/nqg-votes/src/contract.rs) `activate`, `reinstate_epoch`, `set_source`, and `set_activation_delay`; [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) the NQG checks in `create_dao`, and `require_nqg_drive_time` in `open_assurance`.
+**Code.** [`nqg-votes/src/contract.rs`](../../contracts/nqg-votes/src/contract.rs) `open_epoch`, `abandon_epoch`, `activate`, `reinstate_epoch`, `set_source`, and `set_activation_delay`; [`manager/src/contract.rs`](../../contracts/manager/src/contract.rs) the NQG checks in `create_dao`, and `require_nqg_drive_time` in `open_assurance`.
 
 ## KI-27: NQG membership is checked at staging and at read time, not continuously
 
