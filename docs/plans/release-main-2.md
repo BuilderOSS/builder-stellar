@@ -169,51 +169,11 @@ them. The factory stays paused until phase 6, step 3.
 `--send no` to every `contract invoke`, so its `create_dao` step stops after the simulation: the pending tribe it
 then reads doesn't exist.
 
-## Phase 7: NQG showcase site (after the release; doesn't block it)
+## Phase 7: NQG showcase site (moved to release 3)
 
-The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
-(`TODOS.md`, NQG showcase site). It needs NqgVotes 0.6.1 on the production Manager (phase 5, step 5).
-The NQG tribe of phase 6 of the 0.6.1 dev plan rehearses steps 2 to 4 on the dev Manager with the same NQG
-source (as the 0.6.1 release session reports; its phase 6 record names the tribe and adapter). Check that it
-launched before starting. Step 1, scoring new founders in a new round, has no rehearsal. Founder 1,
-`testnet-admin`, is also `NQG_ADMIN`, so the account that uploads the scores is a member: the user chose
-this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps them apart.
-
-1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
-   showcase founders (`presets/nqg/dao.json`) **(approval)**. The contract is shared with other testnet
-   tribes, so the round must keep every member the current round scores and add the founders: a round
-   without them drops their votes, or leaves their next copy empty, when those tribes sync. `NQG_ADMIN`
-   uploads the neuron results and runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only
-   for its own demo accounts, so scoring these addresses needs its own invocations. First run
-   `nqg-keeper.mjs status` on each adapter that reads this contract (the NQG demo's `CAMK4RW4…4UQAQ` in
-   `docs/qa/NQG_DEMO.md`, and the dev rehearsal tribe's), so none is mid-copy: a new round makes a copy in
-   progress start again. Check:
-   `get_voting_powers` still lists every account the previous round scored, and gives each founder a score
-   of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
-   doesn't check this for an NQG tribe, and below it nobody can propose. Every later round must likewise
-   keep scoring the founders.
-2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
-   and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
-   `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
-   Then run `admin_checklist` with the same arguments: it adds the artwork and mints the founders, which
-   must happen before the first copy in step 3.
-3. Bring in the scores **(approval)**: `node scripts/nqg-keeper.mjs sync --adapter <addresses.voteAdapter>
-   --source testnet-admin --no-wait` opens and stages the round. The keeper stages only members scored in
-   NQG's current round, so without step 1 (or step 2's mint) the epoch has no voting power: `activate`
-   fails with `EmptyEpoch` (7915), the keeper abandons it, and the tribe can't launch. Run `sync` again
-   after the activation delay (87,300 seconds, about a day) to make it count.
-4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
-5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
-   `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, add `nqg` to the showcase list in
-   `apps/web/src/lib/site-config/theme.test.ts`, and add walkthrough W21 like W18 to W20. One pull request
-   into `dev`, then the next release promotion.
-6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
-   (the user).
-7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
-   members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
-   ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
-   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
-   for each new round by hand.
+Not done in release 2. The user decided on 2026-12-05 that the NQG showcase tribe waits for NqgVotes 0.7.0 on
+the production Manager: the internal 0.7.0 audit's NQG-01 fix reaches only adapters created on 0.7.0, and
+adapters can't be upgraded. The steps are now phase 7 of [`release-main-3.md`](release-main-3.md).
 
 ## Rollback
 

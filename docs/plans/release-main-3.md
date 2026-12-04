@@ -127,21 +127,49 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 
 ## Phase 7: NQG showcase site
 
-Release 2's phase 7 (`docs/plans/release-main-2.md`), unchanged except that it starts only once NqgVotes
-0.7.0 is current on the production Manager (phase 5, step 4), so the tribe's adapter has the NQG-01 fix:
+The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
+(`TODOS.md`, NQG showcase site). It needs NqgVotes 0.7.0 on the production Manager (phase 5, step 4), so the
+tribe's adapter has the NQG-01 fix (the user, 2026-12-05). The NQG tribe of phase 6 of the 0.6.1 dev plan
+(`release-061-nqg`) rehearses steps 2 to 4 on the dev Manager with the same NQG source. Check that it launched
+before starting (phase 1, step 2). Step 1, scoring new founders in a new round, has no rehearsal. Founder 1,
+`testnet-admin`, is also `NQG_ADMIN`, so the account that uploads the scores is a member: the user chose this for
+the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps them apart.
 
-1. A new round on SCF's NQG contract that keeps every account the current round scores and adds the three
-   showcase founders **(approval)**. Run `nqg-keeper.mjs status` on every adapter that reads the contract first.
-2. Create the tribe from `presets/nqg/dao.json` on the production Manager, then run `admin_checklist`
-   **(approval)**.
-3. Bring in the scores **(approval)**: `nqg-keeper.mjs sync --no-wait`, then `sync` again after the activation
-   delay (87,300 seconds, about a day).
-4. Launch the tribe **(approval)**.
-5. `sites/nqg` and walkthrough W21, one PR into `dev` (the template session), then a promotion: this release's
-   if decision 3 says so, or the next one.
-6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect (the user).
-7. Keep the scores alive: the renewal sweep and the scheduled `nqg-keeper.mjs all`. The keeper's cron still
-   needs the `testnet-renewer` key (`TODOS.md`).
+1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
+   showcase founders (`presets/nqg/dao.json`) **(approval)**. The contract is shared with other testnet
+   tribes, so the round must keep every member the current round scores and add the founders: a round
+   without them drops their votes, or leaves their next copy empty, when those tribes sync. `NQG_ADMIN`
+   uploads the neuron results and runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only
+   for its own demo accounts, so scoring these addresses needs its own invocations. First run
+   `nqg-keeper.mjs status` on each adapter that reads this contract (the NQG demo's `CAMK4RW4…4UQAQ` in
+   `docs/qa/NQG_DEMO.md`, and the dev rehearsal tribe's), so none is mid-copy: a new round makes a copy in
+   progress start again. Check:
+   `get_voting_powers` still lists every account the previous round scored, and gives each founder a score
+   of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
+   doesn't check this for an NQG tribe, and below it nobody can propose. Every later round must likewise
+   keep scoring the founders.
+2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
+   and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
+   `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
+   Then run `admin_checklist` with the same arguments: it adds the artwork and mints the founders, which
+   must happen before the first copy in step 3.
+3. Bring in the scores **(approval)**: `node scripts/nqg-keeper.mjs sync --adapter <addresses.voteAdapter>
+   --source testnet-admin --no-wait` opens and stages the round. The keeper stages only members scored in
+   NQG's current round, so without step 1 (or step 2's mint) the epoch has no voting power: `activate`
+   fails with `EmptyEpoch` (7915), the keeper abandons it, and the tribe can't launch. Run `sync` again
+   after the activation delay (87,300 seconds, about a day) to make it count.
+4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
+5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
+   `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, add `nqg` to the showcase list in
+   `apps/web/src/lib/site-config/theme.test.ts`, and add walkthrough W21 like W18 to W20. One pull request
+   into `dev` (the template session), then a promotion: this release's if decision 3 says so, or the next one.
+6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
+   (the user).
+7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
+   members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
+   ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
+   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
+   for each new round by hand.
 
 ## Rollback
 
