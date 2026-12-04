@@ -20,6 +20,9 @@ export type AddressName = { name: string; tokenId: number };
 /** What `GET /api/names/owner` returns: the name to show for the address, or null for none. */
 export type AddressNameResponse = { name: AddressName | null };
 
+/** What `GET /api/names/chosen` returns: the signed-in account's names, oldest first, and the one shown. */
+export type ChosenNamesResponse = { names: AddressName[]; shown: number | null };
+
 export type LedgerReader = Pick<rpc.Server, 'getLedgerEntries'>;
 
 /** How long the token owners are kept. A changed balance refreshes them sooner (`namesOwnedBy`). */
@@ -183,15 +186,16 @@ export async function checkName(
 }
 
 /**
- * The name to show for `address`. With `tokenId` (the name shown last time), that name is checked
- * and kept while it still holds; otherwise, or once it no longer does, the oldest name is found.
+ * The name to show for `address`. `preferred` are tokens to try first, in order (the account's
+ * chosen name, then the one shown last time); each is kept only while it still holds. Otherwise
+ * the oldest name is found.
  */
 export async function nameForAddress(
   address: string,
-  tokenId?: number,
+  preferred: readonly number[] = [],
   server: LedgerReader = defaultServer()
 ): Promise<AddressName | null> {
-  if (tokenId !== undefined) {
+  for (const tokenId of new Set(preferred)) {
     const kept = await checkName(address, tokenId, server);
     if (kept) return kept;
   }

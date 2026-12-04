@@ -154,7 +154,14 @@ for sql in "INSERT INTO appdata.rate_counters (key, count, expires_at) VALUES ('
   "DELETE FROM appdata.session_revocations" "INSERT INTO appdata.audit (action, target) VALUES ('session.revoke', 'x')"; do
   as_role app_writer "$sql" || { echo "app_writer cannot keep the shared state: $sql" >&2; exit 1; }
 done
+as_role app_writer "INSERT INTO appdata.chosen_names (address, token_id) VALUES ('$tester', 1)
+  ON CONFLICT (address) DO UPDATE SET token_id = EXCLUDED.token_id, chosen_at = now()" \
+  || { echo "app_writer cannot choose a name" >&2; exit 1; }
+as_role app_writer "INSERT INTO appdata.chosen_names (address, token_id) VALUES ('$tester', 2)
+  ON CONFLICT (address) DO UPDATE SET token_id = EXCLUDED.token_id, chosen_at = now()" \
+  || { echo "app_writer cannot change a chosen name" >&2; exit 1; }
 for sql in "DELETE FROM appdata.feedback_reports" "UPDATE appdata.audit SET target = 'y'" "DELETE FROM appdata.audit" \
+  "DELETE FROM appdata.chosen_names" \
   "SELECT * FROM appdata.schema_migrations" "SELECT * FROM chain.raw_events" "SELECT * FROM manager.settings" \
   "SELECT * FROM app.activity_feed" "CREATE TABLE appdata.extra (id int)"; do
   if as_role app_writer "$sql"; then echo "app_writer was allowed to: $sql" >&2; exit 1; fi
@@ -162,6 +169,7 @@ done
 for role in app_server goldsky_writer; do
   for sql in "SELECT * FROM appdata.feedback_reports" "SELECT * FROM appdata.feedback_screenshots" "SELECT * FROM appdata.audit" \
     "SELECT * FROM appdata.rate_counters" "SELECT * FROM appdata.session_revocations" \
+    "SELECT * FROM appdata.chosen_names" \
     "INSERT INTO appdata.feedback_testers (address, granted_by) VALUES ('$tester', '$tester')"; do
     if as_role "$role" "$sql"; then echo "$role was allowed to: $sql" >&2; exit 1; fi
   done
@@ -171,6 +179,8 @@ echo "→ a reset keeps app data"
 on_scratch "$DB_DIR/reset-database.sh" --confirm-database "$(confirm_target_name "$scratch")" > /dev/null
 [ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.feedback_reports")" = "1" ] \
   || { echo "the reset lost Flag it reports" >&2; exit 1; }
+[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.chosen_names")" = "1" ] \
+  || { echo "the reset lost chosen names" >&2; exit 1; }
 [ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.schema_migrations")" = "$(ls "$DB_DIR/appdata/migrations"/*.sql | wc -l | tr -d ' ')" ] \
   || { echo "the reset lost the appdata ledger" >&2; exit 1; }
 on_appdata "$DB_DIR/migrate.sh" | grep "0 migration(s) applied" > /dev/null
@@ -184,10 +194,10 @@ on_appdata "$DB_DIR/rollback.sh" --confirm-database "$(confirm_target_name "$scr
 on_appdata "$DB_DIR/migrate.sh" > /dev/null
 on_scratch "$DB_DIR/grant-permissions.sh" > /dev/null
 
-echo "→ Flag it and shared-store tests, connected as app_writer"
+echo "→ Flag it, shared-store and chosen names store tests, connected as app_writer"
 # The URL's role logs in and switches to app_writer at connect (role=), so the tests
 # use exactly app_writer's grants. apps/web needs its dependencies and codegen.
 case "$scratch_url" in *\?*) writer_url="$scratch_url&options=-c%20role%3Dapp_writer" ;; *) writer_url="$scratch_url?options=-c%20role%3Dapp_writer" ;; esac
-(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts src/lib/shared-store/shared-store.db.test.ts > /dev/null) \
-  || { echo "the Flag it or shared-store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
+(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts src/lib/shared-store/shared-store.db.test.ts src/lib/names/chosen-names.db.test.ts > /dev/null) \
+  || { echo "the Flag it, shared-store or chosen names store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
 echo "✓ database checks passed"

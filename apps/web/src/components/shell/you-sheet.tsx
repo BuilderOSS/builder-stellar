@@ -3,12 +3,25 @@
 import { Flag, Inbox, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { css } from 'styled-system/css';
 
 import { DraftRow } from '@/components/drafts/draft-row';
 import { useAllDrafts } from '@/components/drafts/use-all-drafts';
-import { Address, Avatar, Button, Chip, ListRow, Sheet, Skeleton, Text } from '@/components/ui';
+import {
+  Address,
+  Avatar,
+  Button,
+  Chip,
+  Field,
+  FieldHelperText,
+  FieldLabel,
+  ListRow,
+  Select,
+  Sheet,
+  Skeleton,
+  Text
+} from '@/components/ui';
 import { ThemeSegments } from '@/components/ui/theme-switch';
 import { setThemePreference, useThemePreference } from '@/components/warm-ink-theme';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
@@ -20,7 +33,7 @@ import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
-import { useAddressName } from '@/lib/names/use-name-lookup';
+import { chooseName, useAddressName, useChosenNames } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
@@ -222,6 +235,54 @@ function FlagItSection({ address }: { address: string }) {
   );
 }
 
+/**
+ * Which of your .xlm names shows in place of your address, for an account that owns several. Only
+ * names you own and that point to this account are offered. Hidden when choosing isn't set up on
+ * this site or the names can't be read.
+ */
+function NamePicker({ address }: { address: string }) {
+  const owned = useChosenNames(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  if (!owned || owned.names.length < 2) return null;
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="you-name-shown">Name shown</FieldLabel>
+      <Select
+        id="you-name-shown"
+        value={String(owned.shown ?? owned.names[0].tokenId)}
+        disabled={saving}
+        aria-describedby="you-name-shown-help"
+        onChange={async (event) => {
+          setSaving(true);
+          setError('');
+          try {
+            await chooseName(address, Number(event.target.value));
+          } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'Your choice could not be saved right now.');
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {owned.names.map((option) => (
+          <option key={option.tokenId} value={option.tokenId}>
+            {option.name}
+          </option>
+        ))}
+      </Select>
+      {error ? (
+        <FieldHelperText id="you-name-shown-help" tone="error">
+          {error}
+        </FieldHelperText>
+      ) : (
+        <FieldHelperText id="you-name-shown-help">Shown in place of your address on every device.</FieldHelperText>
+      )}
+    </Field>
+  );
+}
+
 export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useCloseOnNavigate(() => onOpenChange(false));
   const wallet = useWalletSession();
@@ -289,6 +350,7 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
               <Address value={wallet.address} copyLabel="Copy address" />
             </div>
           </div>
+          {addressName.name ? <NamePicker address={wallet.address} /> : null}
           <div className={stat}>
             <span className={statLabel}>Balance</span>
             <span className={statValue}>

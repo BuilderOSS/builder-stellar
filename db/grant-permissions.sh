@@ -99,7 +99,8 @@ SQL
 # app_writer: the web app's only write access, to its own data in appdata.
 # Each table is granted on its own, so a new table stays closed until it is
 # listed here. Flag it reports are updated (triage) but never deleted; testers
-# are added and removed; the audit trail is insert-only; the shared-state rows
+# are added and removed; a chosen name is set and changed, never deleted; the
+# audit trail is insert-only; the shared-state rows
 # (counters, challenges, revocations) expire, so the app updates and deletes
 # them. The app uses the shared state only once these grants exist. The ledger is the
 # owner's alone. app_server and goldsky_writer get nothing here. Skipped until
@@ -124,6 +125,12 @@ DO $$ BEGIN
   IF to_regclass('appdata.rate_counters') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON appdata.rate_counters, appdata.auth_challenges,
       appdata.session_revocations TO app_writer;
+  END IF;
+END $$;
+-- Chosen names (0003), when it has been applied
+DO $$ BEGIN
+  IF to_regclass('appdata.chosen_names') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON appdata.chosen_names TO app_writer;
   END IF;
 END $$;
 SQL
