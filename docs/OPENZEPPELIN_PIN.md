@@ -120,15 +120,31 @@ The v0.8.0 report's ranges end at `a5bd8cb` and `2128f11`. After them, the modul
 in `5ffda91` (#911, the mint rename) and `256943c` (#944, `get_approved`), which the report names as fixes
 for its findings; in `d88d5ed` (#938), which `9cfddbb` (#948) reverts; in `6127315` (#932, documentation,
 also named); and in `d075db5` (#928), which renumbers the error codes across packages and which the report
-does not name. #928 changes only the numbers.
+does not name. #928 changes only the numbers. The internal audit of contracts 0.7.0 diffed the modules the contracts use between `fbfde38` and `ddc327e` again and found the same ([report](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
 
 ## Decision: the OpenZeppelin modules are out of the audit scope
 
-The OpenZeppelin modules are outside the scope of the external audit, which froze at `contracts-0.6.0`
-with the pin at `fbfde38`. The project relies on OpenZeppelin's published audits for the modules' own
-code. Moving to `v0.8.0` changes the code the auditors reviewed; whether the audit is rescoped to
-`v0.8.0` before 0.7.0 is released is an open decision in the
-[0.7.0 dev plan](plans/release-dev-contracts-0.7.0.md#open-question-the-audit). The
-contracts' use of those modules stays in scope, because that is this repository's code: how the
-Governor, Token, and Auction call them, and the checks they add around them, such as the Governor's
-own voting-period check. The changes listed above are the ones the published reports do not name.
+The audit package in [`docs/audit/`](audit/README.md), which the project would hand an audit firm, targets
+contracts 0.7.0, not `contracts-0.6.0` (decided 5 December 2026), but only once every fix from the internal
+audit of 0.7.0 is merged into `dev` and `releases/hashes.json` and `docs/audit/SCOPE.md` are rebuilt after
+them. No firm is engaged yet. OpenZeppelin `v0.8.0` and soroban-sdk 28 stay outside the scope as libraries:
+`v0.8.0` is OpenZeppelin's own tagged and audited release, and the project relies on OpenZeppelin's
+published audits for the modules' own code. What is in scope is this repository's contracts at 0.7.0,
+including how they use those modules and the SDK: how the Governor, Token, and Auction call the modules and
+the checks they add around them, such as the Governor's own voting-period check, and how the contracts
+handle the soroban-sdk 28 behaviour changes (struct unpacking, event packing, the `deploy_contract` and
+`update_current_contract` calls, and protocol 28's executable references;
+[internal audit 0.7.0](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
+
+Freeze blockers: every finding the [internal audit 0.7.0](audit/AUDIT_0.7.0.md) marks to be fixed in the
+code, until its fix is merged into `dev`:
+
+- NQG-01 (Medium), [pull request 210](https://github.com/BuilderOSS/builder-stellar/pull/210);
+- GOV-01 and MKT-01 (Low), GOV-02, TOK-01 and SDK-02 (Informational),
+  [pull request 212](https://github.com/BuilderOSS/builder-stellar/pull/212);
+- any follow-up those pull requests' reviews raise.
+
+The other findings are accepted and documented, so they block nothing.
+
+The freeze itself (`audit-<n>-freeze`) is tagged only when a firm is engaged, at the commit current then
+([audit package](audit/README.md#for-the-project-team)). The changes listed above are the ones the published reports do not name.

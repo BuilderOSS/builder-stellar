@@ -68,7 +68,7 @@ Each account's voting units equal its token balance, and are zero for the Treasu
 
 ### INV-02: System holders never vote
 
-The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), even with votes delegated to it. A non-voting module's tokens carry no votes.
+The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), even with votes delegated to it. A non-voting module's tokens carry no votes. This holds for the Token as vote source: the NQG adapter gates by the Token's raw balance, so a scored Treasury or module would get power ([KI-27](KNOWN_ISSUES.md#ki-27-nqg-membership-is-checked-at-staging-and-at-read-time-not-continuously), audit 0.7.0 NQG-03).
 
 One delegation is kept on purpose: a delegation made to an address before it was registered as a non-voting module stays until the holder changes it. Those votes belong to a voting holder, so they stay in the supply, and the module could cast them if its code calls the Governor ([KI-14](KNOWN_ISSUES.md#ki-14-modules-can-be-delegates)). Once the holder moves the delegation away, it cannot come back.
 

@@ -38,7 +38,7 @@ A slug is 4-63 characters of `[a-z0-9-]`, no leading, trailing or doubled hyphen
 - `get_implementation`, `get_latest_implementation` (`None` once that hash is revoked), `is_upgrade_approved`, `get_implementation_version`.
 - `pause_factory` / `unpause_factory` (blocks `create_dao`, `create_module`, `open_assurance`, `launch_dao`, `launch_when_ready` and `change_slug`).
 - `propose_admin`, `accept_admin`, `cancel_pending_admin`, `get_admin`, `get_pending_admin`.
-- `upgrade_manager(from_hash, to_hash)` requires admin, matching source, and an approved, active Manager destination.
+- `upgrade_manager(from_hash, to_hash)` requires admin, matching source, and an approved, active Manager destination that is the hash announced as latest for `Manager` (`UpgradeNotLatest`, 7131), once `upgrade_delay()` ledgers have passed since the later of the approval and the announcement (`UpgradeDelayNotElapsed`).
 - `storage_version()` (1 for a Manager deployed before versions were recorded) and `migrate()` (anyone). While the stored layout differs from the code's `STORAGE_VERSION`, every entry point that changes state fails `StorageVersionMismatch` (7147), except `migrate`, `upgrade_manager`, and `register_implementation` / `set_latest_implementation` / `approve_upgrade` / `revoke_upgrade` for the `Manager` name, so a failed migration is fixed by upgrading again. The views stay open.
 
 Ledger-number fields in events end in `_ledger` (`published_ledger`, `approved_ledger`, `revoked_ledger`, ...), except `UpgradeApprovalRevoked`, whose field is `ledger`. Errors: block 7100.
