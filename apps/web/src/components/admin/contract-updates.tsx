@@ -21,7 +21,7 @@ import {
 import { ACTION_SOURCES, planBundle } from '@/lib/proposal-actions/action-request';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
-import { releaseNote } from '@/lib/release-notes';
+import { releaseNotesBetween } from '@/lib/release-notes';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { upgradeModuleDirectly, useModuleUpdates } from '@/lib/use-module-updates';
@@ -204,9 +204,7 @@ export function ContractUpdates() {
                       <p className={name}>{MODULE_LABELS[update.module]}</p>
                       <span className={version}>{arrow(update)}</span>
                     </div>
-                    <p className={note}>
-                      {releaseNote(update.module, update.next!.version) ?? 'No release notes for this version yet.'}
-                    </p>
+                    <ReleaseNotes notes={releaseNotesBetween(update.module, update.current, update.next!.version)} />
                   </li>
                 ))}
               </ul>
@@ -308,6 +306,21 @@ export function ContractUpdates() {
           </div>
         </Disclosure>
       </section>
+    </>
+  );
+}
+
+/** Each release's note, led by its version when an upgrade brings several. */
+function ReleaseNotes({ notes }: { notes: { version: string; note: string }[] }) {
+  if (notes.length === 0) return <p className={note}>No release notes for this version yet.</p>;
+  if (notes.length === 1) return <p className={note}>{notes[0].note}</p>;
+  return (
+    <>
+      {notes.map((entry) => (
+        <p key={entry.version} className={note}>
+          {entry.version}: {entry.note}
+        </p>
+      ))}
     </>
   );
 }

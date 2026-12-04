@@ -93,10 +93,31 @@ These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/
 | Accounts copied in one step | At most 40 |
 | Accounts without a membership removed in one step (prune) | At most 40 |
 | Accounts whose scores one renewal step extends | At most 80 |
+| Wait before voting opens, voting period, and safety delay together | At most 29 days, so the wait before new scores count fits within 30 days |
+| Decimal places of one vote | 9 in tribes the app creates (the contracts accept up to 18) |
+| Rounds that start to count in one ledger | 1 |
+| Launch drive while no scores count yet | Must end more than 1 day after the wait before new scores count |
 
-A member's score counts only while they hold a membership. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again.
+A member's score counts only while they hold a membership. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again. A copied round keeps the time it can count from, even if the wait changes later.
 
-Source: `contracts/common/src/lib.rs` (`MIN_NQG_ACTIVATION_DELAY`, `MAX_NQG_ACTIVATION_DELAY`), `contracts/nqg-votes/src/contract.rs` (`MAX_STAGE_BATCH`, `MAX_PRUNE_BATCH`, `MAX_EXTEND_BATCH`), and `contracts/manager/src/contract.rs`.
+Source: `contracts/common/src/lib.rs` (`MIN_NQG_ACTIVATION_DELAY`, `MAX_NQG_ACTIVATION_DELAY`, `NQG_DECIMALS`), `contracts/nqg-votes/src/contract.rs` (`MAX_STAGE_BATCH`, `MAX_PRUNE_BATCH`, `MAX_EXTEND_BATCH`), `contracts/manager/src/contract.rs` (`require_nqg_drive_time`), and `apps/web/src/lib/nqg.ts` (`NQG_VOTE_DECIMALS`).
+
+## Who can join
+
+These apply to who can bid in the auction, who can buy from each quick-buy pool, and who can buy resales. See [Private sales](/guides/setup/private-sales).
+
+| Limit | Value |
+|---|---|
+| Settings | Everyone, Members only, or Invited wallets |
+| Members only | The wallet holds at least one membership when it bids or buys. A membership listed in the market doesn't count |
+| Invite list address | An `ipfs://` link of at most 256 bytes |
+| Invite list root | Not all zeros |
+| Wallets on an invite list | Each once. Being on the list doesn't limit how often a wallet bids or buys; pools have their own limits per wallet |
+| When the setting is checked | Only when someone bids or buys. Refunds, settlement, cancelled listings, and sweeps are never limited |
+| Changing who can bid | Only while auctions are paused |
+| Changing who can buy from a pool | Only while the pool is open |
+
+Source: `contracts/common/src/gate.rs` and `contracts/common/src/merkle.rs` (`is_valid_tree_uri`), `contracts/auction/src/contract.rs` (`set_gate`), and `contracts/marketplace/src/contract.rs` (`set_pool_gate`, `set_resale_gate`).
 
 ## Tribe identity and artwork
 

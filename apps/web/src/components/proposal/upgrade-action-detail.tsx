@@ -5,7 +5,7 @@ import { Address, Callout, Chip, Disclosure, Skeleton } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import type { UpgradeModule } from '@/lib/admin-module-versions';
 import { moduleLabelInSentence } from '@/lib/module-updates';
-import { releaseNote } from '@/lib/release-notes';
+import { releaseNotesBetween } from '@/lib/release-notes';
 import { useUpgradeRelease } from '@/lib/upgrade-release';
 
 const stack = css({ display: 'grid', gap: '2.5' });
@@ -36,7 +36,7 @@ export function UpgradeActionDetail({
 }) {
   const { daoConfig } = useDaoContext();
   const { data, isLoading } = useUpgradeRelease(daoConfig, fromHash, toHash);
-  const note = data?.toVersion ? releaseNote(module, data.toVersion) : null;
+  const notes = data?.toVersion ? releaseNotesBetween(module, data.fromVersion, data.toVersion) : [];
 
   const technical = (
     <Disclosure title="Technical details">
@@ -79,7 +79,11 @@ export function UpgradeActionDetail({
             </span>
           ) : null}
         </div>
-        {note ? <p className={body}>{note}</p> : null}
+        {notes.map((entry) => (
+          <p key={entry.version} className={body}>
+            {notes.length > 1 ? `${entry.version}: ${entry.note}` : entry.note}
+          </p>
+        ))}
         <p className={muted}>
           This moves {moduleLabelInSentence(module)} to a release approved for Tribe Builder. Tokens, votes, the
           treasury and history stay as they are.

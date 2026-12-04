@@ -55,6 +55,26 @@ Metadata under the label 0.5.0, and production already ran the other five (`src/
 Release 0.6.0 is built in the pinned container, so its hashes come from `releases/hashes.json`, not
 from a native build ([reproducible builds](../../../docs/REPRODUCIBLE_BUILDS.md)).
 
+## dev.tribes.build, release 0.6.1
+
+Release 0.6.0 as dev.tribes.build runs it since 2026-12-04, for `src/release_0_6_1.rs`, which upgrades them in
+place the way `docs/plans/release-dev-contracts-0.6.1.md` does on the dev Manager (`CDZOPJBW…26RTYY`). Copied
+from the pinned container build of `da46bbc0` (tag `contracts-0.6.0`), whose hashes are the ones registered on
+the dev Manager (`deploys/dev-release-0.6.0/post-release-state.json`). `fixtures_are_dev_0_6_0_code` checks each
+file against its hash.
+
+| File | Contract | Version | Hash (sha256 = Soroban wasm hash) |
+| --- | --- | --- | --- |
+| `manager-0.6.0-76937cc1.wasm` | Manager | 0.6.0 | `76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a` |
+| `token-0.6.0-72ac91a5.wasm` | Token | 0.6.0 | `72ac91a5d085eab8d60f572fae6458d6caf982aaa075613b73d473247e230764` |
+| `metadata-0.6.0-a4c31285.wasm` | Metadata | 0.6.0 | `a4c31285cb7515eb32eaa3dfe09e5a4f487b963247952639085cf1abb5f0f0be` |
+| `auction-0.6.0-47ddb3c6.wasm` | Auction | 0.6.0 | `47ddb3c6d0f39a3be7ec749371564abd095d529174272b9a945dd8a47d2d5c23` |
+| `governor-0.6.0-4e9764a2.wasm` | Governor | 0.6.0 | `4e9764a2b36b31e74b2f7920128c18df1bb66a05e664016c192bf1d4aa907c86` |
+| `treasury-0.6.0-82311b3d.wasm` | Treasury | 0.6.0 | `82311b3d8ded93da1ab6433fb8fece9a4e986e770c1c5be926abcf6286453330` |
+| `marketplace-0.6.0-2cd443ff.wasm` | Marketplace | 0.6.0 | `2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c` |
+| `minter-0.6.0-fe90c5a5.wasm` | ClaimMinter | 0.6.0 | `fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d` |
+| `nqg_votes-0.6.0-d4c94eef.wasm` | NqgVotes | 0.6.0 | `d4c94eef15c537a937aa51427b528f4450509973e38bf0e73291e8df735d077c` |
+
 ## Recovery releases (test-only, never deployed)
 
 Built from `fix/governance-hardening` (the recovery-path change on top of `3b7130c`) for

@@ -21,6 +21,7 @@ When an entry's lifetime runs out, it is archived, not deleted. Its data is kept
 
 - **Tribe Builder renews the shared code** for every tribe. If that ever lapses, a member's transaction pays for a few days of code storage at most.
 - **The tribe renews its own records**, from Manage → Storage renewal. Anyone can do this, member or not.
+- **A tribe that votes with NQG scores** renews its NQG vote source from Manage → Storage renewal too: its settings, and the two latest rounds that count. Each member's stored score renews when the member votes. A keeper renews the rest, for example with the NQG keeper script's `extend` command. See [Vote with NQG scores](/guides/setup/nqg-scores#keepers).
 - **Members renew their own records** by using the tribe. A member who returns after more than a month may find their records archived. The app restores them first: one extra signature and a small fee, before the member's own transaction.
 
 Records kept by a module that Tribe Builder didn't deploy are not covered. The renewal screen lists such modules under "not covered by one-click renewal", and renews only the contracts themselves.

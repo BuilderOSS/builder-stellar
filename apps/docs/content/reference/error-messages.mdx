@@ -19,6 +19,7 @@ Each Tribe Builder contract owns its own block of 100 codes, so a code alone tel
 | 7601 to 7699 | Treasury |
 | 7701 to 7799 | Marketplace |
 | 7801 to 7899 | Claims, the claim lists |
+| 7901 to 7999 | NQG vote source, for a tribe that votes with NQG scores |
 
 A code that is missing from these tables is retired or unused. Codes are never reused for a different meaning.
 
@@ -107,7 +108,7 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7717 | A listing comment is longer than 1,024 bytes. | Shorten it. |
 | 7718 | The market has no mint allowance for this pool. | In the proposal, raise the market's mint allowance before "Open a quick-buy pool". See [Marketplace pools](/guides/marketplace/pools). |
 | 7719 | The pool can't be found. | Refresh the market. |
-| 7720 | The pool is closed or has ended. | Choose another pool. |
+| 7720 | The pool is closed or has ended. | Choose another pool. Who can buy from a pool can change only while the pool is open. |
 | 7721 | You've bought the most this pool allows for each wallet. | Nothing to do. |
 | 7722 | The pool has sold its limit for this period. | Try again when the period resets. |
 | 7723 | That token is no longer in the pool. | Pick another token. |
@@ -152,6 +153,28 @@ These come from the shared governor library and from Tribe Builder's Governor.
 | 7834 | This claim list is paused during the launch drive. | Claim once the tribe launches. |
 | 7835 | A claim list needs a real list root, not all zeros. | Build the list again. |
 | 7836 | A priced claim list opened after launch must use a Stellar asset. | Use a Stellar asset. |
+
+## NQG vote source
+
+These come from the NQG vote source of a tribe that votes with NQG scores. The app handles most of them while it brings in scores, and shows a plain message instead. See [Vote with NQG scores](/guides/setup/nqg-scores).
+
+| Code | What it means | What to do |
+|---|---|---|
+| 7903 | The wait before new scores count is outside 1 day to 30 days. | Choose a wait in that range. Keep it longer than the wait before voting opens, the voting period, and the safety delay together. |
+| 7904 | A copy of scores is already in progress. | Continue that copy: **Bring in scores** picks up where it stands. To copy another round, finish or drop it first. |
+| 7905 | That copy is not the one in progress. It may have counted already, or been dropped. | Refresh, and bring in the scores again if needed. |
+| 7906 | That step doesn't fit where the copy stands: copying has already finished, or the scores can't count until every score is copied. | Refresh. The app continues from the right step. |
+| 7907 | NQG's current round is not newer than the round that counts now. | Nothing to do: the tribe is up to date. To copy the same round again, for example for new members, see [Vote with NQG scores](/guides/setup/nqg-scores). |
+| 7908 | NQG hasn't published scores for its current round, or didn't answer. | Try again once NQG has calculated the round. |
+| 7909 | NQG changed its round or its scores while they were being copied. | Anyone can drop that copy and start again. The app does this for you. |
+| 7910 | NQG's current round has no scores. | Try again once NQG publishes a round with scores. |
+| 7911 | A step holds too many accounts, or none: at most 40 scores copied or removed at once, and at most 80 renewed. | Use smaller batches. The app and the keeper script split them for you. |
+| 7912 | Memberships aren't locked, so scores can't be copied, made to count, or restored. | Lock memberships again by a vote first. See [Manage: token](/guides/manage/token). |
+| 7914 | The wait before these scores count hasn't passed. | Come back at the time shown, then select **Finish bringing in scores**. |
+| 7915 | No member has voting power in this copy, so it can never count. | Anyone can drop it. Mint memberships to accounts NQG has scored, then bring the scores in again. |
+| 7917 | Votes can't be delegated in a tribe that votes with NQG scores. Each member votes with their own score. | Nothing to do. |
+| 7918 | Other scores already started to count in this ledger. | Try again a few seconds later. |
+| 7919 | That round can't be restored: it never counted, or it counts now. | Choose a round that counted before and isn't counting now. |
 
 ## Membership tokens
 
@@ -237,7 +260,7 @@ These come from the Manager.
 | 7141 | The assurance drive passed its deadline without launching. It ends in refunds. | Members can take their payments back. |
 | 7142 | The assurance drive hasn't failed. | Nothing to do. |
 | 7143 | A transfer agent must be a module the tribe is created with. | Choose one of the tribe's modules. |
-| 7144 | That vote source is not approved by the platform, or its approval was withdrawn. | Choose an approved vote source. See [Vote sources](/concepts/vote-sources). |
+| 7144 | That vote source is not approved by the platform, or its approval was withdrawn. For an NQG tribe, the platform withdrew the NQG release its vote source runs. | Choose an approved vote source. A tribe in setup can't change its vote source, so it can't launch. See [Vote sources](/concepts/vote-sources). |
 | 7145 | That contract doesn't answer as a vote source. | Check the address. |
 | 7146 | A payment asset is not a Stellar asset contract. | Choose one of the assets the app offers, such as XLM or USDC. |
 | 7148 | The tribe's claims module runs code the platform doesn't deploy now, so the launch drive can't open. A drive opens only on the current claims release, or on one the platform announced as its latest at least a notice ago. | Upgrade the claims module to the current release in Manage → Contract upgrades, then open the drive. See [Assurance drives](/guides/setup/assurance-drives). |
@@ -288,4 +311,8 @@ These mean that a contract is wired up incorrectly, or that a transaction was bu
 | 7208 | The token has no metadata contract. |
 | 7301, 7413, 7701 | The contract was never set up. |
 | 7410 | The caller is not allowed to do this. |
+| 7901 | A vote count was read for the current or a future ledger. |
+| 7902 | The NQG vote source was set up with more than 18 decimal places. |
+| 7913 | An NQG score or the total of scores is too large to record. |
+| 7916 | Never returned. Dropping a copy that only the tribe may drop fails the treasury's authorisation instead. |
 | 7411, 7710 | A calculation overflowed. |
