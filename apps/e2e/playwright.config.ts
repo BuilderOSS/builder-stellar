@@ -47,6 +47,11 @@ const chainProjects: Project[] = chainSizes.map((size) => ({
   use: { ...VIEWPORTS[size], browserName: 'chromium' as const, colorScheme: 'dark' as const, theme: 'dark' as const }
 }));
 
+// PLAYWRIGHT_CHROMIUM_PATH points at an installed Chromium when Playwright's own build isn't downloaded.
+// The capture and sites projects use it.
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH?.trim();
+const siteLaunch = chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {};
+
 // Docs screenshots (`pnpm docs:capture`, docs/qa/SHOWCASE_TRIBE.md): only with E2E_CAPTURE=1, one
 // worker, a 2x desktop page that `snap` resizes to mobile. Reduced motion is forced on.
 const captureProjects: Project[] =
@@ -62,6 +67,7 @@ const captureProjects: Project[] =
           use: {
             viewport: { width: 1440, height: 900 },
             deviceScaleFactor: 2,
+            ...siteLaunch,
             browserName: 'chromium' as const,
             colorScheme: 'dark' as const,
             reducedMotion: 'reduce' as const,
@@ -75,9 +81,6 @@ const captureProjects: Project[] =
 // White-label site walkthroughs (W18 to W20, `@sites`): only with E2E_SITES=1, against the sites build
 // (`pnpm build:sites`), which indexes the builder Manager that owns the showcase tribes. Read only, so
 // they run at desktop (dark) and mobile (light).
-// PLAYWRIGHT_CHROMIUM_PATH points at an installed Chromium when Playwright's own build isn't downloaded.
-const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH?.trim();
-const siteLaunch = chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {};
 const siteProjects: Project[] =
   process.env.E2E_SITES === '1'
     ? [

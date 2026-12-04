@@ -1,8 +1,8 @@
 {
   "id": "legal/export/05",
-  "appCommit": "bccf91b",
-  "ledger": 5816905,
-  "capturedAt": "2026-11-19T17:09:29.623Z",
+  "appCommit": "18377e4f",
+  "ledger": 6069525,
+  "capturedAt": "2026-12-04T08:01:15.324Z",
   "variants": {
     "desktop": {
       "width": 2880,
@@ -28,13 +28,13 @@
       "box": {
         "desktop": {
           "x": 0.3306,
-          "y": 0.4667,
+          "y": 0.4751,
           "w": 0.1617,
           "h": 0.0489
         },
         "mobile": {
           "x": 0.0427,
-          "y": 0.4725,
+          "y": 0.4727,
           "w": 0.6208,
           "h": 0.0542
         }

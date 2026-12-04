@@ -10,7 +10,7 @@ export default function LegalExportPage() {
     <PageSection
       guide="guides/legal/export"
       title="Legal entity export"
-      description="Collect the information a DAO registrar needs to start forming a legal entity for your tribe."
+      description="Collect what a provider such as MIDAO or DAObox needs to start forming a legal entity for your tribe."
     >
       <LegalExport config={config} daoId={daoId} />
     </PageSection>
