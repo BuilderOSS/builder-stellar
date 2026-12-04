@@ -6104,3 +6104,5 @@ mod audit_invariants;
 mod release_0_6_0;
 #[path = "release_0_6_1.rs"]
 mod release_0_6_1;
+#[path = "release_0_7_0.rs"]
+mod release_0_7_0;

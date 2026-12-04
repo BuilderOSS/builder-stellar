@@ -7,6 +7,7 @@ import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import { useAuctionPaymentTokenLocked } from '@/lib/chain-reads/auction-payment-lock';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
+import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
 
 import type { FormContext } from './types';
@@ -27,6 +28,7 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
   const { data: balances, isLoading: balancesLoading, error: balancesError } = useTreasuryBalances(config);
   const { data: auctionPaymentTokenLocked } = useAuctionPaymentTokenLocked(config);
   const { data: claimsCanCloseLists, error: closeListError } = useClaimMinterCanCloseLists(config);
+  const { data: marketHasSaleGates } = useMarketHasSaleGates(config);
 
   const contextValue = useMemo<FormContext>(
     () => ({
@@ -37,7 +39,8 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
       balancesError: balancesError?.message,
       auctionPaymentTokenLocked,
       claimsCanCloseLists,
-      claimsCanCloseListsError: Boolean(closeListError)
+      claimsCanCloseListsError: Boolean(closeListError),
+      marketHasSaleGates
     }),
     [
       config,
@@ -47,7 +50,8 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
       balancesError,
       auctionPaymentTokenLocked,
       claimsCanCloseLists,
-      closeListError
+      closeListError,
+      marketHasSaleGates
     ]
   );
 

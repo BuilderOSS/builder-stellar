@@ -21,8 +21,9 @@ mod audit_properties;
 const DAY: u64 = 86_400;
 const PRICE: i128 = 10_000_000;
 
-/// OpenZeppelin's `ProposalNotCancellable`.
-const PROPOSAL_NOT_CANCELLABLE: u32 = 5009;
+/// OpenZeppelin's `ProposalNotCancellable` (4209 since `v0.8.0`).
+const PROPOSAL_NOT_CANCELLABLE: u32 =
+    stellar_governance::governor::GovernorError::ProposalNotCancellable as u32;
 
 fn contract_error(code: u32) -> soroban_sdk::Error {
     soroban_sdk::Error::from_contract_error(code)

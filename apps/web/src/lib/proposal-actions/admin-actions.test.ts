@@ -4,6 +4,7 @@ import { getTreasuryAssets } from '@/lib/assets-config';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getProposalActionSummary } from '@/lib/proposal-call';
 
+import { MARKET_NEEDS_SALE_GATES } from './gate-actions';
 import { getActionHandler } from './registry';
 import type { BuildContext, FormContext } from './types';
 
@@ -150,6 +151,22 @@ describe('quick-buy pool proposal actions', () => {
     // Each network has its own asset contracts: testnet USDC means nothing on mainnet.
     const mainnet = { ...formContext, config: { ...config, name: 'public' } } as FormContext;
     expect(openPoolHandler.validate({ ...base, asset: testnetAsset('USDC') }, mainnet).valid).toBe(false);
+  });
+
+  it('asks for a market upgrade first when the market is a release without sale gates', () => {
+    // open_pool carries the pool's gate; an earlier market takes no gate argument.
+    for (const type of ['open-pool', 'set-pool-gate', 'set-resale-gate'] as const) {
+      const check = getActionHandler(type).checkPreconditions!;
+      expect(check({ ...formContext, marketHasSaleGates: false })).toEqual({
+        canExecute: false,
+        reason: MARKET_NEEDS_SALE_GATES
+      });
+      expect(check({ ...formContext, marketHasSaleGates: true })).toEqual({ canExecute: true });
+      // Only a known earlier release is refused: an unanswered read leaves the form open.
+      expect(check(formContext)).toEqual({ canExecute: true });
+    }
+    // The bid gate is the Auction's, not the market's.
+    expect(getActionHandler('set-bid-gate').checkPreconditions).toBeUndefined();
   });
 
   it('builds close_pool and sweep_pool by pool id', () => {

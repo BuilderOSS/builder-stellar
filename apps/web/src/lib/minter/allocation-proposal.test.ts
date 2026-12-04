@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { inspectProposalAdminCall } from '@/lib/proposal-action-inspection';
 import { ACTION_SOURCES } from '@/lib/proposal-actions/action-request';
 import { buildProposalCallVectors, encodeProposalCallArgs } from '@/lib/proposal-call';
 
@@ -35,6 +36,14 @@ describe('claim list proposals', () => {
       'scvU32',
       'scvVoid'
     ]);
+  });
+
+  it('names the root and published list on the proposal page, for its invitation links', () => {
+    const actions = claimListQueueActions(draft, state, config, 'deployment-a');
+    const vectors = buildProposalCallVectors(actions, TOKEN, TREASURY, config);
+    const inspected = inspectProposalAdminCall(CLAIMS, 'open_list', vectors.args[1]!, config);
+    expect(inspected?.claimList).toEqual({ root: draft.root, treeUri: draft.treeUri });
+    expect(inspectProposalAdminCall(CLAIMS, 'close_list', [2], config)?.claimList).toBeUndefined();
   });
 
   it('fails closed for another deployment, community, claims module, network or admin', () => {

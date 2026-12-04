@@ -48,3 +48,29 @@ export function useTribeGates(config: DaoNetworkConfig, enabled = true) {
     { revalidateOnFocus: true }
   );
 }
+
+/**
+ * Whether the tribe's Marketplace has sale gates. Releases before private sales have no
+ * `pool_gate`, and their `open_pool`, `set_pool_gate` and `set_resale_gate` calls cannot be made
+ * from proposals encoded for the current release, so the composer asks for a market upgrade
+ * first. The read is simulated only; pool 0 is a probe, and an unknown pool answers Open.
+ */
+export async function marketHasSaleGates(options: {
+  contractId: string;
+  rpcUrl: string;
+  networkPassphrase: string;
+  allowHttp?: boolean;
+}): Promise<boolean> {
+  return !(await read(() => new MarketplaceClient(options).pool_gate({ pool_id: 0 }))).legacy;
+}
+
+/** `marketHasSaleGates` for the tribe's Marketplace; undefined while it is read or when it has none. */
+export function useMarketHasSaleGates(config: DaoNetworkConfig, enabled = true) {
+  return useSWR(
+    enabled && config.marketplaceContractId
+      ? (['market-sale-gates', config.name, config.marketplaceContractId] as const)
+      : null,
+    ([, , contractId]) => marketHasSaleGates(options(config, contractId)),
+    { revalidateOnFocus: false }
+  );
+}

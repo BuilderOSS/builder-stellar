@@ -138,6 +138,40 @@ describe('page Content-Security-Policy (middleware)', () => {
   });
 });
 
+describe('image optimiser hosts (next.config.mjs)', () => {
+  afterEach(() => {
+    vi.doUnmock('../config/site-origins.generated.mjs');
+    vi.resetModules();
+  });
+
+  it("accepts only the platform's image files while every site is on a platform domain", async () => {
+    const hosts = (await nextConfig()).images?.remotePatterns?.map((pattern) =>
+      pattern instanceof URL ? pattern.hostname : pattern.hostname
+    );
+    expect(hosts).toEqual([
+      'tribes.build',
+      'tribes.build',
+      'builder-stellar-web.vercel.app',
+      'builder-stellar-web.vercel.app'
+    ]);
+  });
+
+  it("adds a custom domain's image files and the image hosts sites list", async () => {
+    vi.resetModules();
+    vi.doMock('../config/site-origins.generated.mjs', () => ({
+      SITE_DOMAIN_ORIGINS: ['https://lantern.example.org'],
+      SITE_CONNECT_ORIGINS: ['https://api.example.org'],
+      SITE_IMAGE_ORIGINS: ['https://*.cdn.example.org']
+    }));
+    const patterns = (await nextConfig()).images?.remotePatterns ?? [];
+    expect(patterns.slice(4)).toEqual([
+      { protocol: 'https', hostname: 'lantern.example.org', pathname: '/images/**' },
+      { protocol: 'https', hostname: 'lantern.example.org', pathname: '/api/render/**' },
+      { protocol: 'https', hostname: '*.cdn.example.org' }
+    ]);
+  });
+});
+
 describe('buildContentSecurityPolicy', () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -202,6 +236,25 @@ describe('buildContentSecurityPolicy', () => {
     expect(build()).not.toContain('walletconnect');
     expect(directive(build({ walletConnect: true }), 'connect-src')).toContain('wss://*.walletconnect.org');
     expect(directive(build({ walletConnect: true }), 'frame-src')).toContain('https://verify.walletconnect.org');
+  });
+
+  it('adds the origins sites list, and nothing for the sites in sites/ today', () => {
+    // Every site in sites/ is on *.showcase.tribes.build, which shares the platform's origins.
+    expect(build()).toBe(build({ siteOrigins: { domains: [], connect: [], images: [] } }));
+    const policy = build({
+      siteOrigins: {
+        domains: ['https://lantern.example.org'],
+        connect: ['https://api.example.org'],
+        images: ['https://*.cdn.example.org']
+      }
+    });
+    const images = directive(policy, 'img-src')!.split(' ');
+    expect(images).toEqual(expect.arrayContaining(['https://lantern.example.org', 'https://*.cdn.example.org']));
+    expect(images).not.toContain('https://api.example.org');
+    const connect = directive(policy, 'connect-src')!.split(' ');
+    expect(connect).toContain('https://api.example.org');
+    expect(connect).not.toContain('https://lantern.example.org');
+    expect(connect).not.toContain('https://*.cdn.example.org');
   });
 
   it('enforces unless CSP_MODE is exactly report-only', () => {

@@ -20,6 +20,7 @@ apps/docs/public/pagefind
 apps/docs/tsconfig.tsbuildinfo
 apps/web/src/config/deployments.generated.ts
 apps/web/src/config/sites.generated.ts
+apps/web/src/config/site-origins.generated.mjs
 apps/web/public/site-assets/
 packages/contracts/counter/src/generated/dist
 

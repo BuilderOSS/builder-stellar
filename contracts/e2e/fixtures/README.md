@@ -75,6 +75,25 @@ file against its hash.
 | `minter-0.6.0-fe90c5a5.wasm` | ClaimMinter | 0.6.0 | `fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d` |
 | `nqg_votes-0.6.0-d4c94eef.wasm` | NqgVotes | 0.6.0 | `d4c94eef15c537a937aa51427b528f4450509973e38bf0e73291e8df735d077c` |
 
+## dev.tribes.build and tribes.build, release 0.6.1
+
+Fetched from testnet on 4 December 2026 for `src/release_0_7_0.rs`, which upgrades them in place the way
+`docs/plans/release-dev-contracts-0.7.0.md` does. Both Managers run exactly this code since release 2: the
+container build of `contracts-0.6.1`, the hashes in `releases/hashes.json` at that tag.
+`fixtures_are_0_6_1_code` checks each file against its hash.
+
+| File | Module | Version | Hash (sha256 = Soroban wasm hash) |
+| --- | --- | --- | --- |
+| `manager-0.6.1-13fa94e6.wasm` | Manager | 0.6.1 | `13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed` |
+| `token-0.6.1-ca37741e.wasm` | Token | 0.6.1 | `ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709` |
+| `metadata-0.6.1-0880ffb2.wasm` | Metadata | 0.6.1 | `0880ffb206db9691190d4dce32df8d25be2802c09ba4ac64ba57f63cdc6cfba4` |
+| `auction-0.6.1-548fadae.wasm` | Auction | 0.6.1 | `548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af` |
+| `governor-0.6.1-0772f78c.wasm` | Governor | 0.6.1 | `0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e` |
+| `treasury-0.6.1-6397f978.wasm` | Treasury | 0.6.1 | `6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1` |
+| `marketplace-0.6.1-3894b40a.wasm` | Marketplace | 0.6.1 | `3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670` |
+| `minter-0.6.1-08a4d295.wasm` | ClaimMinter | 0.6.1 | `08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1` |
+| `nqg_votes-0.6.1-51183a4e.wasm` | NqgVotes | 0.6.1 | `51183a4e2ddaedf336deb5fd53aaa48852cdd4223146931513a27b8dbcd19795` |
+
 ## Recovery releases (test-only, never deployed)
 
 Built from `fix/governance-hardening` (the recovery-path change on top of `3b7130c`) for

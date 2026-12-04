@@ -582,11 +582,45 @@ use crate::storage::{
 /// Platform upgrade notice used by these tests (short; a deploy-time choice).
 const TEST_UPGRADE_DELAY: u32 = 1_000;
 
-/// The code hash the test host gives every natively registered contract
-/// (the hash of empty WASM). `launch_dao` reads each contract's code from
-/// the host, so tests that launch native mocks register this hash.
+/// The hash native mocks and modules report as their own code (their stored
+/// `wasm_hash()`, the hash empty WASM had as every native contract's code
+/// before soroban-sdk 28). Registered by `register_native_hash`, so module
+/// upgrades and claim recoveries can start from it.
 fn native_hash(env: &Env) -> BytesN<32> {
     env.crypto().sha256(&Bytes::new(env)).into()
+}
+
+/// The code `contract` runs, as `launch_dao` reads it (`executable()`). Since
+/// soroban-sdk 28 every natively registered contract gets its own code entry.
+fn code_of(contract: &Address) -> BytesN<32> {
+    match contract.executable() {
+        Some(soroban_sdk::Executable::Wasm(hash)) => hash,
+        other => panic!("{contract:?} runs no WASM: {other:?}"),
+    }
+}
+
+/// Register the code each of `contracts` runs, as `ClaimMinter` like
+/// `register_native_hash`, so DAOs built from native contracts can launch.
+fn register_code(env: &Env, client: &ManagerContractClient, contracts: &[&Address]) {
+    for contract in contracts {
+        let hash = code_of(contract);
+        if client.get_implementation(&hash).is_none() {
+            client.register_implementation(
+                &String::from_str(env, "ClaimMinter"),
+                &String::from_str(env, "1"),
+                &hash,
+            );
+        }
+    }
+}
+
+/// `register_code` for every contract a pending DAO names.
+fn register_dao_code(env: &Env, client: &ManagerContractClient, a: &crate::storage::DaoAddresses) {
+    let mut all = std::vec![&a.token, &a.metadata, &a.governor, &a.treasury];
+    all.extend(a.auction.iter());
+    all.extend(a.marketplace.iter());
+    all.extend(a.claims.iter());
+    register_code(env, client, &all);
 }
 
 /// Register `native_hash` once, so DAOs built from native mocks can launch.
@@ -1077,6 +1111,7 @@ fn test_pending_dao_launches_after_500_unrelated_create_dao() {
     env.as_contract(&client.address, || {
         crate::storage::set_persistent(&env, &ManagerKey::PendingDao(token.clone()), &pending);
     });
+    register_dao_code(&env, &client, &pending.addresses);
 
     let deployer = Address::generate(&env);
     for nonce in 0..500u64 {
@@ -1288,6 +1323,8 @@ mod real_dao {
             &String::from_str(&env, "0.1.0"),
             &hash,
         );
+        // And the code each module runs, its own since soroban-sdk 28.
+        register_dao_code(&env, &client, &addresses);
         let token = token::DaoTokenContractClient::new(&env, &addresses.token);
         for (kind, module, non_voting) in [
             ("auction", &auction_id, true),
@@ -1315,9 +1352,10 @@ mod real_dao {
             // The ClaimMinter runs the code the platform deploys now, as
             // `set_current_implementations` records it (`open_assurance`
             // checks it).
-            env.storage()
-                .instance()
-                .set(&common::ns(&env, ManagerKey::CurrentClaimsWasm), &hash);
+            env.storage().instance().set(
+                &common::ns(&env, ManagerKey::CurrentClaimsWasm),
+                &code_of(&claims_id),
+            );
         });
 
         RealDao {
@@ -1692,6 +1730,7 @@ mod real_dao {
         );
         let mut addresses = dao.addresses.clone();
         addresses.token = empty_token.clone();
+        register_code(env, &dao.client, &[&empty_token]);
         env.as_contract(&dao.client.address, || {
             crate::storage::set_persistent(
                 env,
@@ -2097,6 +2136,10 @@ mod real_dao {
             soroban_sdk::token::StellarAssetClient::new(env, &dao.payment).mint(who, &100);
         }
         let now = env.ledger().timestamp();
+        // The test host's shadow budget (auth recording) is cumulative over a
+        // test's calls, and each native contract has its own code entry since
+        // soroban-sdk 28.
+        env.cost_estimate().budget().reset_unlimited();
         dao.client.open_assurance(
             &dao.addresses.token,
             &crate::storage::AssuranceListParams {
@@ -2416,7 +2459,7 @@ mod real_dao {
                 env,
                 &ManagerKey::LatestImplementation(String::from_str(env, "ClaimMinter")),
                 &common::upgrade::LatestPointer {
-                    wasm_hash: native_hash(env),
+                    wasm_hash: code_of(&dao.claims.address),
                     set_ledger: env.ledger().sequence() as u64,
                 },
             );
@@ -2560,7 +2603,8 @@ mod real_dao {
         let dao = build();
         let env = &dao.env;
         let token = &dao.addresses.token;
-        dao.client.revoke_implementation(&native_hash(env));
+        dao.client
+            .revoke_implementation(&code_of(&dao.addresses.token));
         let now = env.ledger().timestamp();
         let list = crate::storage::AssuranceListParams {
             root: BytesN::from_array(env, &[1u8; 32]),
@@ -2710,6 +2754,7 @@ mod real_dao {
                 native_hash(env),
             ),
         );
+        register_code(env, &dao.client, &[&governor]);
         let mut pending = dao.client.get_pending_dao(&dao.addresses.token).unwrap();
         pending.addresses.governor = governor;
         env.as_contract(&dao.client.address, || {
@@ -3340,6 +3385,7 @@ mod launch_revocation {
         env.as_contract(&client.address, || {
             crate::storage::set_persistent(env, &ManagerKey::PendingDao(token.clone()), &pending);
         });
+        register_dao_code(env, client, &pending.addresses);
         Mocks {
             all: [
                 token.clone(),
@@ -3379,11 +3425,12 @@ mod launch_revocation {
     }
 
     /// Run `contract` on `hash` without touching its storage, so its own
-    /// `wasm_hash()` no longer matches its code. `native_hash` swaps a mock
-    /// back to its native code.
+    /// `wasm_hash()` no longer matches its code. Swapping to the hash it ran
+    /// before (`code_of`) puts a mock back on its native code.
     fn swap_code(env: &Env, contract: &Address, hash: &BytesN<32>) {
         env.as_contract(contract, || {
-            env.deployer().update_current_contract_wasm(hash.clone())
+            env.deployer()
+                .update_current_contract(soroban_sdk::ContractExecutable::Wasm(hash.clone()))
         });
     }
 
@@ -3398,6 +3445,9 @@ mod launch_revocation {
         // run is revoked: launch is refused and nothing launches.
         report(&env, &m, &reported);
         client.revoke_implementation(&native);
+        for module in &m.all {
+            client.revoke_implementation(&code_of(module));
+        }
         assert_eq!(
             client.try_launch_dao(&m.token, &cfg(&env)),
             Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation))
@@ -3420,6 +3470,7 @@ mod launch_revocation {
             let native = register_native_hash(&env, &client);
             let m = seed(&env, &client);
             report(&env, &m, &native);
+            let running = code_of(&m.all[i]);
             // Unregistered code on contract i, checked before any call into it.
             let other = env.deployer().upload_contract_wasm(stub_wasm(
                 &env,
@@ -3446,7 +3497,7 @@ mod launch_revocation {
                 "contract {i} on revoked code"
             );
             // Back on registered, active code: the launch goes through.
-            swap_code(&env, &m.all[i], &native);
+            swap_code(&env, &m.all[i], &running);
             client.launch_dao(&m.token, &cfg(&env));
             assert!(client.get_pending_dao(&m.token).is_none());
         }
@@ -3496,6 +3547,7 @@ fn seed_mock_pending(env: &Env, client: &ManagerContractClient, slug: &str) -> A
     env.as_contract(&client.address, || {
         crate::storage::set_persistent(env, &ManagerKey::PendingDao(token.clone()), &pending);
     });
+    register_dao_code(env, client, &pending.addresses);
     token
 }
 
@@ -4185,6 +4237,7 @@ fn a_lying_claim_minter_is_still_recovered_after_the_deadline() {
     env.ledger().set_timestamp(1_000);
     let token = seed_mock_pending(&env, &client, "mock-dao");
     let lying = env.register(LyingClaims, ());
+    register_code(&env, &client, &[&lying]);
     env.as_contract(&client.address, || {
         crate::storage::set_persistent(
             &env,
@@ -4832,6 +4885,7 @@ fn open_assurance_refuses_a_recorded_asset_that_is_not_a_stellar_asset_contract(
             native_hash(env),
         ),
     );
+    register_code(env, &dao.client, &[&dao.claims.address]);
     let mut pending = dao.client.get_pending_dao(token).unwrap();
     pending.claims_payment_asset = Some(lookalike);
     env.as_contract(&dao.client.address, || {
@@ -5234,6 +5288,7 @@ fn recover_claims_moves_only_to_claim_minter_code() {
     env.ledger().set_timestamp(1_000);
     let token = seed_mock_pending(&env, &client, "mock-dao");
     let lying = env.register(LyingClaims, ());
+    register_code(&env, &client, &[&lying]);
     env.as_contract(&client.address, || {
         crate::storage::set_persistent(
             &env,

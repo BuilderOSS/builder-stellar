@@ -20,6 +20,7 @@ vi.mock('@/contexts/dao-context', () => ({
   useOptionalDaoContext: () => ({ daoConfig: state.config })
 }));
 import { shortenId } from '@/components/ui';
+import { ProposalState } from '@/lib/proposal-state';
 
 import { ProposalActionPreview } from './proposal-action-preview';
 
@@ -169,6 +170,24 @@ describe('proposal admin-call inspector rendering', () => {
       expect(html).toContain('This app can&#x27;t read this call');
       expect(html).toContain('Queueing and running it from here are turned off');
       expect(html).not.toContain('Upgrade artwork and profile');
+    }
+  });
+  it('offers the invitation links of a claim list it opens, unless the proposal never ran', () => {
+    const claims = contract(10);
+    const asset = contract(11);
+    const previous = state.config;
+    state.config = { ...previous, claimsContractId: claims } as DaoNetworkConfig;
+    try {
+      const args = [['ab'.repeat(32), 'ipfs://bafytree', asset, '0', '2000000000', 5, null]];
+      const shown = (proposalState: ProposalState) =>
+        renderToStaticMarkup(
+          <ProposalActionPreview targets={[claims]} functions={['open_list']} args={args} state={proposalState} />
+        );
+      expect(shown(ProposalState.Active)).toContain('Download invitation links');
+      expect(shown(ProposalState.Executed)).toContain('Download invitation links');
+      expect(shown(ProposalState.Defeated)).not.toContain('Download invitation links');
+    } finally {
+      state.config = previous;
     }
   });
 });

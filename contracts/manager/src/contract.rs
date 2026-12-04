@@ -11,8 +11,8 @@ use common::modules::{
     AssuranceState, AssuranceTerms, MintGrant, KIND_AUCTION, KIND_CLAIMS, KIND_MARKETPLACE,
 };
 use soroban_sdk::{
-    contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Executable, String,
-    Symbol, Val, Vec,
+    contract, contractimpl, panic_with_error, Address, Bytes, BytesN, ContractExecutable, Env,
+    Executable, String, Symbol, Val, Vec,
 };
 
 use crate::error::ManagerError;
@@ -600,8 +600,8 @@ impl ManagerContract {
                 params.nonce,
                 NQG_VOTES_SALT,
             ))
-            .deploy_v2(
-                wasm.clone(),
+            .deploy_contract(
+                ContractExecutable::Wasm(wasm.clone()),
                 (
                     nqg.source.clone(),
                     token.clone(),
@@ -998,8 +998,8 @@ impl ManagerContract {
         };
 
         // Treasury (needs the governor).
-        treasury_deployer.deploy_v2(
-            treasury_wasm.clone(),
+        treasury_deployer.deploy_contract(
+            ContractExecutable::Wasm(treasury_wasm.clone()),
             (
                 params.launch_admin.clone(),
                 governor_addr.clone(),
@@ -1009,8 +1009,8 @@ impl ManagerContract {
         );
 
         // Token with the launch admin as admin; modules are registered below.
-        token_deployer.deploy_v2(
-            token_wasm.clone(),
+        token_deployer.deploy_contract(
+            ContractExecutable::Wasm(token_wasm.clone()),
             (
                 params.launch_admin.clone(),
                 treasury_addr.clone(),
@@ -1027,8 +1027,8 @@ impl ManagerContract {
         // settings and add artwork before launch.
         let empty_property_names: Vec<String> = Vec::new(&env);
         let empty_items: Vec<Val> = Vec::new(&env);
-        metadata_deployer.deploy_v2(
-            metadata_wasm.clone(),
+        metadata_deployer.deploy_contract(
+            ContractExecutable::Wasm(metadata_wasm.clone()),
             (
                 token_addr.clone(),
                 config.profile.clone(),
@@ -1048,8 +1048,8 @@ impl ManagerContract {
 
         // Governor with the requested timing; the launch admin may replace
         // it before launch.
-        governor_deployer.deploy_v2(
-            governor_wasm.clone(),
+        governor_deployer.deploy_contract(
+            ContractExecutable::Wasm(governor_wasm.clone()),
             (
                 params.launch_admin.clone(),
                 vote_source,
@@ -1906,7 +1906,8 @@ impl ManagerContract {
         );
 
         // Update Manager's own WASM
-        env.deployer().update_current_contract_wasm(to_hash);
+        env.deployer()
+            .update_current_contract(ContractExecutable::Wasm(to_hash));
 
         Ok(())
     }
@@ -2474,8 +2475,8 @@ impl ManagerContract {
         let deployer = env.deployer().with_current_contract(salt);
         let manager = env.current_contract_address();
         match spec {
-            ModuleSpec::Auction(c) => deployer.deploy_v2(
-                wasm.clone(),
+            ModuleSpec::Auction(c) => deployer.deploy_contract(
+                ContractExecutable::Wasm(wasm.clone()),
                 (
                     admin.clone(),
                     token.clone(),
@@ -2489,8 +2490,8 @@ impl ManagerContract {
                     wasm.clone(),
                 ),
             ),
-            ModuleSpec::Marketplace(c) => deployer.deploy_v2(
-                wasm.clone(),
+            ModuleSpec::Marketplace(c) => deployer.deploy_contract(
+                ContractExecutable::Wasm(wasm.clone()),
                 (
                     token.clone(),
                     admin.clone(),
@@ -2501,8 +2502,8 @@ impl ManagerContract {
                     c.secondary_fee_bps,
                 ),
             ),
-            ModuleSpec::Claims(c) => deployer.deploy_v2(
-                wasm.clone(),
+            ModuleSpec::Claims(c) => deployer.deploy_contract(
+                ContractExecutable::Wasm(wasm.clone()),
                 (
                     admin.clone(),
                     token.clone(),

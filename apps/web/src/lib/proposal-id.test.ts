@@ -13,7 +13,8 @@ describe('simulatedProposalId', () => {
   });
 
   it('turns a refused proposal into the contract error it is (BUG-W02-6)', () => {
-    // The bindings' Err, as AssembledTransaction#result returns it for Error(Contract, #5001).
+    // The bindings' Err, as AssembledTransaction#result returns it for Error(Contract, #4201). A 0.6.1
+    // Governor's #5001 is not in the bindings, so the SDK throws its raw error, which keeps the code.
     const refused = { error: { message: 'ProposalAlreadyExists' }, isErr: () => true };
     let thrown: unknown;
     try {
@@ -22,7 +23,13 @@ describe('simulatedProposalId', () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(Error);
-    expect(describeContractError(thrown, 'governor')).toBe('This proposal already exists. (code 5001)');
+    expect(describeContractError(thrown, 'governor')).toBe('This proposal already exists. (code 4201)');
+  });
+
+  it("describes a pre-0.7.0 Governor's raw error with its own code", () => {
+    expect(describeContractError(new Error('HostError: Error(Contract, #5001)'), 'governor')).toBe(
+      'This proposal already exists. (code 5001)'
+    );
   });
 
   it('keeps an unknown error name and treats no result as no id', () => {
