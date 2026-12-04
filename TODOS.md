@@ -77,6 +77,15 @@
 **Priority:** P2
 **Depends on:** a minted token on testnet and a wallet to check with
 
+## Indexer
+
+### Remove the proposal page's pre-0019 fallback
+
+**What:** Once migration 0019 is applied on dev and production, delete the fallback in `encodeIndexedProposalCallArgs` (`apps/web/src/lib/proposal-call.ts`) with `typeAuthNodes`, `authorizedCallTypes` (`proposal-supported-calls.ts`), and the untagging in `normalizeProposalCallArgs`, and the tests that cover them.
+
+**Priority:** P3
+**Depends on:** 0019 on every environment
+
 ## Legal
 
 ### MIDAO and DAObox review of the legal entity export
@@ -247,7 +256,7 @@
 
 ### Proposal call arguments with their types (2026-12-04)
 
-Migration 0019 adds `args_typed` to `app.proposal_detail`: each action's arguments as XDR-JSON `ScVal`s, read from the `proposal_created` event's raw row (`chain.raw_events.data`), so no decoder change or replay. The API serves them, and the proposal page rebuilds every call with `apps/web/src/lib/xdr-json-scval.ts` and checks the proposal ID, so proposals that call external contracts, or authorize calls to them, can be voted on, queued, and executed. `typeAuthNodes`, `authorizedCallTypes`, and the untagging in `normalizeProposalCallArgs` are gone; the composer's allowlist is unchanged. Before 0019 runs, the page falls back to the signatures it knows. Apply 0019 on dev and production on deploy (`docs/DEV_DEPLOYMENT.md`). Tests rebuild a real testnet proposal's ID from its Goldsky XDR-JSON, and a proposal with `Vec<Val>`, an external contract, `u64`, `i128`, `u32`, bytes, and options.
+Migration 0019 adds `args_typed` to `app.proposal_detail`: each action's arguments as XDR-JSON `ScVal`s, read from the `proposal_created` event's raw row (`chain.raw_events.data`), so no decoder change or replay. The API serves them, and the proposal page rebuilds every call with `apps/web/src/lib/xdr-json-scval.ts` and checks the proposal ID, so proposals that call external contracts, or authorize calls to them, can be voted on, queued, and executed. The composer's allowlist is unchanged. Before 0019 runs, the page takes the previous path unchanged (`typeAuthNodes`, `authorizedCallTypes`, and the untagging in `normalizeProposalCallArgs`), so treasury purchases still verify and nothing regresses. Apply 0019 on dev and production on deploy (`docs/DEV_DEPLOYMENT.md`). Tests rebuild a real testnet proposal's ID from its Goldsky XDR-JSON, a proposal with `Vec<Val>`, an external contract, `u64`, `i128`, `u32`, bytes, and options, and a treasury purchase with and without typed arguments.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

@@ -17,7 +17,6 @@ import { getActionHandler, getAllActionHandlers, isRegisteredActionType } from '
 import type { BuildContext, FormContext, ProposalQueuedAction } from './proposal-actions/types';
 import {
   buildProposalCallVectors,
-  encodeIndexedProposalCallArgs,
   encodeProposalCallArgs,
   getProposalActionSummary,
   proposalCallId
@@ -106,7 +105,7 @@ describe('Metadata and module upgrade registry integration', () => {
     ).toThrow(/Unsupported/);
   });
 
-  it('matches add_properties vector/UDT spec and reencodes typed indexed maps to the identical proposal ID', () => {
+  it('matches add_properties vector/UDT spec and reencodes tagged indexed maps to the identical proposal ID', () => {
     expect(metadata.getFunc('add_properties').inputs.map((input) => input.name.toString())).toEqual([
       'names',
       'items',
@@ -117,32 +116,29 @@ describe('Metadata and module upgrade registry integration', () => {
       items: batch.items,
       ipfs_group: batch.ipfsGroup
     });
-    const argsTyped = [
+    const tagged = [
       [
         { vec: [{ string: '007' }] },
         {
           vec: [
             {
               map: [
-                { key: { symbol: 'is_new_property' }, val: { bool: true } },
                 { key: { symbol: 'name' }, val: { string: ' 01 ' } },
-                { key: { symbol: 'property_id' }, val: { u32: 0 } }
+                { key: { symbol: 'property_id' }, val: { u32: '0' } },
+                { key: { symbol: 'is_new_property' }, val: { bool: true } }
               ]
             }
           ]
         },
         {
           map: [
-            { key: { symbol: 'base_uri' }, val: { string: 'ipfs://collection' } },
-            { key: { symbol: 'extension' }, val: { string: '.png' } }
+            [{ symbol: 'extension' }, { string: '.png' }],
+            [{ symbol: 'base_uri' }, { string: 'ipfs://collection' }]
           ]
         }
       ]
     ];
-    const encoded = encodeIndexedProposalCallArgs(
-      { targets: [config.metadataContractId], functions: ['add_properties'], args: [], argsTyped },
-      config
-    );
+    const encoded = encodeProposalCallArgs([config.metadataContractId], ['add_properties'], tagged, config);
     expect(xdrs(encoded[0]!)).toEqual(xdrs(expected));
     const hash = keccak256Bytes('Artwork batch identity');
     expect(proposalCallId([config.metadataContractId], ['add_properties'], encoded, hash)).toBe(
@@ -169,10 +165,7 @@ describe('Metadata and module upgrade registry integration', () => {
       const encoded = encodeSupportedCall(call.target, call.function, call.args, config);
       const field = metadata.getFunc(method).inputs[0]!.name.toString();
       expect(xdrs(encoded)).toEqual(xdrs(metadata.funcArgsToScVals(method, { [field]: value })));
-      const indexed = encodeIndexedProposalCallArgs(
-        { targets: [call.target], functions: [method], args: [], argsTyped: [[{ string: value }]] },
-        config
-      );
+      const indexed = encodeProposalCallArgs([call.target], [method], [[{ string: value }]], config);
       const hash = keccak256Bytes(type);
       expect(proposalCallId([call.target], [method], indexed, hash)).toBe(
         proposalCallId([call.target], [method], [encoded], hash)
@@ -248,11 +241,13 @@ describe('Metadata and module upgrade registry integration', () => {
         to_hash: Buffer.from(toHash, 'hex')
       });
       expect(xdrs(encodeSupportedCall(target, 'upgrade', call.args, config))).toEqual(xdrs(expected));
-      const argsTyped = [[{ bytes: fromHash.toLowerCase() }, { bytes: toHash.toLowerCase() }]];
-      const reencoded = encodeIndexedProposalCallArgs(
-        { targets: [target], functions: ['upgrade'], args: [], argsTyped },
-        config
-      );
+      const indexed = [
+        [
+          { bytes: Buffer.from(fromHash, 'hex').toString('base64') },
+          { bytes: Buffer.from(toHash, 'hex').toString('base64') }
+        ]
+      ];
+      const reencoded = encodeProposalCallArgs([target], ['upgrade'], indexed, config);
       const hash = keccak256Bytes(module);
       expect(proposalCallId([target], ['upgrade'], reencoded, hash)).toBe(
         proposalCallId([target], ['upgrade'], [expected], hash)

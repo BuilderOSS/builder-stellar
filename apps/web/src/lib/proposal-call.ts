@@ -32,6 +32,57 @@ export type ProposalCallVectors = {
   args: ProposalCallArgs;
 };
 
+// The fallback before migration 0019 (encodeIndexedProposalCallArgs): reads tagged indexed values.
+// Delete with that fallback once 0019 is applied on every environment.
+function unwrapScValLike(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => unwrapScValLike(item));
+  }
+
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length !== 1) {
+    return Object.fromEntries(entries.map(([key, inner]) => [key, unwrapScValLike(inner)]));
+  }
+
+  const [key, inner] = entries[0];
+  if (key === 'string' || key === 'symbol' || key === 'address' || key === 'bytes' || key === 'binary') {
+    return unwrapScValLike(inner);
+  }
+
+  if (key === 'vec') {
+    return unwrapScValLike(inner);
+  }
+  if (key === 'map') {
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return unwrapScValLike(inner);
+    if (!Array.isArray(inner)) throw new Error('Invalid indexed map.');
+    const pairs = inner.map((entry) => {
+      const pair = Array.isArray(entry) ? entry : [entry?.key, entry?.val ?? entry?.value];
+      if (pair.length !== 2) throw new Error('Invalid indexed map entry.');
+      const name = unwrapScValLike(pair[0]);
+      if (typeof name !== 'string') throw new Error('Expected a string/symbol struct key.');
+      return [name, unwrapScValLike(pair[1])] as const;
+    });
+    if (new Set(pairs.map(([name]) => name)).size !== pairs.length) throw new Error('Duplicate indexed map key.');
+    return Object.fromEntries(pairs);
+  }
+
+  if (key === 'bool') {
+    if (typeof inner !== 'boolean') throw new Error('Invalid indexed boolean.');
+    return inner;
+  }
+
+  if (key === 'u32' || key === 'i32' || key === 'u64' || key === 'i64' || key === 'u128' || key === 'i128') {
+    if (typeof inner === 'number' && !Number.isSafeInteger(inner)) throw new Error('Unsafe indexed integer.');
+    return key === 'u32' || key === 'i32' ? Number(inner) : String(inner);
+  }
+
+  return { [key]: unwrapScValLike(inner) };
+}
+
 export function normalizeProposalCallArgs(value: ProposalCallArgs | unknown): ProposalCallArgs {
   const raw = Array.isArray(value) ? value : [];
   return raw.map((item) => {
@@ -53,7 +104,9 @@ export function normalizeProposalCallArgs(value: ProposalCallArgs | unknown): Pr
           })()
         : item;
 
-    return Array.isArray(decoded) ? (decoded as ProposalCallArg[]) : [decoded as ProposalCallArg];
+    return Array.isArray(decoded)
+      ? (unwrapScValLike(decoded) as ProposalCallArg[])
+      : [unwrapScValLike(decoded) as ProposalCallArg];
   });
 }
 
@@ -71,8 +124,11 @@ export function encodeProposalCallArgs(
 
 /**
  * An indexed proposal's calls as the chain hashed them. With the typed arguments (migration 0019)
- * every call is rebuilt exactly, whatever its callee; without them (a database not yet migrated)
- * only the calls this app knows the signature of, through the composer's allowlist.
+ * every call is rebuilt exactly from them, whatever its callee. Without them (a database not yet
+ * migrated) the previous path runs unchanged: the indexer's untyped values, untagged by
+ * normalizeProposalCallArgs and typed from the callees' signatures (typeAuthNodes,
+ * authorizedCallTypes in proposal-supported-calls.ts). That fallback, the untagging and the type
+ * recovery can be deleted once 0019 is applied on every environment.
  */
 export function encodeIndexedProposalCallArgs(
   detail: { targets: string[]; functions: string[]; args: ProposalCallArgs | unknown; argsTyped?: unknown },

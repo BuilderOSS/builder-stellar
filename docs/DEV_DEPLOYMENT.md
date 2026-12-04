@@ -73,8 +73,8 @@ independent:
 4. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
    on the `dev` branch when the change merges and on `production` with the next release. Pending: **0019**
    (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay). Until it runs, the
-   web reads proposals without it, and proposals that call external contracts, treasury purchases included,
-   can't be voted on, queued, or executed from the app.
+   web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
+   still verify); proposals that call other external contracts become votable once it runs.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.

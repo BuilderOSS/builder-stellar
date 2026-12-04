@@ -125,7 +125,7 @@ describe('a proposal re-encodes from its typed arguments, whatever it calls', ()
     expect(original.map((call) => call.map(toXdrJson))).toEqual(argsTyped);
   });
 
-  it('falls back to the known signatures before migration 0019, which cannot rebuild the external call', () => {
+  it('falls back to the previous path before migration 0019, which cannot rebuild the external call', () => {
     const decoded = [[[{ args: [treasury, seller, '975'], contract: asset, fn_name: 'transfer', sub: [] }]], []];
     expect(() =>
       encodeIndexedProposalCallArgs({ targets, functions, args: decoded, argsTyped: null }, config)
