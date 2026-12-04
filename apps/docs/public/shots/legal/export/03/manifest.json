@@ -1,8 +1,8 @@
 {
   "id": "legal/export/03",
-  "appCommit": "bccf91b",
-  "ledger": 5816904,
-  "capturedAt": "2026-11-19T17:09:25.650Z",
+  "appCommit": "18377e4f",
+  "ledger": 6069524,
+  "capturedAt": "2026-12-04T08:01:11.053Z",
   "variants": {
     "desktop": {
       "width": 2880,

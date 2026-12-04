@@ -46,8 +46,10 @@ test.describe('Lamplight: pages that sign nothing', () => {
     const name = page.getByLabel('Proposed legal name');
     await waitForVisible(name, 'legal export');
     await snap(page, 'legal/export/01', { top: true });
+    // Card choices: press the card, as a person would. MIDAO is the first provider.
+    const provider = page.getByRole('radiogroup', { name: 'Who will you send this to?' });
+    await provider.locator('label').first().click();
     await name.fill('Lamplight Circle DAO LLC');
-    // Card choices: press the card, as a person would.
     await page.getByRole('radiogroup', { name: 'Entity type' }).locator('label').first().click();
     const purpose = page.getByRole('radiogroup', { name: 'What is the non-profit purpose?' });
     if (await purpose.isVisible().catch(() => false)) await purpose.locator('label').first().click();
@@ -56,7 +58,7 @@ test.describe('Lamplight: pages that sign nothing', () => {
       .fill(
         'To run lantern-making workshops and community lantern walks, and to look after the materials and the collection the members share.'
       );
-    await snap(page, 'legal/export/02', { focus: name });
+    await snap(page, 'legal/export/02', { focus: provider });
     const next = page.getByRole('button', { name: 'Continue', exact: true });
     await next.click();
     await page.getByLabel('Contact name').fill('Lamplight workshop lead');
@@ -67,7 +69,7 @@ test.describe('Lamplight: pages that sign nothing', () => {
     await page.getByRole('textbox', { name: 'Manager 1 Stellar address' }).fill(ids['e2e-founder']);
     await snap(page, 'legal/export/03', { focus: page.getByLabel('Contact name') });
     await next.click();
-    const verify = page.getByRole('heading', { name: 'Who a registrar would verify' });
+    const verify = page.getByRole('heading', { name: 'Who MIDAO would verify' });
     await waitForVisible(verify, 'review');
     await snap(page, 'legal/export/04', { focus: verify });
     await next.click();

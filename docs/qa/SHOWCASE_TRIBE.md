@@ -127,6 +127,11 @@ bash apps/e2e/scripts/capture-story.sh            # the story, in order
 - **The build.** `E2E_CAPTURE=1` builds into `apps/web/.next-capture` with uploads on. It needs
   `PINATA_JWT` and `NEXT_PUBLIC_PINATA_GATEWAY` in `apps/e2e/.env.local` (gitignored). The gateway is
   `gateway.pinata.cloud`, because the dedicated gateway refuses files this key pinned.
+- **The browser.** Playwright's own Chromium build for the pinned version. If it isn't downloaded, set
+  `PLAYWRIGHT_CHROMIUM_PATH` to an installed Chromium, such as a newer build in
+  `~/Library/Caches/ms-playwright`.
+- **One shot group.** To retake one page's shots, run one spec with Playwright's `-g`, for example
+  `E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e capture capture/11-pages.capture.ts -g "legal entity export"`.
 - **The art.** The folder upload asks the server for a short-lived Pinata key, and this key can't
   make one. `pin-art.mjs` pins the same folder from Node, and the spec answers the browser's upload
   with that CID. The app's own pin check still runs. The tribe image goes through the normal
