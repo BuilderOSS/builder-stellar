@@ -19,7 +19,7 @@ Each folder holds:
   assets before creating a tribe from it. Check it with `pnpm deploy:dao --validate-only <file>`.
 - `site/site.json`: the site, in the `sites/*/site.json` format. Copy the folder to `sites/<id>/` and
   set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address). The `nqg` template
-  also has a `theme.json` and `assets/`, and its `daoId` is only a placeholder until its tribe exists.
+  also has a `theme.json` and `assets/`, and its `daoId` is the Builder Auctions tribe's until you set it, like the other templates' (no NQG showcase tribe exists yet).
 - `nqg/dao.json` also names the NQG contract that supplies scores (`governance.nqg.source`). The
   founders need scores in its current round before the first copy, and the tribe launches only once a
   copied round counts ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).

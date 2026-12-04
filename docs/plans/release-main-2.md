@@ -116,16 +116,20 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
 (`TODOS.md`, NQG showcase site). It needs NqgVotes 0.6.1 on the production Manager (phase 5, step 5).
-Phase 6 of the 0.6.1 dev plan rehearses these steps on the dev Manager (`release-061-nqg`, same NQG source);
-finish it, including the launch, before this phase.
+The NQG tribe of phase 6 of the 0.6.1 dev plan uses the same NQG source on the dev Manager, so it rehearses
+steps 2 to 4; check that it launched before starting. Step 1, scoring new founders in a new round, has no
+rehearsal.
 
 1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
-   showcase founders (`presets/nqg/dao.json`) **(approval)**. `NQG_ADMIN` uploads the neuron results and
-   runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only for its own demo accounts, so
-   scoring these addresses needs its own invocations. Check: `get_voting_powers` gives each founder a score
+   showcase founders (`presets/nqg/dao.json`) **(approval)**. The contract is shared with other testnet
+   tribes, so the round must keep every member the current round scores and add the founders: a round
+   without them drops their votes, or leaves their next copy empty, when those tribes sync. `NQG_ADMIN`
+   uploads the neuron results and runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only
+   for its own demo accounts, so scoring these addresses needs its own invocations. Check:
+   `get_voting_powers` still lists every account the previous round scored, and gives each founder a score
    of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
-   doesn't check this for an NQG tribe, and below it nobody can propose. The contract is a shared testnet
-   demo, so every later round on it must keep scoring the founders, or a copied round drops their votes.
+   doesn't check this for an NQG tribe, and below it nobody can propose. Every later round must likewise
+   keep scoring the founders.
 2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
    and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
    `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
@@ -138,10 +142,14 @@ finish it, including the launch, before this phase.
    after the activation delay (87,300 seconds, about a day) to make it count.
 4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
 5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
-   `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, and add walkthrough W21 like W18 to
-   W20. One pull request into `dev`, then the next release promotion.
+   `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, add `nqg` to the showcase list in
+   `apps/web/src/lib/site-config/theme.test.ts`, and add walkthrough W21 like W18 to W20. One pull request
+   into `dev`, then the next release promotion.
 6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
    (the user).
+7. Keep the scores alive: run `nqg-keeper.mjs extend` (and `sync` for each new NQG round) for this tribe
+   until the scheduled keeper exists (`TODOS.md`, NQG: release, scheduled keeper, and syncing from the
+   app). Members who never vote otherwise lose their stored scores when storage expires.
 
 ## Rollback
 
