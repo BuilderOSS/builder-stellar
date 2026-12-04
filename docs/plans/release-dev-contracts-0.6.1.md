@@ -1,0 +1,101 @@
+# Release plan: contracts 0.6.1 on dev.tribes.build
+
+Status: **phase 1 in progress.** Contracts 0.6.1 are the fixes from the security audit of `contracts-0.6.0`
+(`fix/audit-0.6.0`, `docs/audit/README.md` "Audit 0.6.0 fixes"). dev.tribes.build runs 0.6.0 since 2026-12-04
+(`docs/plans/release-dev-contracts-0.6.0.md`). tribes.build gets 0.6.1 with release 2
+(`docs/plans/release-main-2.md`), straight from 0.5.0, so 0.6.0 is never registered there. Every step marked
+**(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs.
+
+## What ships
+
+Every contract changes, from dev's 0.6.0 code (`deploys/dev-release-0.6.0/post-release-state.json`):
+
+| Contract    | dev today (0.6.0) | Main changes                                                                                                                                                                                                                                                                                                                                                       |
+| ----------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Manager     | `76937cc1…`       | `open_assurance` runs the launch checks. The upgrade notice is at most 30 days, and at least 7 on the public network. `revoke_upgrade` withdraws an upgrade approval. Recovering a failed drive's ClaimMinter emits `ClaimsRecovered`. An NQG tribe's drive must end more than a day after the NQG wait while no scores are active (7154). New errors 7152 to 7154 |
+| Governor    | `4e9764a2…`       | `propose` asks the Treasury to check each action (`check_actions`). No cancel after a vote. A description ending in `#proposer=` must name the proposer (7519). The Treasury can't vote or propose. Quorum at most 50%. `HasVoted` lives for the whole voting period                                                                                               |
+| Treasury    | `82311b3d…`       | `check_actions`. A Governor on 0.6.1 skips the check until the Treasury is upgraded (KI-30)                                                                                                                                                                                                                                                                        |
+| Token       | `72ac91a5…`       | Modules frozen while a drive is open (7225). The Treasury can't be a module (7226) or a delegate, nor can a non-voting custody module. Custody-to-custody transfers. Safe text for name and symbol. `MetadataHookFailed`                                                                                                                                           |
+| Auction     | `47ddb3c6…`       | No cap on late-bid extensions. Time buffer at least 60 seconds                                                                                                                                                                                                                                                                                                     |
+| Marketplace | `2cd443ff…`       | Listings at most 180 days. The Manager under its own key                                                                                                                                                                                                                                                                                                           |
+| ClaimMinter | `fe90c5a5…`       | Checks for itself that a drive failed, and that 7 days passed for refunds, before a recovery upgrade (7832, 7833). Free lists frozen during a drive (7834). The Manager and the assurance deadline under their own keys. Open-list expiries tracked for the renewal sweep                                                                                          |
+| Metadata    | `a4c31285…`       | Safe text, `http(s)` renderer and `ipfs://` artwork folder                                                                                                                                                                                                                                                                                                         |
+| NqgVotes    | `d4c94eef…`       | Activation delay bounds, source switch always possible, vote reads gated by membership, `prune`, pre-launch restaging, one storage entry per checkpoint (`checkpoint`, `checkpoint_count` replace `checkpoints`)                                                                                                                                                   |
+
+**No storage layout changes:** every module stays on storage version 1, so there is no `migrate()` step. The
+new instance keys (the Manager, the assurance deadline, the list expiries) fall back to the stored config when
+absent. **No Manager argument change:** `create_dao` takes the same arguments as 0.6.0.
+
+**Stricter limits.** Stored values above the new limits (quorum, the auction time buffer, an NQG delay) stay
+as they are; a proposal that changes one must fit the new bounds. Listings made before the upgrade keep their
+end date.
+
+**NQG tribes already created** keep their 0.6.0 adapter, which can't be upgraded. New NQG tribes get 0.6.1.
+
+## Decisions
+
+1. **Version 0.6.1** for all nine contracts in `releases/contracts.json`: a fix release with no storage or
+   Manager argument change (decided 2026-12-04).
+2. **Announce every module as latest and set all seven current**, and NqgVotes current for new NQG tribes.
+3. **Proof tribe:** upgrade a launched dev tribe already on 0.6.0, by proposal.
+
+## Phase 1: prepare (this PR, stacked on the audit fixes PR)
+
+1. All nine contracts set to 0.6.1 in `releases/contracts.json`. Members' release notes in
+   `apps/web/src/lib/release-notes.ts`, and the changelog.
+2. dev's deployed 0.6.0 WASM in `contracts/e2e/fixtures/`, and `contracts/e2e/src/release_0_6_1.rs` replaying
+   the release against it: the Manager upgrade after its notice, all seven modules approved from their 0.6.0
+   hashes, a live tribe upgrading by proposal (the Treasury alone first, then every other module), the new
+   checks working afterwards, and a new token-weighted and NQG tribe on 0.6.1.
+3. The release built in the pinned container (`node scripts/build-wasm.mjs --write-hashes`), and
+   `releases/hashes.json` committed.
+
+## Phase 2: tag (approval)
+
+Push `contracts-0.6.1` on this PR's head commit once it and the audit PR are reviewed and green. The Contract
+release build workflow must rebuild it to `releases/hashes.json`.
+
+## Phase 3: record the dev Manager's state (read-only)
+
+Before any upgrade: `version`, `wasm_hash`, `current_implementations`, the latest pointers,
+`current_nqg_votes`, `upgrade_delay`, and every dev tribe's module versions, saved to
+`deploys/dev-release-0.6.1/pre-release-state.json`.
+
+## Phase 4: indexer (approval)
+
+Regenerate and apply the dev pipeline in place for the new events (`UpgradeApprovalRevoked`,
+`ClaimsRecovered`, `EpochPruned`, `MetadataHookFailed`), from `packages/goldsky`:
+`GOLDSKY_ENV_FILE=dev.env ./scripts/deploy.sh deploy`. No database migration.
+
+## Phase 5: contracts on the dev Manager (testnet-admin, each step an **approval**)
+
+All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built-commit>/wasm`.
+
+1. Manager 0.6.1, first run: uploads, registers, approves and announces, and prints the ledger the notice
+   ends (720 ledgers, the 0.6.0 Manager's notice):
+   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a`
+2. After the notice, merge the audit PR and this PR into `dev`. Once the dev build is live, the second run
+   (the same command) upgrades the Manager. Tribe creation keeps working throughout.
+3. Each module from its 0.6.0 hash, with a launched dev tribe's config. The script uploads, registers and
+   approves, and writes a proposal payload, but sends nothing to the tribe.
+4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.6.1 hashes.
+5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
+6. Verify read-only and record `deploys/dev-release-0.6.1/post-release-state.json`.
+
+## Phase 6: prove it on dev.tribes.build
+
+1. Manage → Contract upgrades on a dev tribe lists the 0.6.1 upgrades with their release notes.
+2. The proof tribe upgrades by proposal: the Treasury alone first, then every other module, so the Governor's
+   new proposal check applies from its upgrade on (`docs/CONTRACT_UPGRADES.md`, "Treasury before Governor").
+3. Afterwards: a proposal the Treasury can't run is refused at `propose`; a quorum above 50% is refused.
+4. Create one token-weighted tribe and one NQG tribe on 0.6.1.
+
+## Rollback
+
+| Failure                                        | Response                                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manager upgrade fails before `upgrade_manager` | Nothing changed on chain. Fix, then retry                                                                                                      |
+| Manager misbehaves after the upgrade           | Approve the reverse path to `76937cc1…` and upgrade back (no storage change)                                                                   |
+| A bad module release                           | `set_latest_implementation` back to the 0.6.0 hash, then `revoke_implementation` the 0.6.1 hash. Tribes already on it upgrade back by proposal |
+| A bad NqgVotes release                         | `set_current_nqg_votes` back to `d4c94eef…` and `revoke_implementation` the 0.6.1 hash                                                         |
+| Indexer problem                                | Reapply the previous pipeline from `dev`'s history                                                                                             |

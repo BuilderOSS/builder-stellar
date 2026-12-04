@@ -1,11 +1,11 @@
 {
-  "manager": "0.6.0",
-  "token": "0.6.0",
-  "metadata": "0.6.0",
-  "auction": "0.6.0",
-  "governor": "0.6.0",
-  "treasury": "0.6.0",
-  "marketplace": "0.6.0",
-  "minter": "0.6.0",
-  "nqg_votes": "0.6.0"
+  "manager": "0.6.1",
+  "token": "0.6.1",
+  "metadata": "0.6.1",
+  "auction": "0.6.1",
+  "governor": "0.6.1",
+  "treasury": "0.6.1",
+  "marketplace": "0.6.1",
+  "minter": "0.6.1",
+  "nqg_votes": "0.6.1"
 }
