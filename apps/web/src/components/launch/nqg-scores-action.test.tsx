@@ -12,7 +12,8 @@ vi.mock('swr', () => ({
   default: () => ({
     data: { pending: state.pending, upToDate: state.upToDate, canRestage: state.canRestage },
     mutate: vi.fn()
-  })
+  }),
+  useSWRConfig: () => ({ mutate: vi.fn() })
 }));
 vi.mock('@/lib/transaction-feedback', () => ({
   useTransactionFeedback: () => ({ start: vi.fn(), success: vi.fn(), fail: vi.fn() })

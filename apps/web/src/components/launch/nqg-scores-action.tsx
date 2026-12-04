@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { css } from 'styled-system/css';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 
 import { Button, Text } from '@/components/ui';
 import { useDeadlineClock } from '@/hooks/use-deadline-clock';
@@ -18,6 +18,7 @@ import {
 } from '@/lib/nqg-sync';
 import { nqgSyncApi, readHoldersAndScores, readSyncStatus } from '@/lib/nqg-sync-chain';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { nqgEpochsKey } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 /** Nothing to bring in: the round that counts is NQG's latest. */
@@ -90,6 +91,7 @@ export function NqgScoresAction({
   const [progress, setProgress] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const lock = useRef(false);
+  const { mutate } = useSWRConfig();
   // Where a sync started earlier stands (a staged epoch waiting out the delay), or that there's nothing new.
   const status = useSWR(['nqg-sync-status', adapter, config.rpcUrl], () => readSyncStatus(config, adapter), {
     revalidateOnFocus: true
@@ -161,6 +163,8 @@ export function NqgScoresAction({
     } finally {
       setProgress(null);
       void status.mutate();
+      // The epoch notes (round age, when a copy counts) on this page and others.
+      void mutate(nqgEpochsKey(config, adapter));
       lock.current = false;
       setBusy(false);
     }

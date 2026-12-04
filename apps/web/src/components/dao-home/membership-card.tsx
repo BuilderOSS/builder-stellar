@@ -2,6 +2,7 @@
 
 import { css, sva } from 'styled-system/css';
 
+import { NqgEpochNote } from '@/components/admin/nqg-epoch-note';
 import { Avatar, ButtonLink, Chip, Skeleton } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
@@ -74,8 +75,11 @@ export function MembershipCard({ config }: { config: DaoNetworkConfig }) {
           Join {config.tokenName}
         </h2>
         <p className={classes.body}>
-          Members hold a token. Each token is one vote on what the tribe does and how it uses its treasury.
+          {membership.customVoteSource
+            ? 'Members hold a token and vote on what the tribe does and how it uses its treasury. Their voting power comes from the tribe’s vote source.'
+            : 'Members hold a token. Each token is one vote on what the tribe does and how it uses its treasury.'}
         </p>
+        {membership.customVoteSource ? <NqgEpochNote config={config} /> : null}
         {way ? (
           <ButtonLink href={daoRoute(routeId, way === 'auction' ? 'auctions' : 'marketplace')} variant="secondary">
             {way === 'auction' ? 'Bid in the auction' : 'Find a token on the market'}
@@ -107,6 +111,7 @@ export function MembershipCard({ config }: { config: DaoNetworkConfig }) {
           <span className={classes.label}>Votes</span>
         </div>
       </div>
+      {membership.customVoteSource ? <NqgEpochNote config={config} /> : null}
       {delegated ? (
         <div>
           <Chip>Delegated</Chip>

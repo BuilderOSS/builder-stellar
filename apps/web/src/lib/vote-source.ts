@@ -7,7 +7,7 @@ import useSWR from 'swr';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
-import { isNqgAvailable, readNqgAdapter, readNqgSource } from '@/lib/nqg';
+import { isNqgAvailable, readNqgAdapter, readNqgEpochs, readNqgSource } from '@/lib/nqg';
 
 /**
  * Where a tribe's voting power comes from (docs/designs/governance-adapter.md): its token
@@ -154,5 +154,23 @@ export function useNqgAdapter(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphr
     {
       revalidateOnFocus: false
     }
+  );
+}
+
+/** The SWR key of a tribe's NQG epochs, so a sync can refresh every view of them. */
+export function nqgEpochsKey(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase'>, address: string) {
+  return ['nqg-epochs', address, config.rpcUrl, config.passphrase] as const;
+}
+
+/**
+ * Where a tribe's NQG scores stand (the round that counts and a copy in progress); null data when
+ * its vote source is not an NQG adapter. Null key without an address.
+ */
+export function useNqgEpochs(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase'>, address: string | null) {
+  return useSWR(
+    address ? nqgEpochsKey(config, address) : null,
+    ([, id, rpcUrl, networkPassphrase]) =>
+      readNqgEpochs({ rpcUrl, networkPassphrase, allowHttp: rpcUrl.startsWith('http://') }, id),
+    { revalidateOnFocus: false, dedupingInterval: 60_000 }
   );
 }

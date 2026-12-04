@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { css } from 'styled-system/css';
 import useSWR from 'swr';
 
+import { NqgEpochNote } from '@/components/admin/nqg-epoch-note';
 import { readLaunchReadiness } from '@/components/create-dao/launch-readiness';
 import { SlugRename } from '@/components/create-dao/SlugRename';
 import { Address, ButtonLink, Callout, GuideLink, IconButton } from '@/components/ui';
@@ -81,8 +82,9 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
   const { routeId } = useDaoContext();
   const session = useAuthSessionStore();
   const { readiness, artwork, plan, updates } = useLaunchPlan(daoId, config);
-  // An NQG tribe brings its scores in from here; another vote source only gets the guide link.
-  const nqg = useNqgAdapter(config, readiness.data?.voteSourceSupply === 0n ? readiness.data.voteSource : null).data;
+  // An NQG tribe brings its scores in from here, and once they count can copy them again for members
+  // minted since; another vote source only gets the guide link.
+  const nqg = useNqgAdapter(config, readiness.data?.voteSource ?? null).data;
   const optionalUpdates = updates.plan.actionable.filter((update) => update.status === 'available');
   const isAdmin = Boolean(session.address && session.address === config.launchAdmin);
   const auction = useSWR(
@@ -202,13 +204,16 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               (step.status === 'todo' || step.status === 'done') &&
               nqg &&
               readiness.data?.voteSource ? (
-                <NqgScoresAction
-                  config={config}
-                  token={daoId}
-                  adapter={readiness.data.voteSource}
-                  nqgSource={nqg.source}
-                  onSynced={() => void readiness.mutate()}
-                />
+                <>
+                  <NqgEpochNote config={config} adapter={readiness.data.voteSource} copyInProgress={false} />
+                  <NqgScoresAction
+                    config={config}
+                    token={daoId}
+                    adapter={readiness.data.voteSource}
+                    nqgSource={nqg.source}
+                    onSynced={() => void readiness.mutate()}
+                  />
+                </>
               ) : null}
               {step.id === 'slug' && readiness.data?.pending ? (
                 <SlugRename

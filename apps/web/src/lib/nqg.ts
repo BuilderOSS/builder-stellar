@@ -1,6 +1,9 @@
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
 import { contract } from '@stellar/stellar-sdk';
 
+import { type ContractRole, contractRole } from '@/lib/contract-call-labels';
+import { epochActivatesAt, variant } from '@/lib/nqg-sync';
+
 /**
  * Neural Quorum Governance in the create flow (docs/designs/governance-adapter.md §4a): the Manager
  * deploys a tribe's own `nqg-votes` adapter at `create_dao`, reading scores from an NQG contract the
@@ -157,4 +160,120 @@ export async function readNqgAdapter(options: RpcOptions, address: string): Prom
 export async function readVoteSourceSupply(options: RpcOptions, address: string): Promise<bigint> {
   const source = await clientFor(options, address);
   return BigInt((await source.get_total_supply()).result as bigint | number | string);
+}
+
+/** Where a tribe's NQG scores stand: the round that counts now, and a copy in progress. */
+export type NqgEpochs = {
+  /** The copy votes are counted with now: its NQG round and when copying it finished (seconds). */
+  active: { id: number; round: number; copiedAt: number } | null;
+  /** A copy in progress: its NQG round, and when it can count (null while it is still being copied). */
+  pending: { id: number; round: number; activatesAt: number | null } | null;
+};
+
+type EpochRead = { nqg_round?: unknown; state?: unknown; staged_at?: unknown; activates_at?: unknown };
+
+/**
+ * The adapter's active and pending epochs, from the same views the sync reads (`active_epoch`,
+ * `pending_epoch`, `epoch`, and `config` for an adapter whose epochs predate `activates_at`). Null
+ * when `address` is not an NQG adapter.
+ */
+export async function readNqgEpochs(options: RpcOptions, address: string): Promise<NqgEpochs | null> {
+  const adapter = await clientFor(options, address);
+  if (typeof adapter.active_epoch !== 'function' || typeof adapter.pending_epoch !== 'function') return null;
+  if (typeof adapter.epoch !== 'function') return null;
+  const [activeId, pendingId] = await Promise.all([
+    adapter.active_epoch().then((tx) => tx.result),
+    adapter.pending_epoch().then((tx) => tx.result)
+  ]);
+  const epoch = async (id: number) => ((await adapter.epoch({ id })).result ?? null) as EpochRead | null;
+  const [active, pending] = await Promise.all([
+    activeId == null ? null : epoch(Number(activeId)),
+    pendingId == null ? null : epoch(Number(pendingId))
+  ]);
+  let activatesAt: number | null = null;
+  if (pending && variant(pending.state) === 'Staged') {
+    activatesAt = await epochActivatesAt(
+      {
+        state: 'Staged',
+        staged_at: pending.staged_at as bigint | number | null,
+        activates_at: pending.activates_at as bigint | number | null
+      },
+      async () => Number(((await adapter.config()).result as { activation_delay: bigint }).activation_delay)
+    );
+  }
+  return {
+    active: active
+      ? { id: Number(activeId), round: Number(active.nqg_round), copiedAt: Number(active.staged_at ?? 0) }
+      : null,
+    pending: pending ? { id: Number(pendingId), round: Number(pending.nqg_round), activatesAt } : null
+  };
+}
+
+/**
+ * How old the scores that count are, and when a copy in progress counts, in sentences. `format`
+ * spells a length of time ("3 days"); `date` a moment ("4 Dec 2026, 14:05").
+ */
+export function nqgEpochLines(
+  epochs: NqgEpochs,
+  now: number,
+  format: (seconds: number) => string,
+  date: (seconds: number) => string | null
+): string[] {
+  const lines: string[] = [];
+  const { active, pending } = epochs;
+  if (active) {
+    const age = Math.max(0, Math.floor(now - active.copiedAt));
+    lines.push(
+      active.copiedAt > 0
+        ? `Voting power comes from NQG round ${active.round}, copied in ${age < 60 ? 'less than a minute' : format(age)} ago.`
+        : `Voting power comes from NQG round ${active.round}.`
+    );
+  } else {
+    lines.push('No NQG scores count yet, so no member has voting power.');
+  }
+  if (pending) {
+    const round =
+      active && pending.round === active.round ? `NQG round ${pending.round} again` : `NQG round ${pending.round}`;
+    if (pending.activatesAt === null) lines.push(`A copy of ${round} is in progress.`);
+    else if (pending.activatesAt > now)
+      lines.push(
+        `A copy of ${round} is complete. It can count from ${date(pending.activatesAt) ?? 'a later date'}, once someone finishes bringing it in.`
+      );
+    else
+      lines.push(
+        `A copy of ${round} is complete and its wait has passed. It counts once someone finishes bringing it in.`
+      );
+  }
+  return lines;
+}
+
+/** Calls that change who holds a membership when they run: a mint, a transfer, a recall, or a market purchase. */
+const MEMBERSHIP_NOW: Partial<Record<ContractRole, readonly string[]>> = {
+  token: ['mint', 'batch_mint', 'transfer', 'transfer_from', 'dao_transfer'],
+  marketplace: ['buy']
+};
+/** Calls that let people take memberships afterwards: a claim list or a sale pool. */
+const MEMBERSHIP_LATER: Partial<Record<ContractRole, readonly string[]>> = {
+  claims: ['open_list'],
+  marketplace: ['open_pool']
+};
+
+/**
+ * Whether a proposal changes who holds a membership: 'now' when an action does it as the proposal
+ * runs, 'later' when it only opens a way to join (a claim list, a sale), null otherwise. An NQG tribe
+ * gives a new member voting power only from the next copy of scores, so the proposal page says so.
+ */
+export function membershipChange(
+  targets: readonly string[],
+  functions: readonly string[],
+  config: Parameters<typeof contractRole>[1]
+): 'now' | 'later' | null {
+  let later = false;
+  for (const [index, name] of functions.entries()) {
+    const role = contractRole(targets[index] ?? '', config);
+    if (!role) continue;
+    if (MEMBERSHIP_NOW[role]?.includes(name)) return 'now';
+    if (MEMBERSHIP_LATER[role]?.includes(name)) later = true;
+  }
+  return later ? 'later' : null;
 }

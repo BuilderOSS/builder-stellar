@@ -36,7 +36,7 @@ Scores don't arrive by themselves. Each new NQG round has to be copied into the 
 
 Membership is checked when a round is copied, and again when votes are read: an account that no longer holds a membership has no voting power, even on a proposal made while it did. A new membership gets voting power only from the next copy. So in setup, mint founder tokens first and copy the scores after. A new NQG tribe has no voting power until its first round is copied and counts, so it can't launch before then. The launch checklist shows a **Bring in voting power** step until it can. Before copying, the app checks that at least one member has an NQG score, because a copy that gives no member voting power can never count. If one is made anyway, anyone can drop it, and the scores can be brought in again once members are scored. Several people can bring in the same round at once: each picks up where the copy stands.
 
-After launch, someone who becomes a member gets voting power from the next NQG round. To count them sooner, the tribe can copy the current round again by a proposal, which the app doesn't prepare yet. Before launch anyone can copy the current round again, as long as no copy is in progress.
+After launch, someone who becomes a member gets voting power from the next NQG round. A proposal that changes who holds a membership says so on its page and links to **Voting rules**, where anyone can bring in that round. To count them sooner, the tribe can copy the current round again by a proposal, which the app doesn't prepare yet. Before launch anyone can copy the current round again, as long as no copy is in progress.
 
 Once a copy is complete and while it waits, anyone can also remove from it the scores of accounts that no longer hold a membership (`prune`), so the total that quorum is based on counts only members. The app does this before it makes the scores count. Until the next copy, a removed member's score still counts toward that total.
 
@@ -66,7 +66,7 @@ Approval is a review of an address, not a guarantee about the contract's behavio
 
 ## Where to see it
 
-Manage → Voting rules has a card, "How votes are counted", marked "Fixed at creation". For a token-weighted tribe it reads "Token-weighted: each membership is one vote, and members can delegate their votes." For an NQG tribe it names the NQG contract and the vote source, says how long a new round waits before it counts, and has **Bring in new scores**.
+Manage → Voting rules has a card, "How votes are counted", marked "Fixed at creation". For a token-weighted tribe it reads "Token-weighted: each membership is one vote, and members can delegate their votes." For an NQG tribe it names the NQG contract and the vote source, says how long a new round waits before it counts, shows which NQG round counts now and how long ago it was copied in, and has **Bring in new scores**.
 
 ## Related
 
