@@ -1,7 +1,10 @@
 # Plan: real-app walkthroughs, docs.tribes.build, and both themes
 
-Status: draft for review (2026-11-18). Owner: Tribe Builder core.
-Reviews: `/plan-eng-review` and `/plan-design-review`. The open questions are in §11; nothing is built until they are answered.
+Status: built, except as listed here (checked 2026-12-04). The walkthrough suite (`apps/e2e`), the bug ledger, docs.tribes.build,
+and the capture pipeline exist. Not built: the nightly workflow (§9), `docs/qa/THEME_AUDIT.md` (§4), and
+`docs/qa/DOCS_REVIEW.md` (§5.4c, §6). The MIDAO review (P8) is open in `TODOS.md`. Kept as the design record the code
+cites. Owner: Tribe Builder core.
+Reviews: `/plan-eng-review` and `/plan-design-review` (2026-11-18); the answers to §11 are in §12.
 
 ## 0. What we are making
 
@@ -21,7 +24,7 @@ Reviews: `/plan-eng-review` and `/plan-design-review`. The open questions are in
 | Product | Tribe Builder, NFT-membership DAOs on Stellar |
 | Audience | Mostly people new to wallets and DAOs who want to start or join a group that owns things together. The second audience is crypto natives who know Nouns. |
 | Objective | Someone can go from "what is this" to a launched tribe with a first executed proposal, without outside help |
-| Constraints | The DESIGN.md voice (warm host, plain words first, the DAO term one line beneath, no em dashes), the Warm Ink · Dusk system, real screenshots only |
+| Constraints | The DESIGN.md voice (warm host at the time, since 2026-11-19 clear, calm, and inclusive; plain words first, the DAO term one line beneath, no em dashes), the Warm Ink · Dusk system, real screenshots only |
 | Idea level | `execution`, plus a docs system that has to last for years |
 
 **Tension.** This is a category tension. Crypto docs promise empowerment and deliver a spec. They explain the machine before the gathering.

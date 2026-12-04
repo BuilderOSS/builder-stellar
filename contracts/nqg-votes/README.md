@@ -101,9 +101,9 @@ whole tribe on testnet against SCF's own NQG contract; see [docs/DAO_DEPLOYMENT.
 - **Storage.** Every key is namespaced (`common::ns`). Epochs, checkpoints, and powers are persistent, extended to the
   network maximum when written. Each checkpoint is its own entry (`Checkpoint(index)`), counted by `CheckpointCount`
   in the instance, so history never grows one entry. Vote reads extend the instance, the checkpoint they use, and the
-  voter's power. Members who never vote need a
-  keeper: `extend_storage` and `extend_powers` (for the active and previous epochs) are permissionless. Running them
-  from the DAO sweep is a follow-up in [TODOS.md](../../TODOS.md).
+  voter's power. The DAO's renewal sweep renews the instance, the two latest checkpoints and their epochs, as the
+  permissionless `extend_storage` does. Members who never vote need the keeper's permissionless `extend_powers` (for
+  the active and previous epochs); adding it to the sweep is a follow-up in [TODOS.md](../../TODOS.md).
 - **Scale.** NQG keeps a round in one map entry, about 1,000 accounts at most. Each `stage` reads the whole map and
   costs a balance read and a write per member, so `max` is capped at 40, under the per-transaction write limit.
   Keepers should simulate first.

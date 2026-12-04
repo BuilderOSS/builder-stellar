@@ -73,7 +73,7 @@ function openState(module: ModuleRowData, config: DaoNetworkConfig, live: boolea
 /**
  * The Modules card of Manage → Membership: what the tribe can do, one row per module, with a way to
  * add a module, open one that is closed, change its allowance, or remove it
- * (docs/designs/module-attach-ui.md).
+ * (docs/PROPOSAL_ACTIONS.md).
  */
 export function ModulesCard({
   config,

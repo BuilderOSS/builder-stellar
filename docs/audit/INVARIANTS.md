@@ -2,7 +2,7 @@
 
 These are the properties the contracts must keep, each with the tests that check it. A property is **Covered** when tests assert it directly, **Partial** when they assert only part of it (the missing part is named), and **Missing** when no test asserts it. Test names are function names in the linked file; search the file for `fn <name>`.
 
-The list was checked against `dev` at `f51d301`, which includes pull requests 118 to 130. The tests in [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) and [`audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) were added afterwards. They close INV-04, INV-10, INV-12, INV-13, INV-14, INV-18, INV-22, and INV-28, now Covered, and add property tests to INV-01 and INV-05, and the authorization-scope check to INV-16; INV-07, INV-08, INV-11, INV-27, INV-32, and INV-33 remain Partial. The list then reflects the fixes for the internal audit of tag `contracts-0.6.0` (audit 0.6.0) on branch `fix/audit-0.6.0`: INV-02 and INV-12, which that audit found the code broke, now hold as stated, and INV-39 to INV-44 are new. IDs are stable: a new property takes the next number and sits in the section it belongs to. When a contract change adds a test, link it here.
+The package [status](README.md#status) says which code the list describes. The tests in [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) and [`audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) were added after the list's first version. They close INV-04, INV-10, INV-12, INV-13, INV-14, INV-18, INV-22, and INV-28, now Covered, and add property tests to INV-01 and INV-05, and the authorisation-scope check to INV-16; INV-07, INV-08, INV-11, INV-27, INV-32, and INV-33 remain Partial. The list also reflects the fixes, released in contracts 0.6.1, for the internal audit of tag `contracts-0.6.0` (audit 0.6.0): INV-02 and INV-12, which that audit found the code broke, now hold as stated, and INV-39 to INV-44 are new. INV-45 covers the sale gates. IDs are stable: a new property takes the next number and sits in the section it belongs to. When a contract change adds a test, link it here.
 
 ## Summary
 
@@ -23,7 +23,7 @@ The list was checked against `dev` at `f51d301`, which includes pull requests 11
 | [INV-13](#inv-13-launch-checks) | Launch checks | Covered |
 | [INV-14](#inv-14-the-factory-pause) | The factory pause | Covered |
 | [INV-15](#inv-15-proposals-execute-only-through-the-treasury-once) | Proposals execute only through the Treasury, once | Covered |
-| [INV-16](#inv-16-treasury-self-calls-and-authorization-trees) | Treasury self-calls and authorization trees | Covered |
+| [INV-16](#inv-16-treasury-self-calls-and-authorisation-trees) | Treasury self-calls and authorisation trees | Covered |
 | [INV-17](#inv-17-the-proposal-threshold) | The proposal threshold | Covered |
 | [INV-18](#inv-18-governance-parameter-bounds) | Governance parameter bounds | Covered |
 | [INV-19](#inv-19-proposal-expiry) | Proposal expiry | Covered |
@@ -52,6 +52,7 @@ The list was checked against `dev` at `f51d301`, which includes pull requests 11
 | [INV-42](#inv-42-a-vote-record-outlives-the-vote) | A vote record outlives the vote | Covered |
 | [INV-43](#inv-43-propose-applies-the-treasurys-structural-rules) | `propose` applies the Treasury's structural rules | Covered |
 | [INV-44](#inv-44-a-listing-runs-at-most-180-days) | A listing runs at most 180 days | Covered |
+| [INV-45](#inv-45-a-sale-gate-is-checked-only-on-entry) | A sale gate is checked only on entry | Covered |
 
 ## Votes and supply
 
@@ -89,7 +90,7 @@ Votes and the voting supply are read at the ledger before `propose`. The quorum 
 
 An account votes once per proposal, with a known vote type (OpenZeppelin `count_vote`: `AlreadyVoted`, `InvalidVoteType`). Only the proposer can cancel, and only while the proposal is `Pending` or `Active` and nobody has voted on it, For, Against, or Abstain (`ProposalNotCancellable`). While a migration is due, only a recovery proposal can be cancelled. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519).
 
-- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_second_vote_fails_already_voted`, `an_unknown_vote_type_fails_invalid_vote_type`, `only_the_proposer_can_cancel` (another account, with its own authorization, cannot cancel; the proposer then can).
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_second_vote_fails_already_voted`, `an_unknown_vote_type_fails_invalid_vote_type`, `only_the_proposer_can_cancel` (another account, with its own authorisation, cannot cancel; the proposer then can).
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cancel_is_refused_once_a_vote_is_cast`, `a_proposer_suffix_binds_the_proposal_to_its_proposer`, `a_recovery_proposal_can_be_cancelled_while_a_migration_is_due`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `protocol_runs_on_chain_state_only` has the proposer cancel a pending proposal.
 - [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 5009, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
@@ -156,7 +157,7 @@ Each DAO contract has one admin, set at construction to the launch admin. `commo
 
 ### INV-09: Launch is one-shot and Manager-only
 
-`launch` needs the Manager's authorization, and a second call fails with `AlreadyLive` (7002).
+`launch` needs the Manager's authorisation, and a second call fails with `AlreadyLive` (7002).
 
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `second_launch_panics_already_live_for_all_six_modules`, `module_launch_requires_manager_auth_for_every_module`.
 - [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `launch_and_handoff_need_the_manager`.
@@ -196,7 +197,7 @@ After `open_assurance` hands every admin to the Treasury, nothing in Setup can c
 - [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) `handoff_freezes_the_lists_until_launch`, `free_lists_pause_during_a_drive_and_keep_its_allowance`.
 - [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `the_registry_is_frozen_between_the_handoff_and_launch`. The Token's switches and `create_module` are also checked ([`contracts/token/src/test.rs`](../../contracts/token/src/test.rs), [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs)).
 
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `after_handoff_the_launch_admin_cannot_change_an_allowance_or_upgrade`, on the built WASM: after `open_assurance`, the launch admin's signature no longer raises or lowers the ClaimMinter's allowance, and no longer upgrades any of the seven contracts along a path the registry approved (an authorization error, with the code unchanged). Before the handoff the same signature raised the allowance, and with the admin's authorization mocked the same upgrades apply. `a_free_list_is_paused_during_a_drive_and_reopens_at_launch`: a free Setup list refuses claims during the drive (`ListsFrozen`) and accepts them after launch.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `after_handoff_the_launch_admin_cannot_change_an_allowance_or_upgrade`, on the built WASM: after `open_assurance`, the launch admin's signature no longer raises or lowers the ClaimMinter's allowance, and no longer upgrades any of the seven contracts along a path the registry approved (an authorisation error, with the code unchanged). Before the handoff the same signature raised the allowance, and with the admin's authorisation mocked the same upgrades apply. `a_free_list_is_paused_during_a_drive_and_reopens_at_launch`: a free Setup list refuses claims during the drive (`ListsFrozen`) and accepts them after launch.
 
 **Covered.**
 
@@ -225,7 +226,7 @@ While the factory is paused, `create_dao`, `create_module`, `open_assurance`, `l
 
 ### INV-15: Proposals execute only through the Treasury, once
 
-`governor.execute` always fails (`UseTreasuryExecute`, 7507). `consume` needs the Treasury's authorization, a `Queued` proposal, and `now >= eta`. A proposal executes once. A failing action reverts the whole execution, with no partial effects, and the proposal stays `Queued`. A proposal has at most 20 actions (`TooManyActions`, 7508). No proposal can consume another: `propose` refuses an action that calls the Governor's `consume` (`CannotConsume`, 7516), and the Treasury refuses to dispatch one (`CannotConsume`, 7606), so `ProposalExecuted` means the proposal's own actions ran.
+`governor.execute` always fails (`UseTreasuryExecute`, 7507). `consume` needs the Treasury's authorisation, a `Queued` proposal, and `now >= eta`. A proposal executes once. A failing action reverts the whole execution, with no partial effects, and the proposal stays `Queued`. A proposal has at most 20 actions (`TooManyActions`, 7508). No proposal can consume another: `propose` refuses an action that calls the Governor's `consume` (`CannotConsume`, 7516), and the Treasury refuses to dispatch one (`CannotConsume`, 7606), so `ProposalExecuted` means the proposal's own actions ran.
 
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `governor_execute_always_fails_with_use_treasury_execute`, `consume_by_non_treasury_fails`, `execute_before_eta_fails_and_after_expiry_fails`, `failing_call_in_multi_call_proposal_leaves_it_queued_without_partial_effects`, and the `ProposalAlreadyExecuted` and 21-action cases in the same file.
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `propose_refuses_an_action_that_calls_consume`.
@@ -234,16 +235,16 @@ While the factory is paused, `create_dao`, `create_module`, `open_assurance`, `l
 
 **Covered.**
 
-### INV-16: Treasury self-calls and authorization trees
+### INV-16: Treasury self-calls and authorisation trees
 
 A proposal can call the Treasury itself only for `authorize`, `upgrade`, and `migrate` (`UnknownSelfCall` 7602, `InvalidSelfCallArgs` 7603). An `authorize` tree covers only the exact call it describes, only for the next action, and is bounded to depth 4 and 16 nodes (`InvalidAuthorization`, 7605). A tree may not contain a node for the Governor's `consume`, at any depth (`CannotConsume`, 7606).
 
 - [`contracts/treasury/src/test.rs`](../../contracts/treasury/src/test.rs) `self_call_outside_allowlist_is_rejected`, `self_call_with_bad_args_is_rejected`, `authorization_is_exact_and_single_use`, `tree_size_and_depth_are_bounded`, `an_authorization_tree_for_consume_is_refused`, and the malformed-tree cases.
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs), through the real Governor and Treasury with no authorization but the Treasury's own: `an_authorize_tree_does_not_outlive_the_call_it_was_attached_to`, `an_authorize_node_is_used_once_at_any_depth_below_its_call`, `a_nested_authorize_node_is_used_only_below_its_parent`, and `check_authorization_installs_no_authorization`.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs), through the real Governor and Treasury with no authorisation but the Treasury's own: `an_authorize_tree_does_not_outlive_the_call_it_was_attached_to`, `an_authorize_node_is_used_once_at_any_depth_below_its_call`, `a_nested_authorize_node_is_used_only_below_its_parent`, and `check_authorization_installs_no_authorization`.
 
 **Covered.**
 
-**Checked: a tree cannot be used by a later call.** The question was whether a tree an `authorize` action stores could be consumed by a `require_auth(treasury)` deeper in a later call than the one it was meant for. It cannot. `execute` hands the trees to the host (`authorize_as_current_contract`) together with the entry for the next action's own call, just before making that call, and the host drops those entries when that call returns, used or not. A later action that needs the tree, one or two levels below its own call, fails authorization and the proposal stays `Queued`. The controls show the missing tree is the cause: the unused tree and the action it was attached to execute on their own, and the later action executes with a tree of its own. Within the call it is attached to, a node is used once, by a call with exactly its contract, function, and arguments, at any depth below the call and whichever contract makes it: an action that makes the same debit twice is refused with nothing debited, while two nodes cover both. A node's sub-nodes are used only below the call that used the node: not when that call never runs, and not after it returns. `check_authorization` stores nothing: after it has checked a tree, a proposal that needs the tree but carries no `authorize` action is still refused.
+**Checked: a tree cannot be used by a later call.** The question was whether a tree an `authorize` action stores could be consumed by a `require_auth(treasury)` deeper in a later call than the one it was meant for. It cannot. `execute` hands the trees to the host (`authorize_as_current_contract`) together with the entry for the next action's own call, just before making that call, and the host drops those entries when that call returns, used or not. A later action that needs the tree, one or two levels below its own call, fails authorisation and the proposal stays `Queued`. The controls show the missing tree is the cause: the unused tree and the action it was attached to execute on their own, and the later action executes with a tree of its own. Within the call it is attached to, a node is used once, by a call with exactly its contract, function, and arguments, at any depth below the call and whichever contract makes it: an action that makes the same debit twice is refused with nothing debited, while two nodes cover both. A node's sub-nodes are used only below the call that used the node: not when that call never runs, and not after it returns. `check_authorization` stores nothing: after it has checked a tree, a proposal that needs the tree but carries no `authorize` action is still refused.
 
 ### INV-17: The proposal threshold
 
@@ -279,7 +280,7 @@ A `Succeeded` proposal that is not queued expires 14 days after voting ends; a `
 
 ### INV-20: The upgrade path
 
-A module upgrade needs the admin's authorization, a Manager approval for the exact `from` to `to` pair that has not been withdrawn (`revoke_upgrade`), a non-revoked target, and the module's current hash equal to `from`. The Manager refuses to approve a path from a hash to itself. `migrate` runs only when the stored storage version is older (`NothingToMigrate`, 7012), and only one step older ([INV-41](#inv-41-a-migration-moves-one-layout-step)).
+A module upgrade needs the admin's authorisation, a Manager approval for the exact `from` to `to` pair that has not been withdrawn (`revoke_upgrade`), a non-revoked target, and the module's current hash equal to `from`. The Manager refuses to approve a path from a hash to itself. `migrate` runs only when the stored storage version is older (`NothingToMigrate`, 7012), and only one step older ([INV-41](#inv-41-a-migration-moves-one-layout-step)).
 
 - [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `upgrade_hash_mismatch`, `upgrade_not_approved`, `migrate_advances_storage_version_once`.
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `test_revoked_target_is_rejected_for_approval_and_for_existing_approval`, `revoke_upgrade_withdraws_an_approval_and_a_new_one_restarts_the_notice`, `revoke_upgrade_requires_admin_auth`, `a_revoked_recovery_approval_refuses_and_a_new_one_restarts_the_notice`, `approve_upgrade_refuses_a_path_to_the_same_hash`.
@@ -298,7 +299,7 @@ The Manager's own upgrade applies only `upgrade_delay()` ledgers after its appro
 
 ### INV-34: A due migration admits only recovery proposals
 
-While the Governor's or the Treasury's stored storage version differs from its code's, every state-changing entry point on it fails (`StorageVersionMismatch`, Governor 7518, Treasury 7607), except for a recovery proposal: one whose every action is `upgrade` or `migrate` on the DAO's own Governor or Treasury. Such a proposal can be made, voted on (only proposals marked as recovery proposals take votes), queued, and executed. `upgrade`, `migrate`, and the views stay outside the gate, and `migrate` on these two modules needs no authorization. A failed migration can therefore be replaced by fixed code through governance.
+While the Governor's or the Treasury's stored storage version differs from its code's, every state-changing entry point on it fails (`StorageVersionMismatch`, Governor 7518, Treasury 7607), except for a recovery proposal: one whose every action is `upgrade` or `migrate` on the DAO's own Governor or Treasury. Such a proposal can be made, voted on (only proposals marked as recovery proposals take votes), queued, and executed. `upgrade`, `migrate`, and the views stay outside the gate, and `migrate` on these two modules needs no authorisation. A failed migration can therefore be replaced by fixed code through governance.
 
 - [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) `the_layout_is_current_only_when_the_stored_version_equals_the_code_version`.
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_skipped_migration_halts_proposals_until_anyone_migrates`, `code_older_than_the_layout_refuses_to_run`, `a_recovery_proposal_runs_while_a_migration_is_due`, `consume_runs_only_recovery_proposals_while_a_migration_is_due`.
@@ -390,7 +391,7 @@ Settlement needs `now >= end_time` on both paths, paused or not. A settlement co
 - [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `paused_settle_before_end_time_is_rejected`, `paused_settle_after_end_time_settles_to_the_winner`, `cancel_with_bidder_refunds_and_sends_nft_to_treasury`, `deferred_refund_then_withdraw`, `settle_completes_and_pauses_when_the_mint_allowance_is_cut_mid_auction`, `settle_with_an_allowance_left_starts_the_next_auction`, `recover_token_sends_a_stray_token_to_the_treasury_but_never_the_lot`, `cancel_after_the_end_refunds_the_winner_until_someone_settles`, `unpause_keeps_the_end_so_a_pause_spanning_it_hands_the_lot_to_the_leader`; the `refunds` module's `assert_invariant` checks the balance equality.
 - [`contracts/e2e/src/membership_hardening.rs`](../../contracts/e2e/src/membership_hardening.rs) `cutting_the_auction_allowance_mid_auction_still_settles_it`, on the built WASM.
 
-**Partial:** only `set_duration` is tested for needing a pause.
+**Partial:** only `set_duration` and `set_gate` are tested for needing a pause.
 
 ### INV-28: Listings
 
@@ -398,7 +399,7 @@ The fee is at most 25% and recorded in the listing; a listing fails on a worse f
 
 - [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `list_rejects_a_fee_above_the_sellers_bound`, `list_rejects_an_unexpected_payment_asset`, `buy_rejects_a_price_above_the_buyers_bound`, `secondary_buy_uses_captured_asset_and_fee_after_config_changes`, `the_admin_returns_a_listing_to_its_seller_while_paused`, `a_listing_cancelled_or_expired_before_execution_is_skipped`, `only_the_admin_returns_a_listing`, and the fee-cap, cancel, and expire cases.
 
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_listing_is_cancelled_only_by_its_seller`, on the built WASM: another account naming itself fails `NotSeller` (7708), naming the seller without the seller's signature fails authorization, and the listing and the escrowed token stay; the seller then cancels and gets the token back.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_listing_is_cancelled_only_by_its_seller`, on the built WASM: another account naming itself fails `NotSeller` (7708), naming the seller without the seller's signature fails authorisation, and the listing and the escrowed token stay; the seller then cancels and gets the token back.
 
 **Covered.**
 
@@ -476,6 +477,16 @@ The Manager's upgrade notice (`upgrade_delay()`) is at most `MAX_UPGRADE_DELAY` 
 
 **Covered.**
 
+### INV-45: A sale gate is checked only on entry
+
+`create_bid`, `buy`, and `buy_from_pool` refuse a wallet the gate does not admit: under `Holders`, a wallet that holds no token (`NotAHolder`: Auction 7422, Marketplace 7731); under an `Allowlist`, a proof that does not lead from the wallet's `(address, 1)` leaf to the root (`NotOnAllowlist`: 7423, 7732). A refused purchase moves no payment. No refund, settlement, cancellation, expiry, or sweep reads a gate, so a gate change never blocks one, and a leading bidder keeps their place; a listing already in escrow follows the resale gate in force at purchase. Setting a gate needs the admin and a well-formed allowlist, with a nonzero root and an `ipfs://` tree URI (`InvalidGate`: 7424, 7733). The Auction's `set_gate` also needs the pause, and `set_pool_gate` needs an open, unexpired pool (`PoolNotFound`, 7719; `PoolClosed`, 7720). See [KI-31](KNOWN_ISSUES.md#ki-31-sale-gates-guard-the-daos-own-sales-not-the-token) for what a gate does not cover.
+
+- [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) `the_gate_is_open_until_set`, `an_allowlist_admits_only_wallets_with_a_proof`, `set_gate_needs_the_pause_the_admin_and_a_valid_allowlist`, `a_gate_change_keeps_the_leader_and_never_blocks_refunds_or_settlement`, `cancelling_refunds_a_leader_the_new_gate_refuses`.
+- [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `pools_and_resales_are_open_until_gated`, `a_members_only_pool_sells_only_to_holders`, `an_allowlist_pool_needs_the_buyers_own_proof`, `gates_must_be_well_formed`, `set_pool_gate_is_the_admins_and_only_for_open_pools`, `a_closed_gated_pool_still_closes_and_sweeps`, `the_resale_gate_admits_buyers_and_never_blocks_the_seller`.
+- [`contracts/e2e/src/private_sales.rs`](../../contracts/e2e/src/private_sales.rs) `a_private_tribe_admits_only_approved_wallets`, `a_gate_alone_does_not_open_resales_on_a_locked_tribe`, on the built WASM.
+
+**Covered.**
+
 ## Membership switches
 
 ### INV-30: Membership switches and transfer agents
@@ -483,7 +494,7 @@ The Manager's upgrade notice (`upgrade_delay()`) is at most `MAX_UPGRADE_DELAY` 
 With `transfers_locked`, a token moves only out of DAO custody, back to the Treasury, or with the Treasury as spender, and approvals go only to the Treasury. With `members_only_delegation`, a new delegation names the delegator or a member. `dao_transfer` works only when Live, with recovery on, and never to or from a module. `agent_transfer` needs both the agent's and the owner's signatures, and unregistering a module revokes it as an agent.
 
 - [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) `a_locked_token_moves_only_along_the_dao_paths`, `approvals_on_a_locked_token_go_to_the_treasury_or_come_from_custody`, `dao_transfer_needs_recovery_takes_the_current_owner_and_never_touches_modules`, `transfer_agents_are_granted_by_the_registrar_and_need_both_signatures`, `agent_transfer_from_someone_other_than_the_owner_fails`, and the members-only delegation tests.
-- [`contracts/e2e/src/locked.rs`](../../contracts/e2e/src/locked.rs), and the randomized walk in [`voting_invariant.rs`](../../contracts/e2e/src/voting_invariant.rs).
+- [`contracts/e2e/src/locked.rs`](../../contracts/e2e/src/locked.rs), and the randomised walk in [`voting_invariant.rs`](../../contracts/e2e/src/voting_invariant.rs).
 
 **Covered.**
 
@@ -517,12 +528,12 @@ Storage keys do not collide, and every key is namespaced (`common::ns`), the NQG
 
 ## Test helpers
 
-- **Randomized walk:** [`contracts/e2e/src/voting_invariant.rs`](../../contracts/e2e/src/voting_invariant.rs) is a fixed-seed walk that also requires each operation, refusals included, to run a minimum number of times.
+- **Randomised walk:** [`contracts/e2e/src/voting_invariant.rs`](../../contracts/e2e/src/voting_invariant.rs) is a fixed-seed walk that also requires each operation, refusals included, to run a minimum number of times.
 - **Property tests:** [`contracts/metadata/src/storage/page_properties.rs`](../../contracts/metadata/src/storage/page_properties.rs) checks the attributes-page codec with fixed-seed generated input: round trips at the exact size, canonical encoding, malformed bytes refused without reading out of range, the public record form, and range writes against a map. [`contracts/e2e/src/audit_properties.rs`](../../contracts/e2e/src/audit_properties.rs) uses `proptest` for INV-01, INV-05, and INV-22: a fixed seed by default, so CI is repeatable; `PROPTEST_RNG_SEED` and `PROPTEST_CASES` explore other and longer runs, for example `PROPTEST_CASES=500 PROPTEST_RNG_SEED=7 cargo test -p dao-e2e audit_properties`. A failing case is shrunk to a shorter sequence. With the default seed and case count, each property also requires every kind of step that changes state or is refused to run a minimum number of times.
 - **Invariant helpers:** the Auction's `refunds` module (`assert_invariant`); the Token's `assert_voting_supply` and the registry's `assert_books`.
 - **Resource limits:** `assert_within_limits` in [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs), used by `largest_create_dao_and_propose_fit_the_live_limits`, `reference_dao_sweep_fits_one_transaction`, the 1,000-leaf drive in [`membership.rs`](../../contracts/e2e/src/membership.rs), the largest paid claim in [`claims.rs`](../../contracts/e2e/src/claims.rs), and the mint and 20-action proposals in [`governance.rs`](../../contracts/e2e/src/governance.rs); the Manager's scale tests; the Metadata worst-case tests.
 - **Storage:** [`contracts/common/src/testutils.rs`](../../contracts/common/src/testutils.rs) (`assert_keys_disjoint`, `assert_every_variant_sampled`, `assert_storage_namespaced`, a mock Manager).
-- **Releases:** [`contracts/e2e/src/release_0_5_0.rs`](../../contracts/e2e/src/release_0_5_0.rs) upgrades the deployed 0.4.0 code in place, from fixtures of the deployed WASM. [`contracts/e2e/fixtures/README.md`](../../contracts/e2e/fixtures/README.md) describes the test-only Governor and Treasury releases the recovery tests use.
+- **Releases:** [`contracts/e2e/src/release_0_5_0.rs`](../../contracts/e2e/src/release_0_5_0.rs) upgrades the deployed 0.4.0 code in place, and [`release_0_6_0.rs`](../../contracts/e2e/src/release_0_6_0.rs) and [`release_0_6_1.rs`](../../contracts/e2e/src/release_0_6_1.rs) rehearse the later releases against the code dev ran, all from fixtures of the deployed WASM. [`contracts/e2e/fixtures/README.md`](../../contracts/e2e/fixtures/README.md) describes the test-only Governor and Treasury releases the recovery tests use.
 - **Vote sources:** [`contracts/e2e/src/vote_adapter.rs`](../../contracts/e2e/src/vote_adapter.rs) and the Governor's adapter tests cover DAOs that vote through another source; [`contracts/e2e/src/nqg.rs`](../../contracts/e2e/src/nqg.rs) covers a tribe voting on NQG scores through the `nqg-votes` adapter and the locked-token gate.
 
 ## Coverage

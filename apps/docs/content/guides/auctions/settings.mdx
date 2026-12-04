@@ -16,7 +16,7 @@ The payment asset, shown as **Paid in**, is fixed once the first bid is placed. 
 ## Before you start
 
 - **Before launch:** connect the launch admin wallet. Each change is a direct transaction you sign. The page shows "Setup: you apply this directly as the launch admin."
-- **After launch:** connect a member wallet with enough votes to make a proposal. The page shows "Requires DAO governance: it runs only if members vote for it."
+- **After launch:** any connected wallet can add the changes to a proposal draft. To submit the proposal, you need enough votes. See [Write a proposal](/guides/proposals/write/). The page shows "Requires DAO governance: it runs only if members vote for it."
 - Any other wallet sees the settings as **Read only**.
 
 ## Steps
@@ -71,7 +71,7 @@ Each direct change costs a Stellar network fee in XLM. Every change emits an eve
 
 ## If something goes wrong
 
-- **The page says Read only.** Before launch, connect the launch admin wallet. After launch, connect a member wallet that can make proposals.
+- **The page says Read only.** Before launch, connect the launch admin wallet. After launch, connect a wallet to build a proposal.
 - **A value is refused.** Check it against the allowed values in the table above.
 - **A direct change stopped partway.** Changes that already landed are removed from the form, so only the remaining edits are left. Apply them again.
 - **The vote passed but auctions stayed paused.** The proposal was built with **Keep auctions paused**. Make a new proposal that resumes auctions.

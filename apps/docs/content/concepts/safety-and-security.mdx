@@ -16,16 +16,16 @@ For crypto natives: the Soroban contracts in the repository are the authority. T
 The operator controls the Manager, Tribe Builder's registry and factory contract. The operator can:
 
 - choose which releases new tribes are created with;
-- approve upgrade paths between releases;
+- approve upgrade paths between releases, and withdraw an approval;
 - withdraw a release, which blocks upgrades to it and blocks launching on it;
-- pause the factory, which stops new tribes, launches, launch drives, and link changes;
+- pause the factory, which stops new tribes and modules, launches, launch drives, and link changes;
 - approve vote sources for new tribes.
 
 By pausing or withdrawing, the operator can stop a launch drive that has enough claims, so that it ends in refunds.
 
 If a launch drive fails and its claims contract can't pay refunds, the operator can publish a fixed claims release, which the tribe's launch admin may then apply to that contract. The fix takes over the held payments, so it can apply only once at least 7 days have passed since the drive's deadline and since the fix was published. The claims contract enforces the failed drive and the 7 days after the deadline itself, so not even a changed Manager can replace its code during a drive that can still launch. Members can take their payments back with the original code in that time. See [Claim refunds](/guides/claims/refund).
 
-The operator is a single address. Passing the role to another address takes two steps: one to propose it and one to accept it. Its own upgrades of the Manager wait out a notice period, which Manage → Contract upgrades shows.
+The operator is a single address. Passing the role to another address takes two steps: one to propose it and one to accept it. Its own upgrades of the Manager wait out a notice period of at most 30 days, and at least 7 days on the public network, which Manage → Contract upgrades shows.
 
 ## What the platform operator can't do
 

@@ -40,8 +40,9 @@ const { result } = await token.minted();
 
 Structs, enums, and events (`ContractEvent`) are exported from `src/types.ts`,
 with `TokenError` (block 7200), OpenZeppelin's `NonFungibleTokenError` and
-`VotesError`, and `CommonError` (7001-7013). Every project contract owns a block
-of 100 codes in 7000-7899, so a code identifies its crate.
+`VotesError`, and `CommonError`. Error codes are unique across
+contracts ([error codes](../../docs/SECURITY_MODEL.md#error-codes)), so a code
+identifies its crate.
 
 ## Regenerating
 

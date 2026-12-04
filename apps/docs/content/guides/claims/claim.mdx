@@ -12,7 +12,7 @@ If a tribe has set aside tokens for your wallet on a claim list, you can claim t
 
 ## Steps
 
-1. **Open the Claims page.** Choose **Claims** in the tribe's navigation. The page is titled **Claim your tokens** and shows a card for each list, with its price, how many tokens have been claimed, and when it closes, or "no closing date". Each card is labelled **Open**, **Closed**, **All claimed** or **Failed**. A list the tribe closed early is labelled **Closed**. If lists opened during setup still have unclaimed tokens, the page shows them as **Founder supply**: tokens that can still be minted but are not in the token supply yet.
+1. **Open the Claims page.** Choose **Claims** in the tribe's navigation. The page is titled **Claim your tokens** and shows a card for each list, with its price, how many tokens have been claimed, and when it closes, or "no closing date". Each card is labelled **Open**, **Paused**, **Closed**, **All claimed**, or **Failed**. A list the tribe closed early is labelled **Closed**. If lists opened during setup still have unclaimed tokens, the page shows them as **Founder supply**: tokens that can still be minted but are not in the token supply yet.
 
    <Shot id="claims/claim/01" alt="The Claim your tokens page with an open claim list card" />
 
@@ -56,10 +56,10 @@ If a list shows **Claim list unavailable**, you can still claim with a proof fil
 
 ## What happens on chain
 
-<Disclosure title="Contracts, fees and waits">
-  A claim calls `claim` on the tribe's ClaimMinter. You sign it, and it carries your full allocation, the number of tokens to mint now, your merkle proof and the highest price you accept. The contract checks the proof against the list's root, then charges the price for each token and mints the tokens to you through the Token contract.
+<Disclosure title="Contracts, fees, and waits">
+  A claim calls `claim` on the tribe's ClaimMinter. You sign it, and it carries your full allocation, the number of tokens to mint now, your merkle proof, and the highest price you accept. The contract checks the proof against the list's root, then charges the price for each token and mints the tokens to you through the Token contract.
 
-Before you sign, the app checks the proof against the list in your browser, prepares the transaction on the server, and checks that the transaction matches your account, the list, the price and the count. Just before signing, it reads the list again. If anything changed, it stops and nothing is signed.
+Before you sign, the app checks the proof against the list in your browser, prepares the transaction on the server, and checks that the transaction matches your account, the list, the price, and the count. Just before signing, it reads the list again. If anything changed, it stops and nothing is signed.
 
 Payments go to the tribe's [Treasury](/reference/glossary#treasury). On a launch drive before launch, they are held by the claims module instead, and move to the Treasury when the tribe launches. The Manager opens a drive only on the claims release new tribes are created with, or on the one announced as the latest a notice ago, and the code can't change until launch, except for a fixed release after a failed drive ([Claim refunds](/guides/claims/refund/)). The hash the app shows is read from the network's record of the contract, not from the contract itself.
 

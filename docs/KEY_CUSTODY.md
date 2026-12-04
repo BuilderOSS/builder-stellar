@@ -21,9 +21,10 @@ repository's scripts and the intended practice; it does not record who holds whi
 
 | Secret | What it can do | Where it is stored | Used by |
 | --- | --- | --- | --- |
-| Manager admin key | Register and revoke implementations, set what new tribes deploy, approve upgrades, pause the factory, upgrade the Manager after the notice, hand over the admin | Stellar CLI key store of the person who deploys | `deploy-manager.mjs`, `upgrade-contract.mjs`, `/platform` (wallet) |
+| Manager admin key | Register and revoke implementations, set what new tribes deploy, approve upgrades and withdraw approvals, approve vote sources, set the NQG adapter code, pause the factory, upgrade the Manager after the notice, hand over the admin | Stellar CLI key store of the person who deploys | `deploy-manager.mjs`, `upgrade-contract.mjs`, `/platform` (wallet) |
 | Renewal payer (`<network>-renewer`) | Pay for TTL extensions and restores; no admin rights | Stellar CLI key store | `renew-code-ttl.mjs`, `renew-dao.mjs` |
-| `IRON_PASSWORD` | Seal and open session cookies; sign upload tokens | Vercel, per project | the web app |
+| `IRON_PASSWORD` | Seal and open session cookies; sign upload tokens unless `UPLOAD_TOKEN_SECRET` is set | Vercel, per project | the web app |
+| `UPLOAD_TOKEN_SECRET` (optional) | Sign upload and pin tokens; unset, a key derived from `IRON_PASSWORD` is used | Vercel, per project | the web app's upload routes |
 | `STELLAR_WEB_AUTH_SECRET` | Sign SEP-10 sign-in challenges as the server | Vercel, per project | the web app |
 | `PINATA_JWT` | Upload and manage files on the Pinata account the key belongs to | Vercel, per project | the web app's upload routes |
 | `GOLDSKY_API_TOKEN` | Read the pipeline's status (Viewer role) | Vercel, per project | `/api/health` |
@@ -156,13 +157,21 @@ is left.
 
 ## Web app secrets
 
-All four are Vercel sensitive variables, set separately on `builder-stellar-web` (production) and
+The web app's secrets are Vercel sensitive variables, set separately on `builder-stellar-web` (production) and
 `builder-stellar-dev` (dev.tribes.build). After changing one, redeploy the project: Vercel applies a new value
 only to new deployments.
 
-- **`IRON_PASSWORD`** seals the session cookie and signs upload tokens. Generate a value of at least
-  32 characters, for example with `openssl rand -base64 48`, set it and redeploy. Every session and every
-  issued upload token ends at once: everyone signs in again.
+- **`IRON_PASSWORD`** seals the session cookie and, without `UPLOAD_TOKEN_SECRET`, signs upload tokens.
+  Generate a value of at least 32 characters, for example with `openssl rand -base64 48`. To rotate it
+  without signing anyone out, set it to a JSON map that keeps the old secret under `1` and adds the new one
+  under `2`, `{"2":"<new>","1":"<old>"}`, and redeploy. New cookies are sealed with `2`, and a session in
+  use is re-sealed with `2` the next time the app checks it. After 24 hours (the idle limit), no live
+  cookie uses `1`, so set the value to `{"2":"<new>"}`. Removing a number early signs out every session
+  sealed with it. After a leak, end every session at once: set only a new secret under a new number, such
+  as `{"3":"<newer>"}`, and redeploy; everyone signs in again. Without `UPLOAD_TOKEN_SECRET`, any change
+  of the current secret also ends upload tokens issued in the hour before it.
+- **`UPLOAD_TOKEN_SECRET`** (optional) signs upload and pin tokens, so rotating `IRON_PASSWORD` doesn't
+  touch them. Use at least 32 characters. A change ends the upload tokens issued in the hour before it.
 - **`STELLAR_WEB_AUTH_SECRET`** is the SEP-10 server key (`dev-web-auth` on dev). A holder can issue
   challenges the server accepts as its own; signing in as an account still needs that account's signature.
   Vercel needs the secret itself, so this key can't live in the OS secure store (the CLI doesn't reveal a

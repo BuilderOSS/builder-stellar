@@ -1,5 +1,5 @@
 /**
- * The "before you remove it" checklist (docs/designs/module-attach-ui.md § 4). Warnings never block
+ * The "before you remove it" checklist (apps/docs/content/concepts/modules.mdx, "Removing a module"). Warnings never block
  * the sheet. The Token refuses to remove a module that holds memberships without votes while it holds
  * any (7222, ModuleHoldsTokens), so those rows say the removal fails until the module is empty. Rows
  * are plain data so the rules can be tested without the chain.

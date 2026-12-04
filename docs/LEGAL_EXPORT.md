@@ -105,7 +105,7 @@ The answers live only in the page's memory and are gone on reload. This is delib
 | `recipient`, `entity`, `contact`, `fees`, `notes` | The founders' answers |
 | `tribe` | The tribe config: name, public URL, status (setup or live), and links from the verified profile |
 | `blockchain` | The network: "Stellar" on the public network, "Stellar Testnet" on testnet. MIDAO writes chains by name |
-| `membership` | The token's name and symbol; minted and voting supply and member count from the index (`token_inventory`, `token_supply` and `token_members`); the token settings in force (transfers locked, members-only delegation, recovery); and which issuance modules exist |
+| `membership` | The token's name and symbol; minted and voting supply and member count from the index (the `token.inventory`, `token.supply`, and `token.members` views, through `/api/dao/<id>/tokens` and `/members`); the token settings in force (transfers locked, members-only delegation, recovery); and which issuance modules exist |
 | `governance` | `useGovernorSettings`: voting delay, voting period, proposal threshold, quorum, and the safety (queue) delay |
 | `smartContracts` | Every module address in the tribe config, with its Exhibit A type, its blockchain and stellar.expert links, marked `live` or `deployed, not yet live` while the tribe is in setup |
 | `treasury` | The Treasury address and its SAC balances, read live from RPC |

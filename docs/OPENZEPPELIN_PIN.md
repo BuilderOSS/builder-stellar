@@ -13,7 +13,7 @@ diffs between `fbfde38` and each tag.
 | Crate | Module | Used by | What is used |
 | --- | --- | --- | --- |
 | `stellar-governance` | `governor` | Governor | `ProposalState`, `GovernorError` codes, `MAX_DESCRIPTION_LENGTH`, `GovernorStorageKey::ProposalVote`, and the module's storage functions |
-| `stellar-governance` | `votes` | Token | `delegate`, `get_voting_units`, `VotesStorageKey`, and the checkpoint functions |
+| `stellar-governance` | `votes` | Token | `delegate`, `transfer_voting_units`, `get_delegate`, `emit_delegate_changed`, the `Votes` trait, `VotesStorageKey`, and the checkpoint functions (`get_voting_units` only in tests) |
 | `stellar-tokens` | `non_fungible` | Token | `Base::name`, `Base::symbol`, `Base::sequential_mint`, `Base::approve_for_all`, `NFTStorageKey::Owner`, `MAX_NAME_LEN`, `NonFungibleTokenError::NonExistentToken` |
 | `stellar-contract-utils` | `pausable` | Auction | `Pausable` |
 | `stellar-macros` | `when_paused`, `when_not_paused` | Auction | the two attribute macros |

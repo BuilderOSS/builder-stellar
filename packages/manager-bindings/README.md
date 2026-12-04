@@ -64,8 +64,8 @@ const { result } = await manager.get_dao_by_slug({ slug: 'my-dao' });
 | Assurance launch    | `open_assurance`, `launch_when_ready`, `get_assurance`, `release_slug`, `recover_claims`                                  |
 | Slug registry       | `update_pending_slug`, `change_slug`, `get_dao_by_slug`, `get_slug`                                                       |
 | Implementations     | `register_implementation`, `set_latest_implementation`, `revoke_implementation`, `set_current_implementations`, `current_implementations`, `get_implementation`, `get_implementation_version`, `get_latest_implementation`, `latest_pointer` |
-| Upgrades            | `approve_upgrade`, `is_upgrade_approved`, `upgrade_approved_ledger`, `upgrade_manager`                                    |
-| Vote sources        | `approve_vote_source`, `is_vote_source_approved`                                                                          |
+| Upgrades            | `approve_upgrade`, `revoke_upgrade`, `is_upgrade_approved`, `upgrade_approved_ledger`, `upgrade_manager`, `migrate`, `storage_version` |
+| Vote sources        | `approve_vote_source`, `is_vote_source_approved`, `set_current_nqg_votes`, `current_nqg_votes`, `predict_vote_adapter` |
 | Admin / platform    | `propose_admin`, `accept_admin`, `cancel_pending_admin`, `get_admin`, `get_pending_admin`, `set_upgrade_delay`, `upgrade_delay`, `version`, `wasm_hash` |
 
 ## Slugs
@@ -90,9 +90,10 @@ read extends the TTL.
 ## Errors
 
 `ManagerError` is exported from `src/types.ts`; Manager codes are in block 7100
-(7101-7146; for example `7123` is `SlugTaken` and `7127` is `DaoNotFound`).
-`CommonError` (7001-7013) is exported too. Every project contract owns a block
-of 100 codes in 7000-7899, so a code identifies its crate.
+(for example `7123` is `SlugTaken` and `7127` is `DaoNotFound`). `CommonError`
+is exported too. Error codes are unique across
+contracts ([error codes](../../docs/SECURITY_MODEL.md#error-codes)), so a code
+identifies its crate.
 
 ## Events
 

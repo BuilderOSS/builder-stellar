@@ -8,8 +8,8 @@ This is the list of contract files and folders in the audit scope, with their si
 
 | | |
 | --- | --- |
-| Commit | `9b178b1928c7d31c3446a25dd5963c92b53058d9` (2026-12-04), the latest commit that changed a file in scope |
-| `contracts/` tree | `41fef9293fcdeda4db82690799ab0793fa7c9b97` |
+| Commit | `f8a7e3fcd57f7afa5c0ad3ac9ba566398dee9b19` (2026-12-04), the latest commit that changed a file in scope |
+| `contracts/` tree | `a323b221014c64986b7d1906e09e4868c9ab8417` |
 | Crates in scope | 10 |
 | Code lines in scope | 10,981 |
 | Unit tests in those crates | 671 |
@@ -124,7 +124,7 @@ node scripts/build-wasm.mjs          # build this commit in the pinned container
 node scripts/verify-wasm.mjs <tag>   # rebuild a tag and compare it with the hashes the tag publishes
 ```
 
-[`releases/hashes.json`](../../releases/hashes.json) records the sha256 and size of each contract from the container build, with the toolchain that built it. At this commit it does not describe the contracts in scope: it was last written at `1765eeaa57da`, and build inputs have changed since. Publish new hashes from the frozen commit (`node scripts/build-wasm.mjs --write-hashes`), commit them, and tag that commit.
+[`releases/hashes.json`](../../releases/hashes.json) records the sha256 and size of each contract from the container build, with the toolchain that built it. At this commit it does not describe the contracts in scope: it was last written at `96414aafc6ea`, and build inputs have changed since. Publish new hashes from the frozen commit (`node scripts/build-wasm.mjs --write-hashes`), commit them, and tag that commit.
 
 ### Test coverage
 
@@ -307,7 +307,7 @@ Other files in the crate folders:
 
 | Path | Why it is out of scope | Size |
 | --- | --- | --- |
-| [`contracts/e2e/`](../../contracts/e2e) | Integration tests (`dao-e2e`). They run the real contracts together in the in-memory host and are evidence for the audit, not deployed code. | 16 Rust files, 11,182 code lines, 145 tests |
+| [`contracts/e2e/`](../../contracts/e2e) | Integration tests (`dao-e2e`). They run the real contracts together in the in-memory host and are evidence for the audit, not deployed code. | 17 Rust files, 11,799 code lines, 147 tests |
 | [`contracts/vote-adapter-mock/`](../../contracts/vote-adapter-mock) | A vote source whose admin sets any weight. It exists for tests and testnet and must never be approved on mainnet (see its README). | 3 Rust files, 222 code lines, 5 tests |
 | The OpenZeppelin packages | Third-party code, listed above with the paths the contracts use. They are pinned at the revision above, and the project relies on OpenZeppelin's published audits for them ([pin record](../OPENZEPPELIN_PIN.md)). The contracts' use of them is in scope. | |
 | `soroban-sdk` and the Soroban host | Platform code, trusted as released. | |

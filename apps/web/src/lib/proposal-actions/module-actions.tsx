@@ -9,7 +9,7 @@ import { isModuleKind, MODULE_COPY, type ModuleKind, specArg, validateModuleConf
 import type { ActionFormProps, ActionHandler, ValidationResult } from './types';
 
 /**
- * Module actions (docs/designs/module-attach-ui.md): the calls a proposal makes to add a module the
+ * Module actions (docs/PROPOSAL_ACTIONS.md): the calls a proposal makes to add a module the
  * Manager deploys, register it with the Token, open it, or remove it. They are built as a batch from
  * Manage → Membership, never typed by hand, so each form here only shows what the proposal will do.
  */

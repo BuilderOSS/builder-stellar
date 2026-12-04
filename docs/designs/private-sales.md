@@ -1,7 +1,7 @@
 # Design: private sales (who may bid and buy)
 
-Status: APPROVED (2026-12-02). The owner accepted every recommendation in § 13 (D1 to D7). Implementation notes
-at the end record where the build differs.
+Status: built (contracts 0.6.0; migration 0017). The owner accepted every recommendation in § 13 (D1 to D7) on
+2026-12-02. Implementation notes at the end record where the build differs.
 Builds on: [membership-models](membership-models.md) (pools, allowances, `create_module`, the ClaimMinter's Merkle
 format), [locked-tokens](locked-tokens.md) (`transfers_locked`, transfer agents), [STORAGE_DIET](../STORAGE_DIET.md),
 [TTL_ECONOMICS](../TTL_ECONOMICS.md), [SECURITY_MODEL](../SECURITY_MODEL.md).
@@ -333,6 +333,7 @@ Choices made while building. Each refines the design without changing what it gu
 - **Old modules in the web.** A module whose code predates sale gates has no `gate()`, `pool_gate()`, or `resale_gate()`. The web treats it as Open and builds its `create_bid`, `buy`, and `buy_from_pool` from the contract's own on-chain spec, without a proof. `open_pool` is still encoded with a gate, so such a market is upgraded before the app opens a pool there (TODOS.md).
 - **Invite lists reuse the claim-list file.** The published file is a claim tree whose every amount is `"1"`, with `"kind": "allowlist"`; the web rebuilds it and checks it against the root before giving out a proof, as for claims. Proofs are served by `/api/dao/[daoId]/auctions/gate` for bids and computed on the server inside the marketplace preparation for purchases.
 - **Create flow.** "Who can join?" sets `private` on the auction and market drafts, turns on locked transfers (D7), and names the Marketplace in `transfer_agents` (D4). The gates themselves are set in Setup on the launch page, which shows "Who can bid" and "Who can buy resales". The launch block (§ 4) reads the choice from the creation record kept in the creator's browser: while a chosen gate is Open, Setup shows a blocked "Choose who can join" step and launch stays disabled. The chain has no record of the choice, so another browser sees the gates in Setup without the block.
+- **Where gates show.** Not on the Modules card in Manage → Membership (§ 12). The launch page shows and sets them in Setup, the auctions page and listing cards show the current gate, and a pool's gate is chosen when the pool is opened. Changes are proposals built with the "Who can join" actions (`set-bid-gate`, `set-pool-gate`, `set-resale-gate`).
 - **Voting invariant.** No new operation: the Token is unchanged and `agent_transfer` into the agent's own custody is already in the invariant's sequences; the private-sales e2e checks the votes move with an agent listing and its purchase.
 
 ### Test map

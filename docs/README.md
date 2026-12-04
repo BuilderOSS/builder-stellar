@@ -6,6 +6,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 
 - [Project setup and commands](../README.md)
 - [Web setup, routes, local workspace, and marketplace](../apps/web/README.md)
+- [Local drafts and creation recovery](../apps/web/src/components/local-workspace/README.md)
 - [Architecture](ARCHITECTURE.md)
 - [Tenant and read-model boundaries](MULTITENANT_ARCHITECTURE.md)
 - [White-label sites](WHITE_LABEL_SITES.md): one tribe on its own host, at clean paths
@@ -14,7 +15,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 
 ## Brand
 
-- [Brand and frontend direction](BRAND_AND_FRONTEND_DIRECTION.md): voice, the tribe noun, the logo system, and colours
+- [Brand and frontend direction](BRAND_AND_FRONTEND_DIRECTION.md): who Tribe Builder is for, with links into the design system
 - [Press kit](brand/README.md): marks, lockups, the Dusk tile, and the 16px favicon
 
 ## How-to and operations
@@ -45,10 +46,10 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Database view catalogue](DATABASE_SCHEMA.md)
 - [Security and authority model](SECURITY_MODEL.md): admin model, voting supply, batch budget, error codes
 - [Proposal actions](PROPOSAL_ACTIONS.md): each composer action's contract call, who authorises it, its prerequisites, failure codes, and tests
-- [Storage design and decisions](STORAGE_DIET.md): the chain-only rule, what lives in events, the profile JSON, one-sweep renewal, and the decision log (D1 to D43) the code cites
+- [Storage design and decisions](STORAGE_DIET.md): the chain-only rule, what lives in events, the profile JSON, one-sweep renewal, and the decision log the code cites
 - [Membership models (design)](designs/membership-models.md): mint allowances, the module registry, ClaimMinter, the assurance launch, and quick-buy pools; retires the shared Minter
 - [Membership token settings (design)](designs/locked-tokens.md): locked transfers, members-only delegation, DAO recovery, and transfer agents
-- [Add and remove modules (design)](designs/module-attach-ui.md): the Modules card in Manage, as built and proven on testnet
+- [Private sales (design)](designs/private-sales.md): who may bid and buy, the sale gates on the Auction and the Marketplace, invite lists, and members-only pools
 - [Governance adapter (design)](designs/governance-adapter.md): the Governor's vote source interface, the Manager's approved sources, and how to write an adapter
 - [Neural Quorum Governance compatibility (design)](designs/nqg-compatibility.md): what NQG exposes on chain and how a Governor can take its votes through an adapter
 - [Circle, a savings-and-loan module (design, draft)](designs/savings-circle.md): dues, stamps, loans, periods, and share-out inside a Circle; not built
@@ -64,15 +65,17 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 
 - [Release 1 plan](plans/release-main-1.md): the first `dev` to `main` promotion (released 21 November 2026), and the worked example for later releases
 - [Dev contracts 0.6.0 plan](plans/release-dev-contracts-0.6.0.md): contracts 0.6.0, NQG and private sales on dev.tribes.build, with the cut-over for the Manager's argument change
-- [Release 2 plan](plans/release-main-2.md): the second `dev` to `main` promotion, contracts 0.6.0 on the production Manager
-- [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the real-app walkthrough suite, docs.tribes.build, and both themes
+- [Dev contracts 0.6.1 plan](plans/release-dev-contracts-0.6.1.md): contracts 0.6.1, with the security audit's fixes, on dev.tribes.build; release 2 waits for it
+- [Release 2 plan](plans/release-main-2.md): the second `dev` to `main` promotion, contracts 0.6.1 (with the security audit's fixes) on the production Manager
+- [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the design record for the real-app walkthrough suite, docs.tribes.build, and both themes
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them
 - [Bug ledger](qa/BUG_LEDGER.md): defects found by the walkthrough suite or while building it
 - [NQG testnet demonstration](qa/NQG_DEMO.md): the record of a run of `scripts/nqg-demo.mjs` against SCF's own NQG contract
+- [TODOS](../TODOS.md): open work items, with what each depends on, and the completed list
 
 ## Authority and maintenance
 
-Retired plans, reviews, and previews are not kept here; find them in git history. The plans above are kept because they are current or are the record of a release. Contract behaviour comes from Rust entrypoints, storage, events, and pinned dependencies. Generated clients describe the build-time ABI. Pipeline templates and transforms define ingestion; SQL migrations and grants define the read model; route handlers and components define API and UX behaviour. Package scripts define executable commands. Artifacts record deployment facts, not live state.
+Retired plans, reviews, and previews are not kept here; find them in git history. The plans above are kept because they are current, the record of a release, or the design record the code cites. Contract behaviour comes from Rust entrypoints, storage, events, and pinned dependencies. Generated clients describe the build-time ABI. Pipeline templates and transforms define ingestion; SQL migrations and grants define the read model; route handlers and components define API and UX behaviour. Package scripts define executable commands. Artifacts record deployment facts, not live state.
 
 Plans and comments cannot override implementation. Link each changed interface to its source and tests. Domain owners provide a short handoff: changed behaviour, source paths, checks actually run, configuration impact, and remaining limitations. Docs-steward owns prose; domain owners review facts. External network and protocol claims need verification against an official source before they are promoted to operational guarantees.

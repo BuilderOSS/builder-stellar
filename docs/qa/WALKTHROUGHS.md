@@ -290,6 +290,9 @@ pnpm --dir apps/e2e preflight --require-manager
 
 ## W16: contract upgrades
 
+Written for the 0.4.0 dev Manager. On 0.6.x, rebuild the candidate from the commit the dev Manager runs and
+update `W16` in `apps/e2e/src/upgrades.ts` with the new hashes.
+
 W16 (`apps/e2e/tests/w16-upgrades.spec.ts`) upgrades a live tribe's module by proposal on the dev
 Manager. It needs a release the Manager has approved, and only the platform admin
 (`testnet-admin`, the dev Manager's admin) can register and approve one. Walkthroughs never sign with

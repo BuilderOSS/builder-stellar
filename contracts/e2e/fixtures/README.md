@@ -26,9 +26,9 @@ Fetched from testnet on 21 November 2026 for `src/release_0_5_0.rs`, which upgra
 | `governor-0.4.0-41ad48e8.wasm` | Governor | 0.4.0 | `41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd` | same |
 | `metadata-0.4.0-44a0c4b6.wasm` | Metadata | 0.4.0 | `44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb` | same |
 
-Token, Auction, Treasury, Marketplace, and ClaimMinter need no fixture: production runs exactly this
-checkout's build of them. `release_build_matches_production_and_dev` checks that hash by hash, together
-with the three 0.5.0 hashes. Bytes depend on the compiler and the build platform, so that test is ignored by
+Token, Auction, Treasury, Marketplace, and ClaimMinter need no fixture: at release 0.5.0 production ran exactly the
+release commit's build of them. `release_build_matches_production_and_dev` checks that hash by hash on that commit,
+together with the three 0.5.0 hashes. Bytes depend on the compiler and the build platform, so that test is ignored by
 default: run it with `--include-ignored` on a native build on macOS on Apple silicon with rustc 1.95.0 and
 stellar-cli 28.0.0, the platform and toolchain release 0.5.0 was built with
 ([reproducible builds](../../../docs/REPRODUCIBLE_BUILDS.md#the-deployed-code-release-050)).
@@ -79,7 +79,7 @@ file against its hash.
 
 Built from `fix/governance-hardening` (the recovery-path change on top of `3b7130c`) for
 `src/governance.rs`, which upgrades a live tribe to a release whose migration always fails and then
-recovers by proposal. Each is this checkout's Governor or Treasury with `STORAGE_VERSION = 2`; the
+recovers by proposal. Each is that branch's Governor or Treasury with `STORAGE_VERSION = 2`; the
 "broken" ones also panic at the end of `migrate` (Treasury: `do_migrate`):
 
 ```rust

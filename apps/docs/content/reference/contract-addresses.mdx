@@ -4,7 +4,7 @@ Tribe Builder runs on Stellar testnet. Test XLM has no value, and tribes on test
 
 Each site has one **Manager**, the platform contract that creates tribes, launches them, and keeps the list of approved contract releases.
 
-Each tribe then has its own contracts: a Token, a Governor, a Treasury, a Metadata contract, and the modules it chose, such as an auction, a market, or claims. Their addresses are different for every tribe. To find them, open the tribe and expand **Technical details** at the foot of its home page, or **Contracts** in the tribe's **More** menu.
+Each tribe then has its own contracts: a Token, a Governor, a Treasury, a Metadata contract, and the modules it chose, such as an auction, a market, or claims, and an NQG vote source if it votes with NQG scores. Their addresses are different for every tribe. To find them, open the tribe and expand **Technical details** at the foot of its home page, or **Contracts** in the tribe's **More** menu. An NQG vote source's address is under **Vote source** in Manage → Voting rules.
 
 A new tribe is created from the releases the Manager lists as current. A tribe moves to a newer release only by its own vote. See [Upgrades](/concepts/upgrades).
 
@@ -47,20 +47,23 @@ dev.tribes.build is where changes are tried before they reach tribes.build. It h
 
 Current releases for new tribes:
 
-| Contract    | Version | Code hash                                                          |
-| ----------- | ------- | ------------------------------------------------------------------ |
-| Manager     | 0.4.0   | `ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853` |
-| Token       | 0.4.0   | `3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d` |
-| Metadata    | 0.4.0   | `a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da` |
-| Auction     | 0.4.0   | `8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff` |
-| Governor    | 0.4.0   | `8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807` |
-| Treasury    | 0.4.0   | `597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d` |
-| Marketplace | 0.4.0   | `f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4` |
-| Claims      | 0.4.0   | `e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa` |
+| Contract        | Version | Code hash                                                          |
+| --------------- | ------- | ------------------------------------------------------------------ |
+| Manager         | 0.6.1   | `13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed` |
+| Token           | 0.6.1   | `ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709` |
+| Metadata        | 0.6.1   | `0880ffb206db9691190d4dce32df8d25be2802c09ba4ac64ba57f63cdc6cfba4` |
+| Auction         | 0.6.1   | `548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af` |
+| Governor        | 0.6.1   | `0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e` |
+| Treasury        | 0.6.1   | `6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1` |
+| Marketplace     | 0.6.1   | `3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670` |
+| Claims          | 0.6.1   | `08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1` |
+| NQG vote source | 0.6.1   | `51183a4e2ddaedf336deb5fd53aaa48852cdd4223146931513a27b8dbcd19795` |
 
-Both sites run the same code, but their version numbers differ. On tribes.build, the Manager, Metadata, and Governor are registered as 0.5.0 (release 1, 21 November 2026). dev.tribes.build's own registry records the same hashes as 0.4.0. Tribes created on tribes.build before release 1 run Governor and Metadata 0.4.0 (`41ad48e8…`, `44a0c4b6…`) until they upgrade by vote.
+The NQG vote source is created only for a tribe that votes with NQG scores.
 
-Source: `deploys/dev-testnet-manager.json`.
+dev.tribes.build runs contracts 0.6.1 (since 4 December 2026). Its tribes created earlier keep the code they have until they upgrade by vote. tribes.build runs release 1: the Manager, Metadata, and Governor are 0.5.0 (21 November 2026), and the other contracts 0.4.0. Tribes created on tribes.build before release 1 run Governor and Metadata 0.4.0 (`41ad48e8…`, `44a0c4b6…`) until they upgrade by vote.
+
+Source: `deploys/dev-testnet-manager.json` (the first deploy) and `deploys/dev-release-0.6.1/post-release-state.json` (contracts 0.6.1).
 
 ## Check a contract yourself
 

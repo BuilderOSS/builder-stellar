@@ -1,13 +1,13 @@
 # Contract upgrades: step-by-step runbook
 
-How to ship a change to a DAO module (token, metadata, auction, governor, treasury, marketplace) to DAOs
+How to ship a change to a DAO module (token, metadata, auction, governor, treasury, marketplace, ClaimMinter) to DAOs
 that already exist, **without redeploying**. The rules behind each step (who may upgrade, approvals,
 migrations, revocation) are in [SECURITY_MODEL.md § Upgrade path and migrations](SECURITY_MODEL.md#upgrade-path-and-migrations)
 and [MANAGER_DEPLOYMENT.md § Registry and upgrades](MANAGER_DEPLOYMENT.md#registry-and-upgrades). This page is the
 operator's order of operations.
 
-Worked example throughout: **token 0.1.0 → 0.2.0** (`set_metadata` emits `MetadataUpdated`), testnet,
-from `3e44c300…b9311` to `c5a5c738…4067c`.
+Worked example throughout (from the 0.2.0 rollout, kept as an illustration): **token 0.1.0 → 0.2.0**
+(`set_metadata` emits `MetadataUpdated`), testnet, from `3e44c300…b9311` to `c5a5c738…4067c`.
 
 ## How an upgrade works (one paragraph)
 
@@ -26,7 +26,7 @@ Manager can approve a path but can never force a DAO to take it.
 ## 0. Decide: upgrade or redeploy
 
 Upgrade (this page) for any change to an existing module. Redeploy only for a fresh environment
-(see the testnet redeploy runbook in project notes). Pre-mainnet, breaking changes are allowed, but existing
+(see [MANAGER_DEPLOYMENT.md](MANAGER_DEPLOYMENT.md) and [DAO_DEPLOYMENT.md](DAO_DEPLOYMENT.md)). Pre-mainnet, breaking changes are allowed, but existing
 DAOs keep their addresses and history only through upgrades.
 
 ## 1. Prepare the release
@@ -43,7 +43,7 @@ DAOs keep their addresses and history only through upgrades.
    - Yes, for the **Treasury**: the proposal runs `upgrade` alone. The Treasury runs a proposal on the code it
      started with, so a `migrate` action in the same proposal still runs the old code, fails `NothingToMigrate`
      (7012) and reverts the upgrade with it. After the upgrade proposal executes, anyone calls
-     `treasury.migrate()` (no authorization needed); until then `treasury.execute` runs only recovery
+     `treasury.migrate()` (no authorisation needed); until then `treasury.execute` runs only recovery
      proposals (`StorageVersionMismatch`, 7607, for any other). See e2e
      `the_treasury_upgrades_then_migrates_in_two_steps`.
    - Rehearse every migration on a copy of production (§2) before proposing the upgrade, and keep each module's
@@ -55,7 +55,8 @@ DAOs keep their addresses and history only through upgrades.
    - A **Manager** release that changes its layout: `upgrade_manager` swaps the code at the end of its own call, so
      anyone then calls `manager.migrate()` in a second transaction. Until then no DAO can be created or launched and
      no drive can open, launch or recover, so run it straight after the upgrade. If it fails, the admin registers,
-     announces and approves a fixed `Manager` release (those three calls stay open for the `Manager` name) and
+     announces and approves a fixed `Manager` release (`register_implementation`, `set_latest_implementation`,
+     `approve_upgrade`, and `revoke_upgrade` stay open for the `Manager` name) and
      upgrades again after the notice. See `a_skipped_migration_halts_the_manager_except_its_own_upgrade`.
    - If a migration fails anyway, the module stays on that release with its migration due, and accepts only a
      **recovery proposal**: every action `upgrade` or `migrate` on the DAO's own Governor or Treasury. Build a
@@ -273,11 +274,10 @@ stellar contract invoke --id <module-address> --network <network> --source-accou
 `LEGACY_MANAGER_VERSION=<active release>`: registers the old Manager hash if needed, registers and approves the
 new one, then calls `upgrade_manager` (Manager admin). The Manager's own upgrade waits out its notice
 (`manager.upgrade_delay()` ledgers after the approval, D39): on the first run the script approves and prints the
-ledger from which the upgrade may run; rerun it then. The notice is at most `MAX_UPGRADE_DELAY` (30 days of
-ledgers) and, on the public network, at least `RECOMMENDED_UPGRADE_DELAY` (7 days of ledgers); the constructor
-(`upgradeDelayLedgers`) and `set_upgrade_delay` refuse anything else (`InvalidUpgradeDelay`, 7152), and a value
-stored before the bounds is read within them. Test networks have no floor. The same latest-only rule applies (`UpgradeNotLatest`,
-7131): the script announces the hash as latest for `Manager` first. Upgrade the Manager **before** modules whenever
+ledger from which the upgrade may run; rerun it then. The notice has bounds ([SECURITY_MODEL.md § Upgrade path
+and migrations](SECURITY_MODEL.md#upgrade-path-and-migrations)); the constructor (`upgradeDelayLedgers`) and
+`set_upgrade_delay` refuse anything outside them (`InvalidUpgradeDelay`, 7152). The same latest-only rule applies
+(`UpgradeNotLatest`, 7131): the script announces the hash as latest for `Manager` first. Upgrade the Manager **before** modules whenever
 module upgrades rely on new Manager reads (the script checks `get_implementation_version` exists).
 
 A Manager release that changes a `create_dao` argument type (for example `GovernanceConfig.vote_source`,

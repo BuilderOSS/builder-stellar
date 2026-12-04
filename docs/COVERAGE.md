@@ -30,8 +30,9 @@ instrumented, so the e2e tests that drive the built WASM exercise code these num
 
 ## Latest run
 
-25 November 2026, contract source as of `8cf1ac5` (the release 0.5.0 source), rustc 1.95.0,
-cargo-llvm-cov 0.9.2, on macOS on Apple silicon.
+25 November 2026, contract source as of `8cf1ac5` (the release 0.5.0 source; it predates `nqg-votes`
+and the 0.6.x changes, so it has no `nqg-votes` row), rustc 1.95.0, cargo-llvm-cov 0.9.2, on macOS on
+Apple silicon.
 
 | Crate | Lines | Regions | Functions |
 | --- | ---: | ---: | ---: |

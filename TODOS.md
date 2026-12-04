@@ -6,7 +6,7 @@
 
 **What:** Tokens bought from a Marketplace quick-buy pool start voting only T days after purchase, so a buyer who drains a pool can't swing a proposal right away.
 
-**Why:** Per-buyer caps can be dodged with extra wallets; the pool-wide sales rate only slows a funded buyer. A vote delay is the one defense that holds against a buyer splitting purchases across wallets. Deferred in the membership-models design (Open Question 1; owner chose caps, sales rate and size warning, D4, 2026-10-13).
+**Why:** Per-buyer caps can be dodged with extra wallets; the pool-wide sales rate only slows a funded buyer. A vote delay is the one defence that holds against a buyer splitting purchases across wallets. Deferred in the membership-models design (Open Question 1; owner chose caps, sales rate, and size warning, D4, 2026-10-13).
 
 **Pros:** Closes the remaining takeover path for open sales; pools can then be larger.
 
@@ -30,7 +30,7 @@
 
 ### Clean-up steps for listings and stray tokens when removing a market or auction
 
-**What:** In Manage → Membership → Remove, offer two more clean-up steps for the same proposal: "Return a listing" (`marketplace.return_listing(token_id)`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`marketplace.recover_token` or `auction.recover_token`, to the Treasury). Add both to the proposal-action catalog.
+**What:** In Manage → Membership → Remove, offer two more clean-up steps for the same proposal: "Return a listing" (`marketplace.return_listing(token_id)`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`marketplace.recover_token` or `auction.recover_token`, to the Treasury). Add both to the proposal-action catalogue.
 
 **Why:** The Token now refuses to unregister a non-voting module that holds any token (`ModuleHoldsTokens`, 7222). The Remove sheet adds close-and-sweep for pools (enough sweeps for each pool's largest possible stock) and pause-and-cancel for a running auction, and its chain check passes when those steps empty the module. A market with open listings, or a module someone sent a token to directly, can only be emptied with these two calls, which the app doesn't offer, so for those the sheet shows the 7222 message and can't add the removal.
 
@@ -42,7 +42,7 @@
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** contracts 0.6.0, which add `return_listing` and `recover_token` (dev.tribes.build first)
+**Depends on:** nothing on dev (contracts 0.6.0 added `return_listing` and `recover_token`); tribes.build gets them with release 2
 
 ### Opening a pool on a market older than private sales
 
@@ -75,7 +75,7 @@
 
 **Effort:** S to verify; S–M for HTTPS mode
 **Priority:** P2
-**Depends on:** testnet redeploy of the storage-diet release
+**Depends on:** a minted token on testnet and a wallet to check with
 
 ## Indexer
 
@@ -114,21 +114,20 @@
 
 ## Governance
 
-### NQG: release, scheduled keeper, and syncing from the app
+### NQG: scheduled keeper and remaining web details
 
-**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), and the create flow's NQG option, to use NQG from the app:
-- **Release.** On dev, in contracts 0.6.0 (`docs/plans/release-dev-contracts-0.6.0.md`): the Manager's `VoteSource` change ships with the web app at one cut-over, then `scripts/register-nqg-votes.mjs` registers `NqgVotes` and sets it current. tribes.build follows with the next release promotion.
-- **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
+**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), the create flow's NQG option, and bringing in scores from the app, to use NQG from the app:
+- **Release.** tribes.build gets `NqgVotes` with release 2 (`docs/plans/release-main-2.md`).
+- **Scheduled keeper.** Run `nqg-keeper.mjs extend` (per-voter powers) on a schedule, or add `extend_powers` to the DAO sweep; the sweep already renews the adapter's instance, latest checkpoints, and epochs (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
   - Show the epoch's age, and "re-sync after a membership change" on membership proposals.
-  - Map the 7900 error block in `contract-errors.ts`.
   - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
 
 **Why:** this is the rest of the Tranche 2 NQG deliverable.
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** the release above. Pointing a tribe at SDF's own scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+**Depends on:** release 2 for tribes.build. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -150,7 +149,7 @@
 
 **Why:** Lets a new member with few stamps borrow more with a neighbour's backing, the social collateral real circles use. Deferred from v1 in the CEO review (RD-2, 2026-10-13): the most intricate rules in the design (two lock lists, expiry, guarantor forfeit).
 
-**Context:** `docs/designs/savings-circle.md` Pledges section (kept as the spec) and CEO Review RD-2. v1 cap is `k x own open-period stamps x dues - outstanding`.
+**Context:** `docs/designs/savings-circle.md`, decision RD-2 (guarantor pledges, deferred from v1). v1 cap is `k x own open-period stamps x dues - outstanding`.
 
 **Effort:** M
 **Priority:** P2
@@ -199,6 +198,7 @@
 **Context:**
 - Sign-in and transaction origins already follow the registry (`getAuthOrigin`, `docs/WHITE_LABEL_SITES.md`).
 - The CSP and image patterns can be generated at build from the registry, like `sites.generated.ts`. WalletConnect's allowlist lives in the WalletConnect dashboard, so the script can only list what to add, or a per-site project id can go in `site.json`.
+- Decision needed: tribe and token images on other `https:` hosts. Today the page CSP blocks an image on a host it does not list, so it does not show (`docs/SECURITY_MODEL.md`, the page policy). Options: keep blocking; allow `img-src https:` for tribe and token images only; or ask tribes to use IPFS.
 
 **Effort:** M
 **Priority:** P2
@@ -227,6 +227,30 @@
 **Effort:** S
 **Priority:** P3
 **Depends on:** members-only sites (presets PR)
+
+## App server
+
+### A shared store for upload budget, rate limits, replay, and session revocation
+
+**What:** Keep the upload limits, a deployment-wide upload budget, the API and sign-in rate limits, the challenge replay set, and a session revocation list in one store that every server instance shares.
+
+**Why:** Today each server instance keeps this state in its own memory, so a limit of N per window is N per instance, a consumed challenge is unknown to other instances until it expires, there is no deployment-wide upload budget, and a single session cannot be revoked ([THREAT_MODEL §2](docs/audit/THREAT_MODEL.md#2-the-cost-of-uploads), [§5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance), and §1 "Lifetime").
+
+**Context:**
+- Trigger: mainnet, or abuse spread across several instances.
+- The stores to move are listed in THREAT_MODEL §5 (`lib/auth/server.ts`, `lib/auth/rate-limit.ts`, `lib/api-rate-limit.ts`, `lib/upload-access.ts`).
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the trigger above
+
+## Operations
+
+- Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
+- Make the production Manager admin a multisig ([KEY_CUSTODY](docs/KEY_CUSTODY.md#a-multisig-admin)).
+- Create and fund a renewal payer key (`<network>-renewer`) for each network ([KEY_CUSTODY](docs/KEY_CUSTODY.md#renewal-payer)).
+- Give dev its own Pinata key and gateway ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md#pinata-keys)).
+- Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
 
 ## Build and dependencies
 
