@@ -1,6 +1,6 @@
 # Release plan: contracts 0.7.0 on dev.tribes.build
 
-Status: **phase 1 merged (pull request 202); the internal audit's fixes are in review, and the external audit targets 0.7.0 (decided 5 December 2026). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
+Status: **phase 1 merged (pull request 202); the internal audit's fixes are in review, and the audit package targets 0.7.0 once they are merged (decided 5 December 2026). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
 `stellar-contracts` from the untagged commit `fbfde38` to the tagged, audited `v0.8.0` (`ddc327e`), and
 soroban-sdk from 27.0.6 to 28.0.0, which `v0.8.0` requires ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md)).
 dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
@@ -11,20 +11,33 @@ tribes.build gets 0.7.0 with a later release promotion, from 0.6.1, with its own
 ## The audit (decided 5 December 2026)
 
 `TODOS.md` made this move depend on the external audit, unless the audit was rescoped to `v0.8.0`. The user
-decided on 5 December 2026: **the external audit targets 0.7.0, not 0.6.0.** OpenZeppelin `v0.8.0` and
-soroban-sdk 28 stay out of its scope as libraries, since `v0.8.0` is OpenZeppelin's own tagged and audited
-release. In scope are this repository's contracts at 0.7.0, including how they use the library and the
-soroban-sdk 28 behaviour changes ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md#decision-the-openzeppelin-modules-are-out-of-the-audit-scope)).
-The audit's freeze commit and `contracts-0.7.0` are the same commit.
+decided on 5 December 2026: **the audit package targets 0.7.0, not 0.6.0, but only once every fix from the
+internal 0.7.0 audit is merged.** No audit firm is engaged; `docs/audit/` is the package the project would hand
+one. OpenZeppelin `v0.8.0` and soroban-sdk 28 stay out of its scope as libraries, since `v0.8.0` is
+OpenZeppelin's own tagged and audited release. In scope are this repository's contracts at 0.7.0, including
+how they use the library and the soroban-sdk 28 behaviour changes
+([OpenZeppelin pin](../OPENZEPPELIN_PIN.md#decision-the-openzeppelin-modules-are-out-of-the-audit-scope)).
+
+Freeze blockers: every finding the [internal audit 0.7.0](../audit/AUDIT_0.7.0.md) marks to be fixed in the
+code, until its fix is merged into `dev`:
+
+- NQG-01 (Medium), [pull request 210](https://github.com/BuilderOSS/builder-stellar/pull/210);
+- GOV-01 and MKT-01 (Low), GOV-02, TOK-01 and SDK-02 (Informational),
+  [pull request 212](https://github.com/BuilderOSS/builder-stellar/pull/212);
+- any follow-up those pull requests' reviews raise.
+
+The other findings are accepted and documented, so they block nothing.
 
 The order:
 
-1. Merge the internal audit's fixes, below (pull requests 210 and 212).
-2. Rebuild `releases/hashes.json` and `docs/audit/SCOPE.md` in the container on the merged `dev`, and run the
-   suite.
-3. Freeze and tag that commit: `audit-<n>-freeze` and `contracts-0.7.0` (phase 2, **approval**;
-   [audit package](../audit/README.md#for-the-project-team)).
+1. Merge the internal audit's fixes (the blockers above).
+2. Rebuild `releases/hashes.json` and `docs/audit/SCOPE.md` in the container on the merged `dev`, after the
+   fixes, and run the suite.
+3. Tag that commit `contracts-0.7.0` (phase 2, **approval**).
 4. Then phases 3 to 6 on chain, each step with the user's go-ahead.
+
+The audit freeze (`audit-<n>-freeze`, [audit package](../audit/README.md#for-the-project-team)) is not a step of
+this release: it is tagged only when a firm is engaged, at the commit current then.
 
 ### The internal audit (5 December 2026)
 
@@ -101,8 +114,8 @@ still on a 0.6.1 Governor and tribes on 0.7.0 read the same text. The bindings c
 
 ## Phase 2: tag (approval)
 
-On the freeze commit ([the audit](#the-audit-decided-5-december-2026)), once it is reviewed and green, push
-`audit-<n>-freeze` and `contracts-0.7.0` on it. The Contract release build workflow must rebuild it to `releases/hashes.json`.
+Only after every freeze blocker in [the audit](#the-audit-decided-5-december-2026) is merged and the hashes and
+`SCOPE.md` are rebuilt after them: push `contracts-0.7.0` on that commit once it is reviewed and green. The Contract release build workflow must rebuild it to `releases/hashes.json`.
 
 ## Phase 3: record the dev Manager's state (read-only)
 

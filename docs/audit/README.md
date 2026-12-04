@@ -28,7 +28,9 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## For the project team
 
-**At the freeze.** The external audit targets contracts 0.7.0 (decided 5 December 2026). The freeze commit is the `dev` commit after pull requests 210 and 212 (the internal audit 0.7.0 fixes) are merged and `releases/hashes.json` and `SCOPE.md` are rebuilt on it in the container, steps 1 and 3 below. Tag that commit `audit-<n>-freeze`; `contracts-0.7.0` points at the same commit ([0.7.0 dev plan](../plans/release-dev-contracts-0.7.0.md#the-audit-decided-5-december-2026)).
+**Target.** The package targets contracts 0.7.0 (decided 5 December 2026), but only once every fix from the [internal audit 0.7.0](#audit-070) is merged into `dev` (pull requests 210 and 212, and any follow-up their reviews raise) and `releases/hashes.json` and `SCOPE.md` are rebuilt after them. Until then those fixes block it: NQG-01, GOV-01, MKT-01, GOV-02, TOK-01, and SDK-02. The other findings are accepted and documented. No audit firm is engaged; the freeze below happens when one is, at the commit current then, which need not be `contracts-0.7.0`.
+
+**At the freeze.**
 
 1. Publish the contract hashes for the frozen commit and commit them, as [`docs/REPRODUCIBLE_BUILDS.md`](../REPRODUCIBLE_BUILDS.md) describes:
 

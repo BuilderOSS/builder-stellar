@@ -124,13 +124,27 @@ does not name. #928 changes only the numbers. The internal audit of contracts 0.
 
 ## Decision: the OpenZeppelin modules are out of the audit scope
 
-The external audit targets contracts 0.7.0 (decided 5 December 2026), not `contracts-0.6.0`: its freeze
-commit is the 0.7.0 commit described in the [0.7.0 dev plan](plans/release-dev-contracts-0.7.0.md#the-audit-decided-5-december-2026).
-OpenZeppelin `v0.8.0` and soroban-sdk 28 stay outside its scope as libraries: `v0.8.0` is OpenZeppelin's own
-tagged and audited release, and the project relies on OpenZeppelin's published audits for the modules' own
-code. What is in scope is this repository's contracts at 0.7.0, including how they use those modules and
-the SDK: how the Governor, Token, and Auction call the modules and the checks they add around them, such
-as the Governor's own voting-period check, and how the contracts handle the soroban-sdk 28 behaviour
-changes (struct unpacking, event packing, the `deploy_contract` and `update_current_contract` calls, and
-protocol 28's executable references; [internal audit 0.7.0](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
-The changes listed above are the ones the published reports do not name.
+The audit package in [`docs/audit/`](audit/README.md), which the project would hand an audit firm, targets
+contracts 0.7.0, not `contracts-0.6.0` (decided 5 December 2026), but only once every fix from the internal
+audit of 0.7.0 is merged into `dev` and `releases/hashes.json` and `docs/audit/SCOPE.md` are rebuilt after
+them. No firm is engaged yet. OpenZeppelin `v0.8.0` and soroban-sdk 28 stay outside the scope as libraries:
+`v0.8.0` is OpenZeppelin's own tagged and audited release, and the project relies on OpenZeppelin's
+published audits for the modules' own code. What is in scope is this repository's contracts at 0.7.0,
+including how they use those modules and the SDK: how the Governor, Token, and Auction call the modules and
+the checks they add around them, such as the Governor's own voting-period check, and how the contracts
+handle the soroban-sdk 28 behaviour changes (struct unpacking, event packing, the `deploy_contract` and
+`update_current_contract` calls, and protocol 28's executable references;
+[internal audit 0.7.0](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
+
+Freeze blockers: every finding the [internal audit 0.7.0](audit/AUDIT_0.7.0.md) marks to be fixed in the
+code, until its fix is merged into `dev`:
+
+- NQG-01 (Medium), [pull request 210](https://github.com/BuilderOSS/builder-stellar/pull/210);
+- GOV-01 and MKT-01 (Low), GOV-02, TOK-01 and SDK-02 (Informational),
+  [pull request 212](https://github.com/BuilderOSS/builder-stellar/pull/212);
+- any follow-up those pull requests' reviews raise.
+
+The other findings are accepted and documented, so they block nothing.
+
+The freeze itself (`audit-<n>-freeze`) is tagged only when a firm is engaged, at the commit current then
+([audit package](audit/README.md#for-the-project-team)). The changes listed above are the ones the published reports do not name.
