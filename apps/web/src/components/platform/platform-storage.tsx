@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { css } from 'styled-system/css';
 
 import { chosenDays, RenewalDuration } from '@/components/admin/renewal-duration';
-import { ActionBar, Button, Callout, Chip, Disclosure, ListRow, Section, Skeleton } from '@/components/ui';
+import { ActionBar, Button, Callout, Card, Chip, Disclosure, ListRow, Section, Skeleton } from '@/components/ui';
 import { type CodeStatus, LEDGERS_PER_DAY } from '@/lib/chain-reads/renewal';
 import type { PlatformConfig } from '@/lib/platform/config';
 import {
@@ -23,9 +23,10 @@ import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { signWithWallet } from '@/lib/wallet-sign';
 
 import { whenLedger, xlm } from './format';
+import { listCard, spinning } from './styles';
 
 const stack = css({ display: 'grid', gap: '5' });
-const rows = css({ display: 'grid' });
+const line = css({ display: 'block' });
 const muted = css({ textStyle: 'body', color: 'ink.muted', m: '0' });
 const quoteBox = css({ display: 'grid', gap: '2', textStyle: 'body' });
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap', alignItems: 'center' });
@@ -44,8 +45,9 @@ export const PLATFORM_STATUS: Record<
 };
 
 /**
- * The platform's own storage: shared code, the registry records and the Manager. The admin gets a
- * price for the chosen period and renews it in one or a few transactions; others see the status.
+ * The platform's own storage: shared code, the registry records and the Manager, one row per kind
+ * with its status. The admin also gets a Renew section: a price for the chosen period, then one or
+ * a few transactions; others see only the status.
  */
 export function PlatformStorage({
   config,
@@ -125,15 +127,19 @@ export function PlatformStorage({
     </Button>
   ) : null;
 
-  return (
+  const statusSection = (
     <Section
-      id="storage"
-      title="Shared storage"
-      description="Tribe Builder renews this storage for every tribe. A tribe's own renewal extends shared code by only a few days."
+      id="storage-status"
+      title="Status"
       action={
-        <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => void storage.mutate()}>
-          <RefreshCw aria-hidden="true" />
-          Refresh
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy !== null || storage.isValidating}
+          onClick={() => void storage.mutate()}
+        >
+          <RefreshCw aria-hidden="true" className={storage.isValidating ? spinning : undefined} />
+          {storage.isValidating && data ? 'Refreshing…' : 'Refresh'}
         </Button>
       }
     >
@@ -148,25 +154,33 @@ export function PlatformStorage({
           <Skeleton className={css({ height: '48', borderRadius: 'card' })} />
         )
       ) : (
-        <div className={stack}>
-          <div className={rows}>
+        <>
+          <Card className={listCard}>
             {summarizePlatform(data.inventory).map((summary) => {
               const status = summary.status === 'unknown' ? 'expired' : summary.status;
+              const facts = [
+                `${summary.keys} ${summary.keys === 1 ? 'item' : 'items'}`,
+                summary.earliestLiveUntil !== null
+                  ? `first expires about ${whenLedger(summary.earliestLiveUntil, data.inventory.latestLedger)}`
+                  : null,
+                summary.missing.length ? `${summary.missing.length} archived, restored on renewal` : null
+              ].filter(Boolean);
               return (
                 <ListRow
                   key={summary.cls}
                   title={PLATFORM_CLASS_LABELS[summary.cls]}
                   wrap
-                  meta={`${PLATFORM_CLASS_HINTS[summary.cls]} · ${summary.keys} ${summary.keys === 1 ? 'item' : 'items'}${
-                    summary.earliestLiveUntil !== null
-                      ? ` · first expires about ${whenLedger(summary.earliestLiveUntil, data.inventory.latestLedger)}`
-                      : ''
-                  }${summary.missing.length ? ` · ${summary.missing.length} archived, restored on renewal` : ''}`}
+                  meta={
+                    <>
+                      <span className={line}>{PLATFORM_CLASS_HINTS[summary.cls]}</span>
+                      <span className={line}>{facts.join(' · ')}</span>
+                    </>
+                  }
                   trailing={<Chip tone={PLATFORM_STATUS[status].tone}>{PLATFORM_STATUS[status].label}</Chip>}
                 />
               );
             })}
-          </div>
+          </Card>
           {data.inventory.missing.length ? (
             <Disclosure title={`Archived (${data.inventory.missing.length})`}>
               <ul className={css({ m: '0', pl: '5', display: 'grid', gap: '1' })}>
@@ -178,67 +192,74 @@ export function PlatformStorage({
               </ul>
             </Disclosure>
           ) : null}
-
-          {admin ? (
-            <>
-              <RenewalDuration
-                id="platform-renewal-days"
-                presets={PRESETS}
-                preset={preset}
-                custom={custom}
-                minDays={MIN_PLATFORM_RENEWAL_DAYS}
-                maxDays={maxDays}
-                onChange={(next) => {
-                  setPreset(next.preset);
-                  setCustom(next.custom);
-                  setQuote(null);
-                }}
-              />
-              {quote ? (
-                <div className={quoteBox} aria-live="polite">
-                  <p className={css({ m: '0', fontWeight: '600' })}>
-                    {quote.transactions.length === 1
-                      ? `One transaction, about ${xlm(quote.totalFee)} in network fees.`
-                      : `${quote.transactions.length} transactions, about ${xlm(quote.totalFee)} in network fees.`}
-                  </p>
-                  {restored ? (
-                    <p className={muted}>
-                      Archived items come back with only days to live, so a last step extends them for {quote.days} days
-                      once they are restored. It is estimated at about {xlm(restored.estimatedFee)}; if it would cost
-                      much more, renewal stops there and asks for a new quote.
-                    </p>
-                  ) : null}
-                  {quote.yearlyFee !== null ? (
-                    <p className={muted}>
-                      At this rate, keeping it all alive costs about {xlm(quote.yearlyFee)} a year.
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              {error ? (
-                <Callout variant="error" title="Renewal needs attention" description={error} role="alert" />
-              ) : null}
-              <div className={actions}>
-                {quote ? (
-                  <span className={css({ display: { base: 'none', md: 'contents' } })}>{renewButton}</span>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    loading={busy === 'quote'}
-                    disabled={!validDays || busy !== null}
-                    onClick={() => void getQuote()}
-                  >
-                    Get a price
-                  </Button>
-                )}
-                {progress ? <span className={muted}>{progress}</span> : null}
-              </div>
-              {/* Under md the page's one primary action sits in the sticky bar (DESIGN.md density rule 2). */}
-              {renewButton ? <ActionBar mobileOnly>{renewButton}</ActionBar> : null}
-            </>
-          ) : null}
-        </div>
+        </>
       )}
     </Section>
+  );
+
+  if (!admin || !data) return statusSection;
+
+  return (
+    <div className={stack}>
+      {statusSection}
+      <Section
+        id="storage-renew"
+        title="Renew"
+        description="Choose how long to keep it all alive, get a price, then renew in one or a few transactions."
+      >
+        <Card className={stack}>
+          <RenewalDuration
+            id="platform-renewal-days"
+            presets={PRESETS}
+            preset={preset}
+            custom={custom}
+            minDays={MIN_PLATFORM_RENEWAL_DAYS}
+            maxDays={maxDays}
+            onChange={(next) => {
+              setPreset(next.preset);
+              setCustom(next.custom);
+              setQuote(null);
+            }}
+          />
+          {quote ? (
+            <div className={quoteBox} aria-live="polite">
+              <p className={css({ m: '0', fontWeight: '600' })}>
+                {quote.transactions.length === 1
+                  ? `One transaction, about ${xlm(quote.totalFee)} in network fees.`
+                  : `${quote.transactions.length} transactions, about ${xlm(quote.totalFee)} in network fees.`}
+              </p>
+              {restored ? (
+                <p className={muted}>
+                  Archived items come back with only days to live, so a last step extends them for {quote.days} days
+                  once they are restored. It is estimated at about {xlm(restored.estimatedFee)}; if it would cost much
+                  more, renewal stops there and asks for a new quote.
+                </p>
+              ) : null}
+              {quote.yearlyFee !== null ? (
+                <p className={muted}>At this rate, keeping it all alive costs about {xlm(quote.yearlyFee)} a year.</p>
+              ) : null}
+            </div>
+          ) : null}
+          {error ? <Callout variant="error" title="Renewal needs attention" description={error} role="alert" /> : null}
+          <div className={actions}>
+            {quote ? (
+              <span className={css({ display: { base: 'none', md: 'contents' } })}>{renewButton}</span>
+            ) : (
+              <Button
+                variant="secondary"
+                loading={busy === 'quote'}
+                disabled={!validDays || busy !== null}
+                onClick={() => void getQuote()}
+              >
+                Get a price
+              </Button>
+            )}
+            {progress ? <span className={muted}>{progress}</span> : null}
+          </div>
+          {/* Under md the page's one primary action sits in the sticky bar (DESIGN.md density rule 2). */}
+          {renewButton ? <ActionBar mobileOnly>{renewButton}</ActionBar> : null}
+        </Card>
+      </Section>
+    </div>
   );
 }

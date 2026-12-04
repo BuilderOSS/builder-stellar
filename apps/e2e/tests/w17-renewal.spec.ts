@@ -107,21 +107,43 @@ test.describe('W17 platform page', { tag: '@matrix' }, () => {
     await waitForVisible(page.getByRole('heading', { name: 'Platform', level: 1 }), 'Platform heading');
     const readOnly = page.getByText('Read only: changes need the platform admin wallet.', { exact: false });
     await expect(readOnly).toBeVisible();
-    for (const section of ['Shared storage', 'Tribes', 'Registry', 'Factory and admin'])
-      await waitForVisible(page.getByRole('heading', { name: section, exact: true }), `${section} section`);
+    // One status tile per area, each linking to its own page.
+    const status = page.getByRole('region', { name: 'Platform status' });
+    for (const area of ['Shared storage', 'Tribes', 'Registry', 'Factory and admin'])
+      await waitForVisible(status.getByRole('link', { name: new RegExp(`^${area}`) }), `${area} tile`);
 
-    // Every tribe is listed with a link to its own Renewal tab.
+    // Every tribe is listed with a link to its own Renewal tab, under All.
+    await status.getByRole('link', { name: /^Tribes/ }).click();
+    await page.waitForURL('**/platform/tribes');
+    await waitForVisible(page.getByRole('heading', { name: 'Tribes', level: 1 }), 'Tribes page');
+    const showAll = async () => {
+      await page
+        .getByRole('radio', { name: /^All/ })
+        .or(page.getByRole('button', { name: /^All/ }))
+        .first()
+        .click({ force: true });
+    };
+    await showAll();
     const row = page.locator(`a[href="/dao/${tribe.slug}/admin/renewal"]`);
     await waitForUi('fixture tribe listed', (timeout) => expect(row).toBeVisible({ timeout }), { governingS: 60 });
     await expect(row).toContainText(tribe.name);
     await expectNoHorizontalScroll(page);
 
-    // A signed-in wallet that is not the admin still sees no actions.
+    // A signed-in wallet that is not the admin still sees no actions on any page.
     await signInAs(page, wallet, 'e2e-founder');
+    await page.goto('/platform/factory');
     await expect(readOnly).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Pause|Resume) new tribes$/ })).toHaveCount(0);
+    await page.goto('/platform/storage');
+    await expect(readOnly).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Get a price' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Renew for / })).toHaveCount(0);
 
+    await page.goto('/platform/tribes');
+    await showAll();
+    await waitForUi('fixture tribe listed again', (timeout) => expect(row).toBeVisible({ timeout }), {
+      governingS: 60
+    });
     await row.click();
     await page.waitForURL(`**${renewalPath}`);
     await waitForVisible(page.getByRole('heading', { name: 'Storage renewal', level: 1 }), 'tribe Renewal tab');

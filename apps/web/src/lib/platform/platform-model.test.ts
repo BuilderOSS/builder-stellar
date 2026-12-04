@@ -10,8 +10,16 @@ import {
   isPlatformAdmin,
   type RegistryImplementation
 } from '@/lib/platform/registry';
+import { platformHref, sectionAttention } from '@/lib/platform/sections';
 import { buildPlatformInventory, platformHashes, platformKeys, summarizePlatform } from '@/lib/platform/storage';
-import { eachLimited, needsRenewal, sortTribeRows, summarizeTribe, type TribeRow } from '@/lib/platform/tribes';
+import {
+  eachLimited,
+  needsRenewal,
+  rowsInCheckOrder,
+  sortTribeRows,
+  summarizeTribe,
+  type TribeRow
+} from '@/lib/platform/tribes';
 import { LEDGERS_PER_DAY } from '@/lib/ttl-expiry';
 
 const MANAGER = 'CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD';
@@ -204,6 +212,17 @@ describe('tribe health', () => {
     expect(rows.filter(needsRenewal).map((r) => r.tribe.name)).toEqual(['soon-late', 'soon-early', 'error', 'expired']);
   });
 
+  it('lists finished checks in the order they finished, leaving out the ones still running', () => {
+    const done = (row: TribeRow, checked: number): TribeRow => (row.state === 'loading' ? row : { ...row, checked });
+    const rows: TribeRow[] = [
+      done(ready('first-listed', 'healthy', 1), 3),
+      { tribe: tribe('running'), state: 'loading' },
+      done(ready('expired', 'expired', 5), 1),
+      { tribe: tribe('error'), state: 'error', error: 'boom', checked: 2 }
+    ];
+    expect(rowsInCheckOrder(rows).map((r) => r.tribe.name)).toEqual(['expired', 'error', 'first-listed']);
+  });
+
   it('never runs more checks at once than the limit', async () => {
     let live = 0;
     let peak = 0;
@@ -250,5 +269,24 @@ describe('attention', () => {
       'pending-admin'
     ]);
     expect(items[0]).toMatchObject({ tone: 'danger', title: 'Shared contract code: renew now', section: 'storage' });
+  });
+});
+
+describe('platform sections', () => {
+  it('links each attention area to its own page', () => {
+    expect(platformHref('overview')).toBe('/platform');
+    expect(platformHref('tribes')).toBe('/platform/tribes');
+    expect(platformHref('factory')).toBe('/platform/factory');
+  });
+
+  it('counts what needs attention per page, coloured by the worst of it', () => {
+    const items = attentionItems({
+      state: { factoryPaused: true, pendingAdmin: null, errors: [] },
+      storage: undefined,
+      tribes: null,
+      pendingManagerUpgrade: '0.6.0 can apply soon.'
+    });
+    expect(sectionAttention(items, 'factory')).toEqual({ count: 2, tone: 'warning' });
+    expect(sectionAttention(items, 'tribes')).toBeNull();
   });
 });

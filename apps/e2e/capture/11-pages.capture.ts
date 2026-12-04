@@ -98,29 +98,34 @@ test.describe('Lamplight: pages that sign nothing', () => {
       await snap(page, 'setup/contracts/05', { focus: status });
   });
 
-  test('the platform page, read only', async ({ page }) => {
+  test('the platform pages, read only', async ({ page }) => {
     test.setTimeout(10 * 60_000);
     showcaseIdentities();
     await page.goto('/platform');
-    await waitForVisible(page.getByRole('heading', { name: 'Platform', level: 1 }), 'platform page');
-    await waitForVisible(
-      page
-        .getByText(/^Checked \d+ of \d+/)
-        .or(page.getByRole('heading', { name: 'Tribes' }))
-        .first(),
-      'tribes section'
-    );
+    await waitForVisible(page.getByRole('heading', { name: 'Platform', level: 1 }), 'platform overview');
+    await waitForVisible(page.getByRole('region', { name: 'Platform status' }), 'platform status tiles');
     const attention = page.getByRole('heading', { name: 'Needs attention' });
     if (await attention.isVisible().catch(() => false)) await snap(page, 'platform/operators/01', { top: true });
-    await snap(page, 'platform/operators/02', { focus: page.getByRole('heading', { name: 'Shared storage' }) });
-    const tribes = page.getByRole('heading', { name: 'Tribes' });
-    const needs = page
-      .getByRole('radio', { name: 'Needs renewal' })
-      .or(page.getByRole('button', { name: 'Needs renewal' }))
-      .first();
-    if (await needs.isVisible().catch(() => false)) await needs.click({ force: true });
-    await snap(page, 'platform/operators/04', { focus: tribes });
-    await snap(page, 'platform/operators/05', { focus: page.getByRole('heading', { name: 'Registry' }) });
-    await snap(page, 'platform/operators/06', { focus: page.getByRole('heading', { name: /Factory and admin/ }) });
+
+    await page.goto('/platform/storage');
+    await waitForVisible(page.getByText('Shared contract code').first(), 'shared storage status');
+    await snap(page, 'platform/operators/02', { top: true });
+
+    await page.goto('/platform/tribes');
+    await waitForVisible(page.getByRole('heading', { name: 'Tribes', level: 1 }), 'platform tribes');
+    await waitForUi(
+      'first pass of tribe checks',
+      (timeout) => expect(page.getByText(/^Checking storage: /)).toHaveCount(0, { timeout }),
+      { governingS: 300 }
+    ).catch(() => undefined);
+    await snap(page, 'platform/operators/04', { top: true });
+
+    await page.goto('/platform/registry');
+    await waitForVisible(page.getByRole('heading', { name: 'Registry', level: 1 }), 'platform registry');
+    await snap(page, 'platform/operators/05', { top: true });
+
+    await page.goto('/platform/factory');
+    await waitForVisible(page.getByRole('heading', { name: 'Factory and admin', level: 1 }), 'platform factory');
+    await snap(page, 'platform/operators/06', { top: true });
   });
 });
