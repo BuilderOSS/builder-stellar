@@ -91,7 +91,7 @@ const SHOWN_STILL = 'opacity 150ms linear, visibility 0s';
 const HIDING_STILL = 'opacity 150ms linear, visibility 0s linear 150ms';
 
 const flag = sva({
-  slots: ['root', 'tab', 'tabIcon', 'tabLabel', 'dot', 'panel', 'head', 'title', 'page', 'body', 'foot', 'bar'],
+  slots: ['root', 'tab', 'tabIcon', 'tabLabel', 'dot', 'panel', 'head', 'title', 'body', 'foot', 'bar'],
   base: {
     root: {
       position: 'fixed',
@@ -193,13 +193,11 @@ const flag = sva({
     },
     head: {
       display: 'flex',
-      flexWrap: 'wrap',
       alignItems: 'center',
       gap: '1',
       pl: '3',
       pr: '1',
-      pt: '1',
-      pb: '2',
+      py: '1',
       borderBottomWidth: '1px',
       borderColor: 'rule',
       cursor: 'grab',
@@ -207,16 +205,6 @@ const flag = sva({
       '& > svg': { color: 'ink.faint', width: '4', height: '4', flexShrink: '0' }
     },
     title: { flex: '1', minW: '0', textStyle: 'subheading', margin: '0', outline: 'none' },
-    page: {
-      flexBasis: '100%',
-      pl: '5',
-      textStyle: 'mono',
-      fontSize: '0.75rem',
-      color: 'ink.muted',
-      wordBreak: 'break-all',
-      cursor: 'text',
-      userSelect: 'text'
-    },
     body: { flex: '1', minH: '0', overflowY: 'auto', overscrollBehavior: 'contain', p: '4' },
     foot: { p: '3', borderTopWidth: '1px', borderColor: 'rule' },
     bar: {
@@ -478,8 +466,6 @@ export function FlagCard(props: FlagCardProps) {
           <IconButton label="Close and keep the draft" size="sm" onClick={props.onCollapse}>
             <X aria-hidden="true" />
           </IconButton>
-          {/* Its own line: the page is what the flag is about, so it is never cut short. */}
-          <p className={classes.page}>{props.page}</p>
         </header>
 
         <div className={classes.body}>
