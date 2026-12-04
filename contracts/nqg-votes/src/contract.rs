@@ -3,7 +3,7 @@ use common::ns;
 use common::ttl::{extend_instance, extend_persistent};
 use soroban_sdk::{
     contract, contractimpl, contracttype, panic_with_error, xdr::ToXdr, Address, BytesN, Env, Map,
-    String, Symbol, Vec, I256,
+    String, Vec, I256,
 };
 
 use crate::error::NqgVotesError;
@@ -122,11 +122,6 @@ pub(crate) enum Key {
     Power(u32, Address),
 }
 
-/// `key` as stored.
-pub(crate) fn sk(e: &Env, key: Key) -> (Symbol, Key) {
-    ns(e, key)
-}
-
 #[contract]
 pub struct NqgVotes;
 
@@ -166,7 +161,7 @@ impl NqgVotes {
             activation_delay,
             name,
         };
-        e.storage().instance().set(&sk(e, Key::Config), &config);
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         extend_instance(e);
     }
 
@@ -208,7 +203,7 @@ impl NqgVotes {
         if map.is_empty() {
             return Err(NqgVotesError::EmptyRound);
         }
-        if let Some(last) = e.storage().instance().get::<_, u32>(&sk(e, Key::LastRound)) {
+        if let Some(last) = e.storage().instance().get::<_, u32>(&ns(e, Key::LastRound)) {
             let allowed = if restage { round >= last } else { round > last };
             if !allowed {
                 return Err(NqgVotesError::RoundNotNewer);
@@ -218,7 +213,7 @@ impl NqgVotes {
         let id = e
             .storage()
             .instance()
-            .get::<_, u32>(&sk(e, Key::LastEpoch))
+            .get::<_, u32>(&ns(e, Key::LastEpoch))
             .unwrap_or(0)
             + 1;
         let epoch = Epoch {
@@ -235,8 +230,8 @@ impl NqgVotes {
             activated_ledger: 0,
         };
         Self::write_epoch(e, &epoch);
-        e.storage().instance().set(&sk(e, Key::LastEpoch), &id);
-        e.storage().instance().set(&sk(e, Key::Pending), &id);
+        e.storage().instance().set(&ns(e, Key::LastEpoch), &id);
+        e.storage().instance().set(&ns(e, Key::Pending), &id);
         EpochOpened {
             epoch: id,
             nqg_round: round,
@@ -287,7 +282,7 @@ impl NqgVotes {
             if power == 0 || token.balance(&account) == 0 {
                 continue;
             }
-            let key = sk(e, Key::Power(ep.id, account));
+            let key = ns(e, Key::Power(ep.id, account));
             e.storage().persistent().set(&key, &power);
             extend_persistent(e, &key);
             ep.total = ep.total.checked_add(power).ok_or(NqgVotesError::Overflow)?;
@@ -338,7 +333,7 @@ impl NqgVotes {
         let token = NftClient::new(e, &Self::config(e).membership_token);
         let mut pruned = 0;
         for account in accounts.iter() {
-            let key = sk(e, Key::Power(ep.id, account.clone()));
+            let key = ns(e, Key::Power(ep.id, account.clone()));
             let Some(power) = e.storage().persistent().get::<_, u128>(&key) else {
                 continue;
             };
@@ -398,10 +393,10 @@ impl NqgVotes {
         ep.state = EpochState::Active;
         ep.activated_ledger = ledger;
         Self::write_epoch(e, &ep);
-        e.storage().instance().remove(&sk(e, Key::Pending));
+        e.storage().instance().remove(&ns(e, Key::Pending));
         e.storage()
             .instance()
-            .set(&sk(e, Key::LastRound), &ep.nqg_round);
+            .set(&ns(e, Key::LastRound), &ep.nqg_round);
         EpochActivated {
             epoch: ep.id,
             nqg_round: ep.nqg_round,
@@ -488,12 +483,12 @@ impl NqgVotes {
         extend_instance(e);
         let count = Self::checkpoint_count(e);
         for i in count.saturating_sub(2)..count {
-            let key = sk(e, Key::Checkpoint(i));
+            let key = ns(e, Key::Checkpoint(i));
             let Some(point) = e.storage().persistent().get::<_, Checkpoint>(&key) else {
                 continue;
             };
             extend_persistent(e, &key);
-            let key = sk(e, Key::Epoch(point.epoch));
+            let key = ns(e, Key::Epoch(point.epoch));
             if e.storage().persistent().has(&key) {
                 extend_persistent(e, &key);
             }
@@ -519,7 +514,7 @@ impl NqgVotes {
         extend_instance(e);
         let mut extended = 0;
         for account in accounts.iter() {
-            let key = sk(e, Key::Power(epoch, account));
+            let key = ns(e, Key::Power(epoch, account));
             if e.storage().persistent().has(&key) {
                 extend_persistent(e, &key);
                 extended += 1;
@@ -548,9 +543,9 @@ impl NqgVotes {
         if let Some(pending) = Self::pending_epoch(e) {
             Self::drop_pending(e, pending, true);
         }
-        e.storage().instance().remove(&sk(e, Key::LastRound));
+        e.storage().instance().remove(&ns(e, Key::LastRound));
         config.source = source.clone();
-        e.storage().instance().set(&sk(e, Key::Config), &config);
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         SourceSet { source }.publish(e);
     }
 
@@ -570,7 +565,7 @@ impl NqgVotes {
             return Err(NqgVotesError::InvalidActivationDelay);
         }
         config.activation_delay = activation_delay;
-        e.storage().instance().set(&sk(e, Key::Config), &config);
+        e.storage().instance().set(&ns(e, Key::Config), &config);
         extend_instance(e);
         ActivationDelaySet { activation_delay }.publish(e);
         Ok(())
@@ -662,11 +657,11 @@ impl NqgVotes {
     }
 
     pub fn config(e: &Env) -> Config {
-        e.storage().instance().get(&sk(e, Key::Config)).unwrap()
+        e.storage().instance().get(&ns(e, Key::Config)).unwrap()
     }
 
     pub fn epoch(e: &Env, id: u32) -> Option<Epoch> {
-        e.storage().persistent().get(&sk(e, Key::Epoch(id)))
+        e.storage().persistent().get(&ns(e, Key::Epoch(id)))
     }
 
     /// The epoch reads use now, if any has activated.
@@ -679,21 +674,21 @@ impl NqgVotes {
 
     /// The open or staged epoch, if any.
     pub fn pending_epoch(e: &Env) -> Option<u32> {
-        e.storage().instance().get(&sk(e, Key::Pending))
+        e.storage().instance().get(&ns(e, Key::Pending))
     }
 
     /// How many checkpoints exist (one per activation or reinstate).
     pub fn checkpoint_count(e: &Env) -> u32 {
         e.storage()
             .instance()
-            .get(&sk(e, Key::CheckpointCount))
+            .get(&ns(e, Key::CheckpointCount))
             .unwrap_or(0)
     }
 
     /// Checkpoint `index` (0 is the oldest), if it exists. Old checkpoints
     /// may archive; reading one then needs a restore.
     pub fn checkpoint(e: &Env, index: u32) -> Option<Checkpoint> {
-        e.storage().persistent().get(&sk(e, Key::Checkpoint(index)))
+        e.storage().persistent().get(&ns(e, Key::Checkpoint(index)))
     }
 }
 
@@ -713,7 +708,7 @@ impl NqgVotes {
     /// no longer holds the membership token reads 0: one balance read on
     /// the Token, made only when the account has power.
     fn power(e: &Env, epoch: u32, account: Address) -> u128 {
-        let key = sk(e, Key::Power(epoch, account.clone()));
+        let key = ns(e, Key::Power(epoch, account.clone()));
         let Some(power) = e.storage().persistent().get::<_, u128>(&key) else {
             return 0;
         };
@@ -734,7 +729,7 @@ impl NqgVotes {
 
     /// Checkpoint `index`, for a vote read: extends it.
     fn read_point(e: &Env, index: u32) -> Option<Checkpoint> {
-        let key = sk(e, Key::Checkpoint(index));
+        let key = ns(e, Key::Checkpoint(index));
         let point = e.storage().persistent().get::<_, Checkpoint>(&key)?;
         extend_persistent(e, &key);
         Some(point)
@@ -750,7 +745,7 @@ impl NqgVotes {
                 return Err(NqgVotesError::ActivatedThisLedger);
             }
         }
-        let key = sk(e, Key::Checkpoint(count));
+        let key = ns(e, Key::Checkpoint(count));
         e.storage().persistent().set(
             &key,
             &Checkpoint {
@@ -762,7 +757,7 @@ impl NqgVotes {
         extend_persistent(e, &key);
         e.storage()
             .instance()
-            .set(&sk(e, Key::CheckpointCount), &(count + 1));
+            .set(&ns(e, Key::CheckpointCount), &(count + 1));
         Ok(ledger)
     }
 
@@ -772,7 +767,7 @@ impl NqgVotes {
             ep.state = EpochState::Abandoned;
             Self::write_epoch(e, &ep);
         }
-        e.storage().instance().remove(&sk(e, Key::Pending));
+        e.storage().instance().remove(&ns(e, Key::Pending));
         EpochAbandoned { epoch, by_admin }.publish(e);
     }
 
@@ -784,7 +779,7 @@ impl NqgVotes {
     }
 
     fn write_epoch(e: &Env, epoch: &Epoch) {
-        let key = sk(e, Key::Epoch(epoch.id));
+        let key = ns(e, Key::Epoch(epoch.id));
         e.storage().persistent().set(&key, epoch);
         extend_persistent(e, &key);
     }

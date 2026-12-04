@@ -153,10 +153,12 @@ impl MarketplaceContract {
     /// eng review R8) and `PoolGate(id)`. The bounds come from instance
     /// storage only, so the page answers even when the entries have
     /// archived. Most listing slots hold nothing; the sweep renews only what
-    /// it finds. A listing that has already expired is left out (its slot is
-    /// read, not renewed), so the DAO stops paying rent for it; if it
-    /// archives, the seller's `cancel` or anyone's `expire` restores it on
-    /// demand. A page may therefore hold fewer keys than its window.
+    /// it finds. Every `Listing(id)` slot in the window is listed, expired or
+    /// not: the page reads instance storage only, as the `DaoModule` contract
+    /// requires, and never opens a listing entry. A listing runs at most 180
+    /// days (`MAX_LISTING_DURATION`); once it has expired, anyone's `expire`
+    /// (or the seller's `cancel`) deletes it and the slot holds nothing to
+    /// renew. Until then the sweep renews it like any other entry.
     /// `PoolBuyer` counts are the buyers' (holder class).
     ///
     /// The only balance the Marketplace holds is the membership token
@@ -177,15 +179,11 @@ impl MarketplaceContract {
         let pool_keys: u32 = spans.iter().map(|(_, span)| span).sum();
         let total = minted.saturating_add(pool_keys);
         let (end, next_cursor) = common::modules::renewal_window(cursor, limit, total);
-        let now = e.ledger().timestamp();
         let mut keys: Vec<(Val, bool)> = Vec::new(e);
         for at in cursor..end {
             let key: Val = if at < minted {
-                // An expired listing is the seller's to cancel or anyone's
-                // to expire; the DAO does not keep it alive.
-                if storage::peek_listing(e, at).is_some_and(|listing| now >= listing.expires_at) {
-                    continue;
-                }
+                // Every slot, without reading it: the page touches instance
+                // storage only. `expire` deletes an expired listing.
                 common::ns(e, DataKey::Listing(at)).into_val(e)
             } else {
                 let mut offset = at - minted;

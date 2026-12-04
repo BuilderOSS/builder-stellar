@@ -1,4 +1,4 @@
-import { isValidHttpUrl } from '@/lib/validation';
+import { isValidHttpUrl, utf8Length } from '@/lib/validation';
 
 /**
  * Text rules the Metadata contract applies to strings it copies into token
@@ -14,10 +14,6 @@ export const MAX_CONTRACT_STRING_BYTES = 256;
 
 export const SAFE_TEXT_MESSAGE =
   'Remove quotes, backslashes, line breaks, and other control or text-direction characters';
-
-export function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).length;
-}
 
 /**
  * Mirrors `common::is_safe_text`: valid UTF-8 (no lone surrogate, which would
@@ -43,7 +39,7 @@ export function isSafeContractText(value: string): boolean {
 
 /** An artwork layer or item name the Metadata contract accepts. */
 export function isContractArtworkName(value: string): boolean {
-  return value.length > 0 && utf8ByteLength(value) <= MAX_ARTWORK_NAME_BYTES && isSafeContractText(value);
+  return value.length > 0 && utf8Length(value) <= MAX_ARTWORK_NAME_BYTES && isSafeContractText(value);
 }
 
 /**
@@ -55,7 +51,7 @@ export function isContractRendererBase(value: string): boolean {
   return (
     /^https?:\/\//.test(value) &&
     isValidHttpUrl(value) &&
-    utf8ByteLength(value) <= MAX_CONTRACT_STRING_BYTES &&
+    utf8Length(value) <= MAX_CONTRACT_STRING_BYTES &&
     isSafeContractText(value)
   );
 }

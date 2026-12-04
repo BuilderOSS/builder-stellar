@@ -39,10 +39,24 @@ export async function probeCall(client: SpecClient, method: string, args?: Recor
 }
 
 /**
- * The adapter's sync calls, signed by `address` (the founder) and confirmed before they return. Without
- * an address it only reads: for showing where a sync stands.
+ * Whether the adapter has the current restage rule: before launch, with nothing pending, anyone may
+ * copy the round that already counts again (`open_epoch(true)`). Adapters from before that rule lack
+ * `prune` and `checkpoint_count`, which shipped with it, so their spec is the tell.
  */
-export async function nqgSyncApi(config: Config, address: string | null, adapter: string): Promise<SyncApi> {
+export function canRestage(client: object): boolean {
+  const calls = client as Record<string, unknown>;
+  return typeof calls.prune === 'function' && typeof calls.checkpoint_count === 'function';
+}
+
+/**
+ * The adapter's sync calls, signed by `address` (the founder) and confirmed before they return. Without
+ * an address it only reads: for showing where a sync stands. `restages` reports `canRestage`.
+ */
+export async function nqgSyncApi(
+  config: Config,
+  address: string | null,
+  adapter: string
+): Promise<SyncApi & { restages: boolean }> {
   const options = address
     ? walletClientOptions(config, address, adapter)
     : { ...readOptions(config), contractId: adapter };
@@ -53,6 +67,7 @@ export async function nqgSyncApi(config: Config, address: string | null, adapter
     return probe.value;
   };
   return {
+    restages: canRestage(client),
     pendingEpoch: async () => {
       const id = await read('pending_epoch');
       return id == null ? null : Number(id);
@@ -79,6 +94,8 @@ export type SyncStatus = {
   pending: { id: number; activatesAt: number | null } | null;
   /** NQG has no round newer than the one that counts, so there is nothing to bring in. */
   upToDate: boolean;
+  /** The adapter lets anyone copy the counted round again before launch (`canRestage`). */
+  canRestage: boolean;
 };
 
 export async function readSyncStatus(config: Config, adapter: string): Promise<SyncStatus> {
@@ -88,10 +105,14 @@ export async function readSyncStatus(config: Config, adapter: string): Promise<S
     const epoch = await api.epoch(id);
     const activatesAt =
       variant(epoch.state) === 'Staged' ? await epochActivatesAt(epoch, () => api.activationDelay()) : null;
-    return { pending: { id, activatesAt }, upToDate: false };
+    return { pending: { id, activatesAt }, upToDate: false, canRestage: api.restages };
   }
   const probe = await api.probe('open_epoch', { restage: false });
-  return { pending: null, upToDate: !probe.ok && probe.code === NQG_ERR.RoundNotNewer };
+  return {
+    pending: null,
+    upToDate: !probe.ok && probe.code === NQG_ERR.RoundNotNewer,
+    canRestage: api.restages
+  };
 }
 
 /** Above this many tokens the "is anyone scored?" check is skipped: it reads every token's owner. */

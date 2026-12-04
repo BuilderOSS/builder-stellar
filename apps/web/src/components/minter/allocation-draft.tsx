@@ -23,6 +23,7 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { downloadText } from '@/lib/download-text';
+import { formatDuration } from '@/lib/duration';
 import { parseMarketplaceAmount } from '@/lib/marketplace/amount';
 import { claimListAction } from '@/lib/minter/allocation-proposal';
 import { claimEntries, parseClaimCsv } from '@/lib/minter/claim-csv';
@@ -34,9 +35,11 @@ import { type InviteEntry, inviteLinksCsv } from '@/lib/minter/invite';
 import { type ClaimListDraft, validateClaimListDraft } from '@/lib/minter/proposal-actions';
 import { buildClaimTree, type ClaimEntry, claimTreeJson, MAX_TREE_CLAIMS } from '@/lib/minter/tree';
 import type { ClaimState } from '@/lib/minter/types';
+import { nqgDriveTooShort } from '@/lib/nqg';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { uploadFile } from '@/lib/upload-image';
+import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
 import { combineDuplicates, walletRowsCsv } from '@/lib/wallet-csv';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -56,6 +59,8 @@ const fields = css({
 });
 /** The Manager refuses a drive deadline further out than this (MAX_ASSURANCE_WINDOW). */
 const MAX_DRIVE_DAYS = 90;
+
+const longWait = (seconds: number) => formatDuration(seconds, { style: 'long' });
 
 function wholeDays(value: string, max: number, label: string) {
   const days = Number(value);
@@ -117,6 +122,11 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
   const asset = state?.paymentAsset ?? '';
   // Once a drive opens, the Treasury holds every module and nothing else opens until launch.
   const driveOpen = Boolean(state && !state.live && state.lists.some((list) => list.assurance));
+  // An NQG tribe with no active scores: its first scores count only after the adapter's wait, so
+  // the Manager refuses a drive that ends sooner (NqgDriveTooShort).
+  const { voteSource } = useVoteSource(config);
+  const nqg = useNqgAdapter(config, mode === 'drive' && voteSource && !voteSource.isToken ? voteSource.address : null);
+  const nqgWait = nqg.data && nqg.data.activeEpoch === null ? nqg.data.activationDelay : null;
   // Free lists with tokens left: a drive pauses them until launch, so founders claim theirs first.
   const openFreeLists = state?.lists.filter((list) => !list.assurance && listPhase(list) === 'open').length ?? 0;
   const ready = Boolean(
@@ -199,8 +209,11 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
   async function openDrive(draft: ClaimListDraft) {
     const needed = Number(threshold);
     if (!Number.isInteger(needed) || needed < 1) throw new Error('Enter how many people must claim before launch.');
-    const deadline = Math.floor(Date.now() / 1000) + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
+    const now = Math.floor(Date.now() / 1000);
+    const deadline = now + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
     if (deadline > draft.expiresAt) throw new Error('Claims must stay open at least until the drive ends.');
+    const tooShort = nqgDriveTooShort(deadline, now, nqgWait, longWait);
+    if (tooShort) throw new Error(tooShort);
     const manager = new ManagerClient(walletClientOptions(config, address!, getDeploymentConfig().managerAddress));
     tx.start('Open the launch drive');
     const hash = await sendAndConfirm(
@@ -239,6 +252,8 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
       const closes = now + wholeDays(days, 365, 'Claims stay open') * DAY;
       const deadline = now + wholeDays(driveDays, MAX_DRIVE_DAYS, 'The drive') * DAY;
       if (deadline > closes) throw new Error('Claims must stay open at least until the drive ends.');
+      const tooShort = nqgDriveTooShort(deadline, now, nqgWait, longWait);
+      if (tooShort) throw new Error(tooShort);
       setConfirmDrive({
         people,
         needed,
@@ -445,7 +460,12 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
                 disabled={busy}
                 onChange={(event) => setDriveDays(event.target.value.trim())}
               />
-              <FieldHelperText>At most {MAX_DRIVE_DAYS} days, and no later than claims close.</FieldHelperText>
+              <FieldHelperText>
+                At most {MAX_DRIVE_DAYS} days, and no later than claims close.
+                {nqgWait !== null
+                  ? ` Longer than ${longWait(nqgWait)}, because the tribe's first NQG scores count only after that wait.`
+                  : null}
+              </FieldHelperText>
             </Field>
           </>
         ) : null}

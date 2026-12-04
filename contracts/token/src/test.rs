@@ -3036,8 +3036,8 @@ mod module_custody {
 
     /// AUC-03: an auction settles, and a listing is cancelled or returned,
     /// when the winner or the seller became a custody module after it bid or
-    /// listed. A non-voting module hands the token straight to it, under the
-    /// lock too, and no vote moves.
+    /// listed. The Auction or Marketplace hands the token straight to it,
+    /// under the lock too, and no vote moves.
     #[test]
     fn a_custody_module_hands_a_token_to_another_custody_module() {
         let d = live();
@@ -3068,10 +3068,32 @@ mod module_custody {
         assert_eq!(d.token.balance(&vault), 2);
         assert_eq!(d.token.get_votes(&vault), 0);
         assert_eq!((supply(&d), d.token.get_total_supply()), before);
-        // And back from one module to another.
-        d.token.transfer(&vault, &d.market, &lot);
-        assert_eq!(d.token.owner_of(&lot), d.market);
+        // The Marketplace hands one on to the Auction as well.
+        d.token.increase_mint_allowance(&d.market, &1);
+        let stock = d.token.mint(&d.market, &d.market);
+        d.token.transfer(&d.market, &d.auction, &stock);
+        assert_eq!(d.token.owner_of(&stock), d.auction);
         assert_eq!(d.token.get_total_supply(), 1);
+    }
+
+    /// The exception covers the built-in Auction and Marketplace only: a
+    /// custom non-voting module cannot push a token into the Auction's, the
+    /// Marketplace's, or another custom module's custody. It still moves its
+    /// tokens out to anyone else.
+    #[test]
+    fn a_custom_custody_module_cannot_push_into_another_module() {
+        let d = live();
+        let vault = module(&d.e, &d.token, "custom_vault", true);
+        let other = module(&d.e, &d.token, "custom_other", true);
+        let alice = Address::generate(&d.e);
+        d.token.increase_mint_allowance(&vault, &3);
+        let held = d.token.mint(&vault, &vault);
+        for to in [&d.auction, &d.market, &other] {
+            assert_fails_with!(closed(), d.token.try_transfer(&vault, to, &held));
+        }
+        assert_eq!(d.token.owner_of(&held), vault);
+        d.token.transfer(&vault, &alice, &held);
+        assert_eq!(d.token.owner_of(&held), alice);
     }
 
     /// The exception is `transfer` from a custody module only: the Treasury,

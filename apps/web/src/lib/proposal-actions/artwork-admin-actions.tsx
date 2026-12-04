@@ -7,8 +7,7 @@ import {
   isSafeContractText,
   MAX_ARTWORK_NAME_BYTES,
   MAX_CONTRACT_STRING_BYTES,
-  SAFE_TEXT_MESSAGE,
-  utf8ByteLength
+  SAFE_TEXT_MESSAGE
 } from '@/lib/contract-text';
 import { MAX_PROFILE_BYTES, parseProfile, profileProblems } from '@/lib/dao-profile';
 import type {
@@ -17,6 +16,7 @@ import type {
   ProposalQueuedAction,
   ValidationResult
 } from '@/lib/proposal-actions/types';
+import { utf8Length } from '@/lib/validation';
 
 /** These handlers are intentionally not registered here. The registry owner adds
  * the literal types and metadata ABI role before enabling governance submission. */
@@ -63,7 +63,7 @@ export function validateArtworkProperties(data: ArtworkPropertiesDraft): Validat
     };
   // Length (StringTooLong) and safe text (InvalidName) first, so each has its own fix.
   const baseUri = data.ipfsGroup?.base_uri;
-  if (typeof baseUri === 'string' && utf8ByteLength(baseUri) > MAX_CONTRACT_STRING_BYTES)
+  if (typeof baseUri === 'string' && utf8Length(baseUri) > MAX_CONTRACT_STRING_BYTES)
     return {
       valid: false,
       message: `The artwork directory is too long. Use at most ${MAX_CONTRACT_STRING_BYTES} bytes.`
@@ -134,7 +134,7 @@ export function validateArtworkSetting(value: string, type: ArtworkSettingType):
   if (!trimmed) return { valid: false, message: 'Enter a non-empty value.' };
   void type;
   // Metadata rejects settings strings over 256 bytes (StringTooLong, 7312).
-  if (utf8ByteLength(trimmed) > MAX_CONTRACT_STRING_BYTES)
+  if (utf8Length(trimmed) > MAX_CONTRACT_STRING_BYTES)
     return { valid: false, message: `Use at most ${MAX_CONTRACT_STRING_BYTES} bytes.` };
   if (!isSafeContractText(trimmed)) return { valid: false, message: `${SAFE_TEXT_MESSAGE}.` };
   // Metadata accepts only an https:// or http:// renderer base (InvalidName, 7313).

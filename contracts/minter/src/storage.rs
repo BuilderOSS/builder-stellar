@@ -129,9 +129,21 @@ pub enum ClaimsKey {
     ExpiryTrackedFrom,
     /// Instance: list id -> `expires_at` for tracked lists that may still be
     /// open. `open_list` drops the lists that have expired and `close_list`
-    /// drops the one it closes, so it holds only open lists.
+    /// drops the one it closes, so it holds only open lists, at most
+    /// [`MAX_TRACKED_OPEN_LISTS`].
     OpenListExpiries,
+    /// Instance: u32, the first list id opened while `OpenListExpiries` was
+    /// full. Expiries are tracked only for ids from `ExpiryTrackedFrom` up to
+    /// it; this list and every later one are always swept. Absent until the
+    /// map first fills.
+    UntrackedFrom,
 }
+
+/// The most open lists whose expiry `OpenListExpiries` tracks, which keeps
+/// the instance bounded. A list opened while that many are open is not
+/// tracked: it sets `UntrackedFrom`, and the renewal sweep lists it and every
+/// later list, so an open list is never left out.
+pub const MAX_TRACKED_OPEN_LISTS: u32 = 32;
 
 fn get<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, key: &ClaimsKey) -> Option<V> {
     let key = common::ns(env, key.clone());
@@ -215,9 +227,20 @@ pub fn open_list_expiries(env: &Env) -> Map<u32, u64> {
         .unwrap_or_else(|| Map::new(env))
 }
 
+/// The first list id opened while `OpenListExpiries` was full, if it has
+/// ever filled: from it on, every list is swept.
+pub fn untracked_from(env: &Env) -> Option<u32> {
+    env.storage()
+        .instance()
+        .get(&common::ns(env, ClaimsKey::UntrackedFrom))
+}
+
 /// Track a new list's expiry (`open_list`): starts tracking at this id if
 /// nothing is tracked yet, and drops the lists that expired by `now`, so the
-/// map holds only lists that are still open.
+/// map holds only lists that are still open. When
+/// [`MAX_TRACKED_OPEN_LISTS`] lists are still open, or the map has filled
+/// before, the list is not added: the first such list sets `UntrackedFrom`,
+/// and the sweep then lists it and every later list.
 pub fn track_list_expiry(env: &Env, list_id: u32, expires_at: u64, now: u64) {
     if expiry_tracked_from(env).is_none() {
         env.storage()
@@ -230,7 +253,15 @@ pub fn track_list_expiry(env: &Env, list_id: u32, expires_at: u64, now: u64) {
             open.set(id, expiry);
         }
     }
-    open.set(list_id, expires_at);
+    if untracked_from(env).is_none() {
+        if open.len() < MAX_TRACKED_OPEN_LISTS {
+            open.set(list_id, expires_at);
+        } else {
+            env.storage()
+                .instance()
+                .set(&common::ns(env, ClaimsKey::UntrackedFrom), &list_id);
+        }
+    }
     env.storage()
         .instance()
         .set(&common::ns(env, ClaimsKey::OpenListExpiries), &open);
@@ -311,7 +342,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 9;
+    pub const VARIANTS: usize = 10;
 
     pub fn index(key: &ClaimsKey) -> usize {
         match key {
@@ -324,6 +355,7 @@ pub(crate) mod key_samples {
             ClaimsKey::AssuranceDeadline => 6,
             ClaimsKey::ExpiryTrackedFrom => 7,
             ClaimsKey::OpenListExpiries => 8,
+            ClaimsKey::UntrackedFrom => 9,
         }
     }
 
@@ -339,6 +371,7 @@ pub(crate) mod key_samples {
             ClaimsKey::AssuranceDeadline,
             ClaimsKey::ExpiryTrackedFrom,
             ClaimsKey::OpenListExpiries,
+            ClaimsKey::UntrackedFrom,
         ];
         common::testutils::assert_every_variant_sampled(
             "ClaimsKey",

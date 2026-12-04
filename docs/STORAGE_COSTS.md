@@ -28,7 +28,7 @@ fewer transactions. A longer renewal never costs more per year ([rent](TTL_ECONO
 | **Voter** | Your vote record; the tally, if you vote first | ~0.005 XLM | Nothing | Nothing |
 | **Proposal executor** | Whatever the actions write | The rent of what the proposal writes (usually 0 to 1 XLM) | Nothing | Nothing |
 | **Bidder** | Nothing in the normal case | 0; ~0.25 XLM if your bid has to park a refund for the previous bidder | Nothing | Nothing |
-| **Seller / buyer** | The listing (seller, ~250 B, 30 days) | ~0.01 XLM | Nothing: the DAO sweep renews it until it expires, at most 180 days after listing | An expired listing is cleared by anyone; the token goes back to the seller |
+| **Seller / buyer** | The listing (seller, ~250 B, 30 days) | ~0.01 XLM | Nothing: the DAO sweep renews it while it is there; a listing runs at most 180 days | An expired listing is cleared by anyone with `expire`; the token goes back to the seller and the sweep stops renewing it |
 | **Claimer** | Your claim marker | ~0.35 XLM | Nothing | Nothing |
 
 ## Platform operator
@@ -94,10 +94,11 @@ it while the DAO has no link), so a setup that takes longer than 180 days is ren
 ## The DAO: renewing
 
 **What is renewed.** Everything the DAO owns, listed from chain by the app: the six instances, the artwork, the
-latest supply and quorum checkpoints, live proposals, listings until they expire, the link, the claim lists that
+latest supply and quorum checkpoints, live proposals, listings until they are cleared, the link, the claim lists that
 are still open (and the assurance list, which refunds need), the two latest checkpoints of an NQG vote adapter and
-their epochs, and the tokens and funds the Treasury, Auction and Marketplace hold. An expired listing, or a claim
-list that has expired or been closed, is left out, so the DAO stops paying for it. Members' own records are not the DAO's (see below).
+their epochs, and the tokens and funds the Treasury, Auction and Marketplace hold. A claim list that has expired or
+been closed is left out, so the DAO stops paying for it. An expired listing is renewed until anyone clears it with
+`expire`. Members' own records are not the DAO's (see below).
 
 **How.** Manage → Storage renewal quotes 30, 90 or 180 days (the default) by simulation and renews everything in
 **one transaction with one signature**, restoring archived entries first in the same flow (the full flow is in
@@ -169,8 +170,9 @@ yours to pay, each time it happens; it is an accepted cost of never letting one 
 
 **Selling** writes the listing (~250 B) for 30 days: about 0.01 XLM. The approval is temporary and expires with
 the listing. A listing runs at most 180 days (`InvalidExpiry` beyond that); to sell for longer, list again. Past
-the entry's own 30 days the DAO's sweep renews it until it expires, and no longer. An expired listing is cleared by
-anyone with `expire`, or by you with `cancel`; the token returns to you. If the entry has archived by then, that
+the entry's own 30 days the DAO's sweep renews it while it is there; the sweep reads only instance storage, so it
+does not check the expiry. An expired listing is cleared by anyone with `expire`, or by you with `cancel`; the
+token returns to you and the sweep stops renewing it. If the entry has archived by then, that
 call restores it first, at the caller's cost.
 
 **Buying** writes only your own ownership and balance records (a member's 0.02 XLM). A primary purchase mints the
@@ -201,7 +203,7 @@ for about the rent it would have cost to keep.
 
 **Does a bigger DAO cost more?** Only in what it stores: about 17 bytes per token and 35 bytes per artwork item.
 Proposals, auctions, listings, and claim lists do not accumulate: ended proposals, old checkpoints (the DAO's and an
-NQG adapter's), expired listings, and expired or closed claim lists leave the sweep.
+NQG adapter's), and expired or closed claim lists leave the sweep, and a listing leaves it once it is cleared.
 
 **What about mainnet?** The same mechanics; different rates. Re-measure with the Renewal tab's quote and a
 `--dry-run` before quoting anyone a price.

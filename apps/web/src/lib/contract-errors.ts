@@ -93,6 +93,7 @@ const ERRORS: Record<number, string> = {
   7151: 'The NQG settings are out of range: the wait must be at least the voting delay, voting period and safety delay together plus 1 day, and at most 30 days; or the NQG contract did not answer (InvalidNqgConfig).',
   7152: 'The upgrade notice must be at most 30 days, and at least 7 days on the public network (InvalidUpgradeDelay).',
   7153: 'This upgrade path is not approved, so there is no approval to withdraw (UpgradeApprovalNotFound).',
+  7154: 'The drive would end before the NQG scores could take effect, so the tribe could never launch. Make the drive longer than the NQG activation delay, or activate the first scores first (NqgDriveTooShort).',
   7201: 'This module may not mint (MintAuthorityNotAllowed).',
   7202: 'Invalid token input.',
   7203: 'Treasury mismatch.',
@@ -115,7 +116,7 @@ const ERRORS: Record<number, string> = {
   7221: 'Votes can be delegated only to members of this tribe, never to the Treasury or a module that holds memberships without votes (DelegateNotMember).',
   7222: 'This module still holds memberships, so it can’t be removed yet: empty it first (ModuleHoldsTokens).',
   7223: 'The Token code and its stored data are from different releases; a storage migration may be due (StorageVersionMismatch).',
-  7224: 'This module takes memberships only through its own actions, such as a listing on the market, or from another such module. List the membership or send it to the tribe instead (ModuleCustodyClosed).',
+  7224: 'This module takes memberships only through its own actions, such as a listing on the market, or from the auction or the market. List the membership or send it to the tribe instead (ModuleCustodyClosed).',
   7225: 'Modules can’t be added or removed while a launch drive is open; they can change again after launch (Frozen).',
   7226: 'The tribe Treasury can’t be registered as a module (TreasuryIsNotAModule).',
   // metadata

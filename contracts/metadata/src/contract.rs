@@ -651,18 +651,24 @@ impl MetadataContract {
     ///   this from its own `token_uri`, after refusing an id it never minted
     ///   (`NonExistentToken`), and Soroban forbids calling back into it
     /// * `StringTooLong` / `InvalidName` - `token_name` is longer than
-    ///   `common::MAX_STRING_LENGTH` or is not safe text (invalid UTF-8, `"`,
-    ///   `\`, a control character or a bidirectional control; see
-    ///   `common::is_safe_text`)
+    ///   `common::MAX_STRING_LENGTH` or holds a byte that would break the
+    ///   JSON (`"`, `\`, or one below 0x20). This is the looser pre-audit
+    ///   rule, not `common::is_safe_text`: the name is the Token's stored
+    ///   collection name, and one stored before the strict rule (with DEL, a
+    ///   C1 control or a bidirectional control) must not make every
+    ///   `token_uri` fail after this contract is upgraded. Writes (the
+    ///   Token's constructor and `set_metadata`, and this contract's strings)
+    ///   keep the strict check.
     /// * `TokenUriTooLong` - the document would not fit its buffer
     pub fn token_uri(env: Env, token_id: u32, token_name: String) -> Result<String, Error> {
         let attributes = get_attributes(&env, token_id);
         if attributes.is_empty() {
             return Err(Error::NotSeeded);
         }
-        // The token passes its validated name; a direct caller is held to the
-        // same rule so the document is always valid JSON.
-        Self::check_text(&token_name, common::MAX_STRING_LENGTH)?;
+        // The token passes its stored name; any caller is held to the JSON
+        // rule so the document is always valid JSON. The strict write rule
+        // is not applied here, so an older stored name still renders.
+        Self::check_json_text(&token_name, common::MAX_STRING_LENGTH)?;
         let settings = get_settings(&env)?;
         let counts = get_item_counts(&env);
 
@@ -977,6 +983,23 @@ impl MetadataContract {
     /// else `InvalidName`).
     fn check_text(value: &String, max: u32) -> Result<(), Error> {
         Self::check_prefixed_text(value, max, &[])
+    }
+
+    /// A string read back into the token JSON: at most `max` bytes (else
+    /// `StringTooLong`) and no byte that would break the JSON string it is
+    /// copied into: `"`, `\`, or one below 0x20 (else `InvalidName`). Looser
+    /// than `check_text`, for values validated when they were written under
+    /// an older rule (`token_uri`'s collection name).
+    fn check_json_text(value: &String, max: u32) -> Result<(), Error> {
+        Self::check_length_max(value, max)?;
+        let len = value.len() as usize;
+        let mut buf = [0u8; common::MAX_STRING_LENGTH as usize];
+        let bytes = &mut buf[..len];
+        value.copy_into_slice(bytes);
+        if bytes.iter().any(|b| *b == b'"' || *b == b'\\' || *b < 0x20) {
+            return Err(Error::InvalidName);
+        }
+        Ok(())
     }
 
     /// `check_text`, and the string must also start with one of `prefixes`

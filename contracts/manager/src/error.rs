@@ -154,4 +154,9 @@ pub enum ManagerError {
     InvalidUpgradeDelay = 7152,
     /// `revoke_upgrade` for a path that is not approved
     UpgradeApprovalNotFound = 7153,
+    /// `open_assurance` for a DAO that votes through an NQG adapter with no
+    /// voting power yet, with a deadline no later than now plus the
+    /// adapter's `activation_delay`: no scores could activate before the
+    /// deadline, so a Met drive could never launch
+    NqgDriveTooShort = 7154,
 }

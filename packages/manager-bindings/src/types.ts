@@ -243,7 +243,14 @@ export const ManagerError = {
   /**
    * `revoke_upgrade` for a path that is not approved
    */
-  7153 : { message: "UpgradeApprovalNotFound" }
+  7153 : { message: "UpgradeApprovalNotFound" },
+  /**
+   * `open_assurance` for a DAO that votes through an NQG adapter with no
+   * voting power yet, with a deadline no later than now plus the
+   * adapter's `activation_delay`: no scores could activate before the
+   * deadline, so a Met drive could never launch
+   */
+  7154 : { message: "NqgDriveTooShort" }
 }
 
 export type ManagerError = typeof ManagerError[keyof typeof ManagerError];

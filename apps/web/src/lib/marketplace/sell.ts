@@ -1,6 +1,7 @@
 import type { Route } from 'next';
 
 import { daoRoute } from '@/lib/dao-routes';
+import { expiryInputValue } from '@/lib/expiry-time';
 
 import type { MarketplaceAction, MarketplaceListing } from './types';
 
@@ -56,14 +57,10 @@ export function latestListingEnd(nowMs = Date.now()): number {
 
 /** `datetime-local` bounds for the custom end, in local time: from now to the latest end. */
 export function listingEndInputBounds(nowMs = Date.now()): { min: string; max: string } {
-  const local = (ms: number) => {
-    const date = new Date(ms);
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(
-      date.getMinutes()
-    )}`;
+  return {
+    min: expiryInputValue(String(Math.floor(nowMs / 1000))),
+    max: expiryInputValue(String(latestListingEnd(nowMs)))
   };
-  return { min: local(nowMs), max: local(latestListingEnd(nowMs) * 1000) };
 }
 
 /** The latest time a JavaScript Date can hold, in milliseconds (about the year 275760). */

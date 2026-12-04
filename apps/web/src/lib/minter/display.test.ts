@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { claimListEndText, formatClaimDate, founderSupplyText, freeListsPaused, listPhase } from './display';
+import {
+  claimListEndText,
+  formatClaimDate,
+  founderSupplyText,
+  freeListsPaused,
+  LIST_PAUSED_MESSAGE,
+  listForProof,
+  listPhase,
+  PROOF_MATCHES_NO_LIST
+} from './display';
 import type { ClaimListView } from './types';
 
 const NOW = 1_800_000_000;
@@ -72,10 +81,26 @@ describe('lists during a launch drive', () => {
     ...over
   });
 
-  it('pauses free lists while the Treasury holds a tribe in setup', () => {
-    expect(freeListsPaused({ live: false, admin: 'CTREASURY' }, 'CTREASURY')).toBe(true);
-    expect(freeListsPaused({ live: false, admin: 'GFOUNDER' }, 'CTREASURY')).toBe(false);
-    expect(freeListsPaused({ live: true, admin: 'CTREASURY' }, 'CTREASURY')).toBe(false);
+  // A drive on 0.6.0 ClaimMinter code has no freeze, so lists pause only once the ClaimMinter has
+  // refused a claim with `ListsFrozen`.
+  it('pauses free lists during a drive only once a claim was refused with ListsFrozen', () => {
+    expect(freeListsPaused({ live: false, admin: 'CTREASURY' }, 'CTREASURY', true)).toBe(true);
+    expect(freeListsPaused({ live: false, admin: 'CTREASURY' }, 'CTREASURY', false)).toBe(false);
+    expect(freeListsPaused({ live: false, admin: 'GFOUNDER' }, 'CTREASURY', true)).toBe(false);
+    expect(freeListsPaused({ live: true, admin: 'CTREASURY' }, 'CTREASURY', true)).toBe(false);
+  });
+
+  it('finds the open list a proof file claims on, or says a matching list is paused', () => {
+    const free = list({ listId: 0, root: 'aa' });
+    const other = list({ listId: 1, root: 'bb' });
+    const proves = (root: string) => (item: ClaimListView) => item.root === root;
+    expect(listForProof([free, other], proves('bb'), false, NOW)).toBe(other);
+    // Paused for the drive: the reason is the pause, not a mismatch.
+    expect(listForProof([free, other], proves('aa'), true, NOW)).toBe(LIST_PAUSED_MESSAGE);
+    expect(LIST_PAUSED_MESSAGE).toBe('This list is paused during the launch drive. Claim once the tribe launches.');
+    expect(listForProof([free, other], proves('cc'), true, NOW)).toBe(PROOF_MATCHES_NO_LIST);
+    // A closed list that matches is still no match.
+    expect(listForProof([list({ root: 'aa', expiresAt: NOW })], proves('aa'), true, NOW)).toBe(PROOF_MATCHES_NO_LIST);
   });
 
   it('shows a free list as paused, never the drive itself', () => {

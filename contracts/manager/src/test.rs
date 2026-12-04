@@ -2770,10 +2770,71 @@ mod real_dao {
             common::clients::VoteSourceClient::new(env, &gated.address).get_total_supply(),
             0
         );
+        // The test host's shadow budget (auth recording) is cumulative over
+        // this test's calls.
+        env.cost_estimate().budget().reset_unlimited();
         drive(&dao, launch.clone());
         assert_eq!(
             dao.client.get_assurance(token).unwrap().claim_minter,
             dao.claims.address
+        );
+    }
+
+    /// A DAO voting through an NQG adapter with no power yet opens a drive
+    /// only when its deadline is later than now plus the adapter's
+    /// `activation_delay`: scores staged now could not activate sooner, and
+    /// launch needs voting power. A refusal changes nothing.
+    #[test]
+    fn open_assurance_refuses_an_nqg_drive_shorter_than_the_activation_delay() {
+        let dao = build();
+        let env = &dao.env;
+        let token = &dao.addresses.token;
+        let launch = cfg(env, true, true);
+        let (gated, _) = super::nqg_adapter(env, token, &dao.addresses.treasury);
+        dao.client
+            .approve_vote_source(&gated.address, &true, &String::from_str(env, "NQG"));
+        govern_with(&dao, &gated.address);
+        dao.token.set_transfers_locked(&true);
+        let delay = gated.config().activation_delay;
+        assert_eq!(delay, common::MIN_NQG_ACTIVATION_DELAY);
+        let now = env.ledger().timestamp();
+        let list = |deadline: u64| crate::storage::AssuranceListParams {
+            deadline,
+            ..drive_list(env)
+        };
+        // The test host's shadow budget (auth recording) is cumulative.
+        for short in [now + DAY / 2, now + delay] {
+            env.cost_estimate().budget().reset_unlimited();
+            assert_eq!(
+                dao.client.try_open_assurance(token, &list(short), &launch),
+                Err(Ok(ManagerError::NqgDriveTooShort))
+            );
+            assert!(dao.client.get_assurance(token).is_none());
+            assert!(dao.client.get_slug(token).is_none());
+            assert_eq!(dao.token.admin(), dao.launch_admin);
+        }
+        // One second longer than the delay is enough.
+        dao.metadata.add_properties(
+            &vec![env, String::from_str(env, "Background")],
+            &vec![
+                env,
+                metadata::ItemParam {
+                    property_id: 0,
+                    name: String::from_str(env, "Blue"),
+                    is_new_property: true,
+                },
+            ],
+            &metadata::IpfsGroup {
+                base_uri: String::from_str(env, "ipfs://art/"),
+                extension: String::from_str(env, ".png"),
+            },
+        );
+        env.cost_estimate().budget().reset_unlimited();
+        dao.client
+            .open_assurance(token, &list(now + delay + 1), &launch);
+        assert_eq!(
+            dao.client.get_assurance(token).unwrap().deadline,
+            now + delay + 1
         );
     }
 

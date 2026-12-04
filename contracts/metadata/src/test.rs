@@ -2241,14 +2241,45 @@ fn artwork_names_must_be_safe_text() {
             .unwrap(),
         crate::Error::InvalidName
     );
-    // So does the name `token_uri` is given.
+}
+
+/// `token_uri` holds the collection name it is given only to the JSON rule
+/// (`"`, `\`, a byte below 0x20), not the strict write rule: a name the
+/// Token stored before the strict rule, with DEL, a C1 control or a
+/// bidirectional control, still renders after a Metadata upgrade.
+#[test]
+fn token_uri_accepts_an_older_stored_name_that_keeps_the_json_valid() {
+    let (env, client, _o, _t) = setup();
+    add_new_property(&env, &client, "A", 1, "ipfs://a");
     assert!(client.on_minted(&0));
-    for bad in unsafe_texts(&env, "T") {
+    for bad in ["Tq\"", "Tb\\", "Tnl\n", "Tnul\u{0}", "Tesc\u{1b}"] {
         assert_eq!(
-            client.try_token_uri(&0, &bad).err().unwrap().unwrap(),
+            client
+                .try_token_uri(&0, &String::from_str(&env, bad))
+                .err()
+                .unwrap()
+                .unwrap(),
             crate::Error::InvalidName
         );
     }
+    for older in [
+        "Tdel\u{7f}",
+        "Tc1\u{85}",
+        "Tbidi\u{202e}gpj",
+        "Tiso\u{2066}",
+    ] {
+        let json = decode_token_uri(&client.token_uri(&0, &String::from_str(&env, older)));
+        assert!(json.starts_with(&std::format!(r#"{{"name":"{older} #0","#)));
+    }
+    let long = "T".repeat(common::MAX_STRING_LENGTH as usize + 1);
+    assert_eq!(
+        client
+            .try_token_uri(&0, &String::from_str(&env, &long))
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::Error::StringTooLong
+    );
 }
 
 #[test]

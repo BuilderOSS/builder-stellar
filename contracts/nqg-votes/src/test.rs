@@ -721,7 +721,7 @@ fn the_dao_can_reinstate_an_earlier_epoch() {
 
 #[test]
 fn reads_and_keepers_extend_storage() {
-    use crate::contract::{sk, Key};
+    use crate::contract::Key;
     use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
     let f = setup();
     let a = f.member();
@@ -729,7 +729,7 @@ fn reads_and_keepers_extend_storage() {
     let (id, _) = f.sync();
     let ttl = |key: Key| {
         f.e.as_contract(&f.adapter.address, || {
-            f.e.storage().persistent().get_ttl(&sk(&f.e, key))
+            f.e.storage().persistent().get_ttl(&common::ns(&f.e, key))
         })
     };
     let instance_ttl = || {
@@ -773,23 +773,23 @@ fn reads_and_keepers_extend_storage() {
 /// Every key is stored under the protocol namespace (D30).
 #[test]
 fn keys_are_namespaced() {
-    use crate::contract::{sk, Key};
+    use crate::contract::Key;
     let f = setup();
     let a = f.member();
     f.publish(1, &[(&a, ONE)]);
     let (id, _) = f.sync();
     f.e.as_contract(&f.adapter.address, || {
         let persistent = f.e.storage().persistent();
-        assert!(persistent.has(&sk(&f.e, Key::Checkpoint(0))));
-        assert!(persistent.has(&sk(&f.e, Key::Epoch(id))));
-        assert!(persistent.has(&sk(&f.e, Key::Power(id, a.clone()))));
+        assert!(persistent.has(&common::ns(&f.e, Key::Checkpoint(0))));
+        assert!(persistent.has(&common::ns(&f.e, Key::Epoch(id))));
+        assert!(persistent.has(&common::ns(&f.e, Key::Power(id, a.clone()))));
         assert!(!persistent.has(&Key::Checkpoint(0)));
         assert!(!persistent.has(&Key::Epoch(id)));
         assert!(!persistent.has(&Key::Power(id, a.clone())));
         let instance = f.e.storage().instance();
-        assert!(instance.has(&sk(&f.e, Key::Config)));
-        assert!(instance.has(&sk(&f.e, Key::CheckpointCount)));
-        assert!(instance.has(&sk(&f.e, Key::LastRound)));
+        assert!(instance.has(&common::ns(&f.e, Key::Config)));
+        assert!(instance.has(&common::ns(&f.e, Key::CheckpointCount)));
+        assert!(instance.has(&common::ns(&f.e, Key::LastRound)));
         assert!(!instance.has(&Key::Config));
     });
 }

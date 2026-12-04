@@ -37,6 +37,8 @@ import {
   claimPriceLabel,
   formatClaimDate,
   freeListsPaused,
+  LIST_PAUSED_MESSAGE,
+  listForProof,
   listPhase,
   nextClaimCount,
   remainingAllocation
@@ -116,8 +118,11 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   // The code holding a drive's payments, shown before anyone pays (the drive freezes it until launch).
   const driveOpen = Boolean(data && !data.live && data.lists.some((list) => list.assurance));
   const driveCode = useDriveCode(config, data?.claimsContractId, driveOpen);
-  // During the drive only the drive takes claims; free lists reopen at launch (`ListsFrozen`).
-  const paused = Boolean(data && freeListsPaused(data, config.treasuryContractId));
+  // During the drive a ClaimMinter with the freeze takes claims only on the drive; free lists reopen
+  // at launch (`ListsFrozen`). One on 0.6.0 code has no freeze, so lists count as paused only once a
+  // claim here has been refused with `ListsFrozen`.
+  const [frozenSeen, setFrozenSeen] = useState(false);
+  const paused = Boolean(data && freeListsPaused(data, config.treasuryContractId, frozenSeen));
   const signedIn = Boolean(
     !current.error &&
     !current.isLoading &&
@@ -149,8 +154,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     setReview(null);
     setMessage('Checking the list and preparing your claim…');
     try {
-      if (listPhase(list, undefined, paused) === 'paused')
-        throw new Error('This list is paused during the launch drive. Claim once the tribe launches.');
+      if (listPhase(list, undefined, paused) === 'paused') throw new Error(LIST_PAUSED_MESSAGE);
       if (listPhase(list, undefined, paused) !== 'open') throw new Error('This list is not taking claims.');
       if (!verifyClaimProof(address, entry.amount, entry.proof, list.root))
         throw new Error(
@@ -184,6 +188,8 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       setReview({ action, prepared, list });
       setMessage('Checks passed. Nothing is signed or sent yet.');
     } catch (error) {
+      // The ClaimMinter refused with `ListsFrozen`: its free lists are paused until launch.
+      if (error instanceof Error && error.message === LIST_PAUSED_MESSAGE) setFrozenSeen(true);
       setMessage(error instanceof Error ? error.message : "We couldn't prepare your claim.");
     } finally {
       lock.current = false;
@@ -196,12 +202,12 @@ export function Claims({ admin = false }: { admin?: boolean }) {
     if (!data || !address) return;
     try {
       const entry = parseProofFile(proofText);
-      const list = data.lists.find(
-        (item) =>
-          listPhase(item, undefined, paused) === 'open' &&
-          verifyClaimProof(address, entry.amount, entry.proof, item.root)
+      const list = listForProof(
+        data.lists,
+        (item) => verifyClaimProof(address, entry.amount, entry.proof, item.root),
+        paused
       );
-      if (!list) throw new Error('This proof matches none of the open lists for your account.');
+      if (typeof list === 'string') throw new Error(list);
       void prepare(list, entry);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Invalid proof file.');
@@ -231,7 +237,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         again.root !== list.root ||
         again.price !== list.price ||
         again.claimed !== list.claimed ||
-        listPhase(again, undefined, freeListsPaused(latest, config.treasuryContractId)) !== 'open'
+        listPhase(again, undefined, freeListsPaused(latest, config.treasuryContractId, frozenSeen)) !== 'open'
       )
         throw new Error('The list or your claims changed. Refresh and try again.');
       const unsigned = TransactionBuilder.fromXDR(prepared.xdr, config.passphrase);
@@ -436,6 +442,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
                 key={list.listId}
                 list={list}
                 state={data}
+                paused={paused}
                 admin={admin}
                 openedInSetup={setupListIds.has(list.listId)}
                 closeMode={closeMode(list)}
@@ -669,6 +676,7 @@ function DriveCodeNote({ driveCode }: { driveCode: DriveCodeQuery }) {
 function ClaimListCard({
   list,
   state,
+  paused,
   admin,
   openedInSetup,
   closeMode,
@@ -682,6 +690,8 @@ function ClaimListCard({
 }: {
   list: ClaimListView;
   state: ClaimState;
+  /** Free lists are paused for the drive: the ClaimMinter refused a claim with `ListsFrozen`. */
+  paused: boolean;
   admin: boolean;
   /** A free list opened in Setup: what is left on it is founder supply. */
   openedInSetup: boolean;
@@ -696,7 +706,7 @@ function ClaimListCard({
   inviteLink: string | null;
 }) {
   const { daoConfig: config } = useDaoContext();
-  const phase = listPhase(list, undefined, freeListsPaused(state, config.treasuryContractId));
+  const phase = listPhase(list, undefined, paused);
   const entry = list.claimList.status === 'verified' ? list.claimList.entry : null;
   const next = nextClaimCount(list);
   const escrowed = BigInt(list.escrowed ?? 0);

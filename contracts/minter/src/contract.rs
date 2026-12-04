@@ -84,10 +84,10 @@ use common::modules::RenewalPage;
 
 /// Shortest time members have after a failed drive's deadline to take their
 /// refunds before `recovery_upgrade` can replace this code (7 days, in
-/// seconds). The same value as the Manager's `MIN_RECOVERY_REFUND_WINDOW`
-/// (`manager/src/contract.rs`), which `recover_claims` enforces; this copy
-/// makes the ClaimMinter enforce it too, whatever the Manager's code.
-pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
+/// seconds). Defined in `common` and shared with the Manager, whose
+/// `recover_claims` enforces it too; the ClaimMinter checks it itself,
+/// whatever the Manager's code.
+pub use common::MIN_RECOVERY_REFUND_WINDOW;
 
 /// The per-DAO ClaimMinter contract.
 #[contract]
@@ -203,18 +203,26 @@ impl ClaimMinter {
     /// paying rent for it, unless it is the assurance list: only that list
     /// can hold escrow, and a failed drive's refunds need it. Lists opened
     /// before this ClaimMinter tracked expiries (below `ExpiryTrackedFrom`)
-    /// are always listed. It reads only instance storage, never the lists,
+    /// are always listed, and so are lists opened once `OpenListExpiries` had
+    /// filled with `MAX_TRACKED_OPEN_LISTS` open lists (from `UntrackedFrom`
+    /// on): their expiry is not tracked, so they are never wrongly left out.
+    /// It reads only instance storage, never the lists,
     /// so it still answers once they have archived; a page may therefore
     /// hold fewer keys than the ids it covers.
     pub fn renewal_keys(e: &Env, cursor: u32, limit: u32) -> RenewalPage {
         let (end, next_cursor) = common::modules::renewal_window(cursor, limit, next_list_id(e));
+        // Expiries are tracked for ids from `ExpiryTrackedFrom` up to
+        // `UntrackedFrom` (open-ended while absent); every other list is
+        // always swept.
         let tracked_from = expiry_tracked_from(e);
+        let untracked = untracked_from(e);
         let open = open_list_expiries(e);
         let assurance = assurance_list(e);
         let now = e.ledger().timestamp();
         let mut keys: Vec<(Val, bool)> = Vec::new(e);
         for list_id in cursor..end {
-            let tracked = tracked_from.is_some_and(|from| list_id >= from);
+            let tracked = tracked_from.is_some_and(|from| list_id >= from)
+                && untracked.is_none_or(|until| list_id < until);
             let dead = tracked
                 && assurance != Some(list_id)
                 && open.get(list_id).is_none_or(|expires_at| now >= expires_at);

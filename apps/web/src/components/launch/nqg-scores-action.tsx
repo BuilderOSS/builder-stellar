@@ -112,8 +112,9 @@ export function NqgScoresAction({
         : 'Bring in scores';
   const tooEarly = finishAt !== null && finishAt > now;
   const upToDate = Boolean(status.data?.upToDate);
-  // Before launch anyone may copy the current round again (after launch that takes a proposal).
-  const copyAgain = upToDate && mode === 'setup';
+  // Before launch anyone may copy the current round again (after launch that takes a proposal), on
+  // an adapter with that rule: an older one refuses the restage, so it isn't offered there.
+  const copyAgain = upToDate && mode === 'setup' && Boolean(status.data?.canRestage);
   const buttonLabel = copyAgain ? 'Copy scores again' : label;
 
   /** Scored accounts without a membership now, to prune from a complete copy before it counts. */

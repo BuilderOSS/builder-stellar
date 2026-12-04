@@ -105,6 +105,16 @@ pub const MAX_QUORUM_BPS: u32 = 5_000;
 /// Upper bound for the marketplace secondary-sale fee (25%).
 pub const MAX_FEE_BPS: u32 = 2_500;
 
+/// Shortest time members have after a failed drive's deadline to take their
+/// refunds before a recovery upgrade can replace the ClaimMinter's code (7
+/// days, in seconds). The Manager's `recover_claims` and the ClaimMinter's
+/// `recovery_upgrade` both enforce it (each re-exports it as
+/// `MIN_RECOVERY_REFUND_WINDOW`), so neither relies on the other's code. A
+/// lowered upgrade notice takes effect only after the old one, but before
+/// the deadline members cannot act on that warning, so the refund time has
+/// its own floor.
+pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
+
 /// Maximum length of a configurable string (names, URIs, descriptions).
 pub const MAX_STRING_LENGTH: u32 = 256;
 

@@ -12,9 +12,10 @@
 //! of a non-voting holder with `transfer`, `transfer_from` or a mint, the only
 //! paths the Token sees, so random transfers and mints between wallets and the
 //! three system holders cover them. A token reaches a non-voting module only
-//! when the module makes the call (`ModuleCustodyClosed`), or when another
-//! non-voting module transfers it there (an auction settled to, or a listing
-//! returned to, a module registered after it bid or listed): any other
+//! when the module makes the call (`ModuleCustodyClosed`), or when the
+//! Auction or Marketplace transfers it there (an auction settled to, or a
+//! listing returned to, a module registered after it bid or listed); the
+//! custom vault module gets no such exception. Any other
 //! direct send or another minter's mint to one is refused and moves nothing,
 //! and the module then pulls the token in itself, as the Marketplace does
 //! when it lists one, or the Auction and Marketplace mint to themselves. A
@@ -182,6 +183,12 @@ impl World {
         self.non_voting(holder) && *holder != self.system[0]
     }
 
+    /// The Auction or the Marketplace: the only modules whose own `transfer`
+    /// puts a token straight into another module's custody.
+    fn builtin_custody(&self, holder: &Address) -> bool {
+        self.system[1..].contains(holder)
+    }
+
     /// `code`, the error a refused call returned, as a contract error.
     fn refused(code: u32) -> soroban_sdk::Error {
         soroban_sdk::Error::from_contract_error(code)
@@ -285,9 +292,10 @@ impl World {
                     return "skip self-transfer";
                 }
                 let locked = self.token.transfers_locked();
-                if self.custody_module(&to) && self.custody_module(&from) {
-                    // One custody module hands the token to another (a
-                    // settlement or a returned listing): no vote moves.
+                if self.custody_module(&to) && self.builtin_custody(&from) {
+                    // The Auction or Marketplace hands the token to another
+                    // custody module (a settlement or a returned listing): no
+                    // vote moves. The vault, a custom module, is refused below.
                     self.token.transfer(&from, &to, &id);
                     return "custody module to custody module";
                 }

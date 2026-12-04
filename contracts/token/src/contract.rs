@@ -51,13 +51,16 @@ use crate::storage::*;
 /// the minter, the spender or the transfer agent of the call. The Auction
 /// mints each lot to itself, and the Marketplace pulls a listed token with
 /// `transfer_from` and mints pool stock to itself, so both pass; a token
-/// sent to either by anyone else is refused. One exception: a non-voting
-/// module may `transfer` a token straight into another non-voting module's
-/// custody, so an auction settles, and a listing is cancelled, expires or is
-/// returned, when the winner or the seller is itself a custody module
-/// registered after it won or listed. The token stays in DAO custody, so no
-/// vote moves. A non-voting module therefore gains tokens only through its
-/// own entry points or from another custody module, and a proposal that
+/// sent to either by anyone else is refused. One exception: the built-in
+/// Auction or Marketplace (a registered non-voting module of kind `auction`
+/// or `marketplace`) may `transfer` a token straight into another
+/// non-voting module's custody, so an auction settles, and a listing is
+/// cancelled, expires or is returned, when the winner or the seller is
+/// itself a custody module registered after it won or listed. The token
+/// stays in DAO custody, so no vote moves. A custom non-voting module gets
+/// no such exception: it cannot push a token into another module's
+/// custody. A non-voting module therefore gains tokens only through its own
+/// entry points or from the Auction or Marketplace, and a proposal that
 /// pauses it and empties it can unregister it. The Treasury is not a module and takes tokens from
 /// anyone, but it cannot send one into a module's custody (the module pulls
 /// it in).
@@ -869,11 +872,13 @@ impl DaoTokenContract {
     /// (`TransfersLocked`, see `check_locked_path`). Nobody but a non-voting
     /// module puts a token in its custody, so `to` may not be one unless it
     /// is `from` (`ModuleCustodyClosed`, see `# Module custody`). The
-    /// exception is a `from` that is itself a non-voting module (not the
-    /// Treasury): it may hand the token to another, so an auction settles and
-    /// a listing is cancelled, expires or is returned to a winner or seller
-    /// registered as a custody module after it bid or listed. The token
-    /// stays in DAO custody and no vote moves. Emits OpenZeppelin `Transfer`.
+    /// exception is a `from` that is the built-in Auction or Marketplace (a
+    /// registered non-voting module of kind `auction` or `marketplace`; not
+    /// the Treasury, and not a custom module): it may hand the token to
+    /// another non-voting module, so an auction settles and a listing is
+    /// cancelled, expires or is returned to a winner or seller registered as a
+    /// custody module after it bid or listed. The token stays in DAO custody
+    /// and no vote moves. Emits OpenZeppelin `Transfer`.
     pub fn transfer(e: &Env, from: &Address, to: &Address, token_id: u32) {
         Self::require_current_layout(e);
         common::ttl::extend_instance(e);
@@ -881,7 +886,7 @@ impl DaoTokenContract {
         if Self::settings(e).transfers_locked {
             Self::check_locked_path(e, from, to, None);
         }
-        if !Self::is_custody_module(e, from) {
+        if !Self::is_builtin_custody_module(e, from) {
             Self::require_custody_entry(e, to, &[from]);
         }
         Self::move_token(e, from, to, token_id);
@@ -1019,14 +1024,23 @@ impl DaoTokenContract {
             .any(|m| m.non_voting && m.address == *account)
     }
 
+    /// The built-in Auction or Marketplace: a registered non-voting module of
+    /// kind `auction` or `marketplace`. Only these may `transfer` a token
+    /// straight into another module's custody (`# Module custody`).
+    fn is_builtin_custody_module(e: &Env, account: &Address) -> bool {
+        Self::read_modules(e).iter().any(|m| {
+            m.non_voting && m.address == *account && modules::builtin_non_voting(e, &m.kind)
+        })
+    }
+
     /// Fails `ModuleCustodyClosed` when `to` is a non-voting module that is
     /// not among `by`: the call's minter, spender or agent, which authorized
     /// it, and for a transfer the owner `from`, since a token the module
     /// already holds is not entering its custody. Only the module itself
     /// brings a token into its custody (`# Module custody`). The Treasury,
     /// voting modules and members still take tokens from anyone. `transfer`
-    /// skips this check when `from` is itself a non-voting module (custody to
-    /// custody); `mint`, `batch_mint`, `transfer_from` and `agent_transfer`
+    /// skips this check when `from` is the built-in Auction or Marketplace
+    /// (custody to custody); `mint`, `batch_mint`, `transfer_from` and `agent_transfer`
     /// always apply it.
     fn require_custody_entry(e: &Env, to: &Address, by: &[&Address]) {
         if by.contains(&to) {

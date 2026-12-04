@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isMissingFunction } from './nqg-sync';
-import { contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
+import { canRestage, contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
 
 // The SDK keeps a spec client's error cases by doc text; the code is mapped back from the spec.
 const client = {
@@ -52,5 +52,14 @@ describe('mapEntries', () => {
     expect(mapEntries(new Map([['GB', 1n]]))).toEqual([['GB', 1n]]);
     expect(mapEntries({ GC: 2n })).toEqual([['GC', 2n]]);
     expect(mapEntries(undefined)).toEqual([]);
+  });
+});
+
+describe('canRestage', () => {
+  it('is true only for an adapter whose spec has prune and checkpoint_count', () => {
+    const fn = async () => ({ result: 0 });
+    expect(canRestage({ open_epoch: fn, prune: fn, checkpoint_count: fn })).toBe(true);
+    expect(canRestage({ open_epoch: fn, prune: fn })).toBe(false);
+    expect(canRestage({ open_epoch: fn })).toBe(false);
   });
 });

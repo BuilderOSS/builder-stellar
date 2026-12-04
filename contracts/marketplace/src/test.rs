@@ -2378,8 +2378,8 @@ mod gates {
     }
 }
 
-/// S-05: a listing runs at most `MAX_LISTING_DURATION`, and the renewal
-/// sweep stops keeping a listing alive once it has expired.
+/// S-05: a listing runs at most `MAX_LISTING_DURATION`, which bounds how
+/// long the renewal sweep keeps it alive; the sweep never reads a listing.
 mod listing_duration {
     use super::*;
     use crate::MAX_LISTING_DURATION;
@@ -2422,7 +2422,7 @@ mod listing_duration {
     }
 
     #[test]
-    fn renewal_keys_skip_expired_listings() {
+    fn renewal_keys_list_every_listing_slot_without_reading_it() {
         let fixture = fixture();
         let env = &fixture.env;
         let mp = &fixture.marketplace;
@@ -2434,17 +2434,27 @@ mod listing_duration {
                 .iter()
                 .any(|(k, _)| k.to_xdr(env) == key.to_xdr(env))
         };
-        let page = mp.renewal_keys(&0, &50);
-        assert!(listed(&page, short) && listed(&page, long));
+        // Entries the last invocation read, from disk or memory.
+        let reads = || {
+            let resources = env.cost_estimate().resources();
+            resources.disk_read_entries + resources.memory_read_entries
+        };
 
-        // Past the short listing's expiry: only the live one is renewed.
+        // Past the short listing's expiry, both slots are still listed: the
+        // 180-day cap, not the page, bounds a listing's renewal.
         env.ledger().set_timestamp(2_000);
         let page = mp.renewal_keys(&0, &50);
-        assert!(!listed(&page, short));
-        assert!(listed(&page, long));
-        // An empty slot is still listed (it may be an archived listing).
+        assert!(listed(&page, short) && listed(&page, long));
+        let before = reads();
+
+        // More slots, one empty and one listed, add no reads: the page reads
+        // instance storage only, never a listing entry.
         let empty = fixture.token.mint(&fixture.seller, &fixture.seller);
-        assert!(listed(&mp.renewal_keys(&0, &50), empty));
+        let third = try_list(&fixture, 50_000).unwrap();
+        let page = mp.renewal_keys(&0, &50);
+        assert!(listed(&page, empty) && listed(&page, third));
+        assert_eq!(reads(), before);
+
         // The expired listing can still be returned to its seller.
         mp.expire(&short);
         assert_eq!(fixture.token.owner_of(&short), fixture.seller);

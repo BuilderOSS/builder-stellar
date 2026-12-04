@@ -5,10 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   pending: null as null | { id: number; activatesAt: number | null },
   upToDate: false,
+  canRestage: true,
   auth: true
 }));
 vi.mock('swr', () => ({
-  default: () => ({ data: { pending: state.pending, upToDate: state.upToDate }, mutate: vi.fn() })
+  default: () => ({
+    data: { pending: state.pending, upToDate: state.upToDate, canRestage: state.canRestage },
+    mutate: vi.fn()
+  })
 }));
 vi.mock('@/lib/transaction-feedback', () => ({
   useTransactionFeedback: () => ({ start: vi.fn(), success: vi.fn(), fail: vi.fn() })
@@ -104,6 +108,19 @@ describe('Bring in scores', () => {
     expect(setup).toContain('Copy scores again');
     expect(setup).toContain('Minted founder tokens since the scores were copied?');
     expect(setup).not.toMatch(/<button[^>]*disabled/);
+    state.upToDate = false;
+  });
+
+  it('does not offer to copy again on an adapter from before the restage rule', () => {
+    state.pending = null;
+    state.upToDate = true;
+    state.canRestage = false;
+    const older = renderToStaticMarkup(<NqgScoresAction {...props} />);
+    expect(older).not.toContain('Copy scores again');
+    expect(older).not.toContain('Minted founder tokens since the scores were copied?');
+    expect(older).toContain('Up to date: NQG’s latest round already counts.');
+    expect(older).toMatch(/<button[^>]*disabled/);
+    state.canRestage = true;
     state.upToDate = false;
   });
 });

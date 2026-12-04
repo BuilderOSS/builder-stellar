@@ -190,14 +190,6 @@ pub fn get_listing(e: &Env, token_id: u32) -> Option<Listing> {
     listing
 }
 
-/// The listing for `token_id`, if any, without renewing it (for views
-/// that must not decide which entries stay alive).
-pub fn peek_listing(e: &Env, token_id: u32) -> Option<Listing> {
-    e.storage()
-        .persistent()
-        .get(&common::ns(e, DataKey::Listing(token_id)))
-}
-
 /// Writes a listing and gives it the listing TTL.
 pub fn set_listing(e: &Env, token_id: u32, listing: &Listing) {
     let key = common::ns(e, DataKey::Listing(token_id));

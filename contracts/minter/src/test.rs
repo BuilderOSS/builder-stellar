@@ -1187,6 +1187,81 @@ fn renewal_keys_skip_dead_lists_but_keep_the_drive() {
     assert_eq!(ids(d.cm.renewal_keys(&0, &200)), std::vec![0, 1, 2, 3]);
 }
 
+/// The tracked expiries are capped at `MAX_TRACKED_OPEN_LISTS` open lists. A
+/// list opened while that many are open is not tracked, and it and every
+/// later list are always swept, so no open list is left out; tracked lists
+/// that are closed or have expired are still left out, and the assurance list
+/// is always kept.
+#[test]
+fn renewal_keys_keep_every_open_list_once_tracking_is_full() {
+    use crate::MAX_TRACKED_OPEN_LISTS;
+    let d = Dao::new();
+    let alice = Address::generate(&d.env);
+    let ids = |page: common::modules::RenewalPage| {
+        let mut out = std::vec::Vec::new();
+        for (key, _) in page.keys.iter() {
+            for id in 0..40u32 {
+                let k: Val = common::ns(&d.env, crate::ClaimsKey::List(id)).into_val(&d.env);
+                if k.to_xdr(&d.env) == key.to_xdr(&d.env) {
+                    out.push(id);
+                }
+            }
+        }
+        out
+    };
+    let root = Tree::new(&d.env, &[(&alice, 1)]).root;
+    let long = || {
+        d.cm.open_list(
+            &root,
+            &uri(&d.env),
+            &d.asset,
+            &0,
+            &(NOW + 60 * DAY),
+            &10,
+            &None,
+        )
+    };
+    let tracking = || {
+        d.env.as_contract(&d.cm.address, || {
+            (
+                crate::storage::open_list_expiries(&d.env).len(),
+                crate::storage::untracked_from(&d.env),
+            )
+        })
+    };
+    let (drive, _) = d.open(&[(&alice, 1)], 10, terms(2)); // 0
+    let (closed, _) = d.open(&[(&alice, 1)], 0, None); // 1
+    d.cm.close_list(&closed);
+    let (short, _) = d.open(&[(&alice, 1)], 0, None); // 2, expires in 30 days
+                                                      // The drive, the short list and 30 long ones fill the map.
+    for _ in 0..30 {
+        long();
+    }
+    assert_eq!(MAX_TRACKED_OPEN_LISTS, 32);
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS, None));
+    // The 33rd and 34th open lists are not tracked.
+    let over = long(); // 33
+    let after = long(); // 34
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS, Some(over)));
+    let open: std::vec::Vec<u32> = (0..=after).filter(|id| *id != closed).collect();
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), open);
+
+    // Past the short list's expiry: it is left out, the failed drive is kept
+    // for its refunds, and the untracked lists stay.
+    d.env.ledger().set_timestamp(NOW + 30 * DAY);
+    let kept: std::vec::Vec<u32> = open.iter().copied().filter(|id| *id != short).collect();
+    assert!(kept.contains(&drive) && kept.contains(&over) && kept.contains(&after));
+    assert_eq!(ids(d.cm.renewal_keys(&0, &200)), kept);
+
+    // A list opened after the map filled is always swept, even once there is
+    // room again (the drive and the short list have expired), and even
+    // after it is closed.
+    let later = long(); // 35
+    assert_eq!(tracking(), (MAX_TRACKED_OPEN_LISTS - 2, Some(over)));
+    d.cm.close_list(&later);
+    assert!(ids(d.cm.renewal_keys(&0, &200)).contains(&later));
+}
+
 // ============================================================================
 // Upgrades
 // ============================================================================

@@ -71,7 +71,7 @@ Closing needs a claims module release that has `close_list`. Earlier releases do
 
   Payments for claims on a list opened after launch go to the Treasury, and a list with a price must use a Stellar Asset Contract. A launch drive is the only list whose payments are held until launch.
 
-  Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches.
+  Once a launch drive opens, every list without drive terms refuses claims (`ListsFrozen`) until the tribe launches. A drive opened on ClaimMinter 0.6.0 code, which the drive keeps until launch, has no such pause.
 
   The tribe's storage renewal stops renewing a list once it has closed or passed its closing date. The launch drive's list is always renewed, because refunds after a failed drive need it.
 

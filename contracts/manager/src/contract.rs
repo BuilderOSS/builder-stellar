@@ -60,11 +60,9 @@ pub const MAX_ASSURANCE_WINDOW: u64 = 90 * 86_400;
 /// `common::ttl::DAY_IN_LEDGERS`.
 pub const SECONDS_PER_LEDGER: u64 = 86_400 / common::ttl::DAY_IN_LEDGERS as u64;
 /// Shortest time members have after a failed drive's deadline to take their
-/// refunds before a recovery upgrade can apply (7 days, seconds). A lowered
-/// upgrade notice takes effect only after the old one, but before the
-/// deadline members cannot act on that warning, so the refund time has its
-/// own floor.
-pub const MIN_RECOVERY_REFUND_WINDOW: u64 = 7 * 86_400;
+/// refunds before a recovery upgrade can apply (7 days, seconds); defined in
+/// `common` and shared with the ClaimMinter.
+pub use common::MIN_RECOVERY_REFUND_WINDOW;
 /// The same floor in ledgers, for the notice a recovery target waits after
 /// its approval and announcement: a lowered notice cannot let a newly
 /// announced target (for example a second recovery right after a first)
@@ -1406,6 +1404,9 @@ impl ManagerContract {
     ///   `VoteSourceNeedsLockedToken` - the vote source could not launch
     /// * `PaymentAssetMismatch` - a module's payment asset changed in Setup
     /// * `DeadlineTooFar` - more than `MAX_ASSURANCE_WINDOW` away
+    /// * `NqgDriveTooShort` - the DAO votes through an NQG adapter with no
+    ///   voting power yet, and the deadline is no later than now plus the
+    ///   adapter's `activation_delay` (see `require_nqg_drive_time`)
     /// * `SlugTaken` - another DAO holds the slug
     /// * ClaimMinter errors for the list terms (block 7800)
     pub fn open_assurance(
@@ -1461,6 +1462,7 @@ impl ManagerContract {
         {
             return Err(ManagerError::DeadlineTooFar);
         }
+        Self::require_nqg_drive_time(&env, &pending.addresses, list.deadline)?;
         Self::require_slug_unclaimed(&env, &pending.slug)?;
 
         // 1. The list and its allowance (the ClaimMinter checks the terms,
@@ -2125,6 +2127,45 @@ impl ManagerContract {
             let current = DaoModuleClient::new(env, &entry.address).payment_asset();
             if recorded != Some(current) {
                 return Err(ManagerError::PaymentAssetMismatch);
+            }
+        }
+        Ok(())
+    }
+
+    /// A drive for a DAO that votes through an NQG adapter with no voting
+    /// power yet (`get_total_supply` is 0) must end later than now plus the
+    /// adapter's `activation_delay` (`NqgDriveTooShort`). Launch needs voting
+    /// power (`LaunchSupplyZero`) and a drive launches only before its
+    /// deadline, while scores take effect at least `activation_delay` after
+    /// they are staged; a shorter drive could be Met but never launch, and
+    /// its freeze would leave members only refunds.
+    ///
+    /// The adapter is recognised by its `config()` view, so this covers the
+    /// adapter `create_dao` deploys (`is_nqg_adapter`) and an approved one
+    /// alike. A source with voting power already, or one without that view,
+    /// is not checked. `check_launchable` has already accepted the source.
+    fn require_nqg_drive_time(
+        env: &Env,
+        addresses: &DaoAddresses,
+        deadline: u64,
+    ) -> Result<(), ManagerError> {
+        let vote_source = Self::dao_vote_source(env, addresses);
+        if vote_source == addresses.token {
+            return Ok(());
+        }
+        if !matches!(
+            VoteSourceClient::new(env, &vote_source).try_get_total_supply(),
+            Ok(Ok(0))
+        ) {
+            return Ok(());
+        }
+        if let Ok(Ok(config)) = NqgAdapterClient::new(env, &vote_source).try_config() {
+            let earliest = env
+                .ledger()
+                .timestamp()
+                .saturating_add(config.activation_delay);
+            if deadline <= earliest {
+                return Err(ManagerError::NqgDriveTooShort);
             }
         }
         Ok(())

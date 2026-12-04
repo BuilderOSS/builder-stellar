@@ -39,13 +39,19 @@ export function nextClaimCount(list: ClaimListView) {
 
 export type ListPhase = 'open' | 'paused' | 'expired' | 'failed' | 'full';
 
+/** What a claim on a list the drive pauses says: the ClaimMinter refused it with `ListsFrozen` (7834). */
+export const LIST_PAUSED_MESSAGE = 'This list is paused during the launch drive. Claim once the tribe launches.';
+
 /**
- * Whether lists without assurance terms are paused: during a launch drive (in setup, with the
- * Treasury already the admin) only the drive takes claims, and the ClaimMinter refuses the rest
- * (`ListsFrozen`) until the tribe launches.
+ * Whether lists without assurance terms are paused. During a launch drive (in setup, with the
+ * Treasury already the admin), a ClaimMinter with the drive freeze takes claims only on the drive
+ * and refuses the rest (`ListsFrozen`, 7834) until the tribe launches. A drive opened on 0.6.0
+ * ClaimMinter code, which the drive keeps until launch, has no freeze, and the claim state cannot
+ * tell the two apart. So lists count as paused only once a claim has been refused with
+ * `ListsFrozen` (`refused`); until then they show as open.
  */
-export function freeListsPaused(state: Pick<ClaimState, 'live' | 'admin'>, treasury: string) {
-  return !state.live && state.admin === treasury;
+export function freeListsPaused(state: Pick<ClaimState, 'live' | 'admin'>, treasury: string, refused: boolean) {
+  return refused && !state.live && state.admin === treasury;
 }
 
 /** Where a list stands; `paused` only when `listsPaused` (see `freeListsPaused`) and it is not the drive. */
@@ -55,6 +61,26 @@ export function listPhase(list: ClaimListView, now = Math.floor(Date.now() / 100
   if (list.minted >= list.total) return 'full';
   if (listsPaused && !list.assurance) return 'paused';
   return 'open';
+}
+
+/** No open list takes this proof. */
+export const PROOF_MATCHES_NO_LIST = 'This proof matches none of the open lists for your account.';
+
+/**
+ * The list an uploaded proof claims on (the file names none): the open list it `proves` against.
+ * When none is open but a list the launch drive pauses matches, the reason is the pause; otherwise
+ * no list matches. Returns the list, or the message to show.
+ */
+export function listForProof<L extends ClaimListView>(
+  lists: L[],
+  proves: (list: L) => boolean,
+  listsPaused: boolean,
+  now = Math.floor(Date.now() / 1000)
+): L | string {
+  const open = lists.find((list) => listPhase(list, now, listsPaused) === 'open' && proves(list));
+  if (open) return open;
+  if (lists.some((list) => listPhase(list, now, listsPaused) === 'paused' && proves(list))) return LIST_PAUSED_MESSAGE;
+  return PROOF_MATCHES_NO_LIST;
 }
 
 /** The latest time a JavaScript Date can hold, in milliseconds (about the year 275760). */

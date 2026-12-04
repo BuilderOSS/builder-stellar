@@ -6,7 +6,9 @@
 //! call is type-checked against these declarations. Keep each signature in
 //! sync with the callee's contract implementation.
 
-use soroban_sdk::{contractclient, Address, BytesN, Env, Map, String, Symbol, Val, Vec, I256};
+use soroban_sdk::{
+    contractclient, contracttype, Address, BytesN, Env, Map, String, Symbol, Val, Vec, I256,
+};
 
 /// NFT token surface used by the Manager, Minter, Auction, Marketplace and
 /// Metadata.
@@ -113,11 +115,34 @@ pub trait NqgSourceApi {
     fn get_voting_powers(e: &Env) -> Map<Address, I256>;
 }
 
+/// An NQG adapter's `config()` (`nqg_votes::Config`, field for field: a
+/// `#[contracttype]` struct decodes by its field names, so this mirror reads
+/// the adapter's own value). Keep it in sync with `contracts/nqg-votes`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NqgAdapterConfig {
+    /// The NQG governance contract scores are copied from.
+    pub source: Address,
+    /// The DAO's Token: only its holders have voting power.
+    pub membership_token: Address,
+    /// The DAO's Treasury.
+    pub admin: Address,
+    /// Decimal places of one vote.
+    pub decimals: u32,
+    /// Seconds between the end of staging and the earliest activation.
+    pub activation_delay: u64,
+    /// Display name.
+    pub name: String,
+}
+
 /// An NQG adapter (`contracts/nqg-votes`): the Manager checks its admin is
-/// the DAO's Treasury before accepting it by its code at launch.
+/// the DAO's Treasury before accepting it by its code at launch, and reads
+/// its `activation_delay` before opening a drive (`open_assurance`).
 #[contractclient(name = "NqgAdapterClient")]
 pub trait NqgAdapterApi {
     fn admin(e: &Env) -> Address;
+    /// The adapter's configuration, including `activation_delay`.
+    fn config(e: &Env) -> NqgAdapterConfig;
 }
 
 /// A vote source that gives power only to holders of one membership token

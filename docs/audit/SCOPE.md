@@ -8,12 +8,12 @@ This is the list of contract files and folders in the audit scope, with their si
 
 | | |
 | --- | --- |
-| Commit | `f8d3de7b9f0f17df4fe2213afa79eb4db1f032f2` (2026-12-04), the latest commit that changed a file in scope |
-| `contracts/` tree | `02ed3f449818c4feff93132e611283f261fcc2c4` |
+| Commit | `9986767ccf35f36ce899ec58cce384fb222bf5bf` (2026-12-04), the latest commit that changed a file in scope |
+| `contracts/` tree | `49fc1ce3d6ad5b644b441866d4b4eb089b0e0403` |
 | Crates in scope | 10 |
-| Code lines in scope | 10,918 |
-| Unit tests in those crates | 658 |
-| Code lines including test-only blocks inside source files | 11,300 |
+| Code lines in scope | 10,917 |
+| Unit tests in those crates | 667 |
+| Code lines including test-only blocks inside source files | 11,299 |
 
 To confirm a checkout matches this list, run `git rev-parse HEAD:contracts`: it prints the tree above. To regenerate for another commit or tag, run `node scripts/audit-scope.mjs --ref <tag>`; `--check` reports whether this file is current.
 
@@ -23,17 +23,17 @@ To confirm a checkout matches this list, run `git rev-parse HEAD:contracts`: it 
 
 | Crate | Folder | What it is | Rust files | Code lines | Unit tests | Test code lines |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| auction | [`contracts/auction/`](../../contracts/auction) | Auction module: sells one new token per auction; refunds outbid bidders | 6 | 1,198 | 79 | 1,786 |
-| common | [`contracts/common/`](../../contracts/common) | Shared library: admin, lifecycle, upgrades, TTL, module kinds, batch budget, and cross-contract clients | 10 | 777 | 26 | 855 |
+| auction | [`contracts/auction/`](../../contracts/auction) | Auction module: sells one new token per auction; refunds outbid bidders | 6 | 1,198 | 80 | 1,810 |
+| common | [`contracts/common/`](../../contracts/common) | Shared library: admin, lifecycle, upgrades, TTL, module kinds, batch budget, and cross-contract clients | 10 | 777 | 30 | 948 |
 | governor | [`contracts/governor/`](../../contracts/governor) | Governor: proposals, voting, quorum, and the queue, on the OpenZeppelin governor | 5 | 1,176 | 96 | 3,087 |
-| manager | [`contracts/manager/`](../../contracts/manager) | Manager: factory, implementation registry, upgrade approvals, slugs, launch, and assurance drives | 5 | 2,388 | 128 | 4,482 |
+| manager | [`contracts/manager/`](../../contracts/manager) | Manager: factory, implementation registry, upgrade approvals, slugs, launch, and assurance drives | 5 | 2,387 | 129 | 4,524 |
 | marketplace | [`contracts/marketplace/`](../../contracts/marketplace) | Marketplace module: escrowed listings and quick-buy pools | 5 | 1,331 | 67 | 2,365 |
 | metadata | [`contracts/metadata/`](../../contracts/metadata) | Metadata: artwork, attributes, token URIs, and the DAO profile hash | 6 | 1,211 | 66 | 2,351 |
 | minter | [`contracts/minter/`](../../contracts/minter) | ClaimMinter module: Merkle claim lists, assurance escrow, refunds, and release | 5 | 726 | 40 | 1,606 |
-| nqg-votes | [`contracts/nqg-votes/`](../../contracts/nqg-votes) | NQG vote adapter: copies Neural Quorum Governance scores into ledger-keyed epochs for the Governor | 4 | 669 | 33 | 934 |
+| nqg-votes | [`contracts/nqg-votes/`](../../contracts/nqg-votes) | NQG vote adapter: copies Neural Quorum Governance scores into ledger-keyed epochs for the Governor | 4 | 669 | 36 | 1,013 |
 | token | [`contracts/token/`](../../contracts/token) | Token: the membership NFT with votes, mint allowances, the module registry, and membership switches | 5 | 1,026 | 95 | 2,679 |
 | treasury | [`contracts/treasury/`](../../contracts/treasury) | Treasury: holds DAO assets and executes queued proposals | 5 | 416 | 28 | 982 |
-| **Total** | | | **56** | **10,918** | **658** | **21,127** |
+| **Total** | | | **56** | **10,917** | **667** | **21,365** |
 
 9 crates build to their own WASM contract. `common` is a library: every contract compiles it in, so its code is reviewed once and ships in each of them.
 
@@ -188,13 +188,13 @@ Each crate's `Cargo.toml` is in scope with its sources, because it sets the depe
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/manager/src/contract.rs`](../../contracts/manager/src/contract.rs) | 2,663 | 1,631 |  |
+| [`contracts/manager/src/contract.rs`](../../contracts/manager/src/contract.rs) | 2,662 | 1,630 |  |
 | [`contracts/manager/src/error.rs`](../../contracts/manager/src/error.rs) | 157 | 57 |  |
 | [`contracts/manager/src/events.rs`](../../contracts/manager/src/events.rs) | 541 | 416 |  |
 | [`contracts/manager/src/lib.rs`](../../contracts/manager/src/lib.rs) | 81 | 13 | Also 2 lines of test-only code |
 | [`contracts/manager/src/storage.rs`](../../contracts/manager/src/storage.rs) | 548 | 271 | Also 71 lines of test-only code |
 | [`contracts/manager/Cargo.toml`](../../contracts/manager/Cargo.toml) | | | Manifest |
-| **Total** | **3,990** | **2,388** | |
+| **Total** | **3,989** | **2,387** | |
 
 ### marketplace (`contracts/marketplace/`)
 
@@ -212,26 +212,26 @@ Each crate's `Cargo.toml` is in scope with its sources, because it sets the depe
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/metadata/src/contract.rs`](../../contracts/metadata/src/contract.rs) | 1,031 | 560 |  |
+| [`contracts/metadata/src/contract.rs`](../../contracts/metadata/src/contract.rs) | 1,033 | 560 |  |
 | [`contracts/metadata/src/error.rs`](../../contracts/metadata/src/error.rs) | 65 | 26 |  |
 | [`contracts/metadata/src/events.rs`](../../contracts/metadata/src/events.rs) | 180 | 127 |  |
 | [`contracts/metadata/src/json.rs`](../../contracts/metadata/src/json.rs) | 110 | 80 |  |
 | [`contracts/metadata/src/lib.rs`](../../contracts/metadata/src/lib.rs) | 63 | 12 | Also 2 lines of test-only code |
 | [`contracts/metadata/src/storage.rs`](../../contracts/metadata/src/storage.rs) | 649 | 406 | Also 49 lines of test-only code |
 | [`contracts/metadata/Cargo.toml`](../../contracts/metadata/Cargo.toml) | | | Manifest |
-| **Total** | **2,098** | **1,211** | |
+| **Total** | **2,100** | **1,211** | |
 
 ### minter (`contracts/minter/`)
 
 | File | Lines | Code | Notes |
 | --- | ---: | ---: | --- |
-| [`contracts/minter/src/contract.rs`](../../contracts/minter/src/contract.rs) | 821 | 452 |  |
+| [`contracts/minter/src/contract.rs`](../../contracts/minter/src/contract.rs) | 823 | 452 |  |
 | [`contracts/minter/src/errors.rs`](../../contracts/minter/src/errors.rs) | 90 | 34 |  |
 | [`contracts/minter/src/events.rs`](../../contracts/minter/src/events.rs) | 87 | 59 |  |
 | [`contracts/minter/src/lib.rs`](../../contracts/minter/src/lib.rs) | 43 | 9 | Also 2 lines of test-only code |
 | [`contracts/minter/src/storage.rs`](../../contracts/minter/src/storage.rs) | 350 | 172 | Also 42 lines of test-only code |
 | [`contracts/minter/Cargo.toml`](../../contracts/minter/Cargo.toml) | | | Manifest |
-| **Total** | **1,391** | **726** | |
+| **Total** | **1,393** | **726** | |
 
 ### nqg-votes (`contracts/nqg-votes/`)
 
@@ -274,16 +274,16 @@ Unit tests and test helpers live next to the code they test. They are evidence f
 
 | File | Lines | Test code | `#[test]` functions |
 | --- | ---: | ---: | ---: |
-| [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) | 2,053 | 1,745 | 79 |
-| [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) | 639 | 548 | 26 |
+| [`contracts/auction/src/test.rs`](../../contracts/auction/src/test.rs) | 2,080 | 1,769 | 80 |
+| [`contracts/common/src/test.rs`](../../contracts/common/src/test.rs) | 754 | 641 | 30 |
 | [`contracts/common/src/testutils.rs`](../../contracts/common/src/testutils.rs) | 371 | 303 | 0 |
 | [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) | 3,636 | 3,044 | 96 |
-| [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) | 5,182 | 4,409 | 128 |
+| [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) | 5,232 | 4,451 | 129 |
 | [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) | 2,568 | 2,316 | 67 |
 | [`contracts/metadata/src/storage/page_properties.rs`](../../contracts/metadata/src/storage/page_properties.rs) | 239 | 190 | 5 |
 | [`contracts/metadata/src/test.rs`](../../contracts/metadata/src/test.rs) | 2,407 | 2,110 | 61 |
 | [`contracts/minter/src/test.rs`](../../contracts/minter/src/test.rs) | 1,813 | 1,562 | 40 |
-| [`contracts/nqg-votes/src/test.rs`](../../contracts/nqg-votes/src/test.rs) | 977 | 840 | 33 |
+| [`contracts/nqg-votes/src/test.rs`](../../contracts/nqg-votes/src/test.rs) | 1,076 | 919 | 36 |
 | [`contracts/nqg-votes/src/testutils.rs`](../../contracts/nqg-votes/src/testutils.rs) | 124 | 90 | 0 |
 | [`contracts/token/src/test.rs`](../../contracts/token/src/test.rs) | 3,105 | 2,636 | 95 |
 | [`contracts/treasury/src/test.rs`](../../contracts/treasury/src/test.rs) | 1,072 | 952 | 28 |

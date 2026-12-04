@@ -48,6 +48,23 @@ export function nqgWaitPhrase(seconds: number, format: (seconds: number) => stri
   return seconds > 0 ? `${format(seconds)} after it is copied` : 'as soon as it is copied';
 }
 
+/**
+ * Why a launch drive ending at `deadline` can't open for a tribe that votes with NQG scores and has
+ * none active yet, or null when it can. The Manager refuses a deadline no later than now plus the
+ * adapter's activation delay (`NqgDriveTooShort`, 7154): the first scores count only after that
+ * wait, and the tribe needs voting power to launch before the drive ends. `wait` is that delay, or
+ * null when the tribe does not vote with NQG or already has active scores.
+ */
+export function nqgDriveTooShort(
+  deadline: number,
+  now: number,
+  wait: number | null,
+  format: (seconds: number) => string
+): string | null {
+  if (wait === null || deadline > now + wait) return null;
+  return `Your tribe's NQG scores count only ${format(wait)} after they are copied, and it needs them to launch. Make the drive longer than that, or activate the first scores before you open the drive.`;
+}
+
 type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };
 type Called = { result: unknown };
 type AnyClient = Record<string, (args?: Record<string, unknown>) => Promise<Called>>;
