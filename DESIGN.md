@@ -1,25 +1,41 @@
 ---
 # gstack: design-md-format=spec
 name: Tribe Builder
-description: A cosy, lamplit clubhouse for tribes that own things together. Warm neutrals, one confident blue, brass for what's yours.
+description: "A calm, warm interface for tribes that own things together: warm neutrals, one blue for actions, and brass for what is yours."
 colors:
-  # Dark is the hero theme. Light values are in the Colors table below.
+  # Dark is the hero theme. Light values are in the Colors table below. Keys are the token names in
+  # packages/design-tokens/src/colors.ts written as Panda's CSS variables write them (`ink.muted` is
+  # `ink-muted`, `imageEdge` is `image-edge`), because this format uses dots for token paths.
   canvas: "#141311"
   surface: "#1C1A18"
   raised: "#252220"
   hover: "#2D2A27"
   rule: "#393530"
-  text: "#F3EDE5"
-  text-muted: "#B3ABA1"
-  text-faint: "#847C72"
+  rule-strong: "#48433D"
+  ink: "#F3EDE5"
+  ink-muted: "#B3ABA1"
+  ink-faint: "#847C72"
   signal: "#0085FF"
+  signal-wash: "rgba(0, 133, 255, 0.14)"
+  signal-edge: "rgba(0, 133, 255, 0.42)"
   primary: "#0070E0"
   primary-hover: "#0062C4"
-  on-primary: "#FFFFFF"
+  primary-fg: "#FFFFFF"
   brass: "#D9A35A"
+  brass-wash: "rgba(217, 163, 90, 0.14)"
+  brass-edge: "rgba(217, 163, 90, 0.36)"
   success: "#4FBA8B"
+  success-wash: "rgba(79, 186, 139, 0.12)"
+  success-edge: "rgba(79, 186, 139, 0.36)"
   warning: "#E2A94F"
-  error: "#EF7B87"
+  warning-wash: "rgba(226, 169, 79, 0.12)"
+  warning-edge: "rgba(226, 169, 79, 0.36)"
+  danger: "#EF7B87"
+  danger-wash: "rgba(239, 123, 135, 0.12)"
+  danger-edge: "rgba(239, 123, 135, 0.36)"
+  scrim: "rgba(5, 4, 3, 0.66)"
+  skeleton: "rgba(243, 237, 229, 0.07)"
+  image-edge: "rgba(255, 255, 255, 0.10)"
 typography:
   display:
     fontFamily: Bricolage Grotesque
@@ -43,23 +59,25 @@ typography:
     fontFamily: JetBrains Mono
     fontFeature: tnum
 rounded:
-  sm: 6px
+  # control, card, and sheet are the preset's radii; sm and full are Panda's own.
+  sm: 4px
   control: 10px
   card: 16px
   sheet: 24px
   full: 9999px
 spacing:
-  xs: 4px
-  sm: 8px
-  md: 12px
-  lg: 16px
-  xl: 24px
-  2xl: 32px
-  3xl: 48px
+  # Panda's numeric spacing scale (spacing 1 is 4px); the preset adds no spacing tokens.
+  1: 4px
+  2: 8px
+  3: 12px
+  4: 16px
+  6: 24px
+  8: 32px
+  12: 48px
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    textColor: "{colors.primary-fg}"
     rounded: "{rounded.control}"
   button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
@@ -78,7 +96,7 @@ components:
 
 ## Overview
 
-**Creative North Star:** Warm Ink · Dusk. A lamplit clubhouse: warm charcoal and paper, one confident blue for "act here", brass for "this is yours". Each tribe's art and people carry the personality; chrome stays quiet.
+**Creative North Star:** Warm Ink · Dusk. A calm, warm interface: warm charcoal and paper, one blue for "act here", and brass for "this is yours". Each tribe's art and people carry the personality; the interface around them stays quiet.
 
 **Product context:** Tribe Builder (tribes.build) lets people discover, build, and run tribes: NFT-membership DAOs on Stellar with auctions, proposals, a treasury, a marketplace, and claims. Members come first, founders and admins second. Many users are new to wallets and DAOs; crypto natives who know Nouns are the second audience.
 
@@ -86,7 +104,7 @@ components:
 
 **Memorable thing:** "Build a tribe." Your people, your rules, your treasury. Every screen shows whose it is and what you can do in it.
 
-**Lineage:** Tribe Builder is built on Nouns Builder. Give it a subtle nod (the Nouns lens is the table in the mark, the 404, the footer credit "Built by Builder DAO", linking to Builder DAO on nouns.build), never a theme.
+**Lineage:** Tribe Builder is built on Nouns Builder. Acknowledge it quietly (the Nouns lens is the table in the mark, the 404, the footer credit "Built by Builder DAO", linking to Builder DAO on nouns.build), never a theme.
 
 **Reference:** the app itself renders the system in both themes. Tokens and the primitive recipes live in the shared Panda preset `packages/design-tokens` (used by `apps/web` and the docs site), and the primitives in `apps/web/src/components/ui`. The early static preview is in git at `431e9b6:docs/design/builder-dusk-preview.html`; its dark values predate the 2026-10-12 change.
 
@@ -131,7 +149,7 @@ The mark uses `signal`, not `primary`: it says "here", it isn't a filled button.
 
 **Don'ts:** don't recolour the people, rotate the lens, add the noggle arm or bridge, put a gradient on the glyph, use brass for anything that isn't the viewer's own, or ship the mark without the lens table and the seat. No tribal imagery: patterns, feathers, masks, or totems.
 
-**Where it lives:** `components/shell/brand-mark.tsx` (`BrandMark` with `joined`, `BrandWordmark`, `BrandLockup`, `BuilderDaoCredit`), `app/icon.svg`, `lib/brand-tile.tsx` (the Dusk tile behind `app/apple-icon.tsx` and the `app/manifest.ts` icons), and the press kit in `docs/brand/`.
+**Where it lives:** `components/shell/brand-mark.tsx` (`BrandMark` with `joined`, `BrandWordmark`, `BrandLockup`, `BuilderDaoCredit`), `app/icon.svg`, `lib/brand-tile.tsx` (the Dusk tile behind `app/apple-icon.tsx` and the manifest icons served by `app/pwa-icons/[icon]/route.ts`), and the press kit in `docs/brand/`.
 
 ## Colors
 
@@ -146,22 +164,27 @@ The mark uses `signal`, not `primary`: it says "here", it isn't a filled button.
 | raised | #252220 | #FFFFFF | inputs, choice tiles, popovers |
 | hover | #2D2A27 | #F1ECE4 | hover and pressed fills, neutral chips |
 | rule | #393530 | #DDD6CB | dividers, input edges |
-| text | #F3EDE5 | #221E19 | primary text |
-| text-muted | #B3ABA1 | #5E564C | secondary text (AA on surface) |
-| text-faint | #847C72 | #8E8578 | decoration only, never text under 18px |
+| rule.strong | #48433D | #C9C0B2 | hover edges, switch tracks, and step outlines |
+| ink | #F3EDE5 | #221E19 | primary text |
+| ink.muted | #B3ABA1 | #5E564C | secondary text (AA on surface) |
+| ink.faint | #847C72 | #8E8578 | decoration only, never text under 18px |
 | signal | #0085FF | #0068D6 | active nav, focus ring, links, selection, live state |
 | primary | #0070E0 | #0068D6 | filled button background (white text passes AA) |
-| primary-hover | #0062C4 | #0059B8 | filled button hover |
+| primary.hover | #0062C4 | #0059B8 | filled button hover |
+| primary.fg | #FFFFFF | #FFFFFF | text on a filled button |
 | brass | #D9A35A | #9A6A22 | "yours": your tokens, your vote, your winning bid, membership |
 | success / For | #4FBA8B | #2E7A57 | positive state, For votes |
 | warning | #E2A94F | #8F5A12 | caution |
-| error / Against | #EF7B87 | #B23A48 | errors, Against votes, destructive |
+| danger / Against | #EF7B87 | #B23A48 | errors, Against votes, destructive |
+| scrim | rgba(5, 4, 3, 0.66) | rgba(34, 30, 25, 0.42) | the backdrop behind sheets and dialogs |
+| skeleton | ink at 7% | ink at 7% | loading placeholders |
+| imageEdge | white at 10% | black at 10% | the 1px outline on images |
 
-Abstain uses `text-faint` and is always labelled. Washes and edges derive from tokens with `color-mix(in srgb, <token> 10-12%, transparent)`. Components never contain raw hex values.
+Abstain uses `ink.faint` and is always labelled. Signal, brass, success, warning, and danger each have a `.wash` (10-14% alpha) and an `.edge` (34-42% alpha), set as fixed values in `packages/design-tokens/src/colors.ts`. Components never contain raw hex values.
 
 **White-label sites** may replace these colours, per appearance, in `sites/<id>/theme.json`, keyed by the token names above (`ink.muted`, `primary.hover` …). That file is the only other place hex values live. Every site theme must keep text at WCAG AA (4.5:1) in both appearances: text and secondary text on canvas, surface and raised; text on hover; signal on canvas and surface; and button labels on primary and primary hover; a filled button (primary) must also reach 3:1 against the canvas (a house rule, after WCAG's non-text contrast). Surfaces and text must be solid colours; only washes, edges and overlays may be translucent. A test enforces it. See `docs/WHITE_LABEL_SITES.md`.
 
-Why two blues: `#0085FF` reads beautifully on dark surfaces (5.5:1) but white text on it only reaches 3.6:1. Filled buttons use the deeper `primary` so labels pass AA; everything else that signals "here" uses `signal`.
+Why two blues: `#0085FF` reads clearly on dark surfaces (5.5:1) but white text on it only reaches 3.6:1. Filled buttons use the deeper `primary` so labels pass AA; everything else that signals "here" uses `signal`.
 
 ## Typography
 
@@ -202,16 +225,18 @@ control 10, card 16, sheet 24, chips and avatars full. Nested radii are concentr
 
 ## Components
 
-All primitives live in `apps/web/src/components/ui` and are styled with Panda recipes over Ark UI. Every component handles default, hover, focus-visible, active, disabled, loading, empty, and error. The dev-only `/design` route renders each one in both themes.
+All primitives live in `apps/web/src/components/ui` and are styled with Panda recipes over Ark UI. Every component handles default, hover, focus-visible, active, disabled, loading, empty, and error. The unlisted `/design` route (not indexed) renders each one in both themes.
 
-- **Actions:** Button (primary, secondary, ghost, danger), IconButton, ConfirmAction, ActionBar.
+- **Actions:** Button (primary, secondary, ghost, danger), ButtonLink, IconButton, IconLinkButton, CopyIconButton, ConfirmAction, ActionBar.
 - **Surfaces:** Card, ListRow, Section, PageHeader, Sheet, Dialog, Popover, Tooltip, Menu, Disclosure.
 - **Over modals** (`ui/over-modals.tsx`): one element may stay usable while a Sheet or Dialog is open: the testers' Flag it tools. Sheet and Dialog keep pointer events on it, let focus and screen readers reach it (an `aria-controls` link to its non-modal region), and stay open on an Escape it handles itself. It sits on the `flag` layer (70): above sheets (`overlay`, 60), below toasts (`toast`, 80). Nothing else uses that layer.
-- **Inputs:** Field, Input, Textarea, Select, AddressInput (an address or a .xlm or federation name; the form keeps the address), AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput, FilterRail.
-- **Feedback:** Callout, Toast, Skeleton, EmptyState, ErrorState, Spinner, ProgressSteps.
-- **Identity and data:** CommunityCard, Avatar, Crest, Address, Amount, Countdown, Chip, StatusBadge, VoteTally, MembershipCard, Pagination, DataList.
+- **Inputs:** Field, Input, Textarea, MarkdownField, Select, OptionSelect, AddressInput (an address or a .xlm or federation name; the form keeps the address), AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput.
+- **Feedback:** Callout, Skeleton, EmptyState, ErrorState, Spinner, ProgressSteps, ProgressBar, HelpTip. Toasts come from `lib/toaster` (shown by `components/app-toaster.tsx`), not a ui primitive.
+- **Text:** Heading, Text, Prose, Markdown, CodeBlock, GuideLink.
+- **Identity and data:** Avatar, AvatarStack, Crest, CrestStripe, FallbackImage, Address, ShortId, Amount, Countdown, Badge (also exported as Chip), VoteTally, Pagination, ExpandableList.
+- **Built from the primitives** (outside `ui`): CommunityCard (`components/community/community-card.tsx`) and MembershipCard (`components/dao-home/membership-card.tsx`).
 - **Help for newcomers** (`components/help`, `components/shell/wallet-intro.tsx`): `WhatsATribe` (a Sheet from the home hero and footer), `WalletIntro` (before the first Connect, once per browser, reopened from the You sheet), and `GlossaryTerm` (a Popover, so it works on touch) for Treasury, Proposal, Delegate, Quorum, Launch admin, and Safety delay. Each explains in plain words with the DAO term beneath.
-- **Share cards** (`lib/og`): one 1200x630 `next/og` card on the Dusk gradient, with an `opengraph-image.tsx` beside each shared route. Satori reads inline styles only, so these files take colours from `lib/brand-colors.ts` instead of Panda tokens.
+- **Share cards** (`lib/og`): one 1200x630 `next/og` card on the Dusk gradient, with an `opengraph-image.tsx` beside each shared route. A card shows the mark, a Bricolage title, status as a word plus a colour, and the tribe's or token's art, with the crest when the art can't load; if the data can't load, it falls back to the brand card. Satori reads inline styles only, so these files take colours from `lib/brand-colors.ts` instead of Panda tokens.
 
 ## Do's and Don'ts
 
@@ -228,14 +253,14 @@ All primitives live in `apps/web/src/components/ui` and are styled with Panda re
 ## Motion
 
 - **Approach:** intentional.
-- **Easing:** `--ease-out cubic-bezier(.23,1,.32,1)` for enter and press, `--ease-in-out cubic-bezier(.77,0,.175,1)` for on-screen movement, `--ease-drawer cubic-bezier(.32,.72,0,1)` for sheets.
+- **Easing:** `easings.out` cubic-bezier(.23,1,.32,1) for enter and press, `easings.inOut` cubic-bezier(.77,0,.175,1) for on-screen movement, `easings.drawer` cubic-bezier(.32,.72,0,1) for sheets.
 - **Press:** `scale(.96)` over 160ms on every pressable. Hover effects only under `(hover: hover) and (pointer: fine)`.
 - **Duration:** colour and opacity 150ms or less; popovers and tooltips 150-200ms from their trigger; sheets 240ms in, 180ms out; toasts 300ms.
 - Never animate keyboard-initiated actions or the first page load. Use transitions, not keyframes, for interruptible UI. Theme switches suppress transitions.
 - Reduced motion drops movement and keeps opacity and colour changes.
 - **Two authored moments, and only two:**
   - **Your vote lands.** The tally bar fills to the new split and your brass avatar drops into the voters row (420ms ease-out).
-  - **Your seat fills.** Used only when someone joins a tribe: the mark's empty seat ring fades out while a brass disc grows from 60% to full size over 420ms with `--ease-out`, and shrinks back in 200ms. Only transform and opacity animate. With reduced motion it only fades.
+  - **Your seat fills.** Used only when someone joins a tribe: the mark's empty seat ring fades out while a brass disc grows from 60% to full size over 420ms with `easings.out`, and shrinks back in 200ms. Only transform and opacity animate. With reduced motion it only fades.
 
 ## Voice
 
@@ -308,3 +333,4 @@ Authority language is correctness, not style, and stays exact:
 | 2026-10-14 | The product name is Tribe Builder, singular | Replaces the plural first name after feedback. The domain stays tribes.build, the home-screen label is "Tribe", the wordmark is "Tribe" bold with a muted "Builder", and groups are still "tribes" in copy |
 | 2026-11-19 | Voice: clear, calm and inclusive, replacing the warm host | "Pull up a chair" read as unprofessional. People entrust a tribe with shared money, and many readers are global or reading in a second language, so copy is literal, professional and community-first, with no idioms or claims. Plain term first and the DAO term beneath still holds |
 | 2026-12-03 | Testers' Flag it tab: a raised tab on the right edge with a signal-blue flag, on its own `flag` layer over sheets | A tester must be able to report a problem inside a sheet. Blue says "act here"; brass stays for what is yours. The tab is shown only to testers and the platform admin |
+| 2026-12-04 | DESIGN.md uses the code's colour token names and lists every token; the overview is restated in the house voice | One set of names for the spec, the preset, and site themes; the 2026-11-19 voice applies to design notes too. BRAND_AND_FRONTEND_DIRECTION now links here instead of restating brand facts |

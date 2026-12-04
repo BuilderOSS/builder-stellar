@@ -6,8 +6,8 @@ optional screenshots, and numbered marks pinned to the parts of the page they me
 admin reads every report in an inbox, moves each one on (Flagged, Seen, Fixed, Closed), and
 leaves a note the tester sees.
 
-Each site has its own: dev.tribes.build and tribes.build store reports in their own Neon branch,
-with their own tester list.
+Each deployment has its own: dev.tribes.build and tribes.build store reports in their own Neon
+branch, with their own tester list.
 
 ## The tab
 
@@ -88,9 +88,10 @@ pnpm feedback tester add G… --label "Name"
 pnpm feedback tester remove G…
 ```
 
-Writes to a database that is not on this machine ask for its host, typed in full, or take it as
-`--confirm-host <host>`. They are audited with no actor, by `pnpm feedback`. Adding the first
-tester this way needs no admin wallet.
+Writes to a database that is not on this machine ask you to type the first label of its host name
+(as the db scripts do; an IP address is typed in full), or take it as `--confirm-host <label>`.
+They are audited with no actor, by `pnpm feedback`. Adding the first tester this way needs no
+admin wallet.
 
 ## Webhook
 

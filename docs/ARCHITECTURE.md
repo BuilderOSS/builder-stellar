@@ -25,7 +25,7 @@ Local browser storage → creation/proposal drafts and preferences (not indexed)
 
 | Module | Responsibility |
 | --- | --- |
-| [Token](../contracts/token/README.md) | NFT ownership, delegation/checkpoints, voting supply (the Treasury and non-voting modules hold no votes), the module registry with per-module mint allowances and transfer agents, the membership switches (lock, members-only delegation, DAO recovery), batch minting within an event budget (43 tokens to one recipient or 18 recipients), Metadata hook |
+| [Token](../contracts/token/README.md) | NFT ownership, delegation/checkpoints, voting supply (the Treasury and non-voting modules hold no votes), the module registry with per-module mint allowances and transfer agents, the membership switches (lock, members-only delegation, DAO recovery), batch minting within an event budget (its limits are in the Token README), Metadata hook |
 | [Metadata](../contracts/metadata/README.md) | Artwork properties/items/IPFS groups, per-token selections, the on-chain `token_uri` JSON, and the hash of the event-only DAO profile |
 | [Auction](../contracts/auction/README.md) | Continuous English auction, SAC payments, settlement, refund fallback, and who may bid (a sale gate) |
 | [Governor](../contracts/governor/README.md) | Timestamp voting windows, snapshot weights, quorum, queue, and consumption |
@@ -59,7 +59,7 @@ Queue and Treasury execution are permissionless at the contract boundary. The su
 
 Treasury execution consumes the exact action vectors and description hash on Governor, then invokes each action. Governor is off the call stack before actions run. A failing action reverts the transaction, including the Executed mark. `Governor.execute` always fails with `UseTreasuryExecute`.
 
-Treasury-targeted actions use an internal allowlist (`upgrade`, `migrate`, plus `authorize`, which attaches a nested authorisation tree to the next action) rather than re-entry. Other contract upgrades require the contract's admin, matching current hash, and a Manager-approved registered/non-revoked destination; `migrate()` then advances the storage version. Manager approval cannot force an upgrade. `version()` is never stored: every contract looks its `CurrentHash` up in the Manager registry, so versions follow upgrades without a proposal. Modules are upgraded per DAO like the core contracts; there is no shared contract whose upgrade reaches every DAO. Error codes are unique per contract (7000-7899). See [security](SECURITY_MODEL.md).
+Treasury-targeted actions use an internal allowlist (`upgrade`, `migrate`, plus `authorize`, which attaches a nested authorisation tree to the next action) rather than re-entry. Other contract upgrades require the contract's admin, matching current hash, and a Manager-approved registered/non-revoked destination; `migrate()` then advances the storage version. Manager approval cannot force an upgrade. `version()` is never stored: every contract looks its `CurrentHash` up in the Manager registry, so versions follow upgrades without a proposal. Modules are upgraded per DAO like the core contracts; there is no shared contract whose upgrade reaches every DAO. Error codes are unique across contracts; see [error codes](SECURITY_MODEL.md#error-codes). See [security](SECURITY_MODEL.md).
 
 ## Read and presentation layers
 
@@ -67,7 +67,7 @@ The database is event-derived, not a copy of contract storage. The indexer follo
 
 Execution receipts come from scoped successful Treasury events or the indexed execution-call view. Confirmation and receipt/index availability are distinct. The marketplace uses indexed discovery and live preflight checks; the server prepares unsigned transactions and the wallet signs/submits them.
 
-The web app does not write application tables. Multiple drafts and marketplace favourites live in browser storage only. See [web reference](../apps/web/README.md), [database catalogue](DATABASE_SCHEMA.md), and [tenant boundaries](MULTITENANT_ARCHITECTURE.md).
+The web app writes nothing to the indexed tables; its only writes are its own Flag it data in the `appdata` schema ([Flag it](FLAG_IT.md)). Multiple drafts and marketplace favourites live in browser storage only. See [web reference](../apps/web/README.md), [database catalogue](DATABASE_SCHEMA.md), and [tenant boundaries](MULTITENANT_ARCHITECTURE.md).
 
 Treasury funding and token-holder/claim APIs prepare unsigned transactions from
 session-derived identity; they are not database writes or server signing. Treasury
