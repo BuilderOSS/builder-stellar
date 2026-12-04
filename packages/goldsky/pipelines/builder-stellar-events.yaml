@@ -500,6 +500,9 @@ transforms:
           ModuleCreated: ['token_address', 'kind'], AssuranceOpened: ['token_address'], SlugReleased: ['token_address', 'slug'],
           // A vote source approved (or withdrawn) for new DAOs (docs/designs/governance-adapter.md).
           VoteSourceApproved: ['source'],
+          // NQG vote adapter (contracts/nqg-votes): one per NQG tribe, copying NQG rounds in epochs.
+          EpochOpened: ['epoch'], EpochStaged: ['epoch'], EpochActivated: ['epoch'], EpochReinstated: ['epoch'],
+          EpochAbandoned: ['epoch'], SourceSet: [], ActivationDelaySet: [],
           // AdminChanged is emitted by the Manager (its own admin handover) and, with the same shape,
           // by every DAO module at launch (contracts/common/src/admin.rs: launch admin -> Treasury).
           AdminProposed: ['current_admin', 'proposed_admin'], AdminProposalCancelled: ['current_admin', 'cancelled_admin'], AdminChanged: ['old_admin', 'new_admin'],
@@ -891,6 +894,14 @@ transforms:
           ImplementationRevoked: 'manager.implementation_revoked',
           ImplementationRegistered: 'manager.implementation_registered',
           VoteSourceApproved: 'manager.vote_source_approved',
+          // An NQG tribe's vote adapter copying NQG rounds in (contracts/nqg-votes).
+          EpochOpened: 'nqg-votes.epoch_opened',
+          EpochStaged: 'nqg-votes.epoch_staged',
+          EpochActivated: 'nqg-votes.epoch_activated',
+          EpochReinstated: 'nqg-votes.epoch_reinstated',
+          EpochAbandoned: 'nqg-votes.epoch_abandoned',
+          SourceSet: 'nqg-votes.source_set',
+          ActivationDelaySet: 'nqg-votes.activation_delay_set',
           CurrentImplementationsUpdated: 'manager.implementations_updated',
           LatestImplementationSet: 'manager.latest_implementation_set',
           PendingSlugUpdated: 'manager.pending_slug_updated',
@@ -1003,6 +1014,13 @@ transforms:
           ImplementationRevoked: 'Implementation revoked',
           ImplementationRegistered: 'Implementation registered',
           VoteSourceApproved: 'Vote source approval changed',
+          EpochOpened: 'NQG round copy started',
+          EpochStaged: 'NQG scores copied',
+          EpochActivated: 'NQG scores now count',
+          EpochReinstated: 'Earlier NQG scores count again',
+          EpochAbandoned: 'NQG score copy dropped',
+          SourceSet: 'NQG contract changed',
+          ActivationDelaySet: 'NQG wait changed',
           CurrentImplementationsUpdated: 'Implementations updated',
           LatestImplementationSet: 'Latest implementation set',
           PendingSlugUpdated: 'Requested slug changed',
@@ -1116,6 +1134,8 @@ transforms:
           pick(data, ['asset']),
           pick(data, ['claim_minter']),
           pick(data, ['token_address']),
+          pick(data, ['adapter']),
+          pick(data, ['source']),
           pick(data, ['address']),
           pick(data, ['deployer']),
           pick(data, ['launch_admin']),
@@ -1194,6 +1214,13 @@ transforms:
           MetadataUpdated: function() { return 'Renamed to ' + (pick(data, ['name']) || 'unknown') + ' (' + (pick(data, ['symbol']) || '?') + ')'; },
           Migrated: function() { return 'Storage migrated from version ' + (pick(data, ['from_storage_version']) || '?') + ' to ' + (pick(data, ['to_storage_version']) || '?'); },
           ManagerUpgraded: function() { return 'Manager upgraded to version ' + (pick(data, ['to_version']) || '?') + ' (was ' + (pick(data, ['from_version']) || '?') + ')'; },
+          EpochOpened: function() { return 'Copying NQG round ' + (pick(data, ['nqg_round']) || '?') + ' (' + (pick(data, ['entries']) || '?') + ' scores) as epoch ' + (pick(data, ['epoch']) || '?'); },
+          EpochStaged: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' copied: ' + (pick(data, ['members']) || '0') + ' members scored; it can count from ' + (pick(data, ['activates_at']) || '?'); },
+          EpochActivated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' (NQG round ' + (pick(data, ['nqg_round']) || '?') + ') now counts'; },
+          EpochReinstated: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' counts again'; },
+          EpochAbandoned: function() { return 'Epoch ' + (pick(data, ['epoch']) || '?') + ' dropped' + (pick(data, ['by_admin']) === 'true' ? ' by the tribe' : ' (it could no longer count)'); },
+          SourceSet: function() { return 'Scores now come from NQG contract ' + (pick(data, ['source']) || '?'); },
+          ActivationDelaySet: function() { return 'New NQG rounds now wait ' + (pick(data, ['activation_delay']) || '?') + ' seconds before they count'; },
           VoteSourceApproved: function() {
             var name = pick(data, ['name']) || 'unknown';
             return (pick(data, ['approved']) === 'true' ? 'Vote source approved: ' : 'Vote source withdrawn: ') + name;

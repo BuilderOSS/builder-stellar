@@ -795,6 +795,14 @@ impl MockModule {
     pub fn total_supply(_e: Env) -> i128 {
         1
     }
+    /// Unlocked unless a test set instance key 4.
+    pub fn transfers_locked(e: Env) -> bool {
+        e.storage().instance().get(&4u32).unwrap_or(false)
+    }
+    /// Everyone holds one token.
+    pub fn balance(_e: Env, _account: Address) -> u32 {
+        1
+    }
     pub fn launch(
         _e: Env,
         _treasury: Address,
@@ -4097,6 +4105,125 @@ fn launch_requires_an_approved_vote_source_with_votes() {
 
     client.approve_vote_source(&adapter.address, &true, &name);
     client.launch_dao(&token, &launch_cfg(&env));
+}
+
+// A source gated by membership (the NQG adapter, nqg-compatibility.md §6)
+
+use nqg_votes::testutils::{NqgSourceMock, NqgSourceMockClient};
+use nqg_votes::{NqgVotes, NqgVotesClient};
+
+/// An NQG adapter gating by `token`, with the Treasury `admin`, no
+/// activation delay, and a fresh NQG source at round 1.
+fn nqg_adapter(
+    env: &Env,
+    token: &Address,
+    admin: &Address,
+) -> (NqgVotesClient<'static>, NqgSourceMockClient<'static>) {
+    let nqg = env.register(NqgSourceMock, (Address::generate(env), 1u32));
+    let id = env.register(
+        NqgVotes,
+        (
+            &nqg,
+            token,
+            admin,
+            9u32,
+            0u64,
+            String::from_str(env, "NQG votes"),
+        ),
+    );
+    (
+        NqgVotesClient::new(env, &id),
+        NqgSourceMockClient::new(env, &nqg),
+    )
+}
+
+#[test]
+fn create_dao_requires_a_gated_source_to_gate_by_its_locked_token() {
+    let (env, client, _admin) = setup();
+    register_stub_implementations(&env, &client);
+    let deployer = Address::generate(&env);
+    let name = String::from_str(&env, "NQG");
+    let predicted = client.predict_addresses(&deployer, &1);
+    let (adapter, _) = nqg_adapter(&env, &predicted.token, &predicted.treasury);
+    client.approve_vote_source(&adapter.address, &true, &name);
+
+    let mut params = dao_params(&env, &deployer, 1);
+    params.initial_config.governance.vote_source = Some(adapter.address.clone());
+    params.initial_config.token_settings.transfers_locked = false;
+    assert_eq!(
+        client.try_create_dao(&params),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+
+    // Gating some other token: refused even when this one is locked.
+    let (elsewhere, _) = nqg_adapter(&env, &Address::generate(&env), &predicted.treasury);
+    client.approve_vote_source(&elsewhere.address, &true, &name);
+    let mut wrong = params.clone();
+    wrong.initial_config.token_settings.transfers_locked = true;
+    wrong.initial_config.governance.vote_source = Some(elsewhere.address.clone());
+    assert_eq!(
+        client.try_create_dao(&wrong),
+        Err(Ok(ManagerError::VoteSourceWrongToken))
+    );
+
+    params.initial_config.token_settings.transfers_locked = true;
+    let created = client.create_dao(&params);
+    assert_eq!(created.token, predicted.token);
+}
+
+#[test]
+fn launch_rechecks_a_gated_sources_token_and_lock() {
+    let (env, client, _admin) = setup();
+    let name = String::from_str(&env, "NQG");
+    let token = seed_mock_pending(&env, &client, "nqg-dao");
+    let treasury = client.get_pending_dao(&token).unwrap().addresses.treasury;
+    let (adapter, nqg) = nqg_adapter(&env, &token, &treasury);
+    client.approve_vote_source(&adapter.address, &true, &name);
+    let token = {
+        // Point the seeded Governor at the adapter.
+        let pending = client.get_pending_dao(&token).unwrap();
+        env.as_contract(&pending.addresses.governor, || {
+            env.storage().instance().set(&3u32, &adapter.address);
+        });
+        token
+    };
+
+    // The Token's transfers were unlocked in Setup.
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::VoteSourceNeedsLockedToken))
+    );
+    env.as_contract(&token, || env.storage().instance().set(&4u32, &true));
+
+    // Locked, but no epoch yet: nobody could propose.
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::LaunchSupplyZero))
+    );
+
+    // Sync NQG round 1 into the first epoch, then launch.
+    let mut powers = soroban_sdk::Map::new(&env);
+    powers.set(
+        Address::generate(&env),
+        soroban_sdk::I256::from_i128(&env, 2_000_000_000_000_000_000),
+    );
+    nqg.set_voting_powers(&powers);
+    let epoch = adapter.open_epoch(&false);
+    adapter.stage(&epoch, &10);
+    adapter.activate(&epoch);
+    client.launch_dao(&token, &launch_cfg(&env));
+}
+
+#[test]
+fn launch_refuses_a_gated_source_naming_another_token() {
+    let (env, client, _admin) = setup();
+    let (adapter, _) = nqg_adapter(&env, &Address::generate(&env), &Address::generate(&env));
+    client.approve_vote_source(&adapter.address, &true, &String::from_str(&env, "NQG"));
+    let token = seed_pending_with_source(&env, &client, "wrong-gate", &adapter.address);
+    assert_eq!(
+        client.try_launch_dao(&token, &launch_cfg(&env)),
+        Err(Ok(ManagerError::VoteSourceWrongToken))
+    );
 }
 
 #[test]

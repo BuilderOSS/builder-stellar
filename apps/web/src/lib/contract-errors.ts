@@ -2,8 +2,9 @@
  * Contract error code -> user message mapping.
  *
  * Every project contract error code is unique: each crate owns a block of 100 codes in
- * 7000-7899 (common 7000, manager 7100, token 7200, metadata 7300, auction 7400, governor 7500,
- * treasury 7600, marketplace 7700, minter 7800: the ClaimMinter), outside every OpenZeppelin range. A code
+ * 7000-7999 (common 7000, manager 7100, token 7200, metadata 7300, auction 7400, governor 7500,
+ * treasury 7600, marketplace 7700, minter 7800: the ClaimMinter, nqg-votes 7900: the NQG adapter, not
+ * mapped here until the app calls it), outside every OpenZeppelin range. A code
  * therefore identifies its contract on its own, even when it surfaces through a cross-contract
  * call. The OpenZeppelin codes users commonly hit (governor lifecycle, pausable) are included.
  * Source of truth: contracts/*\/src/{error,errors}.rs and contracts/common/src/error.rs.
@@ -86,6 +87,8 @@ const ERRORS: Record<number, string> = {
   7146: 'A payment asset must be a Stellar asset contract (InvalidPaymentAsset).',
   7147: 'The Manager code and its stored data are from different releases; a storage migration may be due (StorageVersionMismatch).',
   7148: 'The claims module runs code the platform does not deploy now, so the drive can’t open. Upgrade it to the current release first (DriveCodeNotAllowed).',
+  7149: 'That vote source gives votes only to members of a different tribe’s token (VoteSourceWrongToken).',
+  7150: 'That vote source needs a membership token with transfers locked. Turn on locked transfers first (VoteSourceNeedsLockedToken).',
   7201: 'This module may not mint (MintAuthorityNotAllowed).',
   7202: 'Invalid token input.',
   7203: 'Treasury mismatch.',

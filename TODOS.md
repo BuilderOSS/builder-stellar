@@ -114,23 +114,24 @@
 
 ## Governance
 
-### NQG vote source adapter
+### NQG: testnet demo, keeper, renewal, and create flow
 
-**What:** an `NqgVotes` adapter that implements the vote source interface over an NQG governance contract, plus enabling the "Neural Quorum Governance (NQG)" choice in the create flow.
+**What:** everything around the built `nqg-votes` adapter (`contracts/nqg-votes`) that a tribe needs to vote with NQG scores:
+- **Testnet demo.** Deploy SCF's governance wasm (`main` at `c9db8e8`) and seed it from `examples/data/neurons_output.json`. Deploy an adapter for a predicted tribe, approve it, and create, sync, and launch the tribe (nqg-compatibility.md §2).
+- **Keeper.** A script or job that runs `open_epoch`, `stage` (at most 40, sized by simulation), and `activate`, and abandons an epoch after `SourceChanged`. It is permissionless, so the platform can run one for all NQG tribes.
+- **Renewal.** Call the adapter's permissionless `extend_storage` and `extend_powers(epoch, accounts)` for the active and previous epochs from the DAO sweep (`lib/chain-reads/renewal.ts`) or the keeper (nqg-compatibility.md §4.3). Vote reads already extend what they touch, but members who never vote need this.
+- **Web.**
+  - Enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`), only on locked tokens.
+  - Deploy the adapter for the predicted addresses before `create_dao`.
+  - Show the epoch's age, "voting starts after the first NQG round is synced", and "re-sync after a membership change" on membership proposals.
+  - Map the 7900 error block in `contract-errors.ts`.
+- **Approval.** Per-tribe adapters each need a Manager approval. Consider approval by code hash or an adapter factory (governance-adapter.md §10).
 
-**Why:** this is the Tranche 2 NQG deliverable. The Governor already reads votes through a vote source (`docs/designs/governance-adapter.md`), and the create flow shows NQG as coming.
-
-**Context:**
-- The adapter design is `docs/designs/nqg-compatibility.md` §4. It uses ledger-keyed epoch snapshots (`stage` then `activate`), clamps scores and scales them from 1e18 to 9 decimals, and gates power by membership token.
-- It must meet the interface's semantics, including the one-supply invariant (governance-adapter.md §1) and approval policy §4 (admin = the tribe's Treasury).
-- The web side:
-  - enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`), offered only on locked tokens as nqg-compatibility.md §9 asks;
-  - show the epoch's age.
-- Per-tribe adapters each need a Manager approval. Consider approval by code hash or an adapter factory (governance-adapter.md §10).
+**Why:** this is the rest of the Tranche 2 NQG deliverable. The adapter contract and the Manager's locked-token check are done.
 
 **Effort:** M
 **Priority:** P1 (SCF Tranche 2)
-**Depends on:** a maintained NQG testnet contract (nqg-compatibility.md §8, Q1)
+**Depends on:** nothing for the demo, which uses our own deployment of SCF's wasm. Pointing a tribe at SDF's scores still needs a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle
 
@@ -179,6 +180,10 @@
 ### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
 
 `apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
+
+### NQG vote adapter contract (2026-12-02)
+
+`contracts/nqg-votes` implements the vote source over an NQG governance contract, as in nqg-compatibility.md §4. It copies each NQG round into a ledger-keyed epoch (`open_epoch`, `stage`, `activate`), clamps and scales scores, keeps only holders of the tribe's locked Token, and re-checks NQG's round and hash at every step. The Manager requires a source that gates by membership to name the tribe's own Token with locked transfers, at create and at launch (7149, 7150). Unit, Manager, and e2e tests cover it; the differences from the design are in nqg-compatibility.md §10.
 
 ### Governance adapter: vote source interface and configuration (2026-11-18)
 

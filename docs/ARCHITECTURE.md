@@ -34,7 +34,7 @@ Local browser storage → creation/proposal drafts and preferences (not indexed)
 | [ClaimMinter](../contracts/minter/README.md) | The DAO's claim lists: a Merkle root plus a published `tree_uri`, an optional price, partial claims, and the assurance list with escrow and refunds. Optional module (crate `minter`, registry kind `claims`) |
 | [Manager](../contracts/manager/README.md) | Deterministic factory (`create_dao`, `create_module`), implementation registration/revocation/latest selection and approvals, the assurance launch (`open_assurance`, `launch_when_ready`, `recover_claims`), slug registry (launched DAOs can move by vote) |
 
-`common` is a library, `dao-e2e` is an in-memory test crate, and `vote-adapter-mock` is a Governor vote source for tests and testnet only ([governance adapter](designs/governance-adapter.md)). None of them is a DAO module. Release labels live in [the manifest](../releases/contracts.json).
+`common` is a library, `dao-e2e` is an in-memory test crate, `vote-adapter-mock` is a Governor vote source for tests and testnet only ([governance adapter](designs/governance-adapter.md)), and `nqg-votes` is a vote source deployed per tribe that copies Neural Quorum Governance scores into ledger-keyed epochs ([NQG compatibility](designs/nqg-compatibility.md)). None of them is a DAO module. Release labels live in [the manifest](../releases/contracts.json).
 
 ## Create → Setup → Launch
 

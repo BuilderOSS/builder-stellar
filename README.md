@@ -25,7 +25,7 @@ Questions, ideas, and problems: join the [Tribe Builder Discord](https://discord
 - Manager is a factory and implementation registry. `create_dao` only requests a slug; `launch_dao` claims it (unique per Manager); a launched DAO can move to a new slug by vote. Manager deletes pending setup state at launch, keeps the claimed slug-to-DAO mappings, and has no DAO enumeration API.
 - Every DAO contract has one admin: the launch admin during Setup and the Treasury after launch (`admin()`; no ownership transfer or renounce). Launch requires a nonzero **voting** supply (tokens held by the Treasury, Auction, and Marketplace carry no votes) and hands every contract's admin, including the Treasury's, to the Treasury.
 - Proposals are created, voted on, and queued through Governor. Any wallet can execute a ready proposal through **Treasury**, which consumes it on Governor and dispatches the actions in order.
-- With the Manager, that makes eight deployable contracts; there is no shared platform minter. `common` and `dao-e2e` are support and test crates, and `vote-adapter-mock` is a Governor vote source for tests and testnet only.
+- With the Manager, that makes eight deployable contracts; there is no shared platform minter. `common` and `dao-e2e` are support and test crates, `vote-adapter-mock` is a Governor vote source for tests and testnet only, and `nqg-votes` is the vote source that gives a tribe Neural Quorum Governance scores.
 - Goldsky writes events to PostgreSQL landing tables. Views provide discovery and history; the web app reads them through Prisma and the read-only app role.
 
 [Architecture](docs/ARCHITECTURE.md) explains how these parts fit together.
