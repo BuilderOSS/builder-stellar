@@ -2,12 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { semanticTokens } from '@builder-stellar/design-tokens';
-import {
-  type ColorMode,
-  colorVariable,
-  SEMANTIC_COLOR_NAMES,
-  semanticColorDefaults
-} from '@builder-stellar/design-tokens/colors';
+import { colorVariable, SEMANTIC_COLOR_NAMES, semanticColorDefaults } from '@builder-stellar/design-tokens/colors';
 import { describe, expect, it } from 'vitest';
 
 import { registeredSites } from './registry';
@@ -105,7 +100,7 @@ describe('contrast', () => {
     expect(contrastRatio(hex('00000000'), WHITE)).toBeCloseTo(1, 5);
   });
 
-  it('Warm Ink itself meets AA for every pair', () => {
+  it('Warm Ink itself meets every pair', () => {
     expect(themeContrastProblems(undefined)).toEqual([]);
   });
 
@@ -116,10 +111,13 @@ describe('contrast', () => {
   });
 
   // Every site in sites/ must stay readable in both appearances, merged over Warm Ink. A palette
-  // that misses AA fails here, and so fails CI, rather than shipping an unreadable site.
-  it.each(registeredSites().map((site) => [site.id, site] as const))('site %s meets WCAG AA', (_id, site) => {
-    expect(themeContrastProblems(site.theme)).toEqual([]);
-  });
+  // that misses a pair fails here, and so fails CI, rather than shipping an unreadable site.
+  it.each(registeredSites().map((site) => [site.id, site] as const))(
+    'site %s meets every contrast pair',
+    (_id, site) => {
+      expect(themeContrastProblems(site.theme)).toEqual([]);
+    }
+  );
 });
 
 // The showcase sites demonstrate theming, so each must look like itself: its own canvas and primary
@@ -133,17 +131,13 @@ describe('showcase sites', () => {
   it('are the three built showcases', () => {
     expect(sites.map((site) => site.id).sort()).toEqual(['auctions', 'club', 'market']);
   });
-  const looks = (mode: ColorMode) =>
-    sites.map((site) => {
-      const palette = themePalette(site.theme, mode);
-      return { id: site.id, look: `${palette.canvas}/${palette.primary}` };
-    });
-
-  it.each(['light', 'dark'] as const)('each has its own colours in %s, not Warm Ink', (mode) => {
+  it.each(['light', 'dark'] as const)('each has its own canvas and primary in %s, not Warm Ink', (mode) => {
     const warmInk = semanticColorDefaults(mode);
-    for (const { id, look } of looks(mode)) expect(look, id).not.toBe(`${warmInk.canvas}/${warmInk.primary}`);
-    const seen = looks(mode).map(({ look }) => look);
-    expect(new Set(seen).size, `${mode} looks: ${seen.join(', ')}`).toBe(seen.length);
+    for (const token of ['canvas', 'primary'] as const) {
+      const seen = sites.map((site) => themePalette(site.theme, mode)[token]);
+      for (const [i, colour] of seen.entries()) expect(colour, `${sites[i].id} ${token}`).not.toBe(warmInk[token]);
+      expect(new Set(seen).size, `${mode} ${token}: ${seen.join(', ')}`).toBe(seen.length);
+    }
   });
 
   it('each has its own logo, tab icon and iOS icon', () => {

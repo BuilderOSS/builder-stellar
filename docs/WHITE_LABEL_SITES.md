@@ -122,7 +122,7 @@ Three sites in `sites/` show the presets on testnet, each on one tribe of the bu
 | `auctions` | Builder Auctions, with a copper theme that opens in dark, and its own logo and icons | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
 | `club` | Builder Claims, with a plum theme that follows the device's setting, and its own logo and icons | `invite-only` | `club.showcase.tribes.build` | `club.localhost` |
 
-Each showcase site looks like itself: its own colours (different from Warm Ink and from each other), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 (`TODOS.md`, NQG showcase site).
+Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 (`TODOS.md`, NQG showcase site).
 
 The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreating them is a TODO (`TODOS.md`, White-label sites). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
 
