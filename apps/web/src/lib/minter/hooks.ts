@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { restoreFromBody } from '@/lib/restore-required';
 
+import type { ClaimListInvites } from './claim-list';
 import { claimMinterCanCloseLists } from './close-list';
 import { claimQueryKey } from './identity';
 import type { OpenClaimLists } from './open-lists';
@@ -82,4 +83,18 @@ export function useClaimMinterCanCloseLists(
       claimMinterCanCloseLists({ contractId, rpcUrl, networkPassphrase, allowHttp: config.name === 'local' }),
     { revalidateOnFocus: false }
   );
+}
+
+/**
+ * Every entry's proof in a published list (open, or in a proposal), checked by the server against
+ * this tribe and the root. Fetched on demand: only Download invitation links needs it.
+ */
+export async function fetchClaimListInvites(daoId: string, merkle: { root: string; treeUri: string }) {
+  const query = new URLSearchParams({ root: merkle.root, treeUri: merkle.treeUri });
+  const data = await claimFetch<ClaimListInvites & { daoId: string }>(
+    `/api/dao/${encodeURIComponent(daoId)}/claims/invites?${query}`
+  );
+  if (data.daoId !== daoId || data.root !== merkle.root.toLowerCase() || data.treeUri !== merkle.treeUri)
+    throw new Error('The invitation links do not match this list.');
+  return data;
 }

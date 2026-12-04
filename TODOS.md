@@ -202,18 +202,6 @@
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain
 
-### Rebuild invitation links for an open list
-
-**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
-
-**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
-
-**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** invitation links (presets PR)
-
 ### Members-only check when the indexer is behind or the tribe votes through an adapter
 
 **What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
@@ -267,6 +255,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Download invitation links again for an open or proposed list (2026-12-04)
+
+**Download invitation links** is no longer offered only once, from the tree in the browser's memory. Each open or paused list's card in Manage → Claim lists has it, and so does the proposal page under an **Open a claim list** action, unless the proposal was defeated, cancelled, or expired. The button asks `GET /api/dao/[daoId]/claims/invites` with the list's root and published tree (from the list on chain, or the proposal's `open_list` call). The server loads and checks the tree as the claims page does (`claimListInvites` in `lib/minter/claim-list.ts`: this tribe's token and network, and the root), and `inviteLinksCsv` builds the file.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

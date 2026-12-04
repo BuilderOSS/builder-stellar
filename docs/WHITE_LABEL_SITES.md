@@ -144,7 +144,7 @@ With `"access": "members-only"`, a visitor who doesn't hold a membership of the 
 An invitation link opens the tribe's claims page ready to claim. There are two kinds, and neither needs storage:
 
 - **A list link**, `/claims?list=<id>`. On the Manage claims page, each open list has **Copy invitation link**. The claims page finds the invitee's allocation in the published list once they connect their wallet.
-- **A personal link**, `/claims?proof=<amount>.<hash>.<hash>…`. After a list is opened (or added to a proposal), **Download invitation links** saves a CSV with one link per wallet. The link carries that wallet's allocation and proof, so the invitee can claim even if the published list doesn't load. The proof only works for the wallet it was made for, and the claims page checks it against the list on chain before anything is signed, so the link is not a secret.
+- **A personal link**, `/claims?proof=<amount>.<hash>.<hash>…`. **Download invitation links** saves a CSV with one link per wallet: right after a list is opened or added to a proposal, then on the open list's card in Manage → Claim lists or under the proposal's **Open a claim list** action, rebuilt from the published list (`/api/dao/[daoId]/claims/invites`). The link carries that wallet's allocation and proof, so the invitee can claim even if the published list doesn't load. The proof only works for the wallet it was made for, and the claims page checks it against the list on chain before anything is signed, so the link is not a secret.
 
 The links are built and read in `apps/web/src/lib/minter/invite.ts`. On a site they use the site's own host and clean paths; on tribes.build they use `/dao/<slug>/claims`.
 
