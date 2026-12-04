@@ -1,9 +1,10 @@
 # Release plan: contracts 0.6.0 on dev.tribes.build
 
-Status: **phases 1 to 5 done on 2026-12-04; phase 6 (the proof) to do.** dev.tribes.build runs `dev` @ `5b23d99c` on the
+Status: **phases 1 to 5 done on 2026-12-04; phase 6 (the proof) replaced by the 0.6.1 plan's phase 6**
+(`docs/plans/release-dev-contracts-0.6.1.md`). dev.tribes.build runs `dev` @ `5b23d99c` on the
 dev Manager (`CDZOPJBW…26RTYY`), now 0.6.0. Records: `deploys/dev-release-0.6.0/`. Every step marked **(approval)** is
 outward-facing and waits for an explicit go-ahead at the time it runs. tribes.build is unchanged until release 2
-(`docs/plans/release-main-2.md`), which waits for the security audit fixes.
+(`docs/plans/release-main-2.md`), which waits for contracts 0.6.1 on dev.tribes.build.
 
 ## What ships
 
