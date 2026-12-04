@@ -44,18 +44,6 @@
 **Priority:** P2
 **Depends on:** nothing. Contracts 0.6.0 added `return_listing` and `recover_token`; tribes.build has them since release 2 (4 December 2026), for tribes that upgrade the module
 
-### Opening a pool on a market older than private sales
-
-**What:** The web encodes `open_pool` with the pool's gate, so a tribe whose Marketplace still runs a release without sale gates can't open a pool from the app until it upgrades the market.
-
-**Why:** Proposal arguments are encoded against the current bindings' spec (`encodeSupportedCall`). Pre-mainnet every testnet tribe is upgraded or redeployed, so this was left out of the private-sales change (docs/designs/private-sales.md, implementation notes).
-
-**Context:** buying and bidding on older modules already work (the web builds those calls from the contract's on-chain spec). The fix is the same for `open_pool`, or an "upgrade the market first" notice in the pool form, read from `pool_gate` being missing.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** private sales
-
 ## Token
 
 ### Verify `data:` token URIs in Stellar wallets
@@ -267,6 +255,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Opening a pool on a market older than private sales (2026-12-04)
+
+Proposals are encoded synchronously against the current bindings, and re-encoded from indexed arguments on the proposal page to queue and execute, so building `open_pool` from a market's on-chain spec would have meant async spec reads in every encoder and a queued draft that breaks if the same proposal upgrades the market. The app follows the `close_list` precedent instead: `useMarketHasSaleGates` (`lib/sale-gates/client.ts`) simulates `pool_gate(0)`, and a market without it is a known earlier release. Manage → Market then shows **Upgrade the market first** with a link to Contract upgrades and refuses to add the pool, and the composer refuses **Open a quick-buy pool**, **Change who can buy from a pool**, and **Change who can buy resales** with the same reason (`marketSaleGatesPrecondition`, `actionAvailability`). A pending or failed read never blocks.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

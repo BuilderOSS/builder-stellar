@@ -9,6 +9,7 @@ import { useAuctionStatus } from '@/lib/auction-status';
 import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
+import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import type { SettingValues } from './catalog';
@@ -25,6 +26,7 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
   const membership = useMembershipState(config, address);
   const market = useDaoMarketplace(daoId, 'kind=pool&status=open', Boolean(config.marketplaceContractId));
   const closeList = useClaimMinterCanCloseLists(config);
+  const saleGates = useMarketHasSaleGates(config);
 
   const values = useMemo<SettingValues>(
     () => ({
@@ -38,7 +40,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
         : market.data?.config
           ? { ...market.data.config, assetCode: paymentAssetCode(config.name, market.data.config.paymentAsset) }
           : market.data?.config,
-      claimsCanCloseLists: closeList.data
+      claimsCanCloseLists: closeList.data,
+      marketHasSaleGates: saleGates.data
     }),
     [
       governor.data,
@@ -47,7 +50,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       market.data,
       config.name,
       config.marketplaceContractId,
-      closeList.data
+      closeList.data,
+      saleGates.data
     ]
   );
   return { values, loading: governor.isLoading || auction.isLoading || membership.isLoading };
