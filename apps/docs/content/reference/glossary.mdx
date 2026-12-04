@@ -31,7 +31,13 @@ These are the same terms the app explains when you select a word with a dotted u
 | DAO recovery | A setting that lets the tribe move any membership by vote, for example when a member loses access to their wallet. | The token's `dao_recovery` setting. |
 | Manager | The platform contract that creates and launches tribes and lists approved releases. | The factory and implementation registry. |
 | Upgrade notice | The wait between the platform approving a new Manager release and the Manager upgrading to it. | The Manager's upgrade delay, in ledgers. |
-| Vote source | Where a tribe's votes come from: its membership tokens, or another contract the platform has approved. | A governance vote source adapter. |
+| Vote source | Where a tribe's votes come from: its membership tokens, NQG scores, or another contract the platform has approved. | A governance vote source adapter. |
+| NQG score | A member's voting power in a tribe that votes with Neural Quorum Governance. It comes from an NQG contract the tribe chooses, and counts only while the member holds a membership. | A Neural Quorum Governance voting power, copied into the tribe's `nqg-votes` contract. |
+| NQG round | One set of scores that the NQG contract publishes. Each round is copied into the tribe and counts after a wait. | An NQG round, copied as an epoch. |
+| Wait before new scores count | The time between copying an NQG round and that round counting, so members can check it and vote to drop it. | The NQG vote source's activation delay. |
+| Keeper | Anyone who regularly runs the open steps that bring in NQG scores and renew their storage. They pay only the network fees. | A keeper running permissionless contract calls. |
+| Who can join | Who can bid in the auction, buy from a quick-buy pool, or buy resales: everyone, members only, or invited wallets. | A sale gate on the auction or the market. |
+| Invite list | The published list of wallets that may bid or buy when a setting is Invited wallets. Anyone can read it. | A Merkle tree allowlist, with its root stored on chain. |
 | Storage renewal | Paying to keep a contract's data on Stellar for longer. | Extending the time to live (TTL) of ledger entries. |
 | Archived | Data whose lifetime ran out. It must be restored before it can be used. | An archived ledger entry. |
 | Wallet | An app that holds your Stellar account and approves transactions. | A Stellar wallet, such as Freighter. |

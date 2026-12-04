@@ -111,6 +111,20 @@ See [Marketplace pools](/guides/marketplace/pools) and [Manage: marketplace](/gu
 
 See [Manage: profile](/guides/manage/profile).
 
+## NQG vote source
+
+A tribe that votes with NQG scores can change its NQG vote source by a proposal. The app doesn't offer these actions yet, so such a proposal has to be made outside the app, as a call by the treasury to the tribe's NQG vote source.
+
+| Action | What it does | Limits |
+|---|---|---|
+| Switch the NQG contract (`set_source`) | Copies later rounds from another NQG contract. Drops any copy in progress. | Scores that already count stay. |
+| Change the wait before new scores count (`set_activation_delay`) | Sets the wait for rounds copied from then on. | 1 day to 30 days. Not checked against the voting rules. |
+| Drop a copied round (`abandon_epoch`) | Stops a copied round before it counts. | Only a round that hasn't counted yet. |
+| Restore an earlier round (`reinstate_epoch`) | Makes a round that counted before count again, for later proposals. | Memberships must be locked. |
+| Copy the current round again (`open_epoch` with `restage`) | Copies the round that counts now again, for example for new members. Drops any copy in progress. | After launch, only by a proposal. |
+
+See [Vote with NQG scores](/guides/setup/nqg-scores).
+
 ## System
 
 | Action | What it does | Notes |

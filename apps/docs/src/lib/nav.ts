@@ -95,7 +95,7 @@ export const NAV: DocSection[] = [
       {
         slug: 'concepts/vote-sources',
         title: 'Vote sources',
-        summary: 'Token-weighted votes, approved adapters, and NQG (planned).'
+        summary: 'Token-weighted votes, NQG scores, and other approved vote sources.'
       },
       {
         slug: 'concepts/upgrades',
@@ -135,6 +135,7 @@ export const NAV: DocSection[] = [
       guide('setup', 'launch', 'Launch your tribe', 'Pass control of every setting to the tribe.'),
       guide('setup', 'assurance-drives', 'Assurance drives', 'Launch only when enough people commit.'),
       guide('setup', 'private-sales', 'Private sales', 'Let only approved wallets bid and buy.'),
+      guide('setup', 'nqg-scores', 'Vote with NQG scores', 'Choose NQG, bring in scores, and keep them up to date.'),
       guide('proposals', 'write', 'Write a proposal', 'Explain the reason, then add the actions.'),
       guide('proposals', 'actions', 'Choose actions', 'Payments, settings, and the other action groups.'),
       guide('proposals', 'vote', 'Vote', 'For, Against, or Abstain, with an optional reason.'),
