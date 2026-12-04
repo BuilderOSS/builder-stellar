@@ -43,7 +43,7 @@ import { isRecentProposal } from '@/lib/recent-proposal';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { isConfirmationUnknown, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
-import { formatVotes } from '@/lib/vote-source';
+import { formatVotes, useWithNqgAdapter } from '@/lib/vote-source';
 import { useVotingPower } from '@/lib/voting-power';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -245,9 +245,11 @@ export default function ProposalDetailPage() {
   );
   // A proposal that adds a module calls it before it exists: its address is the Manager's prediction.
   const pending = usePendingModules(config, detail?.targets ?? [], detail?.functions ?? [], detail?.args ?? []);
+  // A call to the tribe's NQG vote source re-encodes once the browser has read that address.
+  const nqgConfig = useWithNqgAdapter(config);
   const encodingConfig = useMemo(
-    () => ({ ...config, pendingModules: pending.pendingModules }),
-    [config, pending.pendingModules]
+    () => ({ ...nqgConfig, pendingModules: pending.pendingModules }),
+    [nqgConfig, pending.pendingModules]
   );
   // With typed arguments (migration 0019) every call is rebuilt from the index, so the new modules'
   // addresses are only needed for the fallback that encodes from known signatures.

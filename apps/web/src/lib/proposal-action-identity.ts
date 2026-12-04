@@ -196,6 +196,8 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'register-module' ||
     action.type === 'unregister-module' ||
     action.type === 'open-module' ||
+    action.type === 'set-nqg-source' ||
+    action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
 }

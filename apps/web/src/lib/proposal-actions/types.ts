@@ -60,6 +60,11 @@ export type ProposalActionType =
   | 'register-module'
   | 'unregister-module'
   | 'open-module'
+  | 'restage-nqg-round'
+  | 'set-nqg-source'
+  | 'set-nqg-activation-delay'
+  | 'abandon-nqg-round'
+  | 'reinstate-nqg-round'
   | 'return-listing'
   | 'recover-token';
 

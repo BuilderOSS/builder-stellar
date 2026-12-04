@@ -54,6 +54,7 @@ import { markRecentProposal } from '@/lib/recent-proposal';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { isConfirmationUnknown, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { useWithNqgAdapter } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { selectDraft, selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
@@ -98,7 +99,9 @@ export default function ProposalCreatePage() {
   const [unconfirmed, setUnconfirmed] = useState<{ hash: string; proposalId: string } | null>(null);
   const [checkingUnconfirmed, setCheckingUnconfirmed] = useState(false);
   const session = useAuthSessionStore();
-  const { daoConfig: config } = useDaoContext();
+  const { daoConfig: indexedConfig } = useDaoContext();
+  // With the tribe's NQG vote source, once read, so its actions can be offered, checked and encoded.
+  const config = useWithNqgAdapter(indexedConfig);
 
   // Zustand store hooks
   const draft = useProposalComposerStore(selectDraft(session.address || null, daoId));

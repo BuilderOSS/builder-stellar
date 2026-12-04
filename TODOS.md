@@ -75,7 +75,6 @@
 ### NQG: proposals to the adapter, and the keeper's cron
 
 **What:** what's left for NQG tribes after release 2:
-- Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from the note on membership proposals, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
 - Show the NQG contract's admin before signing. SCF's contract has no admin view; show it if NQG adds one.
 - Install the scheduled keeper's cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`). It pays with `testnet-renewer`, which doesn't exist yet (Operations). Until then, run `nqg-keeper.mjs sync` by hand for each new round.
 
@@ -189,6 +188,10 @@ The API and sign-in rate limits, the challenge replay set, the upload limits, a 
 ### Proposal call arguments with their types (2026-12-04)
 
 Migration 0019 adds `args_typed` to `app.proposal_detail`: each action's arguments as XDR-JSON `ScVal`s, read from the `proposal_created` event's raw row (`chain.raw_events.data`), so no decoder change or replay. The API serves them, and the proposal page rebuilds every call with `apps/web/src/lib/xdr-json-scval.ts` and checks the proposal ID, so proposals that call external contracts, or authorize calls to them, can be voted on, queued, and executed. The composer's allowlist is unchanged. Before 0019 runs, the page takes the previous path unchanged (`typeAuthNodes`, `authorizedCallTypes`, and the untagging in `normalizeProposalCallArgs`), so treasury purchases still verify and nothing regresses. Apply 0019 on dev and production on deploy (`docs/DEV_DEPLOYMENT.md`). Tests rebuild a real testnet proposal's ID from its Goldsky XDR-JSON, a proposal with `Vec<Val>`, an external contract, `u64`, `i128`, `u32`, bytes, and options, and a treasury purchase with and without typed arguments.
+
+### NQG settings by proposal (2026-12-04)
+
+The proposal composer prepares proposals to a tribe's NQG adapter, under **Change a setting · Rules**, offered only when the Governor's vote source answers as an `nqg-votes` adapter: copy the current round again (`open_epoch(true)`), switch the NQG contract (`set_source`), change the wait (`set_activation_delay`, 1 to 30 days, with a warning below the Governor's cycle plus a day), drop the copy in progress (`abandon_epoch`), and restore an earlier copy that counted (`reinstate_epoch`). The note on membership proposals in NQG tribes has **Propose copying the round again**. The adapter has no bindings package, so `proposal-supported-calls.ts` encodes these five calls by their contract.rs types, and only to the address the browser read (`nqgAdapterContractId`, via `useWithNqgAdapter` in the composer, `useProposeAction`, and the proposal page). Tests in `contract-spec.test.ts` and `catalog.test.ts`.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

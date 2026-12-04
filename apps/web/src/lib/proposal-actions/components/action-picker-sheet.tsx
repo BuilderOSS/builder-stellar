@@ -15,6 +15,7 @@ import {
   ACTION_CATALOG,
   actionAvailability,
   actionHome,
+  isOffered,
   pickerEntries,
   TRIBE_PARTS,
   valuesAfterDraft
@@ -156,7 +157,7 @@ export function ActionPickerSheet({
         .filter((entry) => entry.meta.section === 'elsewhere' && entry.meta.intent),
     []
   );
-  const shown = entries.filter((entry) => matches(entry, query.trim()));
+  const shown = entries.filter((entry) => isOffered(entry.handler.type, values) && matches(entry, query.trim()));
   const intentEntries = shown
     .filter((entry) => entry.meta.section === 'intent')
     .sort((a, b) => intentRank(a) - intentRank(b));

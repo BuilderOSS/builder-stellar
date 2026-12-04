@@ -5,6 +5,7 @@ import { useCallback } from 'react';
 
 import { useDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
+import { useWithNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import type { ActionRequest } from './action-request';
@@ -27,7 +28,9 @@ export function useAddedNotice() {
  * undo toast, or opens ProposeActionDialog when it repeats, clashes or is high-risk. It never navigates.
  */
 export function useProposeAction() {
-  const { daoId, daoConfig } = useDaoContext();
+  const { daoId, daoConfig: indexedConfig } = useDaoContext();
+  // Actions to the tribe's NQG vote source are checked against its address, read in the browser.
+  const daoConfig = useWithNqgAdapter(indexedConfig);
   const address = useAuthSessionStore((state) => state.address);
   const notify = useAddedNotice();
 

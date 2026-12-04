@@ -14,6 +14,7 @@ import { inspectProposalAdminCall, type ProposalCallInspection } from '@/lib/pro
 import { normalizeProposalCallArgs, type ProposalCallArg, type ProposalCallArgs } from '@/lib/proposal-call';
 import { ProposalState } from '@/lib/proposal-state';
 import { encodeSupportedCall } from '@/lib/proposal-supported-calls';
+import { useWithNqgAdapter } from '@/lib/vote-source';
 
 import { UpgradeActionDetail } from './upgrade-action-detail';
 
@@ -223,7 +224,9 @@ export function ProposalActionPreview({
   tokenContractId,
   state
 }: ProposalActionPreviewProps) {
-  const { daoConfig: indexedConfig } = useDaoContext();
+  const { daoConfig: tribeConfig } = useDaoContext();
+  // A call to the tribe's NQG vote source is recognised once the browser has read that address.
+  const indexedConfig = useWithNqgAdapter(tribeConfig);
   const pending = usePendingModules(indexedConfig, targets, functions, args);
   // A module the proposal adds is called before it exists: its address is the Manager's prediction.
   const daoConfig = { ...indexedConfig, pendingModules: pending.pendingModules };

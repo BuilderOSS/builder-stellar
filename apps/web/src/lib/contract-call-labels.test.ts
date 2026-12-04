@@ -75,6 +75,8 @@ describe('composer and proposal page labels', () => {
     // A draft the form starts empty and refuses to build until it is filled in.
     const filled: Partial<Record<string, unknown>> = {
       'close-claim-list': { listId: '0' },
+      'abandon-nqg-round': { epoch: '2' },
+      'reinstate-nqg-round': { epoch: '1' },
       // Made only by the Remove sheet, which names the module being removed.
       'return-listing': { address: config.marketplaceContractId, tokenId: '1' },
       'recover-token': { kind: 'auction', address: config.auctionContractId, tokenId: '1' }

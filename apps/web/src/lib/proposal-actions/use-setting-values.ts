@@ -10,6 +10,7 @@ import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
 import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
+import { useNqgAdapter, useNqgEpochs, useVoteSource } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import type { SettingValues } from './catalog';
@@ -26,6 +27,11 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
   const membership = useMembershipState(config, address);
   const market = useDaoMarketplace(daoId, 'kind=pool&status=open', Boolean(config.marketplaceContractId));
   const closeList = useClaimMinterCanCloseLists(config);
+  // The NQG actions are offered only once the Governor and the adapter say the tribe votes with NQG.
+  const voteSource = useVoteSource(config).data;
+  const nqgAddress = voteSource && !voteSource.isToken ? voteSource.address : null;
+  const nqgAdapter = useNqgAdapter(config, nqgAddress);
+  const nqgEpochs = useNqgEpochs(config, nqgAdapter.data ? nqgAddress : null);
   const saleGates = useMarketHasSaleGates(config);
 
   const values = useMemo<SettingValues>(
@@ -41,6 +47,13 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
           ? { ...market.data.config, assetCode: paymentAssetCode(config.name, market.data.config.paymentAsset) }
           : market.data?.config,
       claimsCanCloseLists: closeList.data,
+      nqg: voteSource?.isToken
+        ? null
+        : nqgAdapter.data === null
+          ? null
+          : nqgAdapter.data && nqgAddress
+            ? { ...nqgAdapter.data, address: nqgAddress, epochs: nqgEpochs.data ?? null }
+            : undefined,
       marketHasSaleGates: saleGates.data
     }),
     [
@@ -51,6 +64,10 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       config.name,
       config.marketplaceContractId,
       closeList.data,
+      voteSource?.isToken,
+      nqgAdapter.data,
+      nqgAddress,
+      nqgEpochs.data,
       saleGates.data
     ]
   );
