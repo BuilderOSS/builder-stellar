@@ -28,7 +28,7 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## For the project team
 
-**At the freeze.**
+**At the freeze.** The external audit targets contracts 0.7.0 (decided 5 December 2026). The freeze commit is the `dev` commit after pull requests 210 and 212 (the internal audit 0.7.0 fixes) are merged and `releases/hashes.json` and `SCOPE.md` are rebuilt on it in the container, steps 1 and 3 below. Tag that commit `audit-<n>-freeze`; `contracts-0.7.0` points at the same commit ([0.7.0 dev plan](../plans/release-dev-contracts-0.7.0.md#the-audit-decided-5-december-2026)).
 
 1. Publish the contract hashes for the frozen commit and commit them, as [`docs/REPRODUCIBLE_BUILDS.md`](../REPRODUCIBLE_BUILDS.md) describes:
 
@@ -86,4 +86,4 @@ An internal security review of `dev` before contracts 0.7.0 are tagged ([report]
 
 ## OpenZeppelin
 
-The OpenZeppelin modules are out of scope: the pin is frozen at `fbfde38`, and the project relies on OpenZeppelin's published audits. [`docs/OPENZEPPELIN_PIN.md`](../OPENZEPPELIN_PIN.md) records the decision and the changes those audits do not name.
+The OpenZeppelin modules are out of scope as a library: the contracts use the tagged, audited `v0.8.0` from 0.7.0, the external audit's target, and the project relies on OpenZeppelin's published audits. How the contracts use the modules and soroban-sdk 28 is in scope. [`docs/OPENZEPPELIN_PIN.md`](../OPENZEPPELIN_PIN.md) records the decision and the changes those audits do not name.

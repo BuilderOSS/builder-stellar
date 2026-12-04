@@ -1,6 +1,6 @@
 # Release plan: contracts 0.7.0 on dev.tribes.build
 
-Status: **phase 1 in review (this PR). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
+Status: **phase 1 merged (pull request 202); the internal audit's fixes are in review, and the external audit targets 0.7.0 (decided 5 December 2026). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
 `stellar-contracts` from the untagged commit `fbfde38` to the tagged, audited `v0.8.0` (`ddc327e`), and
 soroban-sdk from 27.0.6 to 28.0.0, which `v0.8.0` requires ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md)).
 dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
@@ -8,17 +8,23 @@ dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
 tribes.build gets 0.7.0 with a later release promotion, from 0.6.1, with its own plan. Every step marked
 **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs.
 
-## Open question: the audit
+## The audit (decided 5 December 2026)
 
-`TODOS.md` made this move depend on the external audit, unless the audit is rescoped to `v0.8.0`. The code
-here is ready, but the release should not be tagged (phase 2) until the user decides one of:
+`TODOS.md` made this move depend on the external audit, unless the audit was rescoped to `v0.8.0`. The user
+decided on 5 December 2026: **the external audit targets 0.7.0, not 0.6.0.** OpenZeppelin `v0.8.0` and
+soroban-sdk 28 stay out of its scope as libraries, since `v0.8.0` is OpenZeppelin's own tagged and audited
+release. In scope are this repository's contracts at 0.7.0, including how they use the library and the
+soroban-sdk 28 behaviour changes ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md#decision-the-openzeppelin-modules-are-out-of-the-audit-scope)).
+The audit's freeze commit and `contracts-0.7.0` are the same commit.
 
-1. **Rescope the audit to `v0.8.0`** and soroban-sdk 28: the auditors review this release's diff (the SDK
-   and library change, the Manager's `deploy_contract` and `update_current_contract` calls, and the event
-   packing change below) before the tag.
-2. **Release after the audit**: keep 0.6.1 on both networks until the audit of `contracts-0.6.0`/0.6.1 is
-   closed, then release 0.7.0 with its own diff review.
-3. **Release now on dev only**, as a rehearsal, and hold tribes.build until 1 or 2.
+The order:
+
+1. Merge the internal audit's fixes, below (pull requests 210 and 212).
+2. Rebuild `releases/hashes.json` and `docs/audit/SCOPE.md` in the container on the merged `dev`, and run the
+   suite.
+3. Freeze and tag that commit: `audit-<n>-freeze` and `contracts-0.7.0` (phase 2, **approval**;
+   [audit package](../audit/README.md#for-the-project-team)).
+4. Then phases 3 to 6 on chain, each step with the user's go-ahead.
 
 ### The internal audit (5 December 2026)
 
@@ -28,7 +34,6 @@ An internal audit of this release ran before the tag ([report](../audit/AUDIT_0.
 2. Rebuild in the container on the merged `dev` (`node scripts/build-wasm.mjs --write-hashes`), commit `releases/hashes.json`, and update the hashes in "What ships" below and in `apps/web` and `contracts/e2e` wherever they are quoted. Regenerate `docs/audit/SCOPE.md` on the same commit (`node scripts/audit-scope.mjs`; it still describes 0.6.1). The fix pull requests leave both files alone so they do not conflict.
 3. Run the full suite on that commit, then tag (phase 2).
 
-The audit answers this plan's open question only for the internal review; whether the external audit is rescoped to `v0.8.0` stays the user's decision.
 
 ## What ships
 
@@ -96,8 +101,8 @@ still on a 0.6.1 Governor and tribes on 0.7.0 read the same text. The bindings c
 
 ## Phase 2: tag (approval)
 
-Only after the audit question above is answered. Push `contracts-0.7.0` on this PR's head commit once it is
-reviewed and green. The Contract release build workflow must rebuild it to `releases/hashes.json`.
+On the freeze commit ([the audit](#the-audit-decided-5-december-2026)), once it is reviewed and green, push
+`audit-<n>-freeze` and `contracts-0.7.0` on it. The Contract release build workflow must rebuild it to `releases/hashes.json`.
 
 ## Phase 3: record the dev Manager's state (read-only)
 

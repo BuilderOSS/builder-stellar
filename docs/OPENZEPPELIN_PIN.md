@@ -124,11 +124,13 @@ does not name. #928 changes only the numbers. The internal audit of contracts 0.
 
 ## Decision: the OpenZeppelin modules are out of the audit scope
 
-The OpenZeppelin modules are outside the scope of the external audit, which froze at `contracts-0.6.0`
-with the pin at `fbfde38`. The project relies on OpenZeppelin's published audits for the modules' own
-code. Moving to `v0.8.0` changes the code the auditors reviewed; whether the audit is rescoped to
-`v0.8.0` before 0.7.0 is released is an open decision in the
-[0.7.0 dev plan](plans/release-dev-contracts-0.7.0.md#open-question-the-audit). The
-contracts' use of those modules stays in scope, because that is this repository's code: how the
-Governor, Token, and Auction call them, and the checks they add around them, such as the Governor's
-own voting-period check. The changes listed above are the ones the published reports do not name.
+The external audit targets contracts 0.7.0 (decided 5 December 2026), not `contracts-0.6.0`: its freeze
+commit is the 0.7.0 commit described in the [0.7.0 dev plan](plans/release-dev-contracts-0.7.0.md#the-audit-decided-5-december-2026).
+OpenZeppelin `v0.8.0` and soroban-sdk 28 stay outside its scope as libraries: `v0.8.0` is OpenZeppelin's own
+tagged and audited release, and the project relies on OpenZeppelin's published audits for the modules' own
+code. What is in scope is this repository's contracts at 0.7.0, including how they use those modules and
+the SDK: how the Governor, Token, and Auction call the modules and the checks they add around them, such
+as the Governor's own voting-period check, and how the contracts handle the soroban-sdk 28 behaviour
+changes (struct unpacking, event packing, the `deploy_contract` and `update_current_contract` calls, and
+protocol 28's executable references; [internal audit 0.7.0](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
+The changes listed above are the ones the published reports do not name.
