@@ -50,6 +50,16 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
         ? `${sourceName ?? 'An approved vote source'} (${voteSource.slice(0, 4)}…${voteSource.slice(-4)}). Cannot be changed after creation.`
         : "The tribe's token: one membership, one vote."
     ],
+    ...(auction.enabled || market.enabled
+      ? [
+          [
+            'Who can join',
+            auction.private || market.private
+              ? 'Approved wallets only. Choose members only or an invite list in Setup, before launch.'
+              : 'Anyone with a Stellar wallet.'
+          ]
+        ]
+      : []),
     ['Voting pace', votingPaceOf(governance)?.title ?? 'Custom'],
     [
       'Auctions',
@@ -60,7 +70,7 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
     [
       'Market',
       market.enabled
-        ? `On at launch. Prices in ${assetName(market.paymentAsset)}, ${market.secondaryFeeBps / 100}% fee on resales${tokenSettings.transfersLocked ? ' (resale stays closed while memberships are locked)' : ''}.`
+        ? `On at launch. Prices in ${assetName(market.paymentAsset)}, ${market.secondaryFeeBps / 100}% fee on resales${tokenSettings.transfersLocked ? (market.private ? ' (members resell only to approved wallets)' : ' (resale stays closed while memberships are locked)') : ''}.`
         : 'None. A vote can add a market later.'
     ],
     [

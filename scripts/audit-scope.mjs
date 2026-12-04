@@ -37,6 +37,7 @@ const CRATE_PURPOSE = {
   marketplace: 'Marketplace module: escrowed listings and quick-buy pools',
   metadata: 'Metadata: artwork, attributes, token URIs, and the DAO profile hash',
   minter: 'ClaimMinter module: Merkle claim lists, assurance escrow, refunds, and release',
+  'nqg-votes': 'NQG vote adapter: copies Neural Quorum Governance scores into ledger-keyed epochs for the Governor',
   token: 'Token: the membership NFT with votes, mint allowances, the module registry, and membership switches',
   treasury: 'Treasury: holds DAO assets and executes queued proposals'
 };

@@ -33,7 +33,7 @@ async function fetchFrom(url: string, signal: AbortSignal): Promise<unknown> {
  * a list wasn't reachable (BUG-W06-2). A status code, a timeout or a body that isn't JSON from one
  * gateway is never the member's reason (BUG-W06-1).
  */
-async function fetchJson(uri: string): Promise<unknown> {
+export async function fetchJson(uri: string): Promise<unknown> {
   const urls = getFetchableUrls(uri);
   if (!urls?.length || !uri.startsWith('ipfs://')) throw new Error('The claim list address is not an ipfs:// link.');
   const done = new AbortController();

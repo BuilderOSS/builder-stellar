@@ -5,9 +5,10 @@ Per-DAO fixed-price sales. Quick-buy pools sell stock minted into the Marketplac
 ## Quick-buy pools ([design §4](../../docs/designs/membership-models.md))
 
 ```text
-open_pool(price, asset, expires_at, size, max_per_buyer, max_sold_per_period, period_secs) -> u32
+open_pool(price, asset, expires_at, size, max_per_buyer, max_sold_per_period, period_secs, gate) -> u32
 restock(pool_id) -> u32
-buy_from_pool(pool_id, page, token_id, buyer, max_price)
+buy_from_pool(pool_id, page, token_id, buyer, max_price, proof)
+set_pool_gate(pool_id, gate); pool_gate(pool_id)
 close_pool(pool_id); sweep_pool(pool_id) -> u32 (pages left)
 get_pool(pool_id); pool_stock(pool_id, page) -> Vec<u32>; pool_purchases(pool_id, buyer); open_pools(); next_pool_id()
 ```
@@ -23,7 +24,8 @@ Anyone calls `restock`, which mints up to `common::MAX_RESTOCK` (42) tokens into
 ```text
 list(token_id: u32, seller: Address, price: i128, expires_at: u64,
      max_fee_bps: u32, payment_asset: Address)
-buy(token_id: u32, buyer: Address, max_price: i128)
+buy(token_id: u32, buyer: Address, max_price: i128, proof: Vec<BytesN<32>>)
+set_resale_gate(gate: SaleGate); resale_gate()
 cancel(token_id: u32, seller: Address)
 expire(token_id: u32)
 return_listing(token_id: u32)       // admin, while paused
@@ -35,11 +37,17 @@ The seller approves the Marketplace (`Token.approve`), then lists with seller au
 
 The DAO can empty the escrow without the sellers, which it must do before unregistering the Marketplace (the Token refuses while it holds tokens, `ModuleHoldsTokens`). Both calls need the admin and a paused marketplace (`NotPaused`, 7729), and no payment moves. `return_listing` sends a listing's token back to its seller and emits `ListingCancelled`; it skips a token with no listing, so a seller who cancels during the vote cannot make the removal fail. `recover_token` sends a token that no listing or pool records to the Treasury; it refuses a listed token (`ListingExists`) and any token while a pool is not yet swept empty (`PoolOpen`). The Token refuses a token sent here by anyone but this contract (`ModuleCustodyClosed`, 7224), so such a token is one sent before that rule. Tokens enter only through `list` and `restock`: a removal proposal drafted while the market is open can still be undone by a listing made before its `pause` runs, so pause the market in an earlier proposal when members may still list.
 
+## Who may buy ([private sales](../../docs/designs/private-sales.md))
+
+Each pool has a gate, chosen in `open_pool` and changed by `set_pool_gate` while the pool is open (`PoolClosed` once closed or expired); resales share one gate, `set_resale_gate`. Both need the admin. A gate is `Open` (the default: no key), `Holders` (the buyer holds a token, `NotAHolder` 7731), or `Allowlist { root, tree_uri }` (a `merkle-v1` tree of `(address, 1)` leaves; `NotOnAllowlist` 7732; a zero root or a bad URI is `InvalidGate` 7733). `buy_from_pool` and `buy` take the buyer's proof (empty unless the gate is an allowlist) and check it after the price and before any payment. Listings follow the gate in force when they are bought. Nothing else reads a gate: `cancel`, `expire`, `return_listing`, `close_pool`, and `sweep_pool` work whatever it says. Events: `PoolGateChanged { pool_id, kind, root, tree_uri, changed_by }` (also right after `PoolOpened` for a gated pool) and `ResaleGateChanged`.
+
+**Resales on a locked DAO.** When the Token's transfers are locked, this Marketplace is one of its transfer agents, and the resale gate is not Open, `list` moves the seller's token into escrow with `token.agent_transfer` on the seller's signature, with no approval. Otherwise it uses `transfer_from` after the seller's approval, which a locked Token refuses. The gate is read first, so an open market adds no Token reads to `list`.
+
 ## State and administration
 
 Price must be positive; expiry must be future, with no maximum. The fee is 0–2,500 bps (25%, `common::MAX_FEE_BPS`; `InvalidFee`).
 
-The constructor receives Token, the admin (launch admin), Treasury, payment asset, Manager, current hash, and default secondary fee. The payment asset must be a Stellar Asset Contract (`NotStellarAsset`), here and in `set_payment_asset`. It implements the Manager's `DaoModule` interface (`common::clients::DaoModuleApi`): Manager-only `launch(treasury, open)` checks the wiring, hands the admin to the Treasury (`AdminChanged`, unless `handoff` already did), sets open/paused state and emits `MarketplaceLaunched`; Manager-only `handoff(treasury)` hands the admin over early and stays in Setup; `payment_asset()` is compared by the Manager with the asset recorded at `create_dao` before launch; `renewal_keys(cursor, limit)` pages `Listing(0..minted)`, then each open pool's `Pool(id)` and `PoolStock(id, 0..pages)`, from instance storage only, and reports the token and payment balances it holds. `PoolBuyer(pool, buyer)` counts belong to buyers (holder class).
+The constructor receives Token, the admin (launch admin), Treasury, payment asset, Manager, current hash, and default secondary fee. The payment asset must be a Stellar Asset Contract (`NotStellarAsset`), here and in `set_payment_asset`. It implements the Manager's `DaoModule` interface (`common::clients::DaoModuleApi`): Manager-only `launch(treasury, open)` checks the wiring, hands the admin to the Treasury (`AdminChanged`, unless `handoff` already did), sets open/paused state and emits `MarketplaceLaunched`; Manager-only `handoff(treasury)` hands the admin over early and stays in Setup; `payment_asset()` is compared by the Manager with the asset recorded at `create_dao` before launch; `renewal_keys(cursor, limit)` pages `Listing(0..minted)`, then each open pool's `Pool(id)` and `PoolStock(id, 0..pages)`, and `PoolGate(id)` (absent for an ungated pool), from instance storage only, and reports the token and payment balances it holds. `PoolBuyer(pool, buyer)` counts belong to buyers (holder class).
 
 While the stored layout differs from the code's `STORAGE_VERSION`, every entry point that changes state fails `StorageVersionMismatch` (7730); `upgrade`, `migrate` and the views stay open ([upgrade path](../../docs/SECURITY_MODEL.md#upgrade-path-and-migrations)).
 

@@ -3,6 +3,7 @@
 use soroban_sdk::{contracttype, panic_with_error, Address, Env, Vec};
 
 use crate::error::MarketplaceError;
+use common::gate::SaleGate;
 
 /// Storage-layout version of this code (see `common::upgrade`).
 pub const STORAGE_VERSION: u32 = 1;
@@ -123,6 +124,12 @@ pub enum DataKey {
     PoolStock(u32, u32),
     /// Persistent: (pool id, buyer) -> u32 bought (the buyer's; holder class).
     PoolBuyer(u32, Address),
+    /// Instance: who may buy a resale (`common::gate::SaleGate`); absent =
+    /// Open (docs/designs/private-sales.md).
+    ResaleGate,
+    /// Persistent: pool id -> who may buy from it (`SaleGate`); written only
+    /// for a gated pool, absent = Open (DAO-owned).
+    PoolGate(u32),
 }
 
 /// The stored configuration. Panics `NotInitialized` before the constructor
@@ -253,6 +260,41 @@ pub fn open_pools(e: &Env) -> Vec<PoolSlot> {
         .unwrap_or(Vec::new(e))
 }
 
+/// Who may buy a resale; `Open` when no gate was ever set.
+pub fn resale_gate(e: &Env) -> SaleGate {
+    e.storage()
+        .instance()
+        .get(&common::ns(e, DataKey::ResaleGate))
+        .unwrap_or(SaleGate::Open)
+}
+
+/// Writes the resale gate. An Open gate removes the key.
+pub fn set_resale_gate(e: &Env, gate: &SaleGate) {
+    let key = common::ns(e, DataKey::ResaleGate);
+    if gate.is_open() {
+        e.storage().instance().remove(&key);
+    } else {
+        e.storage().instance().set(&key, gate);
+    }
+}
+
+/// Who may buy from a pool; `Open` when the pool has no gate. Renews the
+/// entry's TTL when present.
+pub fn pool_gate(e: &Env, pool_id: u32) -> SaleGate {
+    get_persistent(e, DataKey::PoolGate(pool_id)).unwrap_or(SaleGate::Open)
+}
+
+/// Writes a pool's gate. An Open gate removes the entry.
+pub fn set_pool_gate(e: &Env, pool_id: u32, gate: &SaleGate) {
+    if gate.is_open() {
+        e.storage()
+            .persistent()
+            .remove(&common::ns(e, DataKey::PoolGate(pool_id)));
+    } else {
+        set_persistent(e, DataKey::PoolGate(pool_id), gate);
+    }
+}
+
 /// Writes the open pools' bookkeeping slots.
 pub fn set_open_pools(e: &Env, slots: &Vec<PoolSlot>) {
     e.storage()
@@ -271,7 +313,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 7;
+    pub const VARIANTS: usize = 9;
 
     pub fn index(key: &DataKey) -> usize {
         match key {
@@ -282,6 +324,8 @@ pub(crate) mod key_samples {
             DataKey::Pool(_) => 4,
             DataKey::PoolStock(..) => 5,
             DataKey::PoolBuyer(..) => 6,
+            DataKey::ResaleGate => 7,
+            DataKey::PoolGate(_) => 8,
         }
     }
 
@@ -298,6 +342,8 @@ pub(crate) mod key_samples {
             DataKey::Pool(0),
             DataKey::PoolStock(0, 0),
             DataKey::PoolBuyer(0, a.clone()),
+            DataKey::ResaleGate,
+            DataKey::PoolGate(0),
         ];
         common::testutils::assert_every_variant_sampled(
             "DataKey",

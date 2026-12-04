@@ -4,8 +4,8 @@
 //! every contract to the DAO's Treasury.
 
 use common::clients::{
-    ClaimsClient, DaoModuleClient, GovernorVoteSourceClient, NftClient, TreasuryLaunchClient,
-    VoteSourceClient,
+    ClaimsClient, DaoModuleClient, GatedVoteSourceClient, GovernorVoteSourceClient, NftClient,
+    TreasuryLaunchClient, VoteSourceClient,
 };
 use common::modules::{
     AssuranceState, AssuranceTerms, MintGrant, KIND_AUCTION, KIND_CLAIMS, KIND_MARKETPLACE,
@@ -419,6 +419,30 @@ impl ManagerContract {
         get_persistent::<String>(&env, &ManagerKey::ApprovedVoteSource(source)).is_some()
     }
 
+    /// A source that gives power only to members (it answers
+    /// `membership_token`, as the NQG adapter does) must gate by this DAO's
+    /// Token, and that Token must lock transfers: otherwise a membership
+    /// bought just before a sync would carry a reputation score
+    /// (docs/designs/nqg-compatibility.md §6). Checked at create and again
+    /// at launch, since the lock can change in Setup. A source that does not
+    /// answer is ungated and passes.
+    fn require_gate_fits(
+        env: &Env,
+        source: &Address,
+        token: &Address,
+        transfers_locked: impl FnOnce() -> bool,
+    ) -> Result<(), ManagerError> {
+        if let Ok(Ok(gate)) = GatedVoteSourceClient::new(env, source).try_membership_token() {
+            if gate != *token {
+                return Err(ManagerError::VoteSourceWrongToken);
+            }
+            if !transfers_locked() {
+                return Err(ManagerError::VoteSourceNeedsLockedToken);
+            }
+        }
+        Ok(())
+    }
+
     /// Check if an upgrade is approved.
     ///
     /// # Arguments
@@ -700,6 +724,9 @@ impl ManagerContract {
     /// * `CurrentImplementationsNotSet` / `ImplementationNotFound` - no usable
     ///   current implementation
     /// * `VoteSourceNotApproved` - the chosen vote source is not approved
+    /// * `VoteSourceWrongToken` / `VoteSourceNeedsLockedToken` - the source
+    ///   gates by membership, but not by this DAO's Token, or the Token
+    ///   does not lock transfers
     /// * Bounds: `StringEmpty`, `StringTooLong`, `InvalidGovernanceTiming`,
     ///   `InvalidQuorumBps`, `InvalidProposalThreshold`, `InvalidDuration`,
     ///   `InvalidParamBounds`, `InvalidTimeBuffer`, `InvalidFee`
@@ -759,6 +786,9 @@ impl ManagerContract {
                 if !Self::is_vote_source_approved(env.clone(), source.clone()) {
                     return Err(ManagerError::VoteSourceNotApproved);
                 }
+                Self::require_gate_fits(&env, source, &token_addr, || {
+                    config.token_settings.transfers_locked
+                })?;
                 source.clone()
             }
             _ => token_addr.clone(),
@@ -1753,6 +1783,9 @@ impl ManagerContract {
             if !Self::is_vote_source_approved(env.clone(), vote_source.clone()) {
                 return Err(ManagerError::VoteSourceNotApproved);
             }
+            Self::require_gate_fits(&env, &vote_source, &addresses.token, || {
+                nft.transfers_locked()
+            })?;
             match VoteSourceClient::new(&env, &vote_source).try_get_total_supply() {
                 Ok(Ok(0)) => return Err(ManagerError::LaunchSupplyZero),
                 Ok(Ok(_)) => {}

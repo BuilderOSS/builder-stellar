@@ -14,6 +14,7 @@ import { usePlatformTribes } from '@/lib/platform/tribes';
 import { loadPlatformUpgrades } from '@/lib/platform-upgrades';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
+import { FeedbackCallout } from './feedback-callout';
 import { whenLedger } from './format';
 import { PlatformFactory } from './platform-factory';
 import { PlatformRegistry } from './platform-registry';
@@ -94,6 +95,8 @@ export function PlatformOverview() {
           </div>
         </Section>
       ) : null}
+
+      <FeedbackCallout address={session.authStatus === 'authenticated' ? (session.address ?? null) : null} />
 
       {state.error && !state.data ? (
         <Callout

@@ -1,9 +1,21 @@
 import type { Client as AuctionClient } from '@builder-stellar/auction-bindings';
+import type { AssembledTransaction } from '@stellar/stellar-sdk/contract';
+import { Buffer } from 'buffer';
 
 import { commentBytes, MAX_COMMENT_BYTES, toOneLine } from '@/lib/comments';
 
 import { settlementMethod, validateAuctionBid } from './state';
 import type { CurrentAuction } from './types';
+
+/** `create_bid` on an Auction older than sale gates (no `proof` argument). */
+export type LegacyAuction = {
+  create_bid: (args: {
+    bidder: string;
+    token_id: bigint;
+    amount: bigint;
+    comment: string;
+  }) => Promise<AssembledTransaction<void>>;
+};
 
 export async function prepareBuyerAction(
   client: AuctionClient,
@@ -12,7 +24,19 @@ export async function prepareBuyerAction(
   action: 'bid' | 'settle',
   amount: bigint | null,
   now = Math.floor(Date.now() / 1000),
-  { comment = '', assetCode }: { comment?: string; assetCode?: string } = {}
+  {
+    comment = '',
+    assetCode,
+    gate,
+    legacyClient
+  }: {
+    comment?: string;
+    assetCode?: string;
+    /** The bidder's admission: refused bids are never prepared; `proof` goes with the bid. */
+    gate?: { admitted: boolean; legacy: boolean; proof: string[]; reason: string | null };
+    /** An Auction on code older than sale gates takes no proof: its own on-chain spec builds the call. */
+    legacyClient?: () => Promise<LegacyAuction>;
+  } = {}
 ) {
   const [auctionTx, configTx, pausedTx] = await Promise.all([
     client.get_auction(),
@@ -44,7 +68,13 @@ export async function prepareBuyerAction(
     // Bid comments are one line of plain text, whatever the box let through.
     const line = toOneLine(comment).trim();
     if (commentBytes(line) > MAX_COMMENT_BYTES) throw new Error('Shorten your comment to send it with the bid.');
-    return client.create_bid({ bidder, token_id: auction.token_id, amount, comment: line });
+    if (gate && !gate.admitted) throw new Error(gate.reason ?? 'This wallet cannot bid in this auction.');
+    const args = { bidder, token_id: auction.token_id, amount, comment: line };
+    if (gate?.legacy) {
+      if (!legacyClient) throw new Error('This auction runs older code. Refresh and try again.');
+      return (await legacyClient()).create_bid(args);
+    }
+    return client.create_bid({ ...args, proof: (gate?.proof ?? []).map((hex) => Buffer.from(hex, 'hex')) });
   }
   const method = settlementMethod(live, now);
   // Do not silently turn a reviewed settle-only action into one that mints another token.

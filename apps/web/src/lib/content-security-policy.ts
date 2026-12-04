@@ -133,7 +133,7 @@ export function buildContentSecurityPolicy({
         ...gateways,
         ...PINATA_UPLOADS,
         ...wc.connect,
-        // The HMR socket and local dev tools (the Agentation toolbar).
+        // The HMR socket in development.
         ...(dev ? ['ws:', 'http://localhost:*', 'ws://localhost:*'] : [])
       ]
     ],

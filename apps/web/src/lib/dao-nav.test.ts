@@ -123,6 +123,9 @@ describe('canSellOnMarket', () => {
     expect(canSellOnMarket({ ...live, status: 'pending' })).toBe(false);
     expect(canSellOnMarket({ ...live, tokenSettings: { transfersLocked: true } })).toBe(false);
   });
+  it('offers Sell on a locked tribe whose market lists as its agent behind a resale gate', () => {
+    expect(canSellOnMarket({ ...live, tokenSettings: { transfersLocked: true, gatedResale: true } })).toBe(true);
+  });
 });
 
 describe('resolveDaoNav on a white-label site', () => {

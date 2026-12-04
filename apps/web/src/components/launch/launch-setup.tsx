@@ -19,11 +19,15 @@ import { daoAdminRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { formatDuration } from '@/lib/duration';
 import { buildLaunchPlan } from '@/lib/launch-steps';
+import { useTribeGates } from '@/lib/sale-gates/client';
+import { openPrivateGates, privateIntentOf } from '@/lib/sale-gates/launch-gates';
 import { useModuleUpdates } from '@/lib/use-module-updates';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
+import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { LaunchCard, LaunchDriveCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
+import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
 
 const page = css({ display: 'grid', gap: '5' });
@@ -53,11 +57,16 @@ export function useLaunchPlan(daoId: string, config: DaoNetworkConfig) {
     session.address,
     Boolean(session.address && session.address === config.launchAdmin)
   );
+  // A tribe created as "Approved wallets only" in this browser can't launch with a chosen gate open.
+  const drafts = useCreateDaoStore((state) => state.drafts);
+  const intent = privateIntentOf(drafts, daoId);
+  const gates = useTribeGates(config, intent.bid || intent.resale);
   const plan = buildLaunchPlan({
     readiness: readiness.data,
     artwork: artwork.data,
     launchAdmin: config.launchAdmin,
-    withdrawnContracts: updates.plan.withdrawn.length
+    withdrawnContracts: updates.plan.withdrawn.length,
+    privateGates: openPrivateGates(intent, gates.data ?? undefined)
   });
   return { readiness, artwork, plan, updates };
 }
@@ -228,6 +237,7 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               }
             />
           ) : null}
+          {session.address ? <SetupGates config={config} address={session.address} /> : null}
           <LaunchStepRow
             status="done"
             title="Voting rules"

@@ -63,6 +63,14 @@ pub trait NftApi {
     fn transfer(e: &Env, from: Address, to: Address, token_id: u32);
     /// Moves `token_id` from `from` with `spender`'s approval.
     fn transfer_from(e: &Env, spender: Address, from: Address, to: Address, token_id: u32);
+    /// Tokens `account` holds.
+    fn balance(e: &Env, account: Address) -> u32;
+    /// Whether holder-to-holder transfers are locked (locked-tokens switch 1).
+    fn transfers_locked(e: &Env) -> bool;
+    /// The registered modules allowed to call `agent_transfer`.
+    fn transfer_agents(e: &Env) -> Vec<Address>;
+    /// A transfer agent moves `token_id` (`agent` and `from` both authorize).
+    fn agent_transfer(e: &Env, agent: Address, from: Address, to: Address, token_id: u32);
 }
 
 /// Where a Governor's voting power comes from (docs/designs/governance-adapter.md).
@@ -92,6 +100,17 @@ pub trait VoteSourceApi {
     /// Decimal places of one vote. The Token has none (it isn't asked);
     /// adapters report theirs so clients can display power as units.
     fn decimals(e: &Env) -> u32;
+}
+
+/// A vote source that gives power only to holders of one membership token
+/// (the NQG adapter, docs/designs/nqg-compatibility.md §6). The Manager
+/// probes it: a source that answers must name the DAO's own Token, and that
+/// Token must have transfers locked, at create and at launch. A source that
+/// does not answer is ungated.
+#[contractclient(name = "GatedVoteSourceClient")]
+pub trait GatedVoteSourceApi {
+    /// The Token whose holders may have voting power.
+    fn membership_token(e: &Env) -> Address;
 }
 
 /// The Governor's vote source view (Governor 0.5.0+; older Governors read

@@ -408,6 +408,15 @@ function buildScenario() {
   emit('token', d1.token, 'transfer', { topics: [addr(d1.marketplace), addr(d1.treasury)], data: { token_id: u32(22) }, ledger: 189, evt: 1 });
   emit('marketplace', d1.marketplace, 'pool_swept', { topics: [u32(0)], data: { count: u32(1), pages_left: u32(1) }, ledger: 189, evt: 2 });
   poolOpened(2, 196, 2); // still open, nothing stocked
+  // Private sales: pool 2 opens for invited wallets, then goes members-only; pool 0 stays open.
+  // The Auction and the resale market each set a gate (docs/designs/private-sales.md).
+  const gate = (kind, root, treeUri) => ({ kind: sym(kind), root: bytes(root), tree_uri: str(treeUri), changed_by: addr(d1.treasury) });
+  const ZERO = '00'.repeat(32);
+  emit('marketplace', d1.marketplace, 'pool_gate_changed', { topics: [u32(2)], data: gate('allowlist', 'ab'.repeat(32), 'ipfs://bafypool'), ledger: 196, evt: 1 });
+  emit('marketplace', d1.marketplace, 'pool_gate_changed', { topics: [u32(2)], data: gate('holders', ZERO, ''), ledger: 196, tx: 1, evt: 2 });
+  emit('marketplace', d1.marketplace, 'resale_gate_changed', { data: gate('allowlist', 'cd'.repeat(32), 'ipfs://bafyresale'), ledger: 196, tx: 2 });
+  emit('auction', d1.auction, 'bid_gate_changed', { data: gate('holders', ZERO, ''), ledger: 196, tx: 3 });
+  emit('auction', d1.auction, 'bid_gate_changed', { data: gate('allowlist', 'ef'.repeat(32), 'ipfs://bafybids'), ledger: 196, tx: 4 });
   // The pool buyer relists token 21: the Marketplace escrows it again, as a secondary listing,
   // which must not make it pool stock again.
   emit('token', d1.token, 'transfer', { topics: [addr('GBUYER'), addr(d1.marketplace)], data: { token_id: u32(21) }, ledger: 197, evt: 0 });
@@ -826,6 +835,21 @@ test('metadata: seeds', { skip }, () => {
   assert.equal(one(`SELECT to_regclass('metadata.profiles') AS v`).v, null, 'the profile is a column of manager.daos');
 });
 
+test('sale gates: the latest gate per pool, resale market and auction', { skip }, () => {
+  assert.deepEqual(
+    rows(`SELECT pool_id, gate_kind, gate_root, gate_tree_uri FROM marketplace.pools ORDER BY pool_id`)
+      .map((r) => [Number(r.pool_id), r.gate_kind, r.gate_root, r.gate_tree_uri]),
+    [[0, 'open', null, null], [1, 'open', null, null], [2, 'holders', null, null]]
+  );
+  const resale = rows(`SELECT kind, root, tree_uri FROM marketplace.resale_gates`);
+  assert.equal(resale.length, 1);
+  assert.equal(resale[0].kind, 'allowlist');
+  assert.equal(resale[0].tree_uri, 'ipfs://bafyresale');
+  assert.ok(resale[0].root, 'an allowlist keeps its root');
+  const bids = rows(`SELECT kind, tree_uri FROM auction.bid_gates`);
+  assert.deepEqual(bids, [{ kind: 'allowlist', tree_uri: 'ipfs://bafybids' }]);
+});
+
 test('marketplace: pools by pool_id, secondary listings by token_id, sales', { skip }, () => {
   assert.deepEqual(
     rows(`SELECT pool_id, price, asset, size, stocked, sold, swept, in_stock, status, released FROM marketplace.pools ORDER BY pool_id`)
@@ -991,7 +1015,8 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
     [
       ['marketplace.pool_opened', 'public'], ['marketplace.pool_restocked', 'admin'], ['marketplace.pool_purchased', 'public'],
       ['marketplace.pool_opened', 'public'], ['marketplace.pool_closed', 'public'], ['marketplace.pool_closed', 'public'],
-      ['marketplace.pool_swept', 'admin'], ['marketplace.pool_opened', 'public']
+      ['marketplace.pool_swept', 'admin'], ['marketplace.pool_opened', 'public'],
+      ['marketplace.pool_gate_changed', 'public'], ['marketplace.pool_gate_changed', 'public']
     ]
   );
   assert.deepEqual(

@@ -72,6 +72,7 @@ transaction together with its row in `public.schema_migrations` (name + SHA-256)
 | `0013_u64_view_casts` | `chain.u64_bigint` (text to bigint, values past the bigint range read as its maximum); `marketplace.pools` (`expires_at`, `period_secs`), `marketplace.secondary_listings` (`expires_at`) and `claims.lists` (`expires_at`, `deadline`) read through it, so a far expiry chosen on chain no longer stops the views |
 | `0014_claim_list_closed` | `claims.lists` reads ClaimMinter `list_closed`: `closed`, `closed_ledger`, `closed_at` and `effective_expires_at` (when claims stop), and `opened_in_setup` (opened before the ClaimMinter launched), added after the existing columns |
 | `0015_known_role_owner` | `manager.created_modules` (every module the Manager created, with the DAO it created it for); `manager.manager_modules` reads it; `manager.module_registrations` gives a known role only when the registering DAO is the one the module was created for, so a DAO that registers another DAO's module sees it as role `module` |
+| `0017_sale_gates` | Sale gates ([private sales](../docs/designs/private-sales.md)): `marketplace.pools` keeps 0013's columns and adds `gate_kind`, `gate_root`, `gate_tree_uri` from the pool's latest `pool_gate_changed`; `marketplace.resale_gates` and `auction.bid_gates` hold each module's latest gate. The web still loads before it runs: pools read without the gate columns and every gate reads as open (`src/lib/schema-guard.ts`) |
 | `0016_condition_casts` | `chain.try_numeric` (text to numeric, NULL for anything that is not a whole number of at most 78 digits); `governance.proposals` reads `proposal_scheduled` for role `governor` only, through the safe casts, so a reader's filter on `vote_start_seconds` or `quorum_votes` no longer meets an outside module's value; `claims.claimers` matches refunds by `list_id` through `chain.u64_bigint` ([Casts in conditions](../docs/DATABASE_SCHEMA.md#casts-in-conditions)) |
 
 Launch model: every module emits its own launch event (`token_launched`,
@@ -96,12 +97,14 @@ Rules:
 
 | Script | Purpose |
 | --- | --- |
-| `setup-roles.sh [--rotate <role>]` | once per database: create `goldsky_writer` and `app_server`; `--rotate` sets a new password for one of them |
+| `setup-roles.sh [--rotate <role>]` | once per database: create `goldsky_writer`, `app_server` and `app_writer`; `--rotate` sets a new password for one of them |
 | `migrate.sh` | apply pending migrations (idempotent) |
+| `appdata/migrate.sh`, `appdata/rollback.sh` | the same for the [app data](#app-data-appdata) track: `db/appdata/migrations`, ledger `appdata.schema_migrations` |
+| `appdata/local-setup.sh` | a database on this machine only, for local development: both tracks, the roles (`app_writer` with a fixed local password), the grants, and the `.env.local` line ([Flag it](../docs/FLAG_IT.md#local-development)) |
 | `grant-permissions.sh` | (re)apply role privileges and the writer's DDL guard; run after every migrate |
 | `rollback.sh [--steps N] [--confirm-database DB@HOST]` | roll back the newest N migrations (default: all) |
-| `reset-database.sh [--confirm-database DB@HOST]` | drop every schema and the ledger, leaving an empty database |
-| `test-migrations.sh` (`pnpm db:test` from the root) | static checks; with `TEST_DATABASE_URL` also migrate → rollback → migrate, the destructive scripts' refusals, the grants and the writer's guard, and the read-model integration tests |
+| `reset-database.sh [--confirm-database DB@HOST]` | drop every read-model schema and the ledger, leaving an empty read model; `appdata` is kept |
+| `test-migrations.sh` (`pnpm db:test` from the root) | static checks; with `TEST_DATABASE_URL` also migrate → rollback → migrate, the destructive scripts' refusals, the grants and the writer's guard, the read-model integration tests, and the app-data track (grants, a reset that keeps it, rollback, and the Flag it store tests as `app_writer`) |
 | `debug-database.sh` | inspect roles, schemas, ledger and privileges |
 
 **The database URL.** Every script reads it from `DATABASE_URL` only, and refuses
@@ -151,12 +154,38 @@ its position moves (`goldsky turbo state list <pipeline>`).
 which is why application checks use `app.indexer_status` or `app.activity_feed`,
 not raw events. These grants are role boundaries, not per-DAO row-level security.
 
+## App data (`appdata`)
+
+Everything above is the read model: Goldsky writes it, and a replay rebuilds it. The
+`appdata` schema is the exception. It holds what the web app writes itself, which no
+replay can rebuild: so far, [Flag it](../docs/FLAG_IT.md) reports, their screenshots,
+the tester list, and an audit trail of every admin change.
+
+- **A second migration track.** `db/appdata/migrations` and `db/appdata/rollback`,
+  applied by `db/appdata/migrate.sh` (and rolled back by `db/appdata/rollback.sh`),
+  which run `migrate.sh` and `rollback.sh` with `DB_TRACK=appdata` (`lib.sh`). Its
+  ledger is `appdata.schema_migrations`, inside the schema.
+- **Kept by a reset.** `appdata` is not in `SCHEMAS`, so `reset-database.sh` leaves
+  it and its ledger alone, and the static checks fail if it is ever added there.
+- **Append-only from its first deploy**, unlike the read-model baseline: add the next
+  numbered file instead of editing one.
+- **Its own writer.** `app_writer` is the web app's only write access
+  (`APP_WRITER_DATABASE_URL`). It gets `USAGE` on `appdata` and, table by table,
+  only what each needs: Flag it reports `SELECT`, `INSERT` and `UPDATE` (never
+  `DELETE`), screenshots `SELECT` and `INSERT`, testers `SELECT`, `INSERT` and
+  `DELETE`, and the audit trail `SELECT` and `INSERT`. A new table stays closed until
+  `grant-permissions.sh` lists it. `app_writer` has no access to any read-model
+  schema, and `app_server` and `goldsky_writer` have none to `appdata`.
+- `grant-permissions.sh` skips the `appdata` grants until the schema exists, so run
+  it again after the first `db/appdata/migrate.sh`.
+
 ## Fresh database
 
 ```bash
 export DATABASE_URL=postgres://admin:...@host/neondb     # admin role; set it in the shell, not on a command line
 ./db/setup-roles.sh        # once per database; asks for each role's password
 ./db/migrate.sh
+./db/appdata/migrate.sh    # app data (Flag it); kept by later resets
 ./db/grant-permissions.sh
 ```
 
@@ -171,7 +200,7 @@ matters: stop the writer first, so it cannot repopulate half-reset tables.
 # 1. Stop the pipeline
 cd packages/goldsky && ./scripts/deploy.sh delete && cd ../..
 
-# 2. Reset and rebuild the schema
+# 2. Reset and rebuild the schema (appdata is kept, and its grants are reapplied)
 ./db/reset-database.sh          # type <database>@<host> when asked
 ./db/migrate.sh
 ./db/grant-permissions.sh
@@ -212,5 +241,6 @@ matches the views column-for-column and type-for-type.
 These tests do not prove remote pipeline health or runtime role grants. Validate
 permissions separately with the role scripts and an approved test database.
 The web uses additional read-only Marketplace views and a parameterised execution
-receipt query; local drafts/preferences do not add writable app tables. See
+receipt query; local drafts/preferences do not add writable app tables. Its only
+writes go to `appdata`, as `app_writer`. See
 [web reference](../apps/web/README.md).

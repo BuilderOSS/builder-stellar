@@ -1,0 +1,23 @@
+[package]
+name = "nqg-votes"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+common = { path = "../common" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+common = { path = "../common", features = ["testutils"] }
+
+[features]
+# WARNING: exports NqgSourceMock as a #[contract]. Enable ONLY via
+# [dev-dependencies]; never in [dependencies] of a deployable contract.
+testutils = ["soroban-sdk/testutils"]

@@ -1,8 +1,9 @@
 'use client';
 
-import { LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
+import { Flag, Inbox, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
+import { useEffect } from 'react';
 import { css } from 'styled-system/css';
 
 import { DraftRow } from '@/components/drafts/draft-row';
@@ -17,11 +18,13 @@ import { useDaoMembership } from '@/hooks/use-dao-membership';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
+import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
 import { DISCORD_URL, docsHref } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
 import { hasSeenWalletIntro } from '@/lib/wallet-intro';
+import { syncFlagTab, useFlagTabStore } from '@/stores/flag-tab-store';
 
 import { BuilderDaoCredit } from './brand-mark';
 import { formatXlmBalance, useWalletSession } from './wallet-session';
@@ -162,6 +165,44 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * Everything about "you": wallet, membership in the current community,
  * places (Home, drafts), appearance and sign-out.
  */
+/**
+ * Flag it, for testers and the platform admin: the tab can be hidden from its own card and comes
+ * back only from here, so a hidden tab is never lost; the admin also gets the inbox. Both follow
+ * the server's answer (/api/feedback/me), so they show only where Flag it is set up.
+ */
+function FlagItSection({ address }: { address: string }) {
+  const access = useFeedbackAccess(address);
+  const inbox = useInboxSummary(access.admin);
+  const hidden = useFlagTabStore((s) => s.hidden);
+  const show = useFlagTabStore((s) => s.show);
+  const hide = useFlagTabStore((s) => s.hide);
+  useEffect(() => syncFlagTab(), []);
+  if (!access.tester) return null;
+  return (
+    <section className={block} aria-label="Flag it">
+      {access.admin ? (
+        <ListRow
+          href={'/platform/feedback' as Route}
+          media={<Inbox aria-hidden="true" />}
+          title="Flag it inbox"
+          meta="What testers flagged on this site"
+          trailing={inbox?.counts.new ? <Chip tone="live">{inbox.counts.new} new</Chip> : null}
+        />
+      ) : null}
+      <ListRow
+        media={<Flag aria-hidden="true" />}
+        title="Flag it tab"
+        meta={hidden ? 'Hidden on this device' : 'On every page, to report what you find'}
+        trailing={
+          <Button variant="secondary" size="sm" onClick={hidden ? show : hide}>
+            {hidden ? 'Show' : 'Hide'}
+          </Button>
+        }
+      />
+    </section>
+  );
+}
+
 export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useCloseOnNavigate(() => onOpenChange(false));
   const wallet = useWalletSession();
@@ -312,6 +353,8 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           />
         </section>
       ) : null}
+
+      {wallet.isAuthenticated ? <FlagItSection address={wallet.address} /> : null}
 
       <YouDrafts />
     </Sheet>

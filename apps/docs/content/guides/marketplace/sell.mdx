@@ -5,7 +5,7 @@ Members can sell a membership token they hold on the tribe's market. You choose 
 ## Before you start
 
 - You need a token from this tribe in your wallet. Connect and sign in with that wallet, on the tribe's network. Testnet is the live network today.
-- The tribe must have launched, and its market must be open. The sell options don't appear in a tribe without a market, with its market turned off, or with locked memberships. While the market is paused, or before it opens, the form says "New listings are paused while the market is paused or hasn't opened."
+- The tribe must have launched, and its market must be open. The sell options don't appear in a tribe without a market, with its market turned off, or with locked memberships, unless the tribe is private and lets members resell to approved wallets ([Private sales](/guides/setup/private-sales)). In a private tribe, listing takes one signature: there is no Allow step. While the market is paused, or before it opens, the form says "New listings are paused while the market is paused or hasn't opened."
 - Listing usually takes two signatures, so keep a small amount of XLM for two network fees.
 - Prices are in the market's payment asset, XLM or USDC. To sell for USDC, your wallet needs a USDC trustline (a setting that lets your account hold USDC) with room to receive the proceeds. If it doesn't have one, the form shows **Add a USDC trustline**.
 
@@ -79,7 +79,7 @@ If you allowed the market and then decide not to list, choose **Remove the marke
 
 ## If something goes wrong
 
-- **There is no Sell button.** The tribe has no market, its market is turned off, it hasn't launched, or its memberships are locked.
+- **There is no Sell button.** The tribe has no market, its market is turned off, it hasn't launched, or its memberships are locked and it doesn't let members resell to approved wallets.
 - **"No tokens found."** A token you received recently can take a few seconds to appear. Reload the page. A token you have already listed is held by the market, so it isn't in this list.
 - **"Your permission expired. Allow the market again."** More than about an hour passed between the two steps. The dialog goes back to the Allow step. Sign it again, then sign List.
 - **"We couldn't check the market's permission for your token. Try again."** Choose **Check** again.

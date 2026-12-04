@@ -6,6 +6,9 @@
 #
 #   DATABASE_URL=postgres://... ./db/rollback.sh [--steps N] [--confirm-database NAME]
 #
+# db/appdata/rollback.sh runs this script for the appdata track (lib.sh); rolling
+# its 0001 back deletes every Flag it report.
+#
 # --steps N                 roll back only the newest N applied migrations (default: all)
 # --confirm-database NAME   confirm without a prompt; NAME must be the database
 #                           the URL connects to (scratch databases and tests)
@@ -33,7 +36,7 @@ done
 [[ "$steps" =~ ^[0-9]+$ ]] || { echo -e "${RED}Error: --steps needs a whole number${NC}" >&2; exit 1; }
 
 require_database
-echo -e "${RED}DATABASE ROLLBACK${NC}: $([ "$steps" -gt 0 ] && echo "the newest $steps migration(s)" || echo "every migration, and with 0001 all indexed data")"
+echo -e "${RED}DATABASE ROLLBACK ($DB_TRACK)${NC}: $([ "$steps" -gt 0 ] && echo "the newest $steps migration(s)" || echo "every migration, and with 0001 all of its data")"
 confirm_database "$confirm" "roll it back"
 
 done_count=0
@@ -46,10 +49,10 @@ while read -r version; do
   psql -v ON_ERROR_STOP=1 -q <<SQL
 BEGIN;
 \i $file
-DELETE FROM public.schema_migrations WHERE version = '$version';
+DELETE FROM $LEDGER WHERE version = '$version';
 COMMIT;
 SQL
   done_count=$((done_count + 1))
-done < <(psql -Atc "SELECT version FROM public.schema_migrations ORDER BY version DESC" 2>/dev/null || true)
+done < <(psql -Atc "SELECT version FROM $LEDGER ORDER BY version DESC" 2>/dev/null || true)
 
 echo -e "${GREEN}✓ Rolled back $done_count migration(s)${NC}"

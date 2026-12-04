@@ -1,6 +1,6 @@
 # Architecture
 
-Tribe Builder separates platform deployment, DAO authority, and indexed history. A Manager creates each DAO's four core contracts and the plug-in modules it chooses (Auction, Marketplace, ClaimMinter); every one of them belongs to that DAO, and the platform mints for nobody. Manager cannot administer a DAO after launch, but its registry remains an upgrade-policy dependency and the source of every contract's `version()`. The design is [membership-models](designs/membership-models.md), with the membership switches in [locked-tokens](designs/locked-tokens.md).
+Tribe Builder separates platform deployment, DAO authority, and indexed history. A Manager creates each DAO's four core contracts and the plug-in modules it chooses (Auction, Marketplace, ClaimMinter); every one of them belongs to that DAO, and the platform mints for nobody. Manager cannot administer a DAO after launch, but its registry remains an upgrade-policy dependency and the source of every contract's `version()`. The design is [membership-models](designs/membership-models.md), with the membership switches in [locked-tokens](designs/locked-tokens.md) and who may bid and buy in [private-sales](designs/private-sales.md).
 
 The protocol runs on chain state alone: a client with public RPC, the contract addresses, and its own keys can create, operate, upgrade, and renew a DAO. The indexer is a read cache for discovery, feeds, and history. Display text (the DAO profile, proposal descriptions, comments) lives in events. See [STORAGE_DIET](STORAGE_DIET.md) and, for every storage key and its renewal, [TTL_ECONOMICS](TTL_ECONOMICS.md).
 
@@ -27,14 +27,14 @@ Local browser storage → creation/proposal drafts and preferences (not indexed)
 | --- | --- |
 | [Token](../contracts/token/README.md) | NFT ownership, delegation/checkpoints, voting supply (the Treasury and non-voting modules hold no votes), the module registry with per-module mint allowances and transfer agents, the membership switches (lock, members-only delegation, DAO recovery), batch minting within an event budget (43 tokens to one recipient or 18 recipients), Metadata hook |
 | [Metadata](../contracts/metadata/README.md) | Artwork properties/items/IPFS groups, per-token selections, the on-chain `token_uri` JSON, and the hash of the event-only DAO profile |
-| [Auction](../contracts/auction/README.md) | Continuous English auction, SAC payments, settlement, and refund fallback |
+| [Auction](../contracts/auction/README.md) | Continuous English auction, SAC payments, settlement, refund fallback, and who may bid (a sale gate) |
 | [Governor](../contracts/governor/README.md) | Timestamp voting windows, snapshot weights, quorum, queue, and consumption |
 | [Treasury](../contracts/treasury/README.md) | Asset custody, admin of every contract after launch, ordered proposal execution, `authorize` actions for nested auth |
-| [Marketplace](../contracts/marketplace/README.md) | Quick-buy pools (stock minted into custody, paged by 64, capped per buyer and per period) and escrowed secondary sales; seller fee/asset and buyer price bounds; fee ≤ 25%. Optional module |
+| [Marketplace](../contracts/marketplace/README.md) | Quick-buy pools (stock minted into custody, paged by 64, capped per buyer and per period) and escrowed secondary sales; seller fee/asset and buyer price bounds; fee ≤ 25%; a sale gate per pool and one for resales. Optional module |
 | [ClaimMinter](../contracts/minter/README.md) | The DAO's claim lists: a Merkle root plus a published `tree_uri`, an optional price, partial claims, and the assurance list with escrow and refunds. Optional module (crate `minter`, registry kind `claims`) |
 | [Manager](../contracts/manager/README.md) | Deterministic factory (`create_dao`, `create_module`), implementation registration/revocation/latest selection and approvals, the assurance launch (`open_assurance`, `launch_when_ready`, `recover_claims`), slug registry (launched DAOs can move by vote) |
 
-`common` is a library, `dao-e2e` is an in-memory test crate, and `vote-adapter-mock` is a Governor vote source for tests and testnet only ([governance adapter](designs/governance-adapter.md)). None of them is a DAO module. Release labels live in [the manifest](../releases/contracts.json).
+`common` is a library, `dao-e2e` is an in-memory test crate, `vote-adapter-mock` is a Governor vote source for tests and testnet only ([governance adapter](designs/governance-adapter.md)), and `nqg-votes` is a vote source deployed per tribe that copies Neural Quorum Governance scores into ledger-keyed epochs ([NQG compatibility](designs/nqg-compatibility.md)). None of them is a DAO module. Release labels live in [the manifest](../releases/contracts.json).
 
 ## Create → Setup → Launch
 

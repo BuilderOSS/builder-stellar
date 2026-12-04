@@ -31,6 +31,7 @@ import {
   artworkSettingHandlers,
   updateDaoProfileHandler
 } from './artwork-admin-actions';
+import { setBidGateHandler, setPoolGateHandler, setResaleGateHandler } from './gate-actions';
 import { membershipHandlers } from './membership-actions';
 import { closeClaimListHandler, openClaimListHandler } from './minter-actions';
 import { moduleHandlers } from './module-actions';
@@ -81,6 +82,9 @@ const REGISTERED_HANDLERS: ActionHandler[] = [
   openPoolHandler,
   closePoolHandler,
   sweepPoolHandler,
+  setBidGateHandler,
+  setPoolGateHandler,
+  setResaleGateHandler,
   setTokenMetadataHandler,
   transferDaoTokenHandler,
   changeDaoSlugHandler,

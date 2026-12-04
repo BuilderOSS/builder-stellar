@@ -5,6 +5,7 @@ import useSWR from 'swr';
 
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import type { SaleGateView } from '@/lib/sale-gates/gate';
 
 import type { AuctionHistoryPage, CurrentAuction } from './types';
 
@@ -84,5 +85,32 @@ export function useBuyerRefund(config: DaoNetworkConfig, daoId: string, bidder: 
       return (await client.pending_refund({ bidder })).result;
     },
     { refreshInterval: 30_000 }
+  );
+}
+
+/** Who may bid, and whether `bidder` may, with its allowlist proof (docs/designs/private-sales.md). */
+export type BidGate = {
+  gate: SaleGateView;
+  legacy: boolean;
+  admitted: boolean;
+  proof: string[];
+  reason: string | null;
+  listSize: number | null;
+  address: string | null;
+};
+
+export function useBidGate(config: DaoNetworkConfig, daoId: string, bidder: string) {
+  return useSWR(
+    config.auctionContractId ? auctionQueryKey(config, daoId, 'gate', bidder) : null,
+    async () => {
+      const query = bidder ? `?address=${encodeURIComponent(bidder)}` : '';
+      const gate = await auctionFetch<BidGate & { contractId: string }>(
+        `/api/dao/${encodeURIComponent(daoId)}/auctions/gate${query}`
+      );
+      if (gate.contractId !== config.auctionContractId || (gate.address ?? '') !== bidder)
+        throw new Error('Auction gate identity mismatch.');
+      return gate;
+    },
+    { refreshInterval: 60_000 }
   );
 }

@@ -80,6 +80,7 @@ Auction settings change only while auctions are paused. Put "Pause auctions" fir
 | Change the minimum bid increase | Sets how much higher each new bid must be than the last. | 1% to 100% |
 | Change the auction payment asset | Changes the asset bids are paid in. | Advanced. Not possible after the first bid. |
 | Cancel the current auction | Refunds the top bid and sends the token to the Treasury. | Auctions must be paused first. |
+| Change who can bid | Lets everyone, members only, or invited wallets bid. The top bidder keeps their place. | Auctions must be paused first. See [Private sales](/guides/setup/private-sales). |
 
 ## Selling: market
 
@@ -89,7 +90,9 @@ Auction settings change only while auctions are paused. Put "Pause auctions" fir
 | Change the market payment asset | Changes the asset buyers pay in. Open listings keep the asset they were listed in. | XLM or USDC |
 | Pause the market | Stops sales in the market until a vote reopens it. | |
 | Reopen the market | Lets sales in the market start again. | |
-| Open a quick-buy pool | Sells newly minted tokens at a fixed price, with limits per wallet and per period. | Prepared in Manage → Market. Raise the market's mint allowance first. At most 8 pools open at once. |
+| Open a quick-buy pool | Sells newly minted tokens at a fixed price, with limits per wallet and per period, to everyone, members only, or invited wallets. | Prepared in Manage → Market. Raise the market's mint allowance first. At most 8 pools open at once. A market on a release without private sales must be upgraded first. |
+| Change who can buy from a pool | Lets everyone, members only, or invited wallets buy from an open pool. | The pool must be open. |
+| Change who can buy resales | Lets everyone, members only, or invited wallets buy memberships members resell. | On a locked tribe whose market is a transfer agent, any setting except Everyone lets members list. |
 | Close a pool | Stops sales from a pool. | The pool must be open. |
 | Sweep a closed pool | Returns a closed pool's unsold tokens to the Treasury. | The pool must be closed. At most 25 tokens per sweep. |
 | Open a module | Starts a new auction or market module for the first time. | Prepared in Manage → Membership. An auction needs a mint allowance first. |

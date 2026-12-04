@@ -4,7 +4,7 @@ import { proposalThresholdWarning } from '@/lib/proposal-threshold-warning';
 export type StepStatus = 'done' | 'todo' | 'blocked' | 'loading';
 
 export type LaunchStep = {
-  id: 'artwork' | 'founders' | 'slug' | 'contracts';
+  id: 'artwork' | 'founders' | 'slug' | 'contracts' | 'gates';
   title: string;
   status: StepStatus;
   /** One line under the title: what's there, or what to do. */
@@ -46,13 +46,19 @@ export function buildLaunchPlan({
   readiness,
   artwork,
   launchAdmin,
-  withdrawnContracts = 0
+  withdrawnContracts = 0,
+  privateGates = []
 }: {
   readiness: LaunchReadiness | undefined;
   artwork: ArtworkState;
   launchAdmin: string;
   /** Modules still on a revoked release: the Manager refuses to launch until they're updated. */
   withdrawnContracts?: number;
+  /**
+   * Gates the creator chose to keep for approved wallets that are still open (null while they are
+   * read): launch is blocked until they are set (docs/designs/private-sales.md § 4).
+   */
+  privateGates?: Array<'bid' | 'resale'> | null;
 }): LaunchPlan {
   if (readiness?.live)
     return {
@@ -114,6 +120,19 @@ export function buildLaunchPlan({
       detail: `${plural(withdrawnContracts, 'contract is', 'contracts are')} on a withdrawn version. Launch is blocked until they're upgraded.`
     });
 
+  if (privateGates === null || privateGates.length)
+    required.push({
+      id: 'gates',
+      title: 'Choose who can join',
+      status: privateGates === null ? 'loading' : 'blocked',
+      detail:
+        privateGates === null
+          ? 'Checking who can bid and buy.'
+          : `You chose approved wallets only. Set ${privateGates
+              .map((target) => (target === 'bid' ? 'who can bid' : 'who can buy resales'))
+              .join(' and ')} below before launch.`
+    });
+
   const blockers: LaunchBlocker[] = [];
   if (readiness) {
     if (!readiness.pending || readiness.pending.launch_admin !== launchAdmin)
@@ -138,7 +157,7 @@ export function buildLaunchPlan({
   }
 
   // Fix-up steps (link, contracts) only appear when there is a problem; they don't count as progress.
-  const counted = required.filter((step) => step.id !== 'slug' && step.id !== 'contracts');
+  const counted = required.filter((step) => step.id !== 'slug' && step.id !== 'contracts' && step.id !== 'gates');
   const doneCount = counted.filter((step) => step.status === 'done').length;
   const firstOpen = required.find((step) => step.status !== 'done');
   const canLaunch = Boolean(readiness) && !firstOpen && blockers.length === 0;
@@ -148,13 +167,15 @@ export function buildLaunchPlan({
       ? 'Upgrade your contracts first.'
       : firstOpen?.id === 'slug'
         ? 'Pick a new link first.'
-        : firstOpen?.id === 'founders'
-          ? 'Mint founder tokens first.'
-          : firstOpen?.id === 'artwork'
-            ? 'Add your artwork first.'
-            : blockers.length
-              ? 'Fix the problem above first.'
-              : '';
+        : firstOpen?.id === 'gates'
+          ? 'Choose who can join first.'
+          : firstOpen?.id === 'founders'
+            ? 'Mint founder tokens first.'
+            : firstOpen?.id === 'artwork'
+              ? 'Add your artwork first.'
+              : blockers.length
+                ? 'Fix the problem above first.'
+                : '';
 
   return {
     live: false,

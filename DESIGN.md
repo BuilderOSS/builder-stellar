@@ -206,6 +206,7 @@ All primitives live in `apps/web/src/components/ui` and are styled with Panda re
 
 - **Actions:** Button (primary, secondary, ghost, danger), IconButton, ConfirmAction, ActionBar.
 - **Surfaces:** Card, ListRow, Section, PageHeader, Sheet, Dialog, Popover, Tooltip, Menu, Disclosure.
+- **Over modals** (`ui/over-modals.tsx`): one element may stay usable while a Sheet or Dialog is open: the testers' Flag it tools. Sheet and Dialog keep pointer events on it, let focus and screen readers reach it (an `aria-controls` link to its non-modal region), and stay open on an Escape it handles itself. It sits on the `flag` layer (70): above sheets (`overlay`, 60), below toasts (`toast`, 80). Nothing else uses that layer.
 - **Inputs:** Field, Input, Textarea, Select, AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput, FilterRail.
 - **Feedback:** Callout, Toast, Skeleton, EmptyState, ErrorState, Spinner, ProgressSteps.
 - **Identity and data:** CommunityCard, Avatar, Crest, Address, Amount, Countdown, Chip, StatusBadge, VoteTally, MembershipCard, Pagination, DataList.
@@ -306,3 +307,4 @@ Authority language is correctness, not style, and stays exact:
 | 2026-10-14 | Share cards for every page on the Dusk gradient, with a brand-card fallback | Links shared in WhatsApp, X and Discord show the tribe, proposal or auction; a broken data source still shows the brand |
 | 2026-10-14 | The product name is Tribe Builder, singular | Replaces the plural first name after feedback. The domain stays tribes.build, the home-screen label is "Tribe", the wordmark is "Tribe" bold with a muted "Builder", and groups are still "tribes" in copy |
 | 2026-11-19 | Voice: clear, calm and inclusive, replacing the warm host | "Pull up a chair" read as unprofessional. People entrust a tribe with shared money, and many readers are global or reading in a second language, so copy is literal, professional and community-first, with no idioms or claims. Plain term first and the DAO term beneath still holds |
+| 2026-12-03 | Testers' Flag it tab: a raised tab on the right edge with a signal-blue flag, on its own `flag` layer over sheets | A tester must be able to report a problem inside a sheet. Blue says "act here"; brass stays for what is yours. The tab is shown only to testers and the platform admin |

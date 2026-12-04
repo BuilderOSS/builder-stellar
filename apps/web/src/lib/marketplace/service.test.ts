@@ -186,6 +186,20 @@ describe('read-only marketplace services and DTO isolation', () => {
     expect(db.marketplaceSecondaryListing.findMany).not.toHaveBeenCalled();
     expect(() => JSON.stringify(response)).not.toThrow();
   });
+  it('shows pools as open, without the gate columns, before migration 0017 runs', async () => {
+    db.marketplacePool.findMany.mockImplementation((args) =>
+      args.omit
+        ? Promise.resolve([pool('dao-a')])
+        : Promise.reject(Object.assign(new Error('column gate_kind does not exist'), { code: 'P2022' }))
+    );
+    const response = await marketplaceOffers(new URLSearchParams('kind=pool'));
+    expect(db.marketplacePool.findMany.mock.calls[1][0].omit).toEqual({
+      gateKind: true,
+      gateRoot: true,
+      gateTreeUri: true
+    });
+    expect(response.listings.map((r) => [r.daoId, r.gate])).toEqual([['dao-a', 'open']]);
+  });
   it("Yours: a seller's own resales only, never pools", async () => {
     const seller = `G${'S'.repeat(55)}`;
     await marketplaceOffers(new URLSearchParams(`kind=secondary&status=open&seller=${seller}`), {

@@ -80,7 +80,7 @@ describe('quick-buy pool proposal actions', () => {
     expect(call.args[0]).toBe('15000000');
     expect(call.args[1]).toBe(ASSET);
     expect(Number(call.args[2])).toBeGreaterThan(0);
-    expect(call.args.slice(3)).toEqual([10, 2, 5, String(24 * 3600)]);
+    expect(call.args.slice(3)).toEqual([10, 2, 5, String(24 * 3600), { tag: 'Open', values: [] }]);
   });
 
   it('queues the closing time as unix seconds and reads older local-time drafts the same way', () => {
