@@ -97,9 +97,11 @@ it while the DAO has no link), so a setup that takes longer than 180 days is ren
 **What is renewed.** Everything the DAO owns, listed from chain by the app: the six instances, the artwork, the
 latest supply and quorum checkpoints, live proposals, listings until they are cleared, the link, the claim lists that
 are still open (and the assurance list, which refunds need), the two latest checkpoints of an NQG vote adapter and
-their epochs, and the tokens and funds the Treasury, Auction and Marketplace hold. A claim list that has expired or
+their epochs, each member's NQG score in the round that counts (and in the round before while a live proposal still
+reads it), and the tokens and funds the Treasury, Auction and Marketplace hold. A claim list that has expired or
 been closed is left out, so the DAO stops paying for it. An expired listing is renewed until anyone clears it with
-`expire`. Members' own records are not the DAO's (see below).
+`expire`. Members' other records are not the DAO's (see below): NQG scores are the exception, because a member who
+never votes never renews their own, and the tribe's quorum counts them.
 
 **How.** Manage → Storage renewal quotes 30, 90 or 180 days (the default) by simulation and renews everything in
 **one transaction with one signature**, restoring archived entries first in the same flow (the full flow is in
@@ -118,6 +120,7 @@ node scripts/renew-dao.mjs --network testnet --token C... --days 180 --source <i
 | Reference (500 tokens, 304 items, 10 live proposals) | 32 KB, 59 entries ([measured](TTL_ECONOMICS.md#the-reference-dao)) | ~57 XLM | ~115 XLM |
 | Larger (5,000 tokens, same artwork) | ~110 KB, ~130 entries | ~195 XLM | ~390 XLM |
 | Per 1,000 extra tokens | +17 KB | +30 XLM | +60 XLM |
+| Per 100 scored NQG members | +18 KB | +33 XLM | +66 XLM |
 
 A sweep up to about 200 KB and 400 entries (roughly 9,000 tokens) fits one transaction; beyond that the app
 signs two.

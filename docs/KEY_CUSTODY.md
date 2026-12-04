@@ -22,7 +22,7 @@ repository's scripts and the intended practice; it does not record who holds whi
 | Secret | What it can do | Where it is stored | Used by |
 | --- | --- | --- | --- |
 | Manager admin key | Register and revoke implementations, set what new tribes deploy, approve upgrades and withdraw approvals, approve vote sources, set the NQG adapter code, pause the factory, upgrade the Manager after the notice, hand over the admin | Stellar CLI key store of the person who deploys | `deploy-manager.mjs`, `upgrade-contract.mjs`, `/platform` (wallet) |
-| Renewal payer (`<network>-renewer`) | Pay for TTL extensions and restores; no admin rights | Stellar CLI key store | `renew-code-ttl.mjs`, `renew-dao.mjs` |
+| Renewal payer (`<network>-renewer`) | Pay for TTL extensions and restores, and the NQG keeper's permissionless calls; no admin rights | Stellar CLI key store | `renew-code-ttl.mjs`, `renew-dao.mjs`, `nqg-keeper.mjs all` |
 | `IRON_PASSWORD` | Seal and open session cookies; sign upload tokens unless `UPLOAD_TOKEN_SECRET` is set | Vercel, per project | the web app |
 | `UPLOAD_TOKEN_SECRET` (optional) | Sign upload and pin tokens; unset, a key derived from `IRON_PASSWORD` is used | Vercel, per project | the web app's upload routes |
 | `STELLAR_WEB_AUTH_SECRET` | Sign SEP-10 sign-in challenges as the server | Vercel, per project | the web app |
@@ -145,7 +145,9 @@ Extending a TTL needs no admin rights, so renewals are paid by a separate low-va
 scripts default to the identity `<network>-renewer` (`RENEW_IDENTITY` overrides it, as do `--identity` for
 `renew-code-ttl.mjs` and `--source` for `renew-dao.mjs`), sign through the Stellar CLI and never read the
 seed into Node. They refuse the Manager admin as
-payer unless `--allow-admin-payer` is passed.
+payer unless `--allow-admin-payer` is passed. The scheduled NQG keeper (`nqg-keeper.mjs all --source <network>-renewer`,
+[monitoring](MONITORING.md#maintenance-and-investigation)) pays with the same key: its calls are permissionless, so it
+holds no tribe's rights either.
 
 ```bash
 stellar keys generate testnet-renewer --fund     # testnet: Friendbot funds it

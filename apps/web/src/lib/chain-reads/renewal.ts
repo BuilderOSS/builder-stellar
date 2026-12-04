@@ -12,7 +12,9 @@
  * Per-holder keys (owners, balances, delegations, claim records) are the
  * holder's and stay out, except where the holder is the DAO itself: tokens and
  * asset balances of the Treasury and every registered module, which
- * OpenZeppelin and the asset contract renew only 30 days per touch. Only the
+ * OpenZeppelin and the asset contract renew only 30 days per touch, and
+ * members' NQG power in the two epochs that count, which only a vote of theirs
+ * would otherwise renew (contracts/nqg-votes `extend_powers`). Only the
  * latest supply and quorum checkpoints are kept: proposals store their quorum
  * (D33), so history may archive. Shared code is the platform's
  * (scripts/renew-code-ttl.mjs). A module without `renewal_keys` (one deployed
@@ -54,7 +56,8 @@ export const RENEWAL_CLASSES = [
   'holdings',
   'slug',
   'claims',
-  'modules'
+  'modules',
+  'votingPower'
 ] as const;
 export type RenewalClass = (typeof RENEWAL_CLASSES)[number];
 
@@ -67,7 +70,8 @@ export const CLASS_LABELS: Record<RenewalClass, string> = {
   holdings: 'Treasury holdings',
   slug: 'Tribe link',
   claims: 'Claim lists',
-  modules: 'Module records'
+  modules: 'Module records',
+  votingPower: 'Voting power'
 };
 
 export type InventoryKey = {
@@ -126,6 +130,10 @@ function dataKey(contract: string, key: xdr.ScVal): xdr.LedgerKey {
 
 /** A persistent contract-data key: `key` stored by `contract`. */
 export const persistentDataKey = (contract: string, key: xdr.ScVal) => dataKey(contract, key);
+
+/** An NQG adapter's `Power(epoch, account)` entry (contracts/nqg-votes `Key::Power`). */
+export const nqgPowerKey = (adapter: string, epoch: number, account: string) =>
+  dataKey(adapter, namespacedKey('Power', xdr.ScVal.scvU32(epoch), new Address(account).toScVal()));
 
 export const instanceKey = (contract: string) => dataKey(contract, xdr.ScVal.scvLedgerKeyContractInstance());
 const ns = (contract: string, variant: string, ...args: xdr.ScVal[]) =>
@@ -404,6 +412,8 @@ export async function buildDaoInventory(
 
   // Tokens the DAO itself holds: read every ownership entry, keep the DAO's.
   // A holder's entry that archived is simply not returned; it is theirs to restore.
+  // Every owner is also a member, whose NQG power the sweep renews below.
+  const members = new Set<string>();
   if (minted > 0) {
     const owners = Array.from({ length: minted }, (_, t) => oz(scope.token, 'Owner', u32(t)));
     const ownerRead = await read(owners);
@@ -411,8 +421,10 @@ export async function buildDaoInventory(
     const held: InventoryKey[] = [];
     owners.forEach((key, t) => {
       const info = ownerRead.entries.get(keyId(key));
-      if (info && holders.includes(scValToNative(dataValue(info)) as string))
-        held.push(add('holdings', `Token #${t}`, key));
+      if (!info) return;
+      const owner = scValToNative(dataValue(info)) as string;
+      members.add(owner);
+      if (holders.includes(owner)) held.push(add('holdings', `Token #${t}`, key));
     });
     await fetch(held);
   }
@@ -434,6 +446,7 @@ export async function buildDaoInventory(
     const idRead = await read(ids.map((k) => k.key));
     latestLedger = Math.max(latestLedger, idRead.latestLedger);
     const live: InventoryKey[] = [];
+    const liveSnapshots: number[] = [];
     const cores: InventoryKey[] = [];
     ids.forEach((idKey, seq) => {
       const info = idRead.entries.get(keyId(idKey.key));
@@ -448,6 +461,7 @@ export async function buildDaoInventory(
       if (!info) return;
       const core = decodeStoredProposal(dataValue(info));
       if (!proposalIsLive({ state: core.state, vote_end: core.voteEnd, eta: core.eta }, scope.nowSeconds)) return;
+      liveSnapshots.push(core.voteSnapshot);
       const idKey = ids[core.seq] ?? ids[index]!;
       const id = dataValue(idRead.entries.get(keyId(idKey.key))!);
       live.push(
@@ -463,24 +477,43 @@ export async function buildDaoInventory(
       voteSource && voteSource !== scope.token ? [add('contracts', 'Vote source', instanceKey(voteSource))] : [];
     await fetch([...live, ...checkpoints, ...adapter]);
     // An NQG adapter (contracts/nqg-votes) counts its checkpoints in its instance, one entry each:
-    // every vote read needs the two latest and their epochs. Per-voter power is the keeper's
-    // `extend_powers`. Other adapters, and NQG adapters deployed before checkpoints were one entry
-    // each, have no count: nothing more.
+    // every vote read needs the two latest and their epochs. Other adapters, and NQG adapters
+    // deployed before checkpoints were one entry each, have no count: nothing more.
     if (voteSource && adapter.length) {
-      const nqgCount = count(native(nsGet(instanceStorage(entry(instanceKey(voteSource))), 'CheckpointCount')));
+      const adapterInstance = instanceStorage(entry(instanceKey(voteSource)));
+      const nqgCount = count(native(nsGet(adapterInstance, 'CheckpointCount')));
       const points = Array.from({ length: Math.min(2, nqgCount) }, (_, i) => nqgCount - 1 - i).map((index) =>
         add('contracts', `Vote source checkpoint(${index})`, ns(voteSource, 'Checkpoint', u32(index)))
       );
       await fetch(points);
-      const epochs = new Set<number>();
-      for (const point of points) {
+      // Newest first: the active epoch's checkpoint, then the previous one's.
+      const decoded = points.map((point) => {
         const info = entry(point.key);
-        const epoch = info ? native<{ epoch?: unknown }>(dataValue(info))?.epoch : undefined;
-        if (epoch !== undefined) epochs.add(Number(epoch));
-      }
+        const value = info ? native<{ epoch?: unknown; ledger?: unknown }>(dataValue(info)) : undefined;
+        return value?.epoch === undefined ? undefined : { epoch: Number(value.epoch), ledger: Number(value.ledger) };
+      });
+      const epochs = new Set<number>(decoded.flatMap((point) => (point ? [point.epoch] : [])));
       await fetch(
         [...epochs].map((id) => add('contracts', `Vote source epoch(${id})`, ns(voteSource, 'Epoch', u32(id))))
       );
+      // Each member's power, as the keeper's `extend_powers` renews it, so members who never vote keep
+      // their scores between rounds: in the active epoch, and in the previous one only while a live
+      // proposal snapshotted before the latest activation still reads it. Absent means no power; only
+      // the adapter's membership token's holders can have any, and the Manager wires it to this Token.
+      const [active, previous] = decoded;
+      const powerEpochs = new Set<number>();
+      if (active) powerEpochs.add(active.epoch);
+      if (active && previous && liveSnapshots.some((snapshot) => snapshot < active.ledger))
+        powerEpochs.add(previous.epoch);
+      const config = native<{ membership_token?: string }>(nsGet(adapterInstance, 'Config'));
+      if (config?.membership_token === scope.token)
+        await fetch(
+          [...powerEpochs].flatMap((epoch) =>
+            [...members].map((member) =>
+              add('votingPower', `Voting power(${epoch}, ${member})`, nqgPowerKey(voteSource, epoch, member), false)
+            )
+          )
+        );
     }
   }
 

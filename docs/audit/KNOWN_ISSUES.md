@@ -266,7 +266,7 @@ Two limits remain:
 
 **Behaviour.** The NQG adapter gives power only to holders of the membership token, and checks that in two places:
 
-- When an epoch is staged, only holders get power, and the epoch's total (the quorum denominator) counts only them. Staging checks each batch separately. A transfer agent can move a token under the lock between batches, so one token could give power to two accounts. `prune(epoch, accounts)` removes accounts that no longer hold a token, and lowers the total, during the activation delay. Keepers must run it (`node scripts/nqg-keeper.mjs sync` does, during the activation delay); the contract does not.
+- When an epoch is staged, only holders get power, and the epoch's total (the quorum denominator) counts only them. Staging checks each batch separately. A transfer agent can move a token under the lock between batches, so one token could give power to two accounts. `prune(epoch, accounts)` removes accounts that no longer hold a token, and lowers the total, during the activation delay. Keepers must run it: `nqg-keeper.mjs sync` and the scheduled `all` prune during the delay and again just before activating, but only where an operator has scheduled them ([monitoring](../MONITORING.md#maintenance-and-investigation)).
 - When votes are read, an account that holds no membership token now reads 0 at any ledger, so a member removed during a vote cannot vote on it. The total is not re-gated at read time: a removed member's power stays in the total, and so in quorum, until the next epoch.
 
 The transfer lock stops transfers between holders, not new memberships. An account that gains a membership in a primary sale just before a sync gets its score. The Token's sale gates are the control for that.

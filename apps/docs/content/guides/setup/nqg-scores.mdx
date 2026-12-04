@@ -78,7 +78,9 @@ Every step of bringing in scores is open to anyone, and the wallet that sends it
 - drop a copy in which no member has voting power, so a new copy can be made;
 - renew the storage of the NQG vote source and of each member's score.
 
-The NQG keeper script in the Tribe Builder repository (`scripts/nqg-keeper.mjs`) does this without a browser. Its `sync` command brings in the current round, `extend` renews storage for the current and previous rounds, and `status` shows where things stand. It runs on testnet and local networks. The runbook is in [DAO deployment](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/DAO_DEPLOYMENT.md).
+Renewing the tribe from Manage → Storage renewal covers the storage, members' scores included, so keepers mostly bring in new rounds.
+
+The NQG keeper script in the Tribe Builder repository (`scripts/nqg-keeper.mjs`) does this without a browser. Its `sync` command brings in the current round, `extend` renews storage for the current and previous rounds, and `status` shows where things stand. Its `all` command is for running on a schedule: it finds every launched tribe that votes with NQG scores and brings in each one's new round, making it count on the first run after the wait. Tribes still in setup are left to their founder. It runs on testnet and local networks. The runbook is in [DAO deployment](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/DAO_DEPLOYMENT.md).
 
 Several people can bring in the same round at once. Each picks up where the copy stands.
 

@@ -7,6 +7,8 @@
  *                                      [--batch 40] [--no-wait] [--poll-s 15] [--timeout-s 7200]
  *   node scripts/nqg-keeper.mjs extend --adapter C... --source <key> [--network testnet|local]
  *   node scripts/nqg-keeper.mjs status --adapter C... --source <key> [--network testnet|local]
+ *   node scripts/nqg-keeper.mjs all    --source <key> (--tribes <app origin> | --adapter C... ...) [--network testnet|local]
+ *                                      [--extend] [--batch 40]
  *
  * sync    Copies NQG's current round into the adapter: open_epoch, stage in batches, then activate once the
  *         activation delay has passed (waits for it unless --no-wait). Resumes a pending epoch, and follows
@@ -18,6 +20,14 @@
  *         epochs over every holder of the membership token (only holders can have power). Members who vote
  *         keep their own entries alive; this covers the rest.
  * status  Prints the adapter's config, active and pending epochs, and NQG's current round. Sends nothing.
+ * all     The scheduled run (docs/MONITORING.md): finds every launched tribe that votes through an NQG adapter
+ *         and runs `sync --no-wait` on each, so a new round is opened, staged and pruned on one run and activated
+ *         on the first run after its activation delay. `--tribes` lists tribes from an app's public index
+ *         (`<origin>/api/platform/tribes`) and checks each one's vote source on chain; `--adapter` (repeatable)
+ *         names adapters directly, with no index. Tribes still in setup are skipped: their founder brings in the
+ *         first scores, and an epoch left pending would stop them re-staging. `--extend` also runs `extend` on each,
+ *         for a tribe nobody renews from Manage -> Storage renewal (the DAO sweep renews members' power too).
+ *         One tribe's failure doesn't stop the rest; the exit code is 1 if any failed.
  *
  * Every call is permissionless: --source only pays fees. Refuses mainnet until the adapter has been audited.
  * Only public addresses are read or printed; secrets stay in the stellar CLI's key store.
@@ -92,8 +102,8 @@ export function parseCliValue(output) {
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
-  if (!['sync', 'extend', 'status'].includes(command)) throw new Error('Usage: node scripts/nqg-keeper.mjs <sync|extend|status> --adapter C... --source <key> [options]');
-  const out = { command, network: 'testnet', batch: MAX_STAGE_BATCH, wait: true, pollS: 15, timeoutS: 7200 };
+  if (!['sync', 'extend', 'status', 'all'].includes(command)) throw new Error('Usage: node scripts/nqg-keeper.mjs <sync|extend|status|all> --adapter C... --source <key> [options]');
+  const out = { command, network: 'testnet', batch: MAX_STAGE_BATCH, wait: true, pollS: 15, timeoutS: 7200, adapters: [], extend: false };
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
     const next = () => {
@@ -101,7 +111,9 @@ export function parseArgs(argv) {
       if (v === undefined) throw new Error(`${flag} needs a value`);
       return v;
     };
-    if (flag === '--adapter') out.adapter = next();
+    if (flag === '--adapter') out.adapters.push(next());
+    else if (flag === '--tribes') out.tribes = next();
+    else if (flag === '--extend') out.extend = true;
     else if (flag === '--source') out.source = next();
     else if (flag === '--network') out.network = next();
     else if (flag === '--batch') out.batch = Number(next());
@@ -110,7 +122,15 @@ export function parseArgs(argv) {
     else if (flag === '--timeout-s') out.timeoutS = Number(next());
     else throw new Error(`unknown argument ${flag}`);
   }
-  if (!/^C[A-Z2-7]{55}$/.test(out.adapter ?? '')) throw new Error('--adapter must be a contract address (C...)');
+  for (const adapter of out.adapters) if (!/^C[A-Z2-7]{55}$/.test(adapter)) throw new Error('--adapter must be a contract address (C...)');
+  if (command === 'all') {
+    if (!out.tribes && !out.adapters.length) throw new Error('all needs --tribes <app origin> or one or more --adapter C...');
+    if (out.tribes) out.tribesUrl = tribesUrl(out.tribes);
+  } else {
+    if (out.adapters.length !== 1) throw new Error('--adapter must be a contract address (C...), given once');
+    if (out.tribes || out.extend) throw new Error('--tribes and --extend are for the all command');
+  }
+  out.adapter = out.adapters[0];
   if (!out.source) throw new Error('--source names the stellar key that pays fees');
   if (!NETWORKS.includes(out.network)) throw new Error(`--network must be one of ${NETWORKS.join(', ')} (mainnet is refused until the adapter is audited)`);
   if (!Number.isInteger(out.batch) || out.batch < 1 || out.batch > MAX_STAGE_BATCH) throw new Error(`--batch must be 1..${MAX_STAGE_BATCH}`);
@@ -418,9 +438,104 @@ export function status({ call, adapter }) {
   };
 }
 
+/** The public tribe index of an app (`https://dev.tribes.build` or its full `/api/platform/tribes` URL). */
+export function tribesUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error('--tribes must be an app origin such as https://dev.tribes.build'); }
+  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('--tribes must use https');
+  if (!url.pathname.endsWith('/api/platform/tribes')) url.pathname = `${url.pathname.replace(/\/+$/, '')}/api/platform/tribes`;
+  return url.toString();
+}
+
+/** The tribes an app's index lists: `{ daoId, status, contracts: { token, governor } }` each. */
+export async function fetchTribes(url, fetchImpl = fetch) {
+  const res = await fetchImpl(url, { headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`the tribe index at ${url} answered ${res.status}`);
+  const body = await res.json();
+  if (!Array.isArray(body?.tribes)) throw new Error(`the tribe index at ${url} returned no tribe list`);
+  return body.tribes;
+}
+
+/**
+ * The NQG adapters of `tribes`, checked on chain: a launched tribe whose Governor's `vote_source` is not its Token
+ * and answers `config` as an NQG adapter gated by that Token. The index says which tribes exist and which are still
+ * in setup; what each one votes with is read from chain.
+ */
+export function nqgAdapters({ call, tribes, log = console.log }) {
+  const out = [];
+  const skipped = [];
+  for (const tribe of tribes) {
+    const name = tribe.daoId ?? tribe.contracts?.token;
+    const token = tribe.contracts?.token;
+    const governor = tribe.contracts?.governor;
+    if (!token || !governor) { skipped.push({ tribe: name, why: 'no governor in the index' }); continue; }
+    if (tribe.status && tribe.status !== 'operational') { skipped.push({ tribe: name, why: 'still in setup' }); continue; }
+    let source;
+    try {
+      source = call.view(governor, 'vote_source', {});
+    } catch (error) {
+      // A Governor from before vote sources counts token votes; anything else is reported.
+      if (isMissingFunction(error?.message)) { skipped.push({ tribe: name, why: 'token-weighted' }); continue; }
+      skipped.push({ tribe: name, why: `vote_source failed: ${String(error?.message ?? error).slice(0, 200)}`, failed: true });
+      continue;
+    }
+    if (!source || source === token) { skipped.push({ tribe: name, why: 'token-weighted' }); continue; }
+    let config;
+    try {
+      config = call.view(source, 'config', {});
+    } catch {
+      skipped.push({ tribe: name, why: 'votes through an adapter that is not NQG' });
+      continue;
+    }
+    if (!config?.source || config.activation_delay === undefined || config.membership_token !== token) {
+      skipped.push({ tribe: name, why: 'votes through an adapter that is not this tribe\'s NQG adapter' });
+      continue;
+    }
+    out.push({ tribe: name, adapter: source });
+  }
+  for (const s of skipped) log(`  skip ${s.tribe}: ${s.why}`);
+  return { adapters: out, skipped };
+}
+
+/**
+ * The scheduled run over `adapters` ({ tribe, adapter }): `sync` without waiting for the activation delay, and
+ * `extend` when asked. A failure is recorded and the next tribe goes on.
+ */
+export async function keepAll({ call, adapters, batch = MAX_STAGE_BATCH, extend: alsoExtend = false, pollMs = 15_000, log = console.log }) {
+  const results = [];
+  for (const { tribe, adapter } of adapters) {
+    log(`${tribe ?? adapter} (adapter ${adapter})`);
+    const result = { tribe, adapter };
+    try {
+      const synced = await sync({ call, adapter, batch, wait: false, prune: true, pollMs, log });
+      result.sync = synced.status;
+      if (synced.activatesAt) result.activatesAt = synced.activatesAt;
+      if (alsoExtend) result.extended = extend({ call, adapter, log }).extended;
+    } catch (error) {
+      result.error = String(error?.message ?? error).replace(/\bS[A-Z2-7]{55}\b/g, '<redacted-secret>').slice(0, 500);
+    }
+    log(`  ${result.error ? `failed: ${result.error}` : `sync: ${result.sync}${result.activatesAt ? `; activates at ${new Date(result.activatesAt * 1000).toISOString()}` : ''}${result.extended !== undefined ? `; extended ${result.extended} power entries` : ''}`}`);
+    results.push(result);
+  }
+  return results;
+}
+
 export async function main(argv) {
   const opts = parseArgs(argv);
   const call = cliCaller({ source: opts.source, network: opts.network });
+  if (opts.command === 'all') {
+    const adapters = opts.adapters.map((adapter) => ({ tribe: null, adapter }));
+    let skippedFailures = 0;
+    if (opts.tribesUrl) {
+      const found = nqgAdapters({ call, tribes: await fetchTribes(opts.tribesUrl) });
+      skippedFailures = found.skipped.filter((s) => s.failed).length;
+      for (const a of found.adapters) if (!adapters.some((b) => b.adapter === a.adapter)) adapters.push(a);
+    }
+    const results = await keepAll({ call, adapters, batch: opts.batch, extend: opts.extend, pollMs: opts.pollS * 1000 });
+    const failed = results.filter((r) => r.error).length + skippedFailures;
+    console.log(`all: ${results.length} NQG tribe(s), ${failed} failed`);
+    return failed ? 1 : 0;
+  }
   if (opts.command === 'status') {
     console.log(JSON.stringify(status({ call, adapter: opts.adapter }), null, 2));
     return 0;

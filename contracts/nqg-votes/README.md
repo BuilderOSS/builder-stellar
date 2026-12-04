@@ -69,9 +69,11 @@ score of 1.0.
 
 ## Keeper
 
-[`scripts/nqg-keeper.mjs`](../../scripts/nqg-keeper.mjs) runs the permissionless calls: `sync` (open, stage, wait,
-activate, and abandon and reopen after `SourceChanged`), `extend` (storage for the active and previous epochs, over
-every holder of the membership token), and `status`. [`scripts/nqg-demo.mjs`](../../scripts/nqg-demo.mjs) runs a
+[`scripts/nqg-keeper.mjs`](../../scripts/nqg-keeper.mjs) runs the permissionless calls: `sync` (open, stage, prune,
+wait, activate, and abandon and reopen after `SourceChanged`), `extend` (storage for the active and previous epochs,
+over every holder of the membership token), `status`, and `all`, the scheduled run: `sync` without waiting on every
+launched NQG tribe ([docs/MONITORING.md](../../docs/MONITORING.md#maintenance-and-investigation)). The keeper only
+ever opens with `restage = false`; restaging after a launch stays a DAO proposal. [`scripts/nqg-demo.mjs`](../../scripts/nqg-demo.mjs) runs a
 whole tribe on testnet against SCF's own NQG contract; see [docs/DAO_DEPLOYMENT.md](../../docs/DAO_DEPLOYMENT.md).
 
 ## Guarantees and limits
@@ -101,9 +103,11 @@ whole tribe on testnet against SCF's own NQG contract; see [docs/DAO_DEPLOYMENT.
 - **Storage.** Every key is namespaced (`common::ns`). Epochs, checkpoints, and powers are persistent, extended to the
   network maximum when written. Each checkpoint is its own entry (`Checkpoint(index)`), counted by `CheckpointCount`
   in the instance, so history never grows one entry. Vote reads extend the instance, the checkpoint they use, and the
-  voter's power. The DAO's renewal sweep renews the instance, the two latest checkpoints and their epochs, as the
-  permissionless `extend_storage` does. Members who never vote need the keeper's permissionless `extend_powers` (for
-  the active and previous epochs); adding it to the sweep is a follow-up in [TODOS.md](../../TODOS.md).
+  voter's power. Members who never vote need a
+  keeper: `extend_storage` and `extend_powers` (for the active and previous epochs) are permissionless. The DAO's
+  renewal sweep (`apps/web/src/lib/chain-reads/renewal.ts`) renews the same entries directly with
+  `ExtendFootprintTTL`: the instance, the two latest checkpoints and their epochs, and every member's power in the
+  active epoch, and in the previous one while a live proposal snapshotted before the latest activation reads it.
 - **Scale.** NQG keeps a round in one map entry, about 1,000 accounts at most. Each `stage` reads the whole map and
   costs a balance read and a write per member, so `max` is capped at 40, under the per-transaction write limit.
   Keepers should simulate first.

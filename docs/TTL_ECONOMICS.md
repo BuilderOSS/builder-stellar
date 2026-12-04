@@ -177,9 +177,17 @@ A DAO created with `VoteSource::Nqg` has its own adapter (`contracts/nqg-votes`)
 | `Config`, `LastEpoch`, `Pending`, `LastRound`, `CheckpointCount` | instance | Source, membership token, admin, decimals and delay; the last epoch id; the open or staged epoch; the round of the last activated epoch; how many checkpoints exist | instance (every sync step, vote read and `extend_storage`) |
 | `Checkpoint(i)` | persistent | One activation or reinstate: `(ledger, epoch, total)` | Sweep: **the two latest** (the sweep reads `CheckpointCount`); a vote read extends the one it uses; `extend_storage` extends the two latest |
 | `Epoch(id)` | persistent | One epoch's round, map hash, counts, state, and `activates_at` | Sweep: the epochs of the two latest checkpoints; `extend_storage` likewise |
-| `Power(epoch, account)` | persistent | An account's power in an epoch (absent = 0) | Holder: a vote read extends it; the keeper's `extend_powers` (up to 80 accounts) for members who never vote |
+| `Power(epoch, account)` | persistent | An account's power in an epoch (absent = 0), about 184 B | Sweep: every member's entry in the active epoch, and in the previous one while a live proposal snapshotted before the latest activation still reads it (members are the Token's owners, which the sweep already reads). A vote read extends the one it uses; the keeper's `extend_powers` (up to 80 accounts) does the same by hand |
 
 Older checkpoints may archive; a read for a ledger that needs one then needs a restore. A read at the previous ledger never does, because there is at most one checkpoint per ledger.
+
+Member power is the one NQG cost that grows with the tribe: about 0.33 XLM per scored member per 180 days, so 100
+scored members add about 18 KB and 33 XLM to a 180-day sweep (twice that while a proposal still reads the previous
+epoch). Staging a round writes its entries at the network maximum, and an extension pays only for the days it adds,
+so a tribe that brings in a round every month or two pays little to renew them. At 360 entries a batch, 1,000 scored
+members add about three sweep transactions. New rounds are not a storage matter: they need the keeper's `sync`
+(`nqg-keeper.mjs all` on a schedule, [monitoring](MONITORING.md#maintenance-and-investigation)) or **Bring in new
+scores** in the app.
 
 ### Manager (platform)
 
