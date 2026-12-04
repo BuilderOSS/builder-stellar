@@ -567,7 +567,7 @@ up and then for the deployment, with the same bookkeeping as sign-in (`apps/web/
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
-| Name lookups and the connected account's name (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
+| Name lookups and the connected account's name (`/api/names`, `/api/names/owner`, `/api/names/chosen`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
 Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
@@ -661,12 +661,25 @@ Pointing alone proves nothing, since anyone can point a name they own at someone
   server checks only that token (owner, then record) and keeps the name while it still holds;
   otherwise it falls back to the first lookup. The hint is never trusted: a token the address does
   not own is ignored.
+- An account that owns several names can choose which one shows (`/api/names/chosen`, below).
+  The choice is tried first, then the browser's hint, then the oldest name, and each only while it
+  still holds.
 - Off mainnet, a contract address (C…) never has a name, as with forward lookups.
 - Answers are cached per server instance for 2 minutes. A failed read returns 503 and is not
   cached; the app then shows the short address.
 
 The You sheet shows its "Get a .xlm name" link only once the lookup has answered with no name; it
 stays hidden while the lookup loads or if it fails.
+
+**Choosing which name shows.** `GET /api/names/chosen` lists the signed-in account's names and
+the one shown; `POST /api/names/chosen { tokenId }` saves a choice. Both take the address from the
+session, never the request, and need app data (`APP_WRITER_DATABASE_URL`; otherwise 503 and no
+picker). A POST is refused from another site, and only a token in the account's own list (owned,
+pointing to it, unexpired) is saved, in `appdata.chosen_names` as the account and the token alone.
+The name is always read from chain, so a stored choice cannot show a name the account no longer
+holds. Saving drops that instance's cached name for the account; other instances may show the
+earlier name for up to 2 minutes, though the browser shows the new one at once. A choice that
+can't be read (the database is down) is skipped, and the name still shows.
 
 `.xlm` always means Soroban Domains. XLM Domains (xlm.domains) keeps a separate list of `.xlm`
 names, some of which point elsewhere, and serves them by federation as `name*xlm.domains`, so

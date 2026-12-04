@@ -2,6 +2,7 @@ import { namesFromAnotherNetwork, SOROBAN_DOMAINS } from '@/config/names';
 import { activeNetworkName } from '@/lib/active-network';
 import { cached } from '@/lib/server-cache';
 
+import { chosenToken } from './chosen-names';
 import { lookupFederationName } from './federation';
 import { type NameLookup, parseNameInput } from './name-input';
 import { type AddressName, nameForAddress } from './owned-names';
@@ -50,10 +51,14 @@ export function forThisNetwork(lookup: NameLookup, network = activeNetworkName()
 /** How long the name shown for an address is reused before it is checked again. */
 export const ADDRESS_NAME_CACHE_MS = NAME_CACHE_MS;
 
+/** The prefix of every cached name for `address`; dropped when the account chooses another name. */
+export const addressNameCachePrefix = (address: string) => `names:address:${address}:`;
+
 /**
- * The `.xlm` name to show for `address`, or null. `tokenId` is the name shown last time, which
- * is checked first (see `owned-names.ts`). A contract address is a different contract off the
- * network names come from, so it never has a name there. Throws when the contracts could not be read.
+ * The `.xlm` name to show for `address`, or null. The account's chosen name is tried first, then
+ * `tokenId` (the name shown last time in this browser), then the oldest (see `owned-names.ts`).
+ * A contract address is a different contract off the network names come from, so it never has a
+ * name there. Throws when the contracts could not be read; a choice that can't be read is skipped.
  */
 export function addressName(
   address: string,
@@ -61,7 +66,14 @@ export function addressName(
   network = activeNetworkName()
 ): Promise<AddressName | null> {
   if (address.startsWith('C') && namesFromAnotherNetwork(network)) return Promise.resolve(null);
-  return cached(`names:address:${address}:${tokenId ?? ''}`, ADDRESS_NAME_CACHE_MS, () =>
-    nameForAddress(address, tokenId)
-  );
+  return cached(`${addressNameCachePrefix(address)}${tokenId ?? ''}`, ADDRESS_NAME_CACHE_MS, async () => {
+    const chosen = await chosenToken(address).catch((error: unknown) => {
+      console.warn('[names] chosen name could not be read', error instanceof Error ? error.message : error);
+      return null;
+    });
+    return nameForAddress(
+      address,
+      [chosen, tokenId].filter((id): id is number => id !== null && id !== undefined)
+    );
+  });
 }

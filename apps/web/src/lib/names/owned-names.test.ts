@@ -176,7 +176,7 @@ describe('nameForAddress', () => {
       { 3: { owner: ME, name: 'older.xlm', pointsTo: ME }, 5: { owner: ME, name: 'chosen.xlm', pointsTo: ME } },
       { [ME]: 2 }
     );
-    await expect(nameForAddress(ME, 5, server)).resolves.toEqual({ name: 'chosen.xlm', tokenId: 5 });
+    await expect(nameForAddress(ME, [5], server)).resolves.toEqual({ name: 'chosen.xlm', tokenId: 5 });
   });
 
   it('finds the oldest name when the one shown last time no longer holds', async () => {
@@ -184,11 +184,25 @@ describe('nameForAddress', () => {
       { 3: { owner: ME, name: 'older.xlm', pointsTo: ME }, 5: { owner: OTHER, name: 'sold.xlm', pointsTo: OTHER } },
       { [ME]: 1, [OTHER]: 1 }
     );
-    await expect(nameForAddress(ME, 5, server)).resolves.toEqual({ name: 'older.xlm', tokenId: 3 });
+    await expect(nameForAddress(ME, [5], server)).resolves.toEqual({ name: 'older.xlm', tokenId: 3 });
+  });
+
+  it('tries the chosen name before the one shown last time', async () => {
+    const server = ledger(
+      {
+        3: { owner: ME, name: 'older.xlm', pointsTo: ME },
+        5: { owner: ME, name: 'chosen.xlm', pointsTo: ME },
+        6: { owner: OTHER, name: 'sold.xlm', pointsTo: OTHER }
+      },
+      { [ME]: 2, [OTHER]: 1 }
+    );
+    await expect(nameForAddress(ME, [5, 3], server)).resolves.toEqual({ name: 'chosen.xlm', tokenId: 5 });
+    // A choice that no longer holds gives way to the next preference.
+    await expect(nameForAddress(ME, [6, 5], server)).resolves.toEqual({ name: 'chosen.xlm', tokenId: 5 });
   });
 
   it('cannot be talked into another address’s name by its hint', async () => {
     const server = ledger({ 7: { owner: OTHER, name: 'theirs.xlm', pointsTo: OTHER } }, { [OTHER]: 1 });
-    await expect(nameForAddress(ME, 7, server)).resolves.toBeNull();
+    await expect(nameForAddress(ME, [7], server)).resolves.toBeNull();
   });
 });
