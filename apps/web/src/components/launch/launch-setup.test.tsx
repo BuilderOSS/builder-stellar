@@ -295,6 +295,20 @@ describe('LaunchSetup', () => {
     });
   });
 
+  it('says the tribe is live once launched, before the directory catches up', () => {
+    state.readiness = readiness({ live: true, supply: 3n });
+    state.artwork = artwork(2);
+    for (const address of [ADMIN, `G${'B'.repeat(55)}`]) {
+      state.address = address;
+      const html = render();
+      expect(html).toContain('Lantern Club is live');
+      expect(html).toContain('Go to the tribe');
+      expect(html).not.toContain('Required to launch');
+      expect(html).not.toContain('required steps done');
+      expect(html).not.toContain('being set up');
+    }
+  });
+
   it('shows visitors progress only, never the launch controls', () => {
     state.address = `G${'B'.repeat(55)}`;
     const html = render();

@@ -1,9 +1,9 @@
 'use client';
 
-import { Rocket } from 'lucide-react';
+import { ArrowRight, Rocket } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { css } from 'styled-system/css';
+import { css, cx } from 'styled-system/css';
 
 import {
   type LaunchReadiness,
@@ -103,6 +103,37 @@ export function LaunchDriveCard({
         </ButtonLink>
       </div>
       {ended ? <ReleaseSlug /> : null}
+    </section>
+  );
+}
+
+// The checklist gives way to this card in place, so it fades in rather than appearing with a jump.
+const arrive = css({ animation: 'fadeIn 180ms token(easings.out)' });
+
+/**
+ * The tribe is live on chain. Shown in place of the checklist until the directory catches up and
+ * the setup page hands over to Home, so nothing here asks for a step that no longer applies.
+ */
+export function LaunchedCard({ name }: { name?: string }) {
+  const { routeId } = useDaoContext();
+  return (
+    <section className={cx(card, arrive)} aria-labelledby="launched-title">
+      <div>
+        <h2 id="launched-title" className={title}>
+          {name || 'Your tribe'} is live
+        </h2>
+        <p className={muted}>Members can now join, bid, and vote. Its Home may take a minute to show everything.</p>
+      </div>
+      <ul className={consequences}>
+        <li>Your setup admin rights now belong to the tribe treasury.</li>
+        <li>Changes now go through proposals that members vote on.</li>
+      </ul>
+      <div>
+        <ButtonLink href={daoRoute(routeId)}>
+          Go to the tribe
+          <ArrowRight aria-hidden="true" />
+        </ButtonLink>
+      </div>
     </section>
   );
 }
@@ -207,6 +238,8 @@ export function LaunchCard({
         { rebroadcast }
       );
       await refresh();
+      // Launched: the tribe's Home is where members arrive now, so the launch admin goes there too.
+      router.replace(daoRoute(routeId));
       router.refresh();
     } catch (e) {
       setError(
@@ -223,18 +256,7 @@ export function LaunchCard({
     }
   };
 
-  if (confirmed)
-    return (
-      <section className={card} aria-labelledby="launch-title">
-        <h2 id="launch-title" className={title}>
-          {config.tokenName || 'Your tribe'} is live
-        </h2>
-        <p className={muted}>The launch went through. The directory takes a moment to catch up.</p>
-        <div>
-          <Button onClick={() => router.push(daoRoute(routeId))}>Go to the tribe</Button>
-        </div>
-      </section>
-    );
+  if (confirmed) return <LaunchedCard name={config.tokenName} />;
 
   return (
     <section className={card} aria-labelledby="launch-title">
