@@ -494,7 +494,11 @@ each response. Scripts run only with that nonce (`'strict-dynamic'` lets them lo
 chunks), so markup injected into a page can't run script. The policy also lists the hosts the
 app and its wallets use for images, connections, and frames: the IPFS gateways, this site, the
 production site (tribes.build and its `www` host), the old host, Stellar RPC and Horizon, Pinata
-uploads, the wallet icons, WalletConnect, and Albedo. It covers the wallets
+uploads, the wallet icons, WalletConnect, and Albedo. It also lists the origins white-label sites
+add, which codegen derives from `sites/*/site.json`: each site's custom domain and `imageOrigins`
+for images, and its `connectOrigins` for connections ([white-label sites](WHITE_LABEL_SITES.md),
+"Custom domains and origins"). Today every site is on `*.showcase.tribes.build`, so none are
+added. It covers the wallets
 `apps/web/src/lib/wallet-kit.ts` registers: the kit's default modules and WalletConnect. Trezor,
 HOT, and Ledger are not offered, so their hosts are not listed; adding one of them means adding
 the hosts it loads. Albedo signs in a popup, which the page policy does not govern. Reading the

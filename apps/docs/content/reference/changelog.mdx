@@ -2,6 +2,9 @@ Changes that people using Tribe Builder can see, newest first. Changes reach [de
 
 ## On dev.tribes.build, next for tribes.build
 
+- **Members-only sites check membership on chain.** When a members-only site can't confirm a membership from its index, it checks the wallet's tokens on Stellar before showing the welcome page, so a member who has just claimed, or a member of a tribe that votes with NQG scores, sees the site. If the check fails, the site says so and offers **Try again**. See [White-label sites](/concepts/white-label-sites).
+- **Download invitation links again.** Personal invitation links are no longer offered only once. Choose **Download invitation links** on an open list's card in Manage → Claim lists, or under the **Open a claim list** action on a proposal's page. The links are made again from the published list. See [Make a claim list](/guides/claims/create#send-invitation-links).
+- **Upgrade the market before opening a pool.** In a tribe whose market is an earlier release without private sales, Manage → Market and the proposal composer now say to upgrade the market first, and link to Manage → Contract upgrades, instead of preparing a pool proposal that could not run. The same applies to changing who can buy from a pool or buy resales. See [Marketplace pools](/guides/marketplace/pools).
 - **Contracts 0.7.0, prepared.** Every contract has a new release, 0.7.0, built on the tagged, audited release of OpenZeppelin's shared contract library (v0.8.0) and a newer Stellar SDK. It is not yet on dev.tribes.build or tribes.build. Nothing changes for members: no data moves and no migration is needed, and a proposal made before the upgrade can still be voted on and run. Error codes from the shared voting library move from the 5000s to the 4200s; the app shows the same message for either, and [Error messages](/reference/error-messages) lists both.
 
 ## December 2026

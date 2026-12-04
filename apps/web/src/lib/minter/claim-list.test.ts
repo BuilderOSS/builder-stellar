@@ -3,7 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPFS_GATEWAYS } from '@/lib/ipfs-gateway';
 import { clearServerCache } from '@/lib/server-cache';
 
-import { CLAIM_LIST_UNREACHABLE, claimListState, clearClaimTreeFailures, loadClaimTree } from './claim-list';
+import {
+  CLAIM_LIST_UNREACHABLE,
+  claimListInvites,
+  claimListState,
+  clearClaimTreeFailures,
+  loadClaimTree
+} from './claim-list';
+import { verifyClaimProof } from './proof';
+import { ALICE, BOB } from './test-fixtures';
+import { buildClaimTree, claimTreeJson } from './tree';
 
 // The server fetch (undici) and DNS are mocked; the platform fetch is stubbed with the same mock,
 // so code that went back to it would show up in the calls.
@@ -131,5 +140,48 @@ describe('loadClaimTree', () => {
       expect(mocks.lookup).toHaveBeenCalledWith('bafyok.ipfs.dweb.link', expect.anything());
       expect(fetchMock.mock.calls.every(([, init]) => init?.redirect === 'manual' && init.dispatcher)).toBe(true);
     });
+  });
+});
+
+describe('claimListInvites', () => {
+  const network = scope.network;
+  const token = 'CTOKEN';
+  const tree = buildClaimTree(
+    [
+      { address: ALICE, amount: '3' },
+      { address: BOB, amount: '2' }
+    ],
+    { network, token, list: 4 }
+  );
+  beforeEach(() => {
+    clearServerCache();
+    clearClaimTreeFailures();
+    mocks.fetch.mockReset();
+    mocks.lookup.mockReset();
+    mocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    mocks.fetch.mockImplementation(async () => new Response(claimTreeJson(tree), { status: 200 }));
+    vi.stubGlobal('fetch', mocks.fetch);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns every entry's proof from the published list, checked against the root", async () => {
+    const invites = await claimListInvites(
+      { root: tree.merkleRoot, treeUri: 'ipfs://bafyinvites' },
+      { network, token }
+    );
+    expect(invites.root).toBe(tree.merkleRoot);
+    expect(invites.treeUri).toBe('ipfs://bafyinvites');
+    expect(Object.keys(invites.claims).sort()).toEqual([ALICE, BOB].sort());
+    for (const [address, entry] of Object.entries(invites.claims))
+      expect(verifyClaimProof(address, entry.amount, entry.proof, tree.merkleRoot)).toBe(true);
+  });
+
+  it('refuses a list made for another tribe, or that does not match the root', async () => {
+    await expect(
+      claimListInvites({ root: tree.merkleRoot, treeUri: 'ipfs://bafyother' }, { network, token: 'COTHER' })
+    ).rejects.toThrow('different tribe');
+    await expect(
+      claimListInvites({ root: 'cd'.repeat(32), treeUri: 'ipfs://bafyroot' }, { network, token })
+    ).rejects.toThrow('does not match the root');
   });
 });

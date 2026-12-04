@@ -4,7 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { checkSites, collectSites, MAX_ASSET_BYTES, registrySource } from './generate-site-registry.mjs';
+import {
+  checkSites,
+  collectSites,
+  MAX_ASSET_BYTES,
+  originsOf,
+  originsSource,
+  registrySource,
+  walletConnectOriginsText
+} from './generate-site-registry.mjs';
 
 function workspace(files) {
   const root = mkdtempSync(join(tmpdir(), 'site-registry-'));
@@ -157,5 +165,63 @@ test('never follows a link out of the site folder, and refuses oversized files',
     assert.throws(() => collectSites(big.root, big.publicDirectory), /larger than 1 MB/);
   } finally {
     rmSync(big.root, { recursive: true, force: true });
+  }
+});
+
+test('writes no extra origins while every site is on a platform domain', () => {
+  const site = JSON.parse(VALID_SITE);
+  const sites = checkSites([
+    { file: 'sites/lantern/site.json', config: { ...site, hosts: ['lantern.showcase.tribes.build'] } }
+  ]);
+  const origins = originsOf(sites);
+  assert.deepEqual(origins, { domains: [], connect: [], images: [] });
+  assert.match(originsSource(origins), /export const SITE_DOMAIN_ORIGINS = \[\];/);
+  assert.match(originsSource(origins), /export const SITE_CONNECT_ORIGINS = \[\];/);
+  assert.match(originsSource(origins), /export const SITE_IMAGE_ORIGINS = \[\];/);
+  assert.match(walletConnectOriginsText(origins), /^No custom domains/);
+});
+
+test("derives a custom domain's origin and collects each site's extra origins", async () => {
+  const site = JSON.parse(VALID_SITE);
+  const sites = checkSites([
+    {
+      file: 'sites/lantern/site.json',
+      config: {
+        ...site,
+        hosts: ['lantern.example.org', 'lantern.showcase.tribes.build'],
+        connectOrigins: ['https://api.example.org'],
+        imageOrigins: ['https://*.cdn.example.org']
+      }
+    }
+  ]);
+  const origins = originsOf(sites);
+  assert.deepEqual(origins, {
+    domains: ['https://lantern.example.org'],
+    connect: ['https://api.example.org'],
+    images: ['https://*.cdn.example.org']
+  });
+  assert.equal(walletConnectOriginsText(origins), 'https://lantern.example.org\n');
+
+  // The generated module is plain JavaScript that next.config.mjs and the page policy import.
+  const directory = mkdtempSync(join(tmpdir(), 'site-origins-'));
+  try {
+    const file = join(directory, 'site-origins.generated.mjs');
+    writeFileSync(file, originsSource(origins));
+    const generated = await import(file);
+    assert.deepEqual(generated.SITE_DOMAIN_ORIGINS, origins.domains);
+    assert.deepEqual(generated.SITE_CONNECT_ORIGINS, origins.connect);
+    assert.deepEqual(generated.SITE_IMAGE_ORIGINS, origins.images);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('refuses an origin that is not a plain https origin, naming the file', () => {
+  const site = JSON.parse(VALID_SITE);
+  for (const origin of ['http://api.example.org', 'https://api.example.org/path', 'https://*.org']) {
+    assert.throws(
+      () => checkSites([{ file: 'sites/lantern/site.json', config: { ...site, connectOrigins: [origin] } }]),
+      /sites\/lantern\/site\.json: connectOrigins\.0 Use an https origin/
+    );
   }
 });

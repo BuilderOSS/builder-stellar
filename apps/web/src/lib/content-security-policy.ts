@@ -3,10 +3,12 @@
  *
  * Scripts run only with the request's nonce ('strict-dynamic' lets those scripts load the app's
  * chunks), so injected markup can't run script. The other directives list what the app and the
- * wallets in lib/wallet-kit.ts load. The policy is enforced unless CSP_MODE=report-only
- * (docs/SECURITY_MODEL.md, "Response headers").
+ * wallets in lib/wallet-kit.ts load, plus the origins white-label sites add: custom domains and
+ * each site's connectOrigins and imageOrigins, generated from sites/<id>/site.json at codegen. The
+ * policy is enforced unless CSP_MODE=report-only (docs/SECURITY_MODEL.md, "Response headers").
  */
 import { type NetworkName, NETWORKS } from '@/config/networks';
+import { SITE_CONNECT_ORIGINS, SITE_DOMAIN_ORIGINS, SITE_IMAGE_ORIGINS } from '@/config/site-origins.generated.mjs';
 import { IPFS_GATEWAYS } from '@/lib/ipfs-uri';
 import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN, siteUrl } from '@/lib/site';
 
@@ -86,6 +88,14 @@ export type CspOptions = {
   walletConnect: boolean;
   /** Ask the browser to load every subresource over HTTPS (enforced policies on HTTPS pages only). */
   upgradeInsecureRequests: boolean;
+  /** The origins sites add. Defaults to the ones codegen generated from sites/. */
+  siteOrigins?: { domains: readonly string[]; connect: readonly string[]; images: readonly string[] };
+};
+
+const GENERATED_SITE_ORIGINS = {
+  domains: SITE_DOMAIN_ORIGINS,
+  connect: SITE_CONNECT_ORIGINS,
+  images: SITE_IMAGE_ORIGINS
 };
 
 /** The page policy for one response. */
@@ -94,7 +104,8 @@ export function buildContentSecurityPolicy({
   network,
   dev,
   walletConnect,
-  upgradeInsecureRequests
+  upgradeInsecureRequests,
+  siteOrigins = GENERATED_SITE_ORIGINS
 }: CspOptions): string {
   const config = NETWORKS[network] ?? NETWORKS.testnet;
   const gateways = gatewaySources();
@@ -106,7 +117,8 @@ export function buildContentSecurityPolicy({
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // Member-written Markdown loads images only from IPFS (components/ui/markdown.tsx). Tribe
     // images and artwork may also sit on this site, on the production site (which redirects to its
-    // www host), or on the old host (next.config.mjs images).
+    // www host), on the old host (next.config.mjs images), or on a site's custom domain or the
+    // image hosts it lists.
     [
       'img-src',
       [
@@ -118,6 +130,8 @@ export function buildContentSecurityPolicy({
         PRODUCTION_SITE_ORIGIN,
         `https://*.${new URL(PRODUCTION_SITE_ORIGIN).host}`,
         LEGACY_SITE_ORIGIN,
+        ...siteOrigins.domains,
+        ...siteOrigins.images,
         ...gateways,
         ...WALLET_KIT_IMAGES,
         ...wc.images
@@ -132,6 +146,7 @@ export function buildContentSecurityPolicy({
         ...origin(HORIZON[config.name]),
         ...gateways,
         ...PINATA_UPLOADS,
+        ...siteOrigins.connect,
         ...wc.connect,
         // The HMR socket in development.
         ...(dev ? ['ws:', 'http://localhost:*', 'ws://localhost:*'] : [])
