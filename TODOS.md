@@ -187,20 +187,19 @@
 **Priority:** P2
 **Depends on:** release 2 live on tribes.build: the factory reopens once the new web app is deployed (phase 6)
 
-### Custom-domain origins from the site registry
+### Custom-domain origins: images on other hosts, and the WalletConnect allowlist
 
-**What:** Derive the origins a site host needs from `sites/*/site.json`: the CSP `connect-src` in `apps/web/src/lib/content-security-policy.ts`, `images.remotePatterns` in `apps/web/next.config.mjs`, and the WalletConnect project's allowed origins.
+**What:** Two steps remain for sites on a customer's own domain. (1) Decide how tribe and token images on other `https:` hosts are handled. (2) When the first custom domain is added, add its origin to the WalletConnect (Reown) project's allowed domains in the WalletConnect dashboard (an ops step).
 
-**Why:** Sites on `*.showcase.tribes.build` share the platform's origins, so nothing extra is needed today. A customer's own domain (`tribe.example.org`) is a new origin: WalletConnect refuses it until the domain is added to the project's allowlist, and a site that loads images or calls services from its own domain needs them in the CSP and image patterns. Keeping these lists by hand is easy to forget when a site is added.
+**Why:** The build-time part is done (see Completed, 2026-12-04): codegen derives the page policy's extra origins and the image optimiser's hosts from `sites/*/site.json`, and `pnpm sites:walletconnect-origins` lists the origins WalletConnect must allow. The allowlist itself lives in WalletConnect's dashboard, so a person has to add each origin, or mobile wallets flag the site as unverified.
 
 **Context:**
-- Sign-in and transaction origins already follow the registry (`getAuthOrigin`, `docs/WHITE_LABEL_SITES.md`).
-- The CSP and image patterns can be generated at build from the registry, like `sites.generated.ts`. WalletConnect's allowlist lives in the WalletConnect dashboard, so the script can only list what to add, or a per-site project id can go in `site.json`.
-- Decision needed: tribe and token images on other `https:` hosts. Today the page CSP blocks an image on a host it does not list, so it does not show (`docs/SECURITY_MODEL.md`, the page policy). Options: keep blocking; allow `img-src https:` for tribe and token images only; or ask tribes to use IPFS.
+- How to add a custom domain: `docs/WHITE_LABEL_SITES.md`, "Custom domains and origins".
+- Decision needed: tribe and token images on other `https:` hosts. Today the page CSP blocks an image on a host it does not list, so it does not show (`docs/SECURITY_MODEL.md`, the page policy). Options: keep blocking; allow `img-src https:` for tribe and token images only; or ask tribes to use IPFS. A site can already list its own image hosts in `imageOrigins`; the question is images on hosts no site lists.
 
-**Effort:** M
+**Effort:** S
 **Priority:** P2
-**Depends on:** the first site on a customer's own domain
+**Depends on:** the first site on a customer's own domain (for the WalletConnect step)
 
 ### Rebuild invitation links for an open list
 
@@ -267,6 +266,10 @@
 **Depends on:** the external audit, unless the audit is rescoped to `v0.8.0`
 
 ## Completed
+
+### Custom-domain origins from the site registry, at build (2026-12-04)
+
+Codegen (`scripts/generate-site-registry.mjs`) derives the origins sites add from `sites/*/site.json` and writes them to `apps/web/src/config/site-origins.generated.mjs`: each custom domain's own origin (from its host; hosts on `tribes.build` add nothing), and the new optional `connectOrigins` and `imageOrigins` fields, checked as plain https origins with at most one leading `*.`. The page policy adds them to `connect-src` and `img-src` (`lib/content-security-policy.ts`), and `next.config.mjs` adds them to `images.remotePatterns`. `pnpm sites:walletconnect-origins` prints the origins to add to the WalletConnect project's allowlist. Every site today is on `*.showcase.tribes.build`, so the lists are empty and the policy is unchanged. How to add a custom domain is in `docs/WHITE_LABEL_SITES.md`; the image-host decision and the WalletConnect dashboard step stay open.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 
