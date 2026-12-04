@@ -37,8 +37,7 @@ Every contract changes hash, because every one is rebuilt with soroban-sdk 28. F
 | Metadata    | `0880ffb2…`                      | soroban-sdk 28                                                                                                                                                                |
 | NqgVotes    | `51183a4e…`                      | soroban-sdk 28                                                                                                                                                                |
 
-The container build of this PR (`releases/hashes.json`, built from `a06161c`; the tag's commit adds only the
-hash file) gives: Manager `71213cf3…`, Governor `8073ec5f…`, Token `8976f78b…`, Auction `11c369e7…`, Treasury
+The container build of this branch (`releases/hashes.json`) gives: Manager `71213cf3…`, Governor `8073ec5f…`, Token `8976f78b…`, Auction `11c369e7…`, Treasury
 `af69ea96…`, Marketplace `41b4efc3…`, ClaimMinter `727f8ddf…`, Metadata `48c3c1f9…`, NqgVotes `588d43bb…`.
 
 **No storage layout changes:** every module stays on storage version 1, so there is no `migrate()` step.
