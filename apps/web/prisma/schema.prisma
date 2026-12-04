@@ -344,6 +344,8 @@ view AppProposalDetail {
   againstVotes           Decimal   @map("against_votes")
   abstainVotes           Decimal   @map("abstain_votes")
   actions                Json
+  /** Each action's arguments as XDR-JSON ScVals, with their types (migration 0019); NULL if unreadable. */
+  argsTyped              Json?     @map("args_typed")
 
   @@map("proposal_detail")
   @@schema("app")

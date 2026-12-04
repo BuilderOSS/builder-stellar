@@ -77,6 +77,11 @@ independent:
    set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
    says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
    merging the code alone changes nothing. Not yet done on `dev`.
+5. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
+   on the `dev` branch when the change merges and on `production` with the next release. Pending: **0019**
+   (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay). Until it runs, the
+   web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
+   still verify); proposals that call other external contracts become votable once it runs.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.

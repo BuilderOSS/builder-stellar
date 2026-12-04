@@ -420,6 +420,10 @@ governance or price change before confirmation makes the call fail (7714, 7712,
 Proposal submission uses target-specific generated specs and explicit registered
 SAC transfer encoding. Unsupported external ABIs, scalar batch-mint shapes, unsafe
 integers, proposal-ID mismatch, or unavailable live state disable submission.
+Voting on, queueing, and executing an indexed proposal re-encode its calls from the
+typed arguments the chain emitted (`app.proposal_detail.args_typed`), whatever the
+callee, and the Governor's `get_proposal_id` must return the proposal's ID before
+anything is signed; a value that can't be read, or a mismatch, disables submission.
 Execution receipt checks bind Treasury, Governor, proposal and ordered calls; a
 missing indexed receipt is not evidence of failed execution.
 

@@ -61,5 +61,5 @@ Sources: the handlers in `apps/web/src/lib/proposal-actions/`, encoding in `apps
 
 ## Known gaps
 
-- Treasury purchases (`treasury-authorize`) used to be impossible to re-encode on the proposal page ("Untyped Val argument"). Since ca235cd the page rebuilds the `authorize` call from the indexed proposal, so queue, execute, and cancel work.
+- The proposal page rebuilds every call from its typed arguments (`app.proposal_detail.args_typed`, migration 0019, converted by `apps/web/src/lib/xdr-json-scval.ts`) and checks the proposal ID, so a proposal that calls an external contract, or authorizes a call to one (a treasury purchase), can be voted on, queued, and executed. The table above is only what the composer may submit. On a database without 0019 the page takes the previous path unchanged: it types the indexed values from the signatures it knows (the DAO's own contracts and a treasury asset's `transfer`, so treasury purchases still verify), and other external calls stay disabled. That fallback is removed once 0019 runs everywhere (`TODOS.md`).
 - `analyzeProposalDraft` reads the tribe's indexed state where it has it (auction paused, membership switches, built-in modules). A custom module or a running pool's market pause state is not indexed, so those rules say "unless" rather than block.

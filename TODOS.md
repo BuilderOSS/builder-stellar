@@ -51,26 +51,12 @@
 
 ## Indexer
 
-### Index proposal call arguments with their types
+### Remove the proposal page's pre-0019 fallback
 
-**What:** Carry every proposal call argument from the chain to the API in its typed form (the `ScVal`, not just its value), so the proposal page re-encodes any call exactly and checks the proposal ID without knowing the callee's signature. Then remove the web-side type recovery.
+**What:** Once migration 0019 is applied on dev and production, delete the fallback in `encodeIndexedProposalCallArgs` (`apps/web/src/lib/proposal-call.ts`) with `typeAuthNodes`, `authorizedCallTypes` (`proposal-supported-calls.ts`), and the untagging in `normalizeProposalCallArgs`, and the tests that cover them.
 
-**Why:** The decoder (`packages/goldsky/src/decoded-events.script.js` `native`) drops each value's type: an `i128` and a `u32` both read as numbers or digit strings, `Vec<Val>` contents lose their types, bytes and strings look alike. The page can only rebuild a call when it already knows the callee's signature: the DAO's own contracts (bindings specs) and a treasury asset's `transfer` (`authorizedCallTypes` in `apps/web/src/lib/proposal-supported-calls.ts`, added for treasury purchases). A valid proposal that calls an external contract, or authorizes a call to one, can't be verified, so the page disables vote, queue and execute for it.
-
-**Context:**
-- The typed form already reaches the database: `chain.raw_events.data` holds Goldsky's XDR-JSON for each `proposal_created` event, including `args`. A view or column can expose it per proposal (for example `args_typed` on `governance.proposals` and `app.proposal_detail`) without changing the decoder, so no replay would be needed. Storing typed args in the decoder instead needs a full replay (Redeploy checklist in `packages/goldsky/README.md`).
-- XDR-JSON strings are escape-bytes encoded; unescape them as the decoder does.
-- On the web side:
-  - the API route `app/api/dao/[daoId]/proposals/[proposalId]` serves the typed args;
-  - the proposal page (`encodingError`, `verifiedCallPayload`) builds `ScVal`s from them directly;
-  - drop `typeAuthNodes`, `authorizedCallTypes`, the untagging in `normalizeProposalCallArgs`, and the "Unsupported external call" refusal for re-encoding.
-- What the composer may submit stays a separate allowlist.
-- Converting XDR-JSON to `ScVal` in JS needs either `@stellar/stellar-xdr-json` (WASM) or a small converter for the `ScVal` cases contracts emit.
-- Test with a proposal whose calls cover `Vec<Val>`, an external contract, `u64`/`i128`/`u32`, bytes and an option. Assert that the page's recomputed ID matches the chain.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** the indexer's string fix (#66) and the treasury-purchase re-encode (#67), which this replaces
+**Priority:** P3
+**Depends on:** 0019 on every environment
 
 ## Legal
 
@@ -199,6 +185,10 @@ Manage → Membership → Remove now offers two more clean-up steps in the same 
 ### A shared store for upload budget, rate limits, replay, and session revocation (2026-12-04)
 
 The API and sign-in rate limits, the challenge replay set, the upload limits, a new deployment-wide upload budget (`UPLOAD_BUDGET_PER_HOUR`, off by default), and a session revocation list now sit behind one store (`apps/web/src/lib/shared-store`): each instance's memory by default, or three tables in the appdata database that every instance shares. Each check is one statement, and expired rows are reused or swept. Sign-in puts a session id in the cookie, logout revokes it, and `pnpm sessions` revokes a session or every session of an account. When the database fails, rate limits count in memory, sign-in and uploads refuse with 503, and a revocation check counts as not revoked ([THREAT_MODEL §5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). An instance switches to the shared store only once appdata migration 0002 and its grants are applied with `APP_WRITER_DATABASE_URL` set; the migration still has to be applied per environment ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md)).
+
+### Proposal call arguments with their types (2026-12-04)
+
+Migration 0019 adds `args_typed` to `app.proposal_detail`: each action's arguments as XDR-JSON `ScVal`s, read from the `proposal_created` event's raw row (`chain.raw_events.data`), so no decoder change or replay. The API serves them, and the proposal page rebuilds every call with `apps/web/src/lib/xdr-json-scval.ts` and checks the proposal ID, so proposals that call external contracts, or authorize calls to them, can be voted on, queued, and executed. The composer's allowlist is unchanged. Before 0019 runs, the page takes the previous path unchanged (`typeAuthNodes`, `authorizedCallTypes`, and the untagging in `normalizeProposalCallArgs`), so treasury purchases still verify and nothing regresses. Apply 0019 on dev and production on deploy (`docs/DEV_DEPLOYMENT.md`). Tests rebuild a real testnet proposal's ID from its Goldsky XDR-JSON, a proposal with `Vec<Val>`, an external contract, `u64`, `i128`, `u32`, bytes, and options, and a treasury purchase with and without typed arguments.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

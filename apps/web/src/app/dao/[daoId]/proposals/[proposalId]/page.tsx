@@ -32,7 +32,7 @@ import { daoRoute } from '@/lib/dao-routes';
 import { keccak256Bytes } from '@/lib/keccak';
 import { usePendingModules } from '@/lib/modules/pending';
 import { proposalActionAvailability } from '@/lib/proposal-availability';
-import { encodeProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
+import { encodeIndexedProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
 import {
   decodeExecutionReceipt,
   type ProposalExecutionReceipt as ExecutionReceipt
@@ -249,12 +249,16 @@ export default function ProposalDetailPage() {
     () => ({ ...config, pendingModules: pending.pendingModules }),
     [config, pending.pendingModules]
   );
+  // With typed arguments (migration 0019) every call is rebuilt from the index, so the new modules'
+  // addresses are only needed for the fallback that encodes from known signatures.
+  const typedArgs = detail?.argsTyped !== null && detail?.argsTyped !== undefined;
   const encodingError = useMemo(() => {
     if (!detail) return '';
-    if (pending.loading) return '';
-    if (pending.error) return 'The new module’s address could not be checked right now. Reload to try again.';
+    if (!typedArgs && pending.loading) return '';
+    if (!typedArgs && pending.error)
+      return 'The new module’s address could not be checked right now. Reload to try again.';
     try {
-      const encoded = encodeProposalCallArgs(detail.targets, detail.functions, detail.args, encodingConfig);
+      const encoded = encodeIndexedProposalCallArgs(detail, encodingConfig);
       const hash = proposalCallId(detail.targets, detail.functions, encoded, descriptionHash(detail.description));
       if (hash !== proposalIdToBuffer(detail.proposalId).toString('hex'))
         throw new Error('Indexed arguments do not reproduce this proposal ID. Submission is disabled.');
@@ -262,12 +266,12 @@ export default function ProposalDetailPage() {
     } catch (error) {
       return error instanceof Error ? error.message : 'Unsupported proposal calls.';
     }
-  }, [detail, encodingConfig, pending.loading, pending.error]);
+  }, [detail, typedArgs, encodingConfig, pending.loading, pending.error]);
   const actionsDisabled =
     !session.address ||
     detail?.stateSource !== 'chain' ||
     !!encodingError ||
-    pending.loading ||
+    (!typedArgs && pending.loading) ||
     Boolean(unconfirmed?.blocking);
   const availability = detail
     ? proposalActionAvailability(detail, now, session.address)
@@ -311,7 +315,7 @@ export default function ProposalDetailPage() {
     const payload = {
       targets: detail.targets,
       functions: detail.functions,
-      args: encodeProposalCallArgs(detail.targets, detail.functions, detail.args, encodingConfig),
+      args: encodeIndexedProposalCallArgs(detail, encodingConfig),
       description_hash: descriptionHash(detail.description)
     };
     const computed = (await governor.get_proposal_id(payload)).result;
@@ -816,6 +820,7 @@ export default function ProposalDetailPage() {
                 targets={detail.targets}
                 functions={detail.functions}
                 args={detail.args}
+                typedArgs={typedArgs}
                 tokenContractId={config.tokenContractId}
                 state={detail.state ?? undefined}
               />
