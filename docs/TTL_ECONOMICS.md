@@ -59,7 +59,7 @@ born at 7 days, under the 60-day instance threshold. The app's fee guard is ther
 | Persistent entries (`common::ttl::extend_persistent`) | 365 days, clamped to the network maximum | 30 days | Read or written by a contract call |
 | Governor `ProposalTime(id)`, `ProposalId(seq)` | 120 days | 30 days, and always at `propose` and `queue` | The longest lifecycle is 118 days: up to 74 days from `propose` to the end of the queue window, then up to 44 days from `queue` to the end of the execution window. Each stage fits the TTL its first call sets |
 | Governor OZ `HasVoted(id, voter)` | 31 days | Always at `cast_vote` | `HAS_VOTED_TTL`: longer than the longest voting period (30 days), so `has_voted` reads it without a restore while the vote is open |
-| Marketplace `Listing(id)` (resales) | 30 days | 7 days | A listing runs at most 180 days. The sweep stops renewing it once it has expired; anyone can then clear it with `expire` |
+| Marketplace `Listing(id)` (resales) | 30 days | 7 days | A listing runs at most 180 days. The sweep renews it while it exists, expired or not; once it has expired, anyone can clear it with `expire`, or the seller with `cancel` |
 | OpenZeppelin owners, balances, votes, checkpoints | 30 days | 29 days | The library, when the entry is read or written |
 | Token `Owner(t)` of a token minted to a voting recipient | 30 days | 29 days | `batch_mint` applies OpenZeppelin's owner TTL, as `owner_of` does; `mint` leaves the entry as OpenZeppelin writes it |
 | Token `Owner(t)` of a token minted into DAO custody | 365 days, clamped to the network maximum | 30 days | `mint` and `batch_mint` apply `extend_persistent` when the recipient is the Treasury or a non-voting module (an auction lot, pool stock, a Treasury mint), so a lot does not archive during a 30-day auction |
@@ -185,8 +185,9 @@ Older checkpoints may archive; a read for a ledger that needs one then needs a r
 
 | Key | Class | Holds | Renewed by |
 |---|---|---|---|
-| `ManagerAdmin`, `FactoryPaused`, `Current*Wasm` (including `CurrentClaimsWasm`), `CurrentManagerVersion` | instance | Platform admin, pause flag, current hashes | Platform |
+| `ManagerAdmin`, `FactoryPaused`, `Current*Wasm` (including `CurrentClaimsWasm` and `CurrentNqgVotesWasm`), `CurrentManagerVersion`, `UpgradeDelay`, `PendingUpgradeDelay` | instance | Platform admin, pause flag, current hashes, the upgrade notice and any pending reduction of it | Platform |
 | `Implementation(hash)`, `LatestImplementation(name)` | persistent | The registry `version()` reads, and each name's latest | Platform (`renew-code-ttl.mjs`) |
+| `ApprovedVoteSource(source)` | persistent | A vote source the admin approved, with its name | Platform (`renew-code-ttl.mjs`) |
 | `UpgradeApproval(from, to)`, `PendingAdmin` | persistent | Approved upgrade paths, an admin handoff | Used soon after they are written; restore an old one if needed |
 | `PendingDao(token)` | persistent | A created DAO awaiting launch; removed at launch | Sweep, when present |
 | `Assurance(token)` | persistent | An assurance drive (its ClaimMinter, list, deadline, launch config); removed at launch, kept after a failed drive | Sweep, when present |
@@ -196,11 +197,11 @@ Older checkpoints may archive; a read for a ledger that needs one then needs a r
 ## The reference DAO
 
 16 properties of 19 items, 500 tokens, 50 proposals of which 10 are live, one token and one balance held by the
-DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table):
+DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table; measured on contracts 0.6.1):
 
 | Class | Entries | Bytes | Before D32–D38 |
 |---|---|---|---|
-| Instances (core four, Auction, Marketplace) | 6 | 6,508 | 6,372 |
+| Instances (core four, Auction, Marketplace) | 6 | 6,604 | 6,372 |
 | `AttributesPage` | 8 | 9,592 | 75,164 |
 | `Items` | 16 | 8,560 | 25,008 |
 | `ProposalTime` + `ProposalId` | 20 | 4,320 | 5,560 |
@@ -210,7 +211,7 @@ DAO (e2e `reference_dao_sweep_fits_one_transaction`, which prints this table):
 | DAO holdings (`Owner`, `Balance`) | 2 | 264 | not covered |
 | Slug (both keys) | 2 | 348 | 356 |
 | Latest supply and quorum checkpoints | 2 | 352 | 352, growing ~180 B per auction day |
-| **Total** | **59** | **31,996** | **117,304** |
+| **Total** | **59** | **32,092** | **117,304** |
 
 One `ExtendFootprintTTL` transaction holds it: 59 of 400 entries and 32 KB of the 200 KB read limit. A ClaimMinter
 adds its instance and one `List` entry per list (a few hundred bytes, mostly its `tree_uri`); an open pool adds its `Pool` entry and one `PoolStock` page per 64
@@ -265,8 +266,9 @@ It finds code from the Manager's `current_implementations()` and each name's lat
 running `wasm_hash()`, and what every known DAO contract runs (DAO deploy artifacts, `--token` with the modules
 its registry lists, or the indexer's `manager.module_versions` with `DATABASE_URL`), so a DAO that skipped an
 upgrade keeps its code alive. It also renews each hash's `Implementation(hash)` record, every
-`LatestImplementation(name)`, and the Manager instance. It pays with `--identity`, else `RENEW_IDENTITY`, else
-`<network>-renewer`, and refuses the Manager admin unless `--allow-admin-payer` is passed.
+`LatestImplementation(name)`, each approved vote source's `ApprovedVoteSource(source)`, and the Manager instance. It
+pays with `--identity`, else `RENEW_IDENTITY`, else `<network>-renewer`, and refuses the Manager admin unless
+`--allow-admin-payer` is passed.
 
 Code rent is the platform's largest cost: a dry run on 2026-10-12 quoted about 900 XLM to bring nine code hashes
 to 170 days (Auction 264 XLM, Marketplace 251 XLM, Governor ~300 XLM). Every extension is simulated first; one
@@ -275,7 +277,8 @@ whose resource fee would exceed 300 XLM (70 % of the u32 fee cap) is done in ste
 at upload the same way, since new code is born at 7 days. The `/platform` dashboard renews the same keys with the
 same quote before signing; the script stays as the command-line path.
 
-**Members: on use.** A member's ownership, balance, vote, and claim entries renew for 30 days whenever they act.
+**Members: on use.** A member's ownership, balance, and vote entries renew for 30 days whenever they act; their claim
+records and pending refunds are extended to the network maximum (~180 days) whenever fewer than 30 days remain.
 
 ## Archived member state
 

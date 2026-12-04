@@ -1,6 +1,6 @@
 # In-memory contract integration tests
 
-The `dao-e2e` crate tests real cross-contract Token, Metadata, Manager, Auction, Governor, Treasury, Marketplace, ClaimMinter, and SAC flows in Soroban's in-memory environment, with mainnet-like resource limits. It needs no deployed network or Docker.
+The `dao-e2e` crate tests real cross-contract Token, Metadata, Manager, Auction, Governor, Treasury, Marketplace, ClaimMinter, NqgVotes, and SAC flows in Soroban's in-memory environment, with mainnet-like resource limits. It needs no deployed network or Docker.
 
 ```bash
 # Repository root
@@ -36,7 +36,9 @@ Coverage includes mint hooks, voting snapshots, ordered Treasury execution, fail
 
   Not covered here: an escrow balance archived during a quiet drive and restored by the launch. The test host has no hot archive, so that path needs a testnet run.
 - Audit invariants (`src/audit_invariants.rs`): the parts of [docs/audit/INVARIANTS.md](../../docs/audit/INVARIANTS.md) no other test asserted, and how long a Treasury `authorize` tree stays usable. Property tests (`src/audit_properties.rs`, with `proptest`) cover INV-01, INV-05, and INV-22 over generated operation sequences. Runs are deterministic (a fixed seed); set `PROPTEST_RNG_SEED` and `PROPTEST_CASES` to try other sequences, for example `PROPTEST_CASES=500 PROPTEST_RNG_SEED=7 cargo test -p dao-e2e audit_properties`.
-- Release 0.5.0 (`src/release_0_5_0.rs`): replays the release against the code production runs ([fixtures](fixtures/README.md)).
+- NQG (`src/nqg.rs`): a tribe voting through the `NqgVotes` adapter the Manager deploys.
+- Release 0.5.0 (`src/release_0_5_0.rs`): replays that release from the code production ran before it ([fixtures](fixtures/README.md)).
+- Release 0.6.0 (`src/release_0_6_0.rs`) and 0.6.1 (`src/release_0_6_1.rs`): replay each release from the code dev.tribes.build ran before it ([fixtures](fixtures/README.md)).
 
 Some tests use mocks; see [test.rs](src/test.rs) for each fixture.
 

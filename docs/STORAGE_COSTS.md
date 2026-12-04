@@ -39,7 +39,7 @@ minter: each DAO mints only through its own modules. Code is the expensive part:
 
 | | Size | 170 days | Per year |
 |---|---|---|---|
-| All eight contracts, one version each | 231 KB | ~2,020 XLM | ~4,330 XLM |
+| All eight contracts, one version each (measured before the NqgVotes adapter; its code is a ninth entry) | 231 KB | ~2,020 XLM | ~4,330 XLM |
 | One extra Governor version still run by older DAOs | 37 KB | ~325 XLM | ~700 XLM |
 | Registry records and the Manager instance | a few KB | under 10 XLM | under 20 XLM |
 
@@ -66,8 +66,9 @@ the hash (which costs roughly a renewal). `renew-code-ttl.mjs` refuses to run wh
 itself (its code or instance archived): restore the Manager first.
 
 **Your upgrades are on notice.** The Manager's own upgrade applies only `upgrade_delay()` ledgers after you
-approve it (set at deployment with `upgradeDelayLedgers`). The notice is at most 30 days of ledgers and, on the
-public network, at least 7 days; the constructor and `set_upgrade_delay` refuse anything else. You can lengthen
+approve it (set at deployment with `upgradeDelayLedgers`). The notice has bounds ([SECURITY_MODEL.md § Upgrade path
+and migrations](SECURITY_MODEL.md#upgrade-path-and-migrations)); the constructor and `set_upgrade_delay` refuse
+anything outside them. You can lengthen
 the notice at once; shortening it waits out the notice in force. No DAO depends on a platform minter, so a
 Manager upgrade does not change who can mint for a launched DAO. A pending DAO still trusts the Manager's code
 until launch, and every DAO relies on the Manager's registry to approve its own upgrades, so it trusts you for
@@ -114,7 +115,7 @@ node scripts/renew-dao.mjs --network testnet --token C... --days 180 --source <i
 
 | DAO | Sweep | Per 180 days | Per year |
 |---|---|---|---|
-| Reference (500 tokens, 304 items, 10 live proposals) | 32 KB, 62 entries | ~57 XLM | ~115 XLM |
+| Reference (500 tokens, 304 items, 10 live proposals) | 32 KB, 59 entries ([measured](TTL_ECONOMICS.md#the-reference-dao)) | ~57 XLM | ~115 XLM |
 | Larger (5,000 tokens, same artwork) | ~110 KB, ~130 entries | ~195 XLM | ~390 XLM |
 | Per 1,000 extra tokens | +17 KB | +30 XLM | +60 XLM |
 
@@ -135,10 +136,10 @@ page restores before signing). To keep it alive in the sweep, pass it to the CLI
 
 ## Members
 
-**What is yours.** Your token ownership entries, your balance and delegation records, your vote checkpoints, your
-pending auction refund, your claim markers. Each is renewed for 30 days whenever you act (vote, transfer, bid,
-delegate, claim), by the library that owns it, and the rent for those 30 days is in your transaction fee: about
-0.02 XLM for a holder with one token.
+**What is yours.** Your token ownership entries, your balance and delegation records, and your vote checkpoints
+are renewed for 30 days whenever you act (vote, transfer, bid, delegate, claim), by the library that owns it, and
+the rent for those 30 days is in your transaction fee: about 0.02 XLM for a holder with one token. Your pending
+auction refund and claim markers are kept for up to 180 days and extended again when you touch them.
 
 **After a quiet month.** Your records archive. They are not lost: before your next action the app shows
 "Restoring your archived records first", asks for one extra signature on a small restore transaction (about 0.03
@@ -158,7 +159,7 @@ it. Live proposals are in the DAO sweep; ended ones archive, and that is by desi
 If an action reads something archived (a Treasury balance in an asset the sweep does not know, an old upgrade
 approval), the proposal page restores it first with one extra signature. The executor pays for that too:
 a renderer or profile update writes only instance data (negligible); `add_properties` rewrites one item page
-(~1 XLM); `set_merkle_root` writes the root and round (~1 XLM); an upgrade writes the instance only. The app shows
+(~1 XLM); `open_list` on the ClaimMinter writes the list (root, `tree_uri`, and terms, ~1 XLM); an upgrade writes the instance only. The app shows
 the simulated fee before you sign.
 
 ## Bidders, sellers, buyers
@@ -180,9 +181,10 @@ token's traits (~17 B).
 
 ## Claimers
 
-A merkle claim writes your claim marker (~200 B) for 180 days: about 0.35 XLM, paid with the claim. The DAO pays
-for the claim round itself (root and `tree_uri`, ~1 XLM, by proposal). Archiving a marker does not allow a second
-claim: archived entries are restored, not deleted, so a claim in the same round still fails once it is back.
+A merkle claim writes your claim marker (~200 B) for 180 days: about 0.35 XLM, paid with the claim. Whoever opens
+the claim list pays for its `List` entry (root, `tree_uri`, and terms, ~1 XLM): the launch admin in setup, the DAO by
+proposal once live. Archiving a marker does not allow a second claim: archived entries are restored, not deleted, so
+a claim beyond your leaf on the same list still fails once it is back.
 
 ## Questions
 
