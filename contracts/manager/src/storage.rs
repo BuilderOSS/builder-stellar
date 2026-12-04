@@ -61,11 +61,40 @@ pub struct GovernanceConfig {
     pub proposal_threshold: u128,
     /// Quorum in basis points of the voting supply, 1 ..= 10,000.
     pub quorum_bps: u32,
-    /// Where voting power comes from: `None` (or the DAO's own token) for
-    /// token-weighted voting, else a vote source the Manager admin approved
-    /// (`approve_vote_source`). Permanent once the DAO is created
+    /// Where voting power comes from. Permanent once the DAO is created
     /// (docs/designs/governance-adapter.md).
-    pub vote_source: Option<Address>,
+    pub vote_source: VoteSource,
+}
+
+/// Where a DAO's voting power comes from.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum VoteSource {
+    /// The DAO's own Token: one membership, one vote.
+    Token,
+    /// A vote source the Manager admin approved (`approve_vote_source`).
+    /// Naming the DAO's own (predicted) Token is token-weighted voting.
+    Approved(Address),
+    /// Neural Quorum Governance scores: `create_dao` deploys an NQG adapter
+    /// (the current `NqgVotes` implementation) wired to this DAO's Token and
+    /// Treasury. Needs `token_settings.transfers_locked`
+    /// (docs/designs/nqg-compatibility.md).
+    Nqg(NqgVoteConfig),
+}
+
+/// What `create_dao` deploys the DAO's NQG adapter with.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NqgVoteConfig {
+    /// The NQG governance contract scores are copied from. Its admin decides
+    /// every score, so it is the party members trust.
+    pub source: Address,
+    /// Decimal places of one vote, at most `common::NQG_DECIMALS` (9 matches
+    /// SCF's own token).
+    pub decimals: u32,
+    /// Seconds between the end of staging and the earliest activation, at
+    /// most `common::MAX_NQG_ACTIVATION_DELAY`.
+    pub activation_delay: u64,
 }
 
 /// Auction creation config. Every payment asset must be a Stellar Asset
@@ -361,6 +390,9 @@ pub enum ManagerKey {
     /// the Manager admin approved for new DAOs. Persistent; platform state,
     /// renewed with the implementation records (`scripts/renew-code-ttl.mjs`).
     ApprovedVoteSource(Address),
+    /// Instance: the `NqgVotes` implementation `create_dao` deploys for a DAO
+    /// that chooses NQG (`set_current_nqg_votes`).
+    CurrentNqgVotesWasm,
 }
 
 /// The Manager admin, or `None` if none was recorded.
@@ -443,7 +475,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 21;
+    pub const VARIANTS: usize = 22;
 
     pub fn index(key: &ManagerKey) -> usize {
         match key {
@@ -468,6 +500,7 @@ pub(crate) mod key_samples {
             ManagerKey::ModuleCount(..) => 18,
             ManagerKey::Assurance(_) => 19,
             ManagerKey::ApprovedVoteSource(_) => 20,
+            ManagerKey::CurrentNqgVotesWasm => 21,
         }
     }
 
@@ -498,6 +531,7 @@ pub(crate) mod key_samples {
             ManagerKey::ModuleCount(a.clone(), soroban_sdk::Symbol::new(e, "claims")),
             ManagerKey::Assurance(a.clone()),
             ManagerKey::ApprovedVoteSource(a.clone()),
+            ManagerKey::CurrentNqgVotesWasm,
         ];
         common::testutils::assert_every_variant_sampled(
             "ManagerKey",

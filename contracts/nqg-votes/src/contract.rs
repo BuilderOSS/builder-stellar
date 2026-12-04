@@ -1,8 +1,8 @@
-use common::clients::NftClient;
+use common::clients::{NftClient, NqgSourceClient};
 use common::ttl::{extend_instance, extend_persistent};
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, panic_with_error, xdr::ToXdr, Address,
-    BytesN, Env, Map, String, Vec, I256,
+    contract, contractimpl, contracttype, panic_with_error, xdr::ToXdr, Address, BytesN, Env, Map,
+    String, Vec, I256,
 };
 
 use crate::error::NqgVotesError;
@@ -11,9 +11,8 @@ use crate::events::{
     SourceSet,
 };
 
-/// NQG scores are fixed point with 18 decimals (`DECIMALS` in SCF's
-/// governance contract).
-pub const NQG_DECIMALS: u32 = 18;
+pub use common::{MAX_NQG_ACTIVATION_DELAY as MAX_ACTIVATION_DELAY, NQG_DECIMALS};
+
 /// The largest `stage` batch. Each member costs a membership-token balance
 /// read and a `Power` write, plus one write for the epoch, which keeps a full
 /// batch under the network's per-transaction entry limits (about 50 writes).
@@ -21,19 +20,6 @@ pub const NQG_DECIMALS: u32 = 18;
 pub const MAX_STAGE_BATCH: u32 = 40;
 /// The most accounts one `extend_powers` call extends.
 pub const MAX_EXTEND_BATCH: u32 = 80;
-/// The longest `activation_delay` (30 days, seconds): long enough for a
-/// proposal to abandon a bad epoch, short enough that rounds still land.
-pub const MAX_ACTIVATION_DELAY: u64 = 30 * 24 * 60 * 60;
-
-/// The two NQG reads the adapter depends on. Both SCF interfaces (the
-/// mainnet round-28 contract and `main` at `c9db8e8`) provide them.
-/// `get_voting_powers` errors (`VotingPowersNotSet`) while the current round
-/// has none, so it is always called with `try_`.
-#[contractclient(name = "NqgSourceClient")]
-pub trait NqgSourceApi {
-    fn get_current_round(e: &Env) -> u32;
-    fn get_voting_powers(e: &Env) -> Map<Address, I256>;
-}
 
 /// The adapter's configuration. `decimals` and `membership_token` are fixed
 /// at deployment, so every epoch is in the same units and behind the same
@@ -549,6 +535,12 @@ impl NqgVotes {
 
     pub fn name(e: &Env) -> String {
         Self::config(e).name
+    }
+
+    /// The adapter's admin, the DAO's Treasury (`common::clients::NqgAdapterApi`,
+    /// checked by the Manager at launch).
+    pub fn admin(e: &Env) -> Address {
+        Self::config(e).admin
     }
 
     pub fn config(e: &Env) -> Config {

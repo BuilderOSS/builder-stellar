@@ -31,6 +31,7 @@ A slug is 4-63 characters of `[a-z0-9-]`, no leading, trailing or doubled hyphen
 ## Registry/admin
 
 - `register_implementation(name, version, hash)` (write-once; does not move "latest"); `set_latest_implementation(name, hash)` selects the latest active hash for a name; `revoke_implementation`; `set_current_implementations(CurrentImplementations)` selects the seven factory hashes (the four core contracts, Auction, Marketplace and ClaimMinter).
+- Vote sources ([governance adapter](../../docs/designs/governance-adapter.md)): `approve_vote_source(source, approved, name)` keeps the allowlist for `VoteSource::Approved`. `set_current_nqg_votes(hash)` selects the `NqgVotes` implementation that `create_dao` deploys for `VoteSource::Nqg`, at `predict_vote_adapter(deployer, nonce)`; launch accepts that adapter by its code.
 - `approve_upgrade(from, to)`: both hashes share the registered name; target must be active; a revoked source can migrate away.
 - `get_implementation`, `get_latest_implementation` (`None` once that hash is revoked), `is_upgrade_approved`, `get_implementation_version`.
 - `pause_factory` / `unpause_factory` (blocks `create_dao`, `create_module` and `launch_dao`).

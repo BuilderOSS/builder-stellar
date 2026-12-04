@@ -109,7 +109,7 @@ incident.
 
 | Alert | Signal | Fires when | Response |
 | --- | --- | --- | --- |
-| Manager admin call | Manager events `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`, `current_implementations_updated`, `latest_implementation_set`, `upgrade_delay_changed`, `vote_source_approved`, `manager_upgraded` | Any event not in the record of planned changes | [Admin key compromise](INCIDENT_RUNBOOK.md#manager-admin-key-compromise) |
+| Manager admin call | Manager events `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`, `current_implementations_updated`, `latest_implementation_set`, `upgrade_delay_changed`, `vote_source_approved`, `current_nqg_votes_updated`, `manager_upgraded` | Any event not in the record of planned changes | [Admin key compromise](INCIDENT_RUNBOOK.md#manager-admin-key-compromise) |
 | Implementation registered or revoked | `implementation_registered`, `implementation_revoked` | Any hash that is not a published release hash | The same |
 | Upgrade approved | `upgrade_approved` (`from_hash`, `to_hash`) | Any approval not in the record; any target that is not a published release hash | The same; warn tribes not to pass upgrades to the target |
 | Factory paused | `factory_paused`, `factory_unpaused` | Every time | [Pausing the factory](INCIDENT_RUNBOOK.md#pausing-the-factory); tell the launch admins of pending tribes |
@@ -134,7 +134,8 @@ incident.
   WHERE deployment_id = 'manager:<Manager contract address>'
     AND contract_role = 'manager'
     AND event_name IN ('admin_proposed', 'admin_proposal_cancelled', 'admin_changed', 'current_implementations_updated',
-      'latest_implementation_set', 'upgrade_delay_changed', 'vote_source_approved', 'manager_upgraded',
+      'latest_implementation_set', 'upgrade_delay_changed', 'vote_source_approved', 'current_nqg_votes_updated',
+      'manager_upgraded',
       'implementation_registered', 'implementation_revoked', 'upgrade_approved', 'factory_paused', 'factory_unpaused')
     AND ledger_sequence > <last ledger checked>
   ORDER BY ledger_sequence;

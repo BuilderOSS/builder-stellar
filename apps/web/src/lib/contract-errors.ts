@@ -89,6 +89,7 @@ const ERRORS: Record<number, string> = {
   7148: 'The claims module runs code the platform does not deploy now, so the drive can’t open. Upgrade it to the current release first (DriveCodeNotAllowed).',
   7149: 'That vote source gives votes only to members of a different tribe’s token (VoteSourceWrongToken).',
   7150: 'That vote source needs a membership token with transfers locked. Turn on locked transfers first (VoteSourceNeedsLockedToken).',
+  7151: 'The NQG settings are out of range, or the NQG contract did not answer (InvalidNqgConfig).',
   7201: 'This module may not mint (MintAuthorityNotAllowed).',
   7202: 'Invalid token input.',
   7203: 'Treasury mismatch.',

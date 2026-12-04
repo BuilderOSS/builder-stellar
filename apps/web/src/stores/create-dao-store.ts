@@ -11,6 +11,7 @@ import {
   type DraftConfiguration,
   OPEN_MEMBERSHIP
 } from '@/lib/create-dao-schema';
+import { DEFAULT_NQG_ACTIVATION_DELAY } from '@/lib/nqg';
 import { siteHref, withSiteOrigin } from '@/lib/site';
 
 export const DEFAULT_DAO_IMAGE_URL = siteHref('/images/dao-logo.png');
@@ -75,7 +76,10 @@ export function defaultConfiguration(network: CreationNetwork = configuredCreati
       quorumBps: 1000,
       proposalThreshold: 1,
       voteSource: '',
-      voteSourceDecimals: 0
+      voteSourceDecimals: 0,
+      nqgEnabled: false,
+      nqgSource: '',
+      nqgActivationDelay: DEFAULT_NQG_ACTIVATION_DELAY
     }
   };
 }

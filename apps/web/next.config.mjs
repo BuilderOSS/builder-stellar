@@ -42,6 +42,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // The operator page is /platform; /admin is where people look for it first.
+      { source: '/admin', destination: '/platform', permanent: false },
       {
         source: `/:path((?!${LEGACY_KEPT_PATHS.map((path) => path.replace('/', '\\/')).join('|')}).*)`,
         has: [{ type: 'host', value: LEGACY_HOST }],

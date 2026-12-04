@@ -2,11 +2,12 @@
 
 import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
-import { contract } from '@stellar/stellar-sdk';
+import { contract, StrKey } from '@stellar/stellar-sdk';
 import useSWR from 'swr';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { isNqgAvailable, readNqgAdapter, readNqgSource } from '@/lib/nqg';
 
 /**
  * Where a tribe's voting power comes from (docs/designs/governance-adapter.md): its token
@@ -126,4 +127,32 @@ async function fetchApprovedVoteSources(): Promise<ApprovedVoteSource[]> {
 /** Approved vote sources for new tribes; empty (so the picker hides) when none or the index is down. */
 export function useApprovedVoteSources() {
   return useSWR('approved-vote-sources', fetchApprovedVoteSources, { revalidateOnFocus: false });
+}
+
+/** Whether this network's Manager can create NQG tribes (the platform registered the adapter code). */
+export function useNqgAvailable() {
+  return useSWR('nqg-available', () => isNqgAvailable(deploymentRpc(), getDeploymentConfig().managerAddress), {
+    revalidateOnFocus: false
+  });
+}
+
+/** The NQG contract a founder named: its round and how many accounts it scored. Null key until it's an address. */
+export function useNqgSource(address: string) {
+  const valid = StrKey.isValidContract(address);
+  return useSWR(valid ? (['nqg-source', address] as const) : null, ([, id]) => readNqgSource(deploymentRpc(), id), {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false
+  });
+}
+
+/** A tribe's NQG vote source settings; null data when its vote source is not an NQG adapter. */
+export function useNqgAdapter(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase'>, address: string | null) {
+  return useSWR(
+    address ? (['nqg-adapter', address, config.rpcUrl, config.passphrase] as const) : null,
+    ([, id, rpcUrl, networkPassphrase]) =>
+      readNqgAdapter({ rpcUrl, networkPassphrase, allowHttp: rpcUrl.startsWith('http://') }, id),
+    {
+      revalidateOnFocus: false
+    }
+  );
 }

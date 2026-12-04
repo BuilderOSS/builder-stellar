@@ -74,5 +74,5 @@ pub use storage::{
     ArtworkIpfsGroup, Assurance, AssuranceListParams, AuctionConfig, ClaimsConfig,
     CurrentImplementations, DaoAddresses, DaoCreationParams, DaoWasmHashes, GovernanceConfig,
     ImplementationVersion, InitialDaoConfigValues, LaunchConfig, MarketplaceConfig, ModuleSpec,
-    PendingDao, UpgradeApproval,
+    NqgVoteConfig, PendingDao, UpgradeApproval, VoteSource,
 };

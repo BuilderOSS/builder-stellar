@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, parseArgs, sync, variant } from './nqg-keeper.mjs';
+import { MAX_EXTEND_BATCH, MAX_STAGE_BATCH, NQG_ERR, chunks, errorCode, extend, isTransient, parseArgs, sync, variant } from './nqg-keeper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = `C${'A'.repeat(55)}`;
@@ -44,13 +44,13 @@ test('helpers', () => {
  * optional recalculation that makes the first epoch's stage fail with SourceChanged.
  */
 function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcOnce = false, maxBatch = MAX_STAGE_BATCH, members = 1 } = {}) {
-  const st = { pending: null, epochs: {}, next: 1, waits, recalc: recalcOnce, log: [] };
+  const st = { pending: null, epochs: {}, next: 1, waits, recalc: recalcOnce, log: [], lastRound };
   const fail = (code) => ({ ok: false, code, text: `Error(Contract, #${code})` });
   const ok = (value) => ({ ok: true, code: null, value });
   const run = (method, p, send) => {
     if (send) st.log.push(method);
     if (method === 'open_epoch') {
-      if (round <= lastRound) return fail(NQG_ERR.RoundNotNewer);
+      if (round <= st.lastRound) return fail(NQG_ERR.RoundNotNewer);
       if (!send) return ok(st.next);
       st.epochs[st.next] = { state: 'Open', cursor: 0, staged_at: 100 };
       st.pending = st.next++;
@@ -72,6 +72,7 @@ function fakeAdapter({ entries = 5, round = 2, lastRound = 1, waits = 0, recalcO
       if (!send) return ok(null);
       ep.state = 'Active';
       st.pending = null;
+      st.lastRound = round;
       return ok(null);
     }
     if (method === 'abandon_epoch') {
@@ -199,4 +200,22 @@ test('extend covers every holder for the last two epochs', () => {
     ['extend_powers', 2, 80], ['extend_powers', 2, 20],
     ['extend_powers', 3, 80], ['extend_powers', 3, 20]
   ]);
+});
+
+test('a send lost in transit is resumed from the adapter state, not resent', async () => {
+  assert.equal(isTransient('❌ error: client error (SendRequest)'), true);
+  assert.equal(isTransient('Signing transaction: ab\n🌎 Sending transaction…\nSuccess - Event: epoch_activated'), true);
+  assert.equal(isTransient('HostError: Error(Contract, #7909)'), false);
+  const { call, st } = fakeAdapter({ entries: 5 });
+  // The activate transaction lands, but its reply is lost.
+  const send = call.send;
+  let lost = false;
+  call.send = (id, method, p) => {
+    const r = send(id, method, p);
+    if (method === 'activate' && !lost) { lost = true; throw Object.assign(new Error('activate failed'), { transient: true }); }
+    return r;
+  };
+  const out = await sync({ call, adapter: ADAPTER, pollMs: 0, log: quiet });
+  assert.equal(out.status, 'up-to-date');
+  assert.deepEqual(st.log, ['open_epoch', 'stage', 'activate']);
 });

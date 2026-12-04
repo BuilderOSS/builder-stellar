@@ -42,6 +42,19 @@ export function toFeedbackMark(m: FlagMark): FeedbackMark {
 /** Marks numbered from 1 again after one is removed. */
 export const renumber = (marks: FlagMark[]): FlagMark[] => marks.map((m, i) => ({ ...m, n: i + 1 }));
 
+/** Whether a draft holds anything yet: words, a mark, or a screenshot. */
+export const hasContent = (message: string, marks: number, shots: number) =>
+  message.trim().length > 0 || marks > 0 || shots > 0;
+
+/**
+ * The page a flag is for. An empty draft belongs to no page yet, so it follows the page you are
+ * on; once its first words, mark or screenshot arrive it stays with that page, wherever you go.
+ * (Opening the card on a 404, closing it, and flagging another page sent the 404's path.)
+ */
+export function flagPage(draftPage: string, empty: boolean, pathname: string): string {
+  return empty || !draftPage ? pathname : draftPage;
+}
+
 /** A flag needs words: what happened, or a note on at least one mark. */
 export const canSend = (message: string, marks: FlagMark[]) =>
   message.trim().length > 0 || marks.some((m) => m.comment.trim().length > 0);

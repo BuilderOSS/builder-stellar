@@ -125,6 +125,8 @@ function invoke(data) {
     ModuleCreated: ['token_address', 'kind'], AssuranceOpened: ['token_address'], SlugReleased: ['token_address', 'slug'],
     // A vote source approved (or withdrawn) for new DAOs (docs/designs/governance-adapter.md).
     VoteSourceApproved: ['source'],
+    // NQG: the Manager deploys a tribe's NQG adapter at create_dao, from the code it set current.
+    NqgVotesDeployed: ['token_address'], CurrentNqgVotesUpdated: [],
     // NQG vote adapter (contracts/nqg-votes): one per NQG tribe, copying NQG rounds in epochs.
     EpochOpened: ['epoch'], EpochStaged: ['epoch'], EpochActivated: ['epoch'], EpochReinstated: ['epoch'],
     EpochAbandoned: ['epoch'], SourceSet: [], ActivationDelaySet: [],

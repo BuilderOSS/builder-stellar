@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canSend, type FlagMark, messageOf, renumber, toFeedbackMark } from './marks';
+import { canSend, type FlagMark, flagPage, hasContent, messageOf, renumber, toFeedbackMark } from './marks';
 
 const mark = (over: Partial<FlagMark> = {}): FlagMark => ({
   id: 'a',
@@ -43,5 +43,22 @@ describe('Flag it marks', () => {
     expect(sent).not.toHaveProperty('fixed');
     expect(sent.comment).toHaveLength(2000);
     expect(sent.nearbyText).toHaveLength(1000);
+  });
+
+  it('knows a draft has content once it has words, a mark, or a screenshot', () => {
+    expect(hasContent('  ', 0, 0)).toBe(false);
+    expect(hasContent('Broken', 0, 0)).toBe(true);
+    expect(hasContent('', 1, 0)).toBe(true);
+    expect(hasContent('', 0, 1)).toBe(true);
+  });
+
+  it('keeps an empty flag on the page you are on, and a started one on its own page', () => {
+    // Opened on a 404 and closed empty, then flagged on /platform: the flag is for /platform.
+    expect(flagPage('/admin', true, '/platform')).toBe('/platform');
+    expect(flagPage('', true, '/platform')).toBe('/platform');
+    // Started on /dao/x with words or marks, then moved on: it stays for /dao/x.
+    expect(flagPage('/dao/x', false, '/platform')).toBe('/dao/x');
+    // Content without a recorded page (an old saved draft) falls back to where you are.
+    expect(flagPage('', false, '/platform')).toBe('/platform');
   });
 });

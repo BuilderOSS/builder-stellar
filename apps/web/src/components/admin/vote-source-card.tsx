@@ -1,16 +1,22 @@
 'use client';
 import { Stack } from 'styled-system/jsx';
 
-import { Address, Badge, Card, Heading, Text } from '@/components/ui';
+import { Address, Badge, Button, Card, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { useVoteSource } from '@/lib/vote-source';
+import { formatDuration } from '@/lib/duration';
+import { nqgWaitPhrase } from '@/lib/nqg';
+import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
+
+import { NqgScoresAction } from '../launch/nqg-scores-action';
 
 /**
  * Where the tribe's voting power comes from (docs/designs/governance-adapter.md). Read from the
- * Governor; fixed when the tribe was created, so there is nothing to change here.
+ * Governor; fixed when the tribe was created. An NQG tribe can bring in each new NQG round here.
  */
 export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
   const { voteSource, error } = useVoteSource(config);
+  const adapter = useNqgAdapter(config, voteSource && !voteSource.isToken ? voteSource.address : null);
+  const nqg = adapter.data ?? null;
   if (!voteSource) {
     return error ? (
       <Card p="5">
@@ -30,6 +36,44 @@ export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
         <Heading size="heading">How votes are counted</Heading>
         {voteSource.isToken ? (
           <Text size="sm">Token-weighted: each membership is one vote, and members can delegate their votes.</Text>
+        ) : nqg ? (
+          <>
+            <Text size="sm">
+              Neural Quorum Governance: each member&apos;s voting power is their NQG score, copied in one round at a
+              time. A new round counts {nqgWaitPhrase(nqg.activationDelay, (t) => formatDuration(t, { style: 'long' }))}
+              , and a proposal always uses the round that counted when it was made.
+              {nqg.activeEpoch === null ? ' No round has been copied in yet.' : ''} A vote can switch to another NQG
+              contract or change the wait.
+            </Text>
+            <Address value={nqg.source} label="NQG contract" />
+            <Address value={voteSource.address} label="Vote source" />
+            {config.tokenContractId ? (
+              <NqgScoresAction
+                mode="manage"
+                config={config}
+                token={config.tokenContractId}
+                adapter={voteSource.address}
+                nqgSource={nqg.source}
+                onSynced={() => void adapter.mutate()}
+              />
+            ) : null}
+          </>
+        ) : adapter.error ? (
+          // Not known to be NQG or not: say so, rather than describe an NQG tribe as another source.
+          <>
+            <Text size="sm">This vote source&apos;s details couldn&apos;t be read right now.</Text>
+            <Address value={voteSource.address} label="Vote source" />
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={adapter.isValidating}
+                onClick={() => void adapter.mutate()}
+              >
+                Try again
+              </Button>
+            </div>
+          </>
         ) : (
           <>
             <Text size="sm">

@@ -9,36 +9,40 @@
   },
   "contracts": {
     "auction": {
-      "sha256": "699e0f3e536b73d580177c137c46e646ff517f5ce0947acf655934b70cc0ba6e",
-      "bytes": 29739
+      "sha256": "47ddb3c6d0f39a3be7ec749371564abd095d529174272b9a945dd8a47d2d5c23",
+      "bytes": 43275
     },
     "governor": {
-      "sha256": "e8369deaa8c05f4906f69353c835c4fd7d4ba7d79328db3bb300ef24391c0cd7",
-      "bytes": 39286
+      "sha256": "4e9764a2b36b31e74b2f7920128c18df1bb66a05e664016c192bf1d4aa907c86",
+      "bytes": 49772
     },
     "manager": {
-      "sha256": "898ded4ef1bbc04403a415f0f9976e0389fe0405aba08df0c1e8b331dd6b5a5d",
-      "bytes": 71907
+      "sha256": "76937cc1129cf550b586e12e835435f5d7c2fdeec2115a0159a4d37db655fe5a",
+      "bytes": 87762
     },
     "marketplace": {
-      "sha256": "4411da846d745b9c54e74be75bf60fdc289ddfbcdc34cda3fd2cbf439092936e",
-      "bytes": 36696
+      "sha256": "2cd443ffe6346f01ba81868c78f8bdfee0f9a0d565199e07a0057bf690a63c1c",
+      "bytes": 53490
     },
     "metadata": {
-      "sha256": "f87133bbe292b512688f9ccbccf8cc87bd027f331eabe1cf6fca5f1d83811b73",
-      "bytes": 33578
+      "sha256": "a4c31285cb7515eb32eaa3dfe09e5a4f487b963247952639085cf1abb5f0f0be",
+      "bytes": 41108
     },
     "minter": {
-      "sha256": "08aa96b9a120b2dcd61c7437b8fd94a513657075a19aa8be53c711f8a2fd0f33",
-      "bytes": 28542
+      "sha256": "fe90c5a51fa89eb03859fcd3d6a5bdb512de5d98a8fd23083a76353bb60e3a6d",
+      "bytes": 35341
+    },
+    "nqg_votes": {
+      "sha256": "d4c94eef15c537a937aa51427b528f4450509973e38bf0e73291e8df735d077c",
+      "bytes": 23847
     },
     "token": {
-      "sha256": "5a78846659cbf3c2b4dd730cf5ea1c76715aea71667cce0e486895644a74552c",
-      "bytes": 51117
+      "sha256": "72ac91a5d085eab8d60f572fae6458d6caf982aaa075613b73d473247e230764",
+      "bytes": 56071
     },
     "treasury": {
-      "sha256": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d",
-      "bytes": 14375
+      "sha256": "82311b3d8ded93da1ab6433fb8fece9a4e986e770c1c5be926abcf6286453330",
+      "bytes": 17663
     }
   }
 }

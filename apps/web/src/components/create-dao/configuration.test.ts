@@ -117,11 +117,17 @@ describe('one current creation configuration', () => {
   });
   it('is token-weighted unless an approved vote source is chosen', () => {
     const config = valid();
-    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toBeNull();
+    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toEqual({
+      tag: 'Token',
+      values: undefined
+    });
     const adapter = StrKey.encodeContract(Buffer.alloc(32, 1));
     config.governance.voteSource = adapter;
     expect(createDaoSchema.safeParse(config).success).toBe(true);
-    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toBe(adapter);
+    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source).toEqual({
+      tag: 'Approved',
+      values: [adapter]
+    });
   });
   it('scales the threshold, entered in whole votes, by the vote source decimals', () => {
     const config = valid();
@@ -142,6 +148,50 @@ describe('one current creation configuration', () => {
     const config = valid() as Record<string, any>;
     delete config.governance.voteSource;
     expect(draftConfigurationSchema.parse(config).governance.voteSource).toBe('');
+  });
+  it('asks the Manager to deploy an NQG vote source, in 9 decimals, for a locked tribe', () => {
+    const config = valid();
+    const nqg = StrKey.encodeContract(Buffer.alloc(32, 2));
+    config.tokenSettings = { ...config.tokenSettings, transfersLocked: true };
+    config.governance = { ...config.governance, nqgEnabled: true, nqgSource: nqg, nqgActivationDelay: 3600 };
+    config.governance.proposalThreshold = 2;
+    const { governance } = formDataToCreationParams(config, wallet, 1n).initial_config;
+    expect(governance.vote_source).toEqual({
+      tag: 'Nqg',
+      values: [{ source: nqg, decimals: 9, activation_delay: 3600n }]
+    });
+    expect(governance.proposal_threshold).toBe(2_000_000_000n);
+    // Switched off, the address is kept for the draft but not used.
+    config.governance.nqgEnabled = false;
+    expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source.tag).toBe('Token');
+  });
+  it('refuses NQG without locked memberships, a valid contract, or alongside an approved source', () => {
+    const config = valid();
+    const nqg = StrKey.encodeContract(Buffer.alloc(32, 2));
+    config.governance = { ...config.governance, nqgEnabled: true, nqgSource: nqg };
+    const issue = () => createDaoSchema.safeParse(config).error?.issues[0];
+    expect(issue()).toMatchObject({ path: ['governance', 'nqgSource'] });
+    expect(issue()?.message).toContain('Membership step');
+    config.tokenSettings = { ...config.tokenSettings, transfersLocked: true };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    config.governance.voteSource = StrKey.encodeContract(Buffer.alloc(32, 1));
+    expect(issue()?.message).toBe('Choose NQG or an approved vote source, not both.');
+    config.governance.voteSource = '';
+    for (const bad of ['', wallet, 'C123']) {
+      config.governance.nqgSource = bad;
+      expect(issue()?.message).toBe('Enter the NQG contract address (C…)');
+    }
+    config.governance.nqgSource = nqg;
+    config.governance.nqgActivationDelay = 2_592_001;
+    expect(createDaoSchema.safeParse(config).success).toBe(false);
+  });
+  it('opens a draft saved before NQG as token-weighted, with a one-day wait', () => {
+    const config = valid() as Record<string, any>;
+    delete config.governance.nqgEnabled;
+    delete config.governance.nqgSource;
+    delete config.governance.nqgActivationDelay;
+    const { governance } = draftConfigurationSchema.parse(config);
+    expect([governance.nqgEnabled, governance.nqgSource, governance.nqgActivationDelay]).toEqual([false, '', 86_400]);
   });
   it('rejects unsafe numeric vote counts and non-registry payment assets', () => {
     const config = valid();

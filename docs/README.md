@@ -63,6 +63,8 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 ## Plans and QA records
 
 - [Release 1 plan](plans/release-main-1.md): the first `dev` to `main` promotion (released 21 November 2026), and the worked example for later releases
+- [Dev contracts 0.6.0 plan](plans/release-dev-contracts-0.6.0.md): contracts 0.6.0, NQG and private sales on dev.tribes.build, with the cut-over for the Manager's argument change
+- [Release 2 plan](plans/release-main-2.md): the second `dev` to `main` promotion, contracts 0.6.0 on the production Manager
 - [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the real-app walkthrough suite, docs.tribes.build, and both themes
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them

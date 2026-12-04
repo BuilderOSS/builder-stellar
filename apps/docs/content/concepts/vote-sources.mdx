@@ -1,6 +1,6 @@
-A vote source decides how much voting power each member has. Most tribes count one vote for each membership token. A tribe can instead use another way of counting, if the platform has approved it. Either way, memberships still come from the tribe's own token.
+A vote source decides how much voting power each member has. Most tribes count one vote for each membership token. A tribe can instead use Neural Quorum Governance scores, or another way of counting that the platform has approved. Either way, memberships still come from the tribe's own token.
 
-For crypto natives: the Governor reads voting weights from a vote source contract. By default that is the tribe's Token (token-weighted voting). It can instead be an adapter that the Manager has approved.
+For crypto natives: the Governor reads voting weights from a vote source contract. By default that is the tribe's Token (token-weighted voting). It can instead be an NQG adapter the Manager deploys with the tribe, or an adapter that the Manager has approved.
 
 ## Token-weighted (the default)
 
@@ -20,11 +20,21 @@ When a tribe uses a source other than its token:
 
 The platform's stated policy is to approve only a source where no single party can rewrite weights, where any upgrade is controlled by the platform or by the tribe itself, and where it is known who keeps its storage alive.
 
-## Neural Quorum Governance (planned)
+## Neural Quorum Governance (NQG)
 
-Neural Quorum Governance (NQG) combines several measures of a member's standing into one voting weight. The create flow shows it as an option, disabled, with "Coming once NQG is available on Stellar." It can't be chosen there yet.
+Neural Quorum Governance (NQG) combines several measures of a member's standing into one score. With NQG, each member's voting power is their NQG score. Accounts with a score but no membership have no voting power.
 
-For crypto natives: the NQG vote source contract exists (`nqg-votes`). It copies each NQG round into a fixed snapshot, called an epoch, and gives voting power only to holders of the tribe's membership token. A proposal always counts votes with the epoch that was active when it was created, so a new round never changes a vote in progress.
+When a tribe chooses NQG, the platform creates its own NQG vote source along with the tribe, connected to the tribe's membership token and treasury. No separate approval is needed. The founder chooses which NQG contract supplies the scores. That contract's administrator sets every member's score, so members trust that administrator with their voting weights. The create flow offers NQG only where the platform has made it available, and only for memberships that change hands with the tribe's approval.
+
+For crypto natives: the vote source is an `nqg-votes` contract. It copies each NQG round into a fixed snapshot, called an epoch, and gives voting power only to holders of the tribe's membership token. A proposal always counts votes with the epoch that was active when it was created, so a new round never changes a vote in progress. Votes have 9 decimal places. The tribe's treasury is its admin, so a proposal can point it at another NQG contract or change the wait before new scores count.
+
+### Bringing in NQG scores
+
+Scores don't arrive by themselves. Each new NQG round has to be copied into the tribe's vote source, and then it counts after the wait the founder chose (1 day unless changed). Anyone can do the copy: it needs no special rights, and the wallet that does it pays only the network fees. In setup, the launch checklist's **Bring in voting power** step has a **Bring in scores** button for it. Your wallet asks you to approve each part of the copy: starting it, one approval for each batch of up to 40 scores, and, once the wait has passed, **Finish bringing in scores** to make them count. After launch, the **How votes are counted** card in **Manage → Voting rules** has **Bring in new scores** for each new NQG round, with the same steps. It says "Up to date: NQG’s latest round already counts." when there is nothing new. The NQG keeper script (`scripts/nqg-keeper.mjs sync`) in the Tribe Builder repository does the same without a browser; the runbook is in [DAO deployment](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/DAO_DEPLOYMENT.md).
+
+Membership is checked when a round is copied, not when votes are read. So in setup, mint founder tokens first and copy the scores after. A new NQG tribe has no voting power until its first round is copied and counts, so it can't launch before then. The launch checklist shows a **Bring in voting power** step until it can. Before copying, the app checks that at least one member has an NQG score, because a copy that gives no member voting power can never count. If one is made anyway, anyone can drop it, and the scores can be brought in again once members are scored. Several people can bring in the same round at once: each picks up where the copy stands.
+
+After launch, someone who becomes a member gets voting power from the next NQG round. To count them sooner, the tribe can copy the current round again by a proposal.
 
 ## Sources that count only members
 

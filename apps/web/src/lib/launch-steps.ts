@@ -4,7 +4,7 @@ import { proposalThresholdWarning } from '@/lib/proposal-threshold-warning';
 export type StepStatus = 'done' | 'todo' | 'blocked' | 'loading';
 
 export type LaunchStep = {
-  id: 'artwork' | 'founders' | 'slug' | 'contracts' | 'gates';
+  id: 'artwork' | 'founders' | 'votes' | 'slug' | 'contracts' | 'gates';
   title: string;
   status: StepStatus;
   /** One line under the title: what's there, or what to do. */
@@ -104,6 +104,25 @@ export function buildLaunchPlan({
   };
 
   const required = [artworkStep, foundersStep];
+  // A tribe voting through another source (NQG) launches only once that source reports voting power.
+  const sourceSupply = readiness?.voteSourceSupply ?? null;
+  if (readiness?.voteSourceUnread)
+    required.push({
+      id: 'votes',
+      title: 'Bring in voting power',
+      status: 'blocked',
+      detail: 'We couldn’t read voting power from your vote source. Refresh to try again.'
+    });
+  else if (sourceSupply !== null)
+    required.push({
+      id: 'votes',
+      title: 'Bring in voting power',
+      status: sourceSupply > 0n ? 'done' : 'todo',
+      detail:
+        sourceSupply > 0n
+          ? 'Members have voting power from the vote source.'
+          : 'Your vote source has no voting power yet. For NQG, mint founder tokens first, then bring in its scores and wait for them to count.'
+    });
   if (readiness?.slugTaken && readiness.pending)
     required.push({
       id: 'slug',
@@ -171,11 +190,15 @@ export function buildLaunchPlan({
           ? 'Choose who can join first.'
           : firstOpen?.id === 'founders'
             ? 'Mint founder tokens first.'
-            : firstOpen?.id === 'artwork'
-              ? 'Add your artwork first.'
-              : blockers.length
-                ? 'Fix the problem above first.'
-                : '';
+            : firstOpen?.id === 'votes'
+              ? readiness.voteSourceUnread
+                ? 'Refresh to check voting power first.'
+                : 'Bring in voting power first.'
+              : firstOpen?.id === 'artwork'
+                ? 'Add your artwork first.'
+                : blockers.length
+                  ? 'Fix the problem above first.'
+                  : '';
 
   return {
     live: false,

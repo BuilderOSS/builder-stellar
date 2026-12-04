@@ -33,6 +33,28 @@ default: run it with `--include-ignored` on a native build on macOS on Apple sil
 stellar-cli 28.0.0, the platform and toolchain release 0.5.0 was built with
 ([reproducible builds](../../../docs/REPRODUCIBLE_BUILDS.md#the-deployed-code-release-050)).
 
+## dev.tribes.build, release 0.6.0
+
+Fetched from testnet on 2026-11-25 for `src/release_0_6_0.rs`, which upgrades them in place the way
+`docs/plans/release-dev-contracts-0.6.0.md` does on the dev Manager (`CDZOPJBW…26RTYY`). The dev Manager
+records every one of them as 0.4.0. `fixtures_are_dev_code` checks each file against its hash.
+
+| File | Module | Version | Hash (sha256 = Soroban wasm hash) | Source |
+| --- | --- | --- | --- | --- |
+| `manager-0.4.0-ab1d0d17.wasm` | Manager | 0.4.0 | `ab1d0d172f65f47cdcb2e11391e34745a65ec9635f735df9e9a06289ffb7d853` | `deploys/dev-testnet-manager.json`, commit `185983e` |
+| `token-0.4.0-3f36abc9.wasm` | Token | 0.4.0 | `3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d` | same |
+| `metadata-0.4.0-a378c228.wasm` | Metadata | 0.4.0 | `a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da` | same |
+| `auction-0.4.0-8130c851.wasm` | Auction | 0.4.0 | `8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff` | same |
+| `governor-0.4.0-8bc3a922.wasm` | Governor | 0.4.0 | `8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807` | same |
+| `treasury-0.4.0-597a9e04.wasm` | Treasury | 0.4.0 | `597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d` | same |
+| `marketplace-0.4.0-f28ebc99.wasm` | Marketplace | 0.4.0 | `f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4` | same |
+| `minter-0.4.0-e1c18db9.wasm` | ClaimMinter | 0.4.0 | `e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa` | same |
+
+These are also the hashes of release 0.5.0 on tribes.build: it registers this Manager, Governor and
+Metadata under the label 0.5.0, and production already ran the other five (`src/release_0_5_0.rs`).
+Release 0.6.0 is built in the pinned container, so its hashes come from `releases/hashes.json`, not
+from a native build ([reproducible builds](../../../docs/REPRODUCIBLE_BUILDS.md)).
+
 ## Recovery releases (test-only, never deployed)
 
 Built from `fix/governance-hardening` (the recovery-path change on top of `3b7130c`) for
