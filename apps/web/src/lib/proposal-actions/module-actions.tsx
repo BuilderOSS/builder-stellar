@@ -271,9 +271,117 @@ export const openModuleHandler: ActionHandler<OpenModuleDraft> = {
   })
 };
 
+// --- Clean-up before removal ---------------------------------------------------------------
+
+const U32_MAX = 0xffffffff;
+
+function tokenIdProblem(tokenId: string): ValidationResult | null {
+  const value = tokenId.trim();
+  return /^\d{1,10}$/.test(value) && Number(value) <= U32_MAX ? null : invalid('Enter the token number.');
+}
+
+export type ReturnListingDraft = { address: string; tokenId: string };
+
+/**
+ * `marketplace.return_listing(token_id)`: gives a listed token back to its seller and ends the listing,
+ * so the market holds nothing when it is removed. The market must be paused (NotPaused); a listing
+ * that is gone by then is skipped.
+ */
+export const returnListingHandler: ActionHandler<ReturnListingDraft> = {
+  type: 'return-listing',
+  label: 'Return a listing',
+  description: 'Give a listed token back to its seller and end the listing. The market must be paused first.',
+  group: 'Selling',
+  FormComponent: ({ value }: ActionFormProps<ReturnListingDraft>) => (
+    <Summary
+      lines={[
+        `Return membership #${value.tokenId} to its seller`,
+        value.address ? `Market ${value.address}` : ''
+      ].filter(Boolean)}
+    />
+  ),
+  getDefaultValues: () => ({ address: '', tokenId: '' }),
+  validate: (data) => {
+    if (!StrKey.isValidContract(data.address)) return invalid('Enter the market contract (C…).');
+    return tokenIdProblem(data.tokenId) ?? valid();
+  },
+  serialize: (data) => ({
+    id: crypto.randomUUID(),
+    type: 'return-listing',
+    recipient: data.address,
+    amount: '',
+    address: data.address,
+    tokenId: data.tokenId.trim()
+  }),
+  deserialize: (action) => ({
+    address: String(action.address ?? action.recipient ?? ''),
+    tokenId: String(action.tokenId ?? '')
+  }),
+  buildCallVector: (data) => ({
+    target: data.address,
+    function: 'return_listing',
+    args: [Number(data.tokenId.trim())]
+  })
+};
+
+export type RecoverTokenDraft = {
+  kind: Extract<ModuleKind, 'auction' | 'marketplace'>;
+  address: string;
+  tokenId: string;
+};
+
+/**
+ * `recover_token(token_id)` on the auction or the market: sends a token the module holds, but no
+ * listing, pool, or running auction records, to the Treasury. Such a token was sent to the module
+ * directly before the Token refused that (ModuleCustodyClosed, 7224). The module must be paused, and
+ * the market must have swept every pool (PoolOpen).
+ */
+export const recoverTokenHandler: ActionHandler<RecoverTokenDraft> = {
+  type: 'recover-token',
+  label: 'Recover a token sent to the module',
+  description: 'Send a token the auction or market holds, but nothing records, to the treasury.',
+  group: 'Selling',
+  FormComponent: ({ value }: ActionFormProps<RecoverTokenDraft>) => (
+    <Summary
+      lines={[
+        `Send membership #${value.tokenId} to the treasury`,
+        value.address ? `${value.kind === 'auction' ? 'Auction' : 'Market'} ${value.address}` : ''
+      ].filter(Boolean)}
+    />
+  ),
+  getDefaultValues: () => ({ kind: 'marketplace', address: '', tokenId: '' }),
+  validate: (data) => {
+    if (data.kind !== 'auction' && data.kind !== 'marketplace')
+      return invalid('Only an auction or a market can send a token back.');
+    if (!StrKey.isValidContract(data.address)) return invalid('Enter the module contract (C…).');
+    return tokenIdProblem(data.tokenId) ?? valid();
+  },
+  serialize: (data) => ({
+    id: crypto.randomUUID(),
+    type: 'recover-token',
+    recipient: data.address,
+    amount: '',
+    kind: data.kind,
+    address: data.address,
+    tokenId: data.tokenId.trim()
+  }),
+  deserialize: (action) => ({
+    kind: action.kind === 'auction' ? 'auction' : 'marketplace',
+    address: String(action.address ?? action.recipient ?? ''),
+    tokenId: String(action.tokenId ?? '')
+  }),
+  buildCallVector: (data) => ({
+    target: data.address,
+    function: 'recover_token',
+    args: [Number(data.tokenId.trim())]
+  })
+};
+
 export const moduleHandlers: ActionHandler[] = [
   createModuleHandler,
   registerModuleHandler,
   unregisterModuleHandler,
-  openModuleHandler
+  openModuleHandler,
+  returnListingHandler,
+  recoverTokenHandler
 ] as ActionHandler[];

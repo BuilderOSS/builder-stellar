@@ -82,6 +82,8 @@ const supported = {
     'set_payment_token',
     'set_min_bid_increment',
     'cancel_auction',
+    // Empties the auction before it is removed (Manage → Membership → Remove); needs the pause.
+    'recover_token',
     // Who may bid (docs/designs/private-sales.md); needs the auction paused, like every setter.
     'set_gate',
     'upgrade',
@@ -96,6 +98,9 @@ const supported = {
     'open_pool',
     'close_pool',
     'sweep_pool',
+    // Empty the market before it is removed (Manage → Membership → Remove); both need the pause.
+    'return_listing',
+    'recover_token',
     // The Treasury buys an escrowed listing; it follows a Treasury `authorize` action.
     'buy',
     'set_payment_asset',
