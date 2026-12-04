@@ -111,6 +111,11 @@ export const NAV: DocSection[] = [
         slug: 'concepts/safety-and-security',
         title: 'Safety and security model',
         summary: 'What the contracts enforce, what the platform can and can’t do, and what to check.'
+      },
+      {
+        slug: 'concepts/legal-entities',
+        title: 'Legal entities',
+        summary: 'Why a tribe might form one, and how MIDAO and DAObox differ.'
       }
     ]
   },
@@ -187,7 +192,7 @@ export const NAV: DocSection[] = [
         'Manage: marketplace',
         'Payment asset, resale fee, pausing, and pools, changed by vote.'
       ),
-      guide('legal', 'export', 'Legal entity export', 'Prepare a bundle for MIDAO.'),
+      guide('legal', 'export', 'Legal entity export', 'Prepare a bundle for MIDAO or DAObox.'),
       guide('platform', 'operators', 'Running the platform', 'The platform page, for operators.'),
       guide('platform', 'flag-it', 'Flag it', 'For testers: report a bug, an idea, or something unclear from any page.')
     ]

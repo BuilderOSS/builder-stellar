@@ -13,7 +13,7 @@ import { siteHref } from '@/lib/site';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
 import { useVoteSource } from '@/lib/vote-source';
 
-import type { ChainFacts, Holder } from './bundle';
+import type { ChainFacts, ContractType, Holder } from './bundle';
 
 /**
  * Holders read for the beneficial-ownership check, ranked once by tokens owned and once by voting
@@ -35,21 +35,21 @@ export function mergeHolders(...pages: Array<DirectoryMember[] | undefined>): Ho
   return [...byAddress.values()];
 }
 
-const CONTRACT_ROLES: Array<[keyof DaoNetworkConfig, string]> = [
-  ['tokenContractId', 'Token (membership and DAO ID)'],
-  ['governorContractId', 'Governor (proposals and votes)'],
-  ['treasuryContractId', 'Treasury (holds funds, executes passed proposals)'],
-  ['metadataContractId', 'Metadata (profile and artwork)'],
-  ['auctionContractId', 'Auction'],
-  ['marketplaceContractId', 'Marketplace'],
-  ['claimsContractId', 'Claim lists']
+const CONTRACT_ROLES: Array<[keyof DaoNetworkConfig, ContractType, string]> = [
+  ['tokenContractId', 'Token', 'Token (membership and DAO ID)'],
+  ['governorContractId', 'Governance', 'Governor (proposals and votes)'],
+  ['treasuryContractId', 'Treasury', 'Treasury (holds funds, executes passed proposals)'],
+  ['metadataContractId', 'Metadata', 'Metadata (profile and artwork)'],
+  ['auctionContractId', 'Auction', 'Auction'],
+  ['marketplaceContractId', 'Marketplace', 'Marketplace'],
+  ['claimsContractId', 'Claims', 'Claim lists']
 ];
 
 export function contractList(config: DaoNetworkConfig) {
-  return CONTRACT_ROLES.flatMap(([key, role]) => {
+  return CONTRACT_ROLES.flatMap(([key, type, role]) => {
     const address = config[key];
     return typeof address === 'string' && address
-      ? [{ role, address, explorerUrl: getExplorerContractUrl(config.name, address) }]
+      ? [{ type, role, address, explorerUrl: getExplorerContractUrl(config.name, address) }]
       : [];
   });
 }

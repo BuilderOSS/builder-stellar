@@ -31,19 +31,29 @@ import {
   bundleFileStem,
   bundleToMarkdown,
   type ChainFacts,
+  DAOBOX_KYC_TEXT,
   type DraftErrors,
   emptyDraft,
   type EntityDraft,
   type EntityType,
   hasErrors,
   HOLDER_KIND_TEXT,
+  isDaoLlc,
+  type Jurisdiction,
+  JURISDICTION_LABELS,
   KYC_CATEGORY_TEXT,
   kycAssessment,
   kycCategoryTitle,
+  type ManagementType,
+  MAX_ANSWER_LENGTH,
   MAX_MANAGERS,
   MAX_PURPOSE_LENGTH,
   NON_PROFIT_PURPOSE_LABELS,
   type NonProfitPurpose,
+  OPERATING_MODEL_LABELS,
+  type OperatingModel,
+  type Recipient,
+  RECIPIENTS,
   type UsMembers,
   validateDraft
 } from '@/lib/legal-export/bundle';
@@ -81,6 +91,39 @@ const STEPS = [
   { id: 'export', label: 'Export' }
 ];
 
+const RECIPIENT_OPTIONS = [
+  {
+    value: 'midao',
+    label: 'MIDAO',
+    description: 'Registers Marshall Islands DAO LLCs. You work with them directly through their portal.'
+  },
+  {
+    value: 'daobox',
+    label: 'DAObox',
+    description: 'Designs and forms legal wrappers in several places, including Marshall Islands DAO LLCs.'
+  }
+];
+
+const JURISDICTION_OPTIONS = (Object.keys(JURISDICTION_LABELS) as Jurisdiction[]).map((value) => ({
+  value,
+  label: JURISDICTION_LABELS[value]
+}));
+
+const MANAGEMENT_OPTIONS = [
+  {
+    value: 'algorithmic',
+    label: 'Algorithmically managed',
+    description: 'The Governor contract takes proposals and counts votes, and the Treasury runs what passes.'
+  },
+  {
+    value: 'member',
+    label: 'Member-managed',
+    description: 'Members decide by a voting process the operating agreement describes.'
+  }
+];
+
+const OPERATING_MODEL_OPTIONS = Object.entries(OPERATING_MODEL_LABELS).map(([value, label]) => ({ value, label }));
+
 const ENTITY_OPTIONS = [
   {
     value: 'non-profit',
@@ -90,9 +133,9 @@ const ENTITY_OPTIONS = [
   {
     value: 'for-profit',
     label: 'For-profit',
-    description: 'May distribute profits. Pays the Marshall Islands gross revenue tax.'
+    description: 'May distribute profits. Taxed in the Marshall Islands: confirm the current rules with the provider.'
   },
-  { value: 'undecided', label: 'Not decided yet', description: 'Discuss this with the registrar first.' }
+  { value: 'undecided', label: 'Not decided yet', description: 'Discuss this with the provider first.' }
 ];
 
 const NON_PROFIT_OPTIONS = Object.entries(NON_PROFIT_PURPOSE_LABELS).map(([value, label]) => ({ value, label }));
@@ -124,6 +167,8 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
   const facts = useLegalFacts(config, daoId);
 
   const errors = validateDraft(draft);
+  const daoLlc = isDaoLlc(draft);
+  const provider = RECIPIENTS[draft.recipient].name;
   const shown = showErrors ? errors : {};
   const set = (patch: Partial<EntityDraft>) => {
     setExported(null);
@@ -177,14 +222,38 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
     <div className={stack}>
       <Callout
         variant="info"
-        title="This helps a registrar's intake. It isn't legal advice."
-        description="The export collects what a DAO registrar such as MIDAO asks for first: your tribe's contracts, voting rules, treasury and who holds voting power, plus a few answers only you can give. Nothing is sent anywhere: the files download to this device, and you decide who gets them. Talk to a qualified lawyer before you form an entity."
+        title="This helps a provider's intake. It isn't legal advice."
+        description="The export collects what a DAO legal-wrapper provider, MIDAO or DAObox, asks for first: your tribe's contracts, voting rules, treasury and who holds voting power, plus a few answers only you can give. Nothing is sent anywhere: the files download to this device, and you decide who gets them. Talk to a qualified lawyer before you form an entity."
       />
       <ProgressSteps steps={STEPS} current={step} onSelect={goTo} />
 
       {step === 0 ? (
-        <Section title="The entity" description="How the legal entity would be named and what it is for.">
+        <Section
+          title="The entity"
+          description="Who the export is for, how the entity would be named and what it is for."
+        >
           <div className={stack}>
+            <ChoiceGroup
+              label="Who will you send this to?"
+              variant="card"
+              options={RECIPIENT_OPTIONS}
+              value={draft.recipient}
+              onValueChange={(value) => set({ recipient: value as Recipient })}
+            />
+            {draft.recipient === 'daobox' ? (
+              <div className={field}>
+                <ChoiceGroup
+                  label="Legal form"
+                  options={JURISDICTION_OPTIONS}
+                  value={draft.jurisdiction}
+                  onValueChange={(value) => set({ jurisdiction: value as Jurisdiction })}
+                />
+                <FieldHelperText>
+                  DAObox&apos;s own framework prefers a Marshall Islands DAO LLC for a DAO with no US connection. If you
+                  aren&apos;t sure, choose &ldquo;Not decided yet&rdquo; and ask them.
+                </FieldHelperText>
+              </div>
+            ) : null}
             <div className={twoCol}>
               <div className={field}>
                 <FieldLabel htmlFor="legal-name">Proposed legal name</FieldLabel>
@@ -201,7 +270,9 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
                   </p>
                 ) : (
                   <FieldHelperText id="legal-name-help">
-                    Ends with “DAO LLC”, for example Lantern DAO LLC or LanternDAO LLC.
+                    {daoLlc
+                      ? 'Ends with “DAO LLC”, for example Lantern DAO LLC or LanternDAO LLC.'
+                      : 'The name you want to register. DAObox checks it against the rules of the legal form.'}
                   </FieldHelperText>
                 )}
               </div>
@@ -211,53 +282,70 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
                 <FieldHelperText>The name people know you by, if it differs.</FieldHelperText>
               </div>
             </div>
-            <ChoiceGroup
-              label="Entity type"
-              variant="card"
-              options={ENTITY_OPTIONS}
-              value={draft.entityType}
-              onValueChange={(value) => set({ entityType: value as EntityType })}
-            />
-            <p className={muted}>
-              MIDAO can&apos;t convert this later: changing between non-profit and for-profit means forming a new
-              entity.
-            </p>
-            {draft.entityType === 'non-profit' ? (
-              <div className={field}>
+            {daoLlc ? (
+              <>
                 <ChoiceGroup
-                  label="What is the non-profit purpose?"
-                  options={NON_PROFIT_OPTIONS}
-                  value={draft.nonProfitPurpose}
-                  onValueChange={(value) => set({ nonProfitPurpose: value as NonProfitPurpose })}
+                  label="Entity type"
+                  variant="card"
+                  options={ENTITY_OPTIONS}
+                  value={draft.entityType}
+                  onValueChange={(value) => set({ entityType: value as EntityType })}
                 />
-                {shown.nonProfitPurpose ? (
-                  <p className={error} role="alert">
-                    {shown.nonProfitPurpose}
-                  </p>
-                ) : (
-                  <FieldHelperText>A non-profit DAO LLC can&apos;t distribute earnings to its members.</FieldHelperText>
-                )}
-              </div>
-            ) : null}
-            {draft.entityType === 'for-profit' ? (
-              <div className={stack}>
-                <div className={field}>
-                  <FieldLabel htmlFor="profit-allocation">How profits are shared (optional)</FieldLabel>
-                  <Textarea
-                    id="profit-allocation"
-                    rows={3}
-                    value={draft.profitAllocation}
-                    onChange={(e) => set({ profitAllocation: e.target.value })}
-                  />
-                  <FieldHelperText>In your own words, for example by tokens held.</FieldHelperText>
-                </div>
+                <p className={muted}>
+                  This can&apos;t be converted later: changing between non-profit and for-profit means forming a new
+                  entity.
+                </p>
+                {draft.entityType === 'non-profit' ? (
+                  <div className={field}>
+                    <ChoiceGroup
+                      label="What is the non-profit purpose?"
+                      options={NON_PROFIT_OPTIONS}
+                      value={draft.nonProfitPurpose}
+                      onValueChange={(value) => set({ nonProfitPurpose: value as NonProfitPurpose })}
+                    />
+                    {shown.nonProfitPurpose ? (
+                      <p className={error} role="alert">
+                        {shown.nonProfitPurpose}
+                      </p>
+                    ) : (
+                      <FieldHelperText>
+                        A non-profit DAO LLC can&apos;t distribute earnings to its members.
+                      </FieldHelperText>
+                    )}
+                  </div>
+                ) : null}
+                {draft.entityType === 'for-profit' ? (
+                  <div className={stack}>
+                    <div className={field}>
+                      <FieldLabel htmlFor="profit-allocation">How profits are shared (optional)</FieldLabel>
+                      <Textarea
+                        id="profit-allocation"
+                        rows={3}
+                        value={draft.profitAllocation}
+                        onChange={(e) => set({ profitAllocation: e.target.value })}
+                      />
+                      <FieldHelperText>In your own words, for example by tokens held.</FieldHelperText>
+                    </div>
+                    <ChoiceGroup
+                      label="Are any members US persons?"
+                      options={US_MEMBER_OPTIONS}
+                      value={draft.usMembers}
+                      onValueChange={(value) => set({ usMembers: value as UsMembers })}
+                    />
+                  </div>
+                ) : null}
                 <ChoiceGroup
-                  label="Are any members US persons?"
-                  options={US_MEMBER_OPTIONS}
-                  value={draft.usMembers}
-                  onValueChange={(value) => set({ usMembers: value as UsMembers })}
+                  label="Management"
+                  variant="card"
+                  options={MANAGEMENT_OPTIONS}
+                  value={draft.managementType}
+                  onValueChange={(value) => set({ managementType: value as ManagementType })}
                 />
-              </div>
+                <p className={muted}>
+                  The certificate of formation says which. If it doesn&apos;t, the law treats the DAO LLC as
+                  member-managed.
+                </p>
+              </>
             ) : null}
             <div className={field}>
               <FieldLabel htmlFor="legal-purpose">Purpose</FieldLabel>
@@ -277,7 +365,7 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
                 <FieldHelperText>What the tribe does and why. Starts from your tribe description.</FieldHelperText>
               )}
             </div>
-            <Disclosure title="More for the registrar (optional)">
+            <Disclosure title="More for the provider (optional)">
               <div className={stack}>
                 <div className={field}>
                   <FieldLabel htmlFor="funding-usd">Treasury plus funding, in US dollars</FieldLabel>
@@ -293,7 +381,7 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
                       {shown.fundingUsdEstimate}
                     </p>
                   ) : (
-                    <FieldHelperText>An estimate. MIDAO&apos;s fees are tiered by it.</FieldHelperText>
+                    <FieldHelperText>An estimate. Both providers price a DAO LLC by it.</FieldHelperText>
                   )}
                 </div>
                 <div className={field}>
@@ -310,6 +398,43 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
                 </div>
               </div>
             </Disclosure>
+            {draft.recipient === 'daobox' ? (
+              <Disclosure title="For DAObox's formation checklist (optional)">
+                <div className={stack}>
+                  <ChoiceGroup
+                    label="What is the entity for?"
+                    options={OPERATING_MODEL_OPTIONS}
+                    value={draft.operatingModel}
+                    onValueChange={(value) => set({ operatingModel: value as OperatingModel })}
+                  />
+                  <div className={field}>
+                    <FieldLabel htmlFor="emergency-path">What happens in an emergency?</FieldLabel>
+                    <Textarea
+                      id="emergency-path"
+                      rows={3}
+                      maxLength={MAX_ANSWER_LENGTH}
+                      value={draft.emergencyPath}
+                      onChange={(e) => set({ emergencyPath: e.target.value })}
+                    />
+                    <FieldHelperText>
+                      For example, who members contact and how fast the tribe can vote. The export already explains that
+                      only a passed proposal can move funds.
+                    </FieldHelperText>
+                  </div>
+                  <div className={field}>
+                    <FieldLabel htmlFor="counterparties">Who will the entity deal with?</FieldLabel>
+                    <Textarea
+                      id="counterparties"
+                      rows={3}
+                      maxLength={MAX_ANSWER_LENGTH}
+                      value={draft.counterparties}
+                      onChange={(e) => set({ counterparties: e.target.value })}
+                    />
+                    <FieldHelperText>Such as banks, service providers, grant recipients or partners.</FieldHelperText>
+                  </div>
+                </div>
+              </Disclosure>
+            ) : null}
           </div>
         </Section>
       ) : null}
@@ -317,7 +442,7 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
       {step === 1 ? (
         <Section
           title="People"
-          description="Who the registrar talks to, and anyone who manages the tribe on its behalf."
+          description="Who the provider talks to, and anyone who manages the tribe on its behalf."
         >
           <div className={stack}>
             <div className={twoCol}>
@@ -367,7 +492,7 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
               <FieldLabel htmlFor="manager-0-name">Managers (optional)</FieldLabel>
               <p className={muted}>
                 A DAO LLC can be run entirely by its contracts. List anyone who acts for the tribe off chain, such as
-                signing agreements. With no member owning 25%, managers are the ones a registrar verifies.
+                signing agreements. Managers complete identity checks (KYC).
               </p>
               {draft.managers.map((manager, i) => (
                 <div key={i} className={managerRow}>
@@ -426,31 +551,33 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
               </div>
             </div>
 
-            <div className={field}>
-              <FieldLabel htmlFor="agent-name">Representative Agent (optional)</FieldLabel>
-              <p className={muted}>
-                MIDAO files the consent of a Representative Agent with the formation documents. Name them if you know
-                who it will be.
-              </p>
-              <div className={twoCol}>
-                <Input
-                  id="agent-name"
-                  aria-label="Representative Agent name"
-                  placeholder="Name"
-                  value={draft.representativeAgent.name}
-                  onChange={(e) => setAgent({ name: e.target.value })}
-                />
-                <Input
-                  aria-label="Representative Agent role"
-                  placeholder="Role"
-                  value={draft.representativeAgent.role}
-                  onChange={(e) => setAgent({ role: e.target.value })}
-                />
+            {daoLlc ? (
+              <div className={field}>
+                <FieldLabel htmlFor="agent-name">Representative Agent (optional)</FieldLabel>
+                <p className={muted}>
+                  A Marshall Islands DAO LLC files the consent of a Representative Agent (Form 1) with its formation
+                  documents. Name them if you know who it will be.
+                </p>
+                <div className={twoCol}>
+                  <Input
+                    id="agent-name"
+                    aria-label="Representative Agent name"
+                    placeholder="Name"
+                    value={draft.representativeAgent.name}
+                    onChange={(e) => setAgent({ name: e.target.value })}
+                  />
+                  <Input
+                    aria-label="Representative Agent role"
+                    placeholder="Role"
+                    value={draft.representativeAgent.role}
+                    onChange={(e) => setAgent({ role: e.target.value })}
+                  />
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className={field}>
-              <FieldLabel htmlFor="legal-notes">Notes for the registrar (optional)</FieldLabel>
+              <FieldLabel htmlFor="legal-notes">Notes for {provider} (optional)</FieldLabel>
               <Textarea
                 id="legal-notes"
                 rows={3}
@@ -472,16 +599,28 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
             />
           ) : null}
           <Section
-            title="Who a registrar would verify"
-            description={`MIDAO asks anyone who owns ${pct(BENEFICIAL_OWNER_BPS)} or more of the governance rights to complete KYC. This counts membership tokens owned, of all tokens minted, as of now.`}
+            title={`Who ${provider} would verify`}
+            description={
+              draft.recipient === 'midao'
+                ? `MIDAO asks anyone who owns ${pct(BENEFICIAL_OWNER_BPS)} or more of the governance rights to complete KYC. This counts membership tokens owned, of all tokens minted, as of now.`
+                : `DAObox asks anyone with ${pct(BENEFICIAL_OWNER_BPS)} or more of the voting power or the tokens, and every manager, to complete KYC. This counts both, as of now.`
+            }
           >
             {facts.loading ? (
               <Skeleton className={css({ height: '14', borderRadius: 'control' })} />
             ) : (
               <div className={rows}>
                 <ListRow
-                  title={kycCategoryTitle(kyc.category)}
-                  meta={KYC_CATEGORY_TEXT[kyc.category]}
+                  title={
+                    draft.recipient === 'daobox' && kyc.category !== 'unknown'
+                      ? 'People to verify'
+                      : kycCategoryTitle(kyc.category)
+                  }
+                  meta={
+                    draft.recipient === 'daobox' && kyc.category !== 'unknown'
+                      ? DAOBOX_KYC_TEXT
+                      : KYC_CATEGORY_TEXT[kyc.category]
+                  }
                   wrap
                   trailing={
                     kyc.category === 'unknown' ? (
@@ -542,7 +681,7 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
       {step === 3 ? (
         <Section
           title="Export"
-          description="Two files with the same content: JSON for the registrar's intake, Markdown for people to read."
+          description={`Two files with the same content, prepared for ${provider}: JSON for their intake, Markdown for people to read.`}
         >
           {bundle ? (
             <div className={stack}>

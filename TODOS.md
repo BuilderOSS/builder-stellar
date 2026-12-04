@@ -102,15 +102,15 @@
 
 ## Legal
 
-### MIDAO review of the legal entity export
+### MIDAO and DAObox review of the legal entity export
 
-**What:** Get MIDAO to confirm the export bundle (`docs/LEGAL_EXPORT.md`) is useful for their intake, then fold their answers into the next schema version. Schema v2 (2026-11-18) already follows the published docs.midao.org guidance; the ten open questions are in `docs/LEGAL_EXPORT.md`.
+**What:** Get MIDAO, and DAObox, to confirm the export bundle (`docs/LEGAL_EXPORT.md`) is useful for their intake, then fold their answers into the next schema version. Schema v3 (2026-12-04) follows both providers' published forms: MIDAO's Certificate of Formation, operating agreement template, BOIR and Form 1, and DAObox's formation checklist. Neither publishes an API or import format. The open questions for each are in `docs/LEGAL_EXPORT.md`.
 
 **Why:** The SCF Tranche 2 sign-off reads "DAO registrar exports a bundle that is confirmed by MIDAO as useful for their intake process".
 
 **Effort:** S (code), external (review)
 **Priority:** P1
-**Depends on:** our MIDAO contact sharing a sample bundle
+**Depends on:** our MIDAO contact sharing a sample bundle; a first contact with DAObox
 
 ## Governance
 
@@ -259,7 +259,7 @@ The Governor reads all voting power through `common::clients::VoteSourceApi` on 
 
 ### Legal entity export (2026-11-18)
 
-Manage → Legal entity export is a four-step flow (entity, people, review, export) that downloads a JSON bundle and a Markdown summary for a DAO registrar's intake. It combines the founders' answers with the tribe's contracts, voting rules, treasury, and MIDAO's 25% beneficial-ownership test. It stays in the browser and is explicitly not legal advice ([docs/LEGAL_EXPORT.md](docs/LEGAL_EXPORT.md)).
+Manage → Legal entity export is a four-step flow (entity, people, review, export) that downloads a JSON bundle and a Markdown summary for a DAO registrar's intake. Since 2026-12-04 (schema v3) it serves MIDAO or DAObox, chosen in the first step. It combines the founders' answers with the tribe's contracts, voting rules, treasury, and MIDAO's 25% beneficial-ownership test. It stays in the browser and is explicitly not legal advice ([docs/LEGAL_EXPORT.md](docs/LEGAL_EXPORT.md)).
 
 ### `/platform` admin dashboard (2026-11-09)
 
