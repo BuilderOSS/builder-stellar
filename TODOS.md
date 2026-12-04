@@ -114,16 +114,16 @@
 
 ## Governance
 
-### NQG: scheduled keeper and create flow
+### NQG: release, scheduled keeper, and syncing from the app
 
-**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), and the testnet demo (`scripts/nqg-demo.mjs`), to choose NQG from the app:
-- **Release.** Ship the Manager's `VoteSource` change with the web app behind a paused factory. Add `nqg-votes` to the release manifests, then `register_implementation("NqgVotes", …)` and `set_current_nqg_votes` (governance-adapter.md §9).
+**What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), and the create flow's NQG option, to use NQG from the app:
+- **Release.** Ship the Manager's `VoteSource` change with the web app behind a paused factory. Add `nqg-votes` to the release manifests, then `register_implementation("NqgVotes", …)` and `set_current_nqg_votes` (governance-adapter.md §9). The create flow offers NQG once `current_nqg_votes` is set.
 - **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
-  - Enable the `nqg` option in `voteTypeOptions` (`apps/web/src/components/create-dao/GovernanceStep.tsx`) when `current_nqg_votes` is set, and only on locked tokens. Send `{ tag: 'Nqg', values: [{ source, decimals, activation_delay }] }`.
-  - Name the NQG contract and its admin before the founder signs: that admin sets every score.
-  - Show the epoch's age, "voting starts after the first NQG round is synced", and "re-sync after a membership change" on membership proposals.
+  - A "Bring in voting power" action in the launch checklist that runs `open_epoch`, `stage`, and `activate` from the founder's wallet, so a founder doesn't need the keeper script. The step links to the docs today.
+  - Show the epoch's age, and "re-sync after a membership change" on membership proposals.
   - Map the 7900 error block in `contract-errors.ts`.
+  - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
 
 **Why:** this is the rest of the Tranche 2 NQG deliverable.
 
@@ -178,6 +178,10 @@
 ### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
 
 `apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
+
+### NQG in the create flow (2026-12-03)
+
+The Voting step offers Neural Quorum Governance when the Manager has a current `NqgVotes` implementation and memberships are locked. The founder names the NQG contract, sees its round and how many accounts it scored, and sets the wait before new scores count; `create_dao` gets `VoteSource::Nqg` with 9 decimals. The launch checklist adds a "Bring in voting power" step while the vote source reports none, and Manage → Voting rules shows the NQG contract and wait.
 
 ### The Manager deploys NQG adapters (2026-12-03)
 

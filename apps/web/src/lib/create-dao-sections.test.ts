@@ -43,6 +43,20 @@ describe('validateSection', () => {
     expect(keys(validateSection('voting', state))).toEqual(['quorumBps']);
     expect(sectionOfKey('quorumBps')).toBe('voting');
   });
+
+  it('shows NQG’s need for locked memberships on the Voting step, under the NQG contract', () => {
+    const state = defaultConfiguration('testnet');
+    Object.assign(state.governance, {
+      nqgEnabled: true,
+      nqgSource: 'CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ'
+    });
+    const errors = validateSection('voting', state);
+    expect(keys(errors)).toEqual(['nqgSource']);
+    expect(errors[0]!.message).toContain('Membership step');
+    expect(sectionOfKey('nqgSource')).toBe('voting');
+    state.tokenSettings.transfersLocked = true;
+    expect(validateSection('voting', state)).toEqual([]);
+  });
 });
 
 describe('unlockedCount', () => {
