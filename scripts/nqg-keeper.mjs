@@ -293,7 +293,8 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
       reread();
     }
     if (restart) continue;
-    // Abandoned meanwhile (by the admin, or because NQG changed): start again from NQG's current round.
+    // Abandoned meanwhile (by the admin, or because NQG changed): start again from NQG's current round. A round the
+    // admin abandoned is refused (RoundNotNewer, from adapters 0.7.0), which ends the sync as up to date.
     if (variant(ep.state) === 'Abandoned') continue;
     return { status: variant(ep.state) === 'Active' ? 'up-to-date' : `epoch-${variant(ep.state)}`, epoch: id, txs };
   }

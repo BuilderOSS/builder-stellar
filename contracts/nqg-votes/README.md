@@ -28,9 +28,10 @@ open_epoch(restage) -> u32        restage copies the same round again and abando
 stage(epoch, max) -> u32          entries remaining; max 1..=40
 prune(epoch, accounts) -> u32     anyone, while the epoch is staged; up to 40 accounts; returns how many lost power
 activate(epoch)                   one activation per ledger
-abandon_epoch(epoch)              anyone once NQG changed under it or it staged empty; otherwise the admin
+abandon_epoch(epoch)              anyone once NQG changed under it or it staged empty; otherwise the admin, whose
+                                  abandon also rejects the round: only the admin's restage copies it again
 reinstate_epoch(epoch)            admin; an earlier epoch is active again from this ledger
-set_source(source)                admin; abandons any pending epoch and forgets the last round
+set_source(source)                admin; abandons any pending epoch and forgets the last and the rejected round
 set_activation_delay(seconds)     admin; 1 to 30 days, for epochs staged from now on
 extend_storage()                  anyone; instance, the two latest checkpoints, and their epochs' records
 extend_powers(epoch, accounts)    anyone; up to 80 accounts' power entries
@@ -93,7 +94,8 @@ whole tribe on testnet against SCF's own NQG contract; see [docs/DAO_DEPLOYMENT.
   gets its score. The Token's sale gates are the control for that.
 - **Trust.** NQG's admin decides the scores. `activation_delay` (at least a day, and at `create_dao` at least the
   Governor's whole cycle plus a day) gives members time to inspect a staged epoch and pass a proposal to
-  `abandon_epoch` before it activates. The Manager checks that once: a later change to the Governor's timings or to
+  `abandon_epoch` before it activates. That abandon rejects the round, so a keeper can't copy it again until NQG
+  publishes a newer one (from 0.7.0; an older adapter has no such rejection). The Manager checks that once: a later change to the Governor's timings or to
   the delay is not checked against the other. A staged epoch keeps the activation time recorded when staging ended. If
   a bad epoch activates anyway, `reinstate_epoch` of the previous one restores it for later proposals, but proposals
   created while the bad epoch was active keep its weights until they close; only their proposer can cancel them.

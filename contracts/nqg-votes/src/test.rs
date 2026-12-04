@@ -364,6 +364,77 @@ fn rounds_must_move_forward_unless_restaged() {
     assert_eq!(f.adapter.try_open_epoch(&true), Err(Ok(E::RoundNotNewer)));
 }
 
+/// Audit 0.7.0, NQG-01: a round the DAO rejected with `abandon_epoch` is not
+/// copied again by anyone else (a keeper) until NQG publishes a newer round.
+/// The admin may still restage it on purpose.
+#[test]
+fn a_round_the_admin_abandoned_is_not_reopened_without_the_admin() {
+    let f = setup();
+    let a = f.member();
+    f.token.set_live(&true);
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+
+    // NQG publishes a round the DAO rejects while it is staged.
+    f.publish(2, &[(&a, 1_000 * ONE)]);
+    let id = f.adapter.open_epoch(&false);
+    f.adapter.stage(&id, &MAX_STAGE_BATCH);
+    f.adapter.abandon_epoch(&id);
+    assert_eq!(f.e.auths()[0].0, f.admin);
+    assert_eq!(f.adapter.epoch(&id).unwrap().state, EpochState::Abandoned);
+
+    // A stranger or the keeper cannot copy it again.
+    f.e.set_auths(&[]);
+    assert_eq!(f.adapter.try_open_epoch(&false), Err(Ok(E::RoundNotNewer)));
+    assert!(f.adapter.try_open_epoch(&true).is_err());
+    f.e.mock_all_auths();
+
+    // The admin may restage it deliberately.
+    let again = f.adapter.open_epoch(&true);
+    assert_eq!(f.adapter.epoch(&again).unwrap().nqg_round, 2);
+    f.adapter.abandon_epoch(&again);
+
+    // A newer round opens for anyone again.
+    f.publish(3, &[(&a, 2 * ONE)]);
+    f.e.set_auths(&[]);
+    let next = f.adapter.open_epoch(&false);
+    f.e.mock_all_auths();
+    assert_eq!(f.adapter.epoch(&next).unwrap().nqg_round, 3);
+}
+
+/// An epoch anyone may drop (NQG moved on) does not reject its round, and
+/// `set_source` forgets a rejected round with the last activated one.
+#[test]
+fn only_the_admins_abandon_rejects_a_round() {
+    let f = setup();
+    let a = f.member();
+    f.token.set_live(&true);
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    f.publish(2, &[(&a, 2 * ONE)]);
+    let id = f.adapter.open_epoch(&false);
+    f.adapter.abandon_epoch(&id);
+
+    // Switching the source clears the rejection.
+    let other = f.e.register(NqgSourceMock, (f.admin.clone(), 1u32));
+    f.adapter.set_source(&other);
+    f.adapter.set_source(&f.nqg.address);
+    f.e.set_auths(&[]);
+    let reopened = f.adapter.open_epoch(&false);
+    f.e.mock_all_auths();
+    assert_eq!(f.adapter.epoch(&reopened).unwrap().nqg_round, 2);
+
+    // NQG changes under the staged epoch: anyone drops it, and its round is
+    // not rejected.
+    f.adapter.stage(&reopened, &MAX_STAGE_BATCH);
+    f.publish(3, &[(&a, 3 * ONE)]);
+    f.e.set_auths(&[]);
+    f.adapter.abandon_epoch(&reopened);
+    let next = f.adapter.open_epoch(&false);
+    f.e.mock_all_auths();
+    assert_eq!(f.adapter.epoch(&next).unwrap().nqg_round, 3);
+}
+
 #[test]
 fn unlocked_membership_stops_the_sync() {
     let f = setup();

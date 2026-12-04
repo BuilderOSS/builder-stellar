@@ -23,6 +23,7 @@ Scores don't arrive by themselves. Each NQG round is copied into the tribe, wait
 
 1. **Lock memberships.** On the Membership step, under **Who can hold a membership?**, choose **Members-only club**, or choose **Approved wallets only** under **Who can join?**. See [Create a tribe: membership](/guides/create/membership).
 2. **Choose NQG.** On the Voting step, under **How are votes counted?**, choose **Neural Quorum Governance (NQG)**. Fill in:
+
    - **NQG contract**: the contract's address. The app shows its current round and how many accounts have a score, or says that this round's scores aren't published yet.
    - **Wait before new scores count**: at least the wait before voting opens, the voting period, and the safety delay together, plus 1 day, and at most 30 days. The field shows the shortest wait your voting rules allow.
 
@@ -101,7 +102,7 @@ Each copied round is an epoch: `open_epoch` records NQG's round and a fingerprin
 
 Membership is checked twice: when scores are copied, and when votes are read. An account that holds no membership now has no voting power, even on a proposal made while it did. Copying and making a round count need the membership token's transfers locked (`MembershipUnlocked`, 7912), so if the tribe unlocks memberships, no new round can come in until they are locked again.
 
-Only one epoch can start to count in each ledger. Anyone can drop a copy that can never count: one where NQG has changed, or one in which no member has voting power. Any other copy can be dropped only by the treasury, by a proposal.
+Only one epoch can start to count in each ledger. Anyone can drop a copy that can never count: one where NQG has changed, or one in which no member has voting power. Any other copy can be dropped only by the treasury, by a proposal. When a proposal drops a copy, its round is set aside: nobody but the treasury can copy that round again until NQG publishes a newer one. This applies to tribes whose vote source is from contracts 0.7.0 or later; with an older vote source, anyone can copy the round again straight away, so the tribe has to drop each new copy until NQG moves on.
 
 At launch, the Manager accepts the vote source only if it runs an NQG release the platform still lists, and its admin is the tribe's treasury. If the platform withdraws that release before launch, the tribe can't launch (`VoteSourceNotApproved`, 7144).
 
