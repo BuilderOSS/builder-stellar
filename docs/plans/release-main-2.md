@@ -195,7 +195,7 @@ this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which
 7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
    members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
    ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
-   NQG: scheduled keeper and remaining web details), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
+   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
    for each new round by hand.
 
 ## Rollback
