@@ -22,11 +22,13 @@ import { buildLaunchPlan } from '@/lib/launch-steps';
 import { useTribeGates } from '@/lib/sale-gates/client';
 import { openPrivateGates, privateIntentOf } from '@/lib/sale-gates/launch-gates';
 import { useModuleUpdates } from '@/lib/use-module-updates';
+import { useNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { LaunchCard, LaunchDriveCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
+import { NqgScoresAction } from './nqg-scores-action';
 import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
 
@@ -79,6 +81,8 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
   const { routeId } = useDaoContext();
   const session = useAuthSessionStore();
   const { readiness, artwork, plan, updates } = useLaunchPlan(daoId, config);
+  // An NQG tribe brings its scores in from here; another vote source only gets the guide link.
+  const nqg = useNqgAdapter(config, readiness.data?.voteSourceSupply === 0n ? readiness.data.voteSource : null).data;
   const optionalUpdates = updates.plan.actionable.filter((update) => update.status === 'available');
   const isAdmin = Boolean(session.address && session.address === config.launchAdmin);
   const auction = useSWR(
@@ -189,10 +193,19 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
                     {step.status === 'done' ? 'Mint more' : 'Mint founder tokens'}
                   </ButtonLink>
                 ) : step.id === 'votes' && step.status === 'todo' ? (
-                  <GuideLink path="concepts/vote-sources#bringing-in-nqg-scores" label="How to bring in scores" />
+                  <GuideLink path="concepts/vote-sources#bringing-in-nqg-scores" label="How it works" />
                 ) : null
               }
             >
+              {step.id === 'votes' && step.status === 'todo' && nqg && readiness.data?.voteSource ? (
+                <NqgScoresAction
+                  config={config}
+                  token={daoId}
+                  adapter={readiness.data.voteSource}
+                  nqgSource={nqg.source}
+                  onSynced={() => void readiness.mutate()}
+                />
+              ) : null}
               {step.id === 'slug' && readiness.data?.pending ? (
                 <SlugRename
                   daoId={daoId}

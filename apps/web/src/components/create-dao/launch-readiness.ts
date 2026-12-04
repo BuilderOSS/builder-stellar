@@ -27,6 +27,8 @@ export type LaunchReadiness = {
    * a round is copied in and counts).
    */
   voteSourceSupply: bigint | null;
+  /** The vote source's address when it isn't the token (an NQG adapter, say); null when token-weighted. */
+  voteSource: string | null;
   /**
    * True when the tribe votes through another source and its voting power could not be read. Launch
    * stays blocked until it can be, rather than letting a launch the Manager would refuse go ahead.
@@ -47,7 +49,12 @@ async function readVoting(
   options: RpcOptions,
   governorId: string,
   daoId: string
-): Promise<{ proposalThreshold: bigint | null; voteSourceSupply: bigint | null; voteSourceUnread: boolean }> {
+): Promise<{
+  proposalThreshold: bigint | null;
+  voteSourceSupply: bigint | null;
+  voteSource: string | null;
+  voteSourceUnread: boolean;
+}> {
   const governor = new GovernorClient({ ...options, contractId: governorId });
   // Governor 0.4.0 has no vote_source and always votes with the token.
   const source = await governor.vote_source().then(
@@ -56,13 +63,18 @@ async function readVoting(
   );
   if (source !== daoId) {
     const voteSourceSupply = await readVoteSourceSupply(options, source).catch(() => null);
-    return { proposalThreshold: null, voteSourceSupply, voteSourceUnread: voteSourceSupply === null };
+    return {
+      proposalThreshold: null,
+      voteSourceSupply,
+      voteSource: source,
+      voteSourceUnread: voteSourceSupply === null
+    };
   }
   const proposalThreshold = await governor.proposal_threshold().then(
     (tx) => tx.result,
     () => null
   );
-  return { proposalThreshold, voteSourceSupply: null, voteSourceUnread: false };
+  return { proposalThreshold, voteSourceSupply: null, voteSource: null, voteSourceUnread: false };
 }
 
 export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfig): Promise<LaunchReadiness> {
@@ -88,6 +100,7 @@ export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfi
   let voting: Awaited<ReturnType<typeof readVoting>> = {
     proposalThreshold: null,
     voteSourceSupply: null,
+    voteSource: null,
     voteSourceUnread: false
   };
   if (pending) {
@@ -145,7 +158,7 @@ export function launchReadinessIssues(readiness: LaunchReadiness, launchAdmin: s
     issues.push('Mint at least one founder token to a member (not the treasury) before launch.');
   if (readiness.voteSourceSupply === 0n)
     issues.push(
-      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then copy its current scores with the NQG keeper and wait for them to count.'
+      'No one has voting power from the vote source yet. For NQG, mint founder tokens, then bring in its scores and wait for them to count.'
     );
   if (readiness.slugTaken && readiness.pending)
     issues.push(`Another tribe launched first with /dao/${readiness.pending.slug}. Choose a different link below.`);
