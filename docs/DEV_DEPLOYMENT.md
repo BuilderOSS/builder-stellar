@@ -70,6 +70,13 @@ independent:
 3. For Flag it ([runbook](FLAG_IT.md)), once: create `app_writer` (on Neon, set its password as plain
    text: [Flag it](FLAG_IT.md#setting-it-up-on-a-site)), `./db/appdata/migrate.sh`, then
    `./db/grant-permissions.sh` again. Later resets keep `appdata`. Done on the `dev` branch on 3 December 2026.
+4. For the shared store (rate limits, sign-in challenge replay, the upload limits and budget,
+   and session revocation across instances; [THREAT_MODEL §5](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)):
+   `./db/appdata/migrate.sh` to apply appdata migration 0002, then `./db/grant-permissions.sh`
+   again, with the owner URL in `DATABASE_URL` as in step 2, and keep `APP_WRITER_DATABASE_URL`
+   set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
+   says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
+   merging the code alone changes nothing. Not yet done on `dev`.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.
@@ -104,7 +111,8 @@ Protection (team login), and lifting that would make every PR preview public too
 | `NEXT_PUBLIC_NETWORK` | `testnet` |
 | `MANAGER_DEPLOYMENT_FILE` | `deploys/dev-testnet-manager.json` |
 | `APP_DATABASE_URL` | dev branch `app_server`, pooled host, `sslmode=require` (sensitive) |
-| `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off |
+| `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off and the shared store is not used |
+| `UPLOAD_BUDGET_PER_HOUR` | optional: the uploads every account together may start in an hour. Unset, there is no budget |
 | `FLAG_WEBHOOK_URL`, `FLAG_WEBHOOK_FORMAT` | optional: a channel webhook for new flags (sensitive) and its format, `discord` or `json` ([Flag it](FLAG_IT.md#webhook)) |
 | `NEXT_PUBLIC_SITE_URL`, `APP_URL` | `https://dev.tribes.build` |
 | `STELLAR_HOME_DOMAIN`, `STELLAR_WEB_AUTH_DOMAIN` | `dev.tribes.build` |
@@ -123,7 +131,8 @@ Sign-in secrets (both projects):
 - **Rotating `IRON_PASSWORD`.** The steps are in [key custody](KEY_CUSTODY.md#web-app-secrets).
 - **Client addresses.** The sign-in rate limits read the client's address from
   `x-vercel-forwarded-for`, which Vercel sets, so `TRUSTED_CLIENT_IP_HEADER` stays unset here.
-  The limits and challenge replay checks are per server instance; there is no shared store.
+  The limits, challenge replay checks, and session revocations are per server instance until
+  the shared store is set up (below).
 
 `CSP_MODE` is left unset on both projects, so the page Content-Security-Policy is enforced
 (see "Response headers" in [SECURITY_MODEL.md](SECURITY_MODEL.md#response-headers)). To check a

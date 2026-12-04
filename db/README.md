@@ -106,7 +106,7 @@ Rules:
 | `grant-permissions.sh` | (re)apply role privileges and the writer's DDL guard; run after every migrate |
 | `rollback.sh [--steps N] [--confirm-database DB@HOST]` | roll back the newest N migrations (default: all) |
 | `reset-database.sh [--confirm-database DB@HOST]` | drop every read-model schema and the ledger, leaving an empty read model; `appdata` is kept |
-| `test-migrations.sh` (`pnpm db:test` from the root) | static checks; with `TEST_DATABASE_URL` also migrate → rollback → migrate, the destructive scripts' refusals, the grants and the writer's guard, the read-model integration tests, and the app-data track (grants, a reset that keeps it, rollback, and the Flag it store tests as `app_writer`) |
+| `test-migrations.sh` (`pnpm db:test` from the root) | static checks; with `TEST_DATABASE_URL` also migrate → rollback → migrate, the destructive scripts' refusals, the grants and the writer's guard, the read-model integration tests, and the app-data track (grants, a reset that keeps it, rollback, and the Flag it and shared-store tests as `app_writer`) |
 | `debug-database.sh` | inspect roles, schemas, ledger and privileges |
 
 **The database URL.** Every script reads it from `DATABASE_URL` only, and refuses
@@ -160,8 +160,19 @@ not raw events. These grants are role boundaries, not per-DAO row-level security
 
 Everything above is the read model: Goldsky writes it, and a replay rebuilds it. The
 `appdata` schema is the exception. It holds what the web app writes itself, which no
-replay can rebuild: so far, [Flag it](../docs/FLAG_IT.md) reports, their screenshots,
-the tester list, and an audit trail of every admin change.
+replay can rebuild: [Flag it](../docs/FLAG_IT.md) reports, their screenshots, the
+tester list, and an audit trail of every admin change (migration 0001), and the
+shared state every web server instance reads (migration 0002).
+
+- **Shared state (0002).** `rate_counters` (the API, sign-in, and upload limits, and
+  the upload budget), `auth_challenges` (sign-in challenge replay), and
+  `session_revocations` (logout and `pnpm sessions`). Every row expires and the app
+  deletes expired rows as it goes, so nothing here needs keeping or a backup. The app
+  keeps this state in each instance's memory until 0002 is applied and granted, then
+  switches by itself within 5 minutes, with `APP_WRITER_DATABASE_URL` set
+  ([THREAT_MODEL §5](../docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)).
+  Rolling it back returns the app to memory, and revoked sessions that have not
+  expired work again.
 
 - **A second migration track.** `db/appdata/migrations` and `db/appdata/rollback`,
   applied by `db/appdata/migrate.sh` (and rolled back by `db/appdata/rollback.sh`),
@@ -175,7 +186,8 @@ the tester list, and an audit trail of every admin change.
   (`APP_WRITER_DATABASE_URL`). It gets `USAGE` on `appdata` and, table by table,
   only what each needs: Flag it reports `SELECT`, `INSERT` and `UPDATE` (never
   `DELETE`), screenshots `SELECT` and `INSERT`, testers `SELECT`, `INSERT` and
-  `DELETE`, and the audit trail `SELECT` and `INSERT`. A new table stays closed until
+  `DELETE`, the audit trail `SELECT` and `INSERT`, and the three shared-state tables
+  `SELECT`, `INSERT`, `UPDATE`, and `DELETE`. A new table stays closed until
   `grant-permissions.sh` lists it. `app_writer` has no access to any read-model
   schema, and `app_server` and `goldsky_writer` have none to `appdata`.
 - `grant-permissions.sh` skips the `appdata` grants until the schema exists, so run
@@ -187,7 +199,7 @@ the tester list, and an audit trail of every admin change.
 export DATABASE_URL=postgres://admin:...@host/neondb     # admin role; set it in the shell, not on a command line
 ./db/setup-roles.sh        # once per database; asks for each role's password
 ./db/migrate.sh
-./db/appdata/migrate.sh    # app data (Flag it); kept by later resets
+./db/appdata/migrate.sh    # app data (Flag it, shared state); kept by later resets
 ./db/grant-permissions.sh
 ```
 

@@ -15,7 +15,7 @@
 #       (events through the real pipeline transforms, then asserts on the views
 #       and the Prisma schema), checks the appdata track (migrate, grants that
 #       keep app_writer and app_server apart, a reset that keeps it, rollback,
-#       then the Flag it store tests in apps/web as app_writer), and finally drops the scratch database. The
+#       then the Flag it and shared-store tests in apps/web as app_writer), and finally drops the scratch database. The
 #       URL's role needs CREATEDB and must be a superuser (roles and an event
 #       trigger are created); use a throwaway server.
 #
@@ -147,6 +147,13 @@ as_role app_writer "UPDATE appdata.feedback_reports SET status = 'seen', status_
   || { echo "app_writer cannot triage a report" >&2; exit 1; }
 as_role app_writer "INSERT INTO appdata.audit (actor, action, target) VALUES ('$tester', 'feedback.report.update', 'x')" \
   || { echo "app_writer cannot write the audit trail" >&2; exit 1; }
+for sql in "INSERT INTO appdata.rate_counters (key, count, expires_at) VALUES ('k', 1, now())" \
+  "UPDATE appdata.rate_counters SET count = 2" "DELETE FROM appdata.rate_counters" \
+  "INSERT INTO appdata.auth_challenges (id, state, expires_at) VALUES ('c', 'pending', now())" "DELETE FROM appdata.auth_challenges" \
+  "INSERT INTO appdata.session_revocations (kind, subject, expires_at) VALUES ('account', '$tester', now())" \
+  "DELETE FROM appdata.session_revocations" "INSERT INTO appdata.audit (action, target) VALUES ('session.revoke', 'x')"; do
+  as_role app_writer "$sql" || { echo "app_writer cannot keep the shared state: $sql" >&2; exit 1; }
+done
 for sql in "DELETE FROM appdata.feedback_reports" "UPDATE appdata.audit SET target = 'y'" "DELETE FROM appdata.audit" \
   "SELECT * FROM appdata.schema_migrations" "SELECT * FROM chain.raw_events" "SELECT * FROM manager.settings" \
   "SELECT * FROM app.activity_feed" "CREATE TABLE appdata.extra (id int)"; do
@@ -154,6 +161,7 @@ for sql in "DELETE FROM appdata.feedback_reports" "UPDATE appdata.audit SET targ
 done
 for role in app_server goldsky_writer; do
   for sql in "SELECT * FROM appdata.feedback_reports" "SELECT * FROM appdata.feedback_screenshots" "SELECT * FROM appdata.audit" \
+    "SELECT * FROM appdata.rate_counters" "SELECT * FROM appdata.session_revocations" \
     "INSERT INTO appdata.feedback_testers (address, granted_by) VALUES ('$tester', '$tester')"; do
     if as_role "$role" "$sql"; then echo "$role was allowed to: $sql" >&2; exit 1; fi
   done
@@ -163,7 +171,7 @@ echo "→ a reset keeps app data"
 on_scratch "$DB_DIR/reset-database.sh" --confirm-database "$(confirm_target_name "$scratch")" > /dev/null
 [ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.feedback_reports")" = "1" ] \
   || { echo "the reset lost Flag it reports" >&2; exit 1; }
-[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.schema_migrations")" = "1" ] \
+[ "$(psql "$scratch_conn" -Atc "SELECT count(*) FROM appdata.schema_migrations")" = "$(ls "$DB_DIR/appdata/migrations"/*.sql | wc -l | tr -d ' ')" ] \
   || { echo "the reset lost the appdata ledger" >&2; exit 1; }
 on_appdata "$DB_DIR/migrate.sh" | grep "0 migration(s) applied" > /dev/null
 # As after a redeploy: the read model is migrated again, then the grants.
@@ -176,10 +184,10 @@ on_appdata "$DB_DIR/rollback.sh" --confirm-database "$(confirm_target_name "$scr
 on_appdata "$DB_DIR/migrate.sh" > /dev/null
 on_scratch "$DB_DIR/grant-permissions.sh" > /dev/null
 
-echo "→ Flag it store tests, connected as app_writer"
+echo "→ Flag it and shared-store tests, connected as app_writer"
 # The URL's role logs in and switches to app_writer at connect (role=), so the tests
 # use exactly app_writer's grants. apps/web needs its dependencies and codegen.
 case "$scratch_url" in *\?*) writer_url="$scratch_url&options=-c%20role%3Dapp_writer" ;; *) writer_url="$scratch_url?options=-c%20role%3Dapp_writer" ;; esac
-(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts > /dev/null) \
-  || { echo "the Flag it store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
+(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts src/lib/shared-store/shared-store.db.test.ts > /dev/null) \
+  || { echo "the Flag it or shared-store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
 echo "✓ database checks passed"

@@ -158,22 +158,6 @@
 **Priority:** P2
 **Depends on:** the first site on a customer's own domain (for the WalletConnect step)
 
-## App server
-
-### A shared store for upload budget, rate limits, replay, and session revocation
-
-**What:** Keep the upload limits, a deployment-wide upload budget, the API and sign-in rate limits, the challenge replay set, and a session revocation list in one store that every server instance shares.
-
-**Why:** Today each server instance keeps this state in its own memory, so a limit of N per window is N per instance, a consumed challenge is unknown to other instances until it expires, there is no deployment-wide upload budget, and a single session cannot be revoked ([THREAT_MODEL §2](docs/audit/THREAT_MODEL.md#2-the-cost-of-uploads), [§5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance), and §1 "Lifetime").
-
-**Context:**
-- Trigger: mainnet, or abuse spread across several instances.
-- The stores to move are listed in THREAT_MODEL §5 (`lib/auth/server.ts`, `lib/auth/rate-limit.ts`, `lib/api-rate-limit.ts`, `lib/upload-access.ts`).
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** the trigger above
-
 ## Operations
 
 - Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
@@ -211,6 +195,10 @@ The contracts build on OpenZeppelin `stellar-contracts` `v0.8.0` (tagged and aud
 ### Clean-up steps for listings and stray tokens when removing a market or auction (2026-12-04)
 
 Manage → Membership → Remove now offers two more clean-up steps in the same proposal: "Return a listing" (`marketplace.return_listing`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`recover_token` on the auction or the market, to the Treasury), both in the proposal-action catalogue as Membership actions made elsewhere. The sheet takes listings from the market index and stray tokens from the token index (what the module holds that no listing, pool, or running auction records), and checks each on chain (`owner_of`, `get_listing`). `buildDetachPlan` pauses auctions only when they aren't paused already, closes a pool past its closing time before sweeping it, and sweeps every pool before a market recovery (`PoolOpen`). `planEmptiesModule` counts the new steps. While the market is open, the sheet says a listing made before the proposal runs still makes the removal fail, and suggests pausing the market in an earlier proposal.
+
+### A shared store for upload budget, rate limits, replay, and session revocation (2026-12-04)
+
+The API and sign-in rate limits, the challenge replay set, the upload limits, a new deployment-wide upload budget (`UPLOAD_BUDGET_PER_HOUR`, off by default), and a session revocation list now sit behind one store (`apps/web/src/lib/shared-store`): each instance's memory by default, or three tables in the appdata database that every instance shares. Each check is one statement, and expired rows are reused or swept. Sign-in puts a session id in the cookie, logout revokes it, and `pnpm sessions` revokes a session or every session of an account. When the database fails, rate limits count in memory, sign-in and uploads refuse with 503, and a revocation check counts as not revoked ([THREAT_MODEL §5](docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). An instance switches to the shared store only once appdata migration 0002 and its grants are applied with `APP_WRITER_DATABASE_URL` set; the migration still has to be applied per environment ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md)).
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

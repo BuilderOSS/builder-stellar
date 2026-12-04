@@ -35,6 +35,8 @@ export type AuthSession = {
    * one session secret, so a session counts only on the host that issued it.
    */
   authHost?: string;
+  /** A random id for this sign-in, so this one session can be revoked (lib/shared-store). */
+  sessionId?: string;
 };
 
 export type AuthMethod = 'sep53' | 'sep10';
