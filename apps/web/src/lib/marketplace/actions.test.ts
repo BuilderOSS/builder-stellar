@@ -109,6 +109,7 @@ import {
   purchaseFixture,
   purchaseFixtureClient
 } from './purchase-authorization.fixtures';
+import { MAX_LISTING_SECONDS } from './sell';
 import type { MarketplaceAction, MarketplaceListing } from './types';
 
 const buyer = Keypair.random().publicKey();
@@ -454,6 +455,31 @@ describe('authenticated marketplace preparation lifecycle', () => {
     );
     expect(list.summary).toContain('5% resale fee');
     expect(list.summary).not.toMatch(/bps|escrow|ledger|\d{4}-\d{2}-\d{2}T/i);
+  });
+  it('refuses a listing that ends more than 180 days from now, before simulating', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+      const now = Math.floor(Date.now() / 1000);
+      const list = (expiresAt: number) =>
+        prepareMarketplaceAction('dao-a', actor, {
+          action: 'list',
+          tokenId: '7',
+          price: '1',
+          expiresAt: String(expiresAt),
+          paymentAsset: xlm,
+          feeBps: 500
+        });
+      await expect(list(now + MAX_LISTING_SECONDS + 1)).rejects.toThrow('at most 180 days from now');
+      expect(mocks.client.list).not.toHaveBeenCalled();
+      await list(now + MAX_LISTING_SECONDS);
+      expect(mocks.client.list).toHaveBeenCalledWith(
+        expect.objectContaining({ token_id: 7, expires_at: BigInt(now + MAX_LISTING_SECONDS) }),
+        { timeoutInSeconds: 180 }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('the Allow step checks only the token, not the price, end or fee', async () => {
     const config = (await mocks.client.get_config()).result;

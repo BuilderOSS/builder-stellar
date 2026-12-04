@@ -975,3 +975,102 @@ fn reinstate_refuses_while_memberships_are_unlocked() {
     f.adapter.reinstate_epoch(&good);
     assert_eq!(f.adapter.active_epoch(), Some(good));
 }
+
+// ---- Epoch state machine: a pending epoch meets an admin action ----
+
+/// Staged × admin abandon: an unchanged, non-empty staged epoch needs the
+/// admin, ends Abandoned, and clears the pending slot; the votes in force do
+/// not change.
+#[test]
+fn admin_abandons_a_staged_epoch_with_members() {
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    f.publish(2, &[(&a, 4 * ONE)]);
+    let id = f.adapter.open_epoch(&false);
+    f.adapter.stage(&id, &MAX_STAGE_BATCH);
+    assert_eq!(f.adapter.epoch(&id).unwrap().state, EpochState::Staged);
+    assert!(f.adapter.epoch(&id).unwrap().total > 0);
+
+    // NQG is unchanged and the epoch has members: only the admin may drop it.
+    f.e.set_auths(&[]);
+    assert!(f.adapter.try_abandon_epoch(&id).is_err());
+    f.e.mock_all_auths();
+    f.adapter.abandon_epoch(&id);
+    let auths = f.e.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, f.admin);
+    assert_eq!(f.adapter.epoch(&id).unwrap().state, EpochState::Abandoned);
+    assert_eq!(f.adapter.pending_epoch(), None);
+    f.advance_time(DELAY);
+    assert_eq!(f.adapter.try_activate(&id), Err(Ok(E::EpochNotPending)));
+    f.advance_ledgers(1);
+    assert_eq!(f.adapter.get_votes(&a), VOTE);
+}
+
+/// Open × set_source: the open epoch is Abandoned, the pending slot is
+/// cleared, and the last copied round is forgotten, so the new source's
+/// round opens even though it is not newer.
+#[test]
+fn set_source_abandons_an_open_epoch_and_forgets_the_round() {
+    let f = setup();
+    let a = f.member();
+    f.publish(5, &[(&a, ONE)]);
+    f.sync();
+    f.publish(6, &[(&a, 3 * ONE)]);
+    let open = f.adapter.open_epoch(&false);
+    assert_eq!(f.adapter.epoch(&open).unwrap().state, EpochState::Open);
+
+    let other = NqgSourceMockClient::new(
+        &f.e,
+        &f.e.register(NqgSourceMock, (Address::generate(&f.e), 5u32)),
+    );
+    other.set_voting_powers(&f.powers(&[(&a, 2 * ONE)]));
+    f.adapter.set_source(&other.address);
+    assert_eq!(f.adapter.epoch(&open).unwrap().state, EpochState::Abandoned);
+    assert_eq!(f.adapter.pending_epoch(), None);
+    assert_eq!(f.adapter.try_stage(&open, &1), Err(Ok(E::EpochNotPending)));
+
+    // Round 5 of the new source equals the last round copied from the old one:
+    // with LastRound cleared it opens without a restage.
+    f.advance_ledgers(1);
+    let (id, _) = f.sync();
+    assert_eq!(id, open + 1);
+    assert_eq!(f.adapter.epoch(&id).unwrap().nqg_round, 5);
+    f.advance_ledgers(1);
+    assert_eq!(f.adapter.get_votes(&a), 2 * VOTE);
+}
+
+/// Staged × admin restage: the staged epoch is Abandoned and a new Open
+/// epoch of NQG's current round is pending in its place.
+#[test]
+fn restage_abandons_a_staged_epoch() {
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    f.publish(2, &[(&a, 3 * ONE)]);
+    let staged = f.adapter.open_epoch(&false);
+    f.adapter.stage(&staged, &MAX_STAGE_BATCH);
+    assert_eq!(f.adapter.epoch(&staged).unwrap().state, EpochState::Staged);
+
+    f.e.set_auths(&[]);
+    assert!(f.adapter.try_open_epoch(&true).is_err());
+    f.e.mock_all_auths();
+    let id = f.adapter.open_epoch(&true);
+    let auths = f.e.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, f.admin);
+    assert_eq!(
+        f.adapter.epoch(&staged).unwrap().state,
+        EpochState::Abandoned
+    );
+    assert_eq!(id, staged + 1);
+    assert_eq!(f.adapter.pending_epoch(), Some(id));
+    let fresh = f.adapter.epoch(&id).unwrap();
+    assert_eq!(fresh.state, EpochState::Open);
+    assert_eq!(fresh.nqg_round, 2);
+    f.advance_time(DELAY);
+    assert_eq!(f.adapter.try_activate(&staged), Err(Ok(E::EpochNotPending)));
+}

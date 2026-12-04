@@ -5,6 +5,11 @@ The record of runs of `scripts/nqg-demo.mjs` on testnet: the demonstration that
 runbook is in [DAO deployment](../DAO_DEPLOYMENT.md). The contracts are throwaway: demo Managers built from these
 branches, not the dev or production Manager.
 
+Runs 1 and 2 used a 120-second activation delay, which the contracts now refuse: the wait must be at least one day,
+and at `create_dao` at least the voting delay, voting period, and safety delay plus one day. The script now uses
+87,300 seconds with the 300-second governance minimums. Round 2 is staged before the proposal, and the member proposes
+two minutes before it can count, so a run takes about two days.
+
 ## Run 2: the Manager deploys the adapter
 
 **Run:** 2026-12-03, branch `feat/nqg-factory`. **Result:** 71 checks passed, 0 failed.

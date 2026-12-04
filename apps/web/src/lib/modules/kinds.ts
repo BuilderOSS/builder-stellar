@@ -5,7 +5,11 @@
 import { StrKey } from '@stellar/stellar-sdk';
 
 import { MIN_RESERVE_PRICE_STROOPS } from '@/lib/auction-values';
-import { MAX_MARKETPLACE_FEE_BPS, MIN_AUCTION_TIME_BUFFER_SECONDS } from '@/lib/governance-limits';
+import {
+  MAX_AUCTION_TIME_BUFFER_SECONDS,
+  MAX_MARKETPLACE_FEE_BPS,
+  MIN_AUCTION_TIME_BUFFER_SECONDS
+} from '@/lib/governance-limits';
 
 export const MODULE_KINDS = ['auction', 'marketplace', 'claims'] as const;
 export type ModuleKind = (typeof MODULE_KINDS)[number];
@@ -101,7 +105,7 @@ export function validateModuleConfig<K extends ModuleKind>(kind: K, config: Modu
     if (
       !WHOLE.test(c.timeBuffer) ||
       Number(c.timeBuffer) < MIN_AUCTION_TIME_BUFFER_SECONDS ||
-      Number(c.timeBuffer) > 86_400
+      Number(c.timeBuffer) > MAX_AUCTION_TIME_BUFFER_SECONDS
     )
       return 'The late-bid extension has to be between 1 minute and 1 day.';
   }

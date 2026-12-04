@@ -417,7 +417,10 @@ const newEventCases = [
   ['Upgraded', 'marketplace', 'marketplace.upgraded', 'Marketplace upgraded', 'public'],
   ['Upgraded', 'metadata', 'metadata.upgraded', 'Metadata upgraded', 'public'],
   ['Upgraded', '', 'module.upgraded', 'Module upgraded', 'public'],
-  ['ProfileUpdated', 'metadata', 'metadata.profile_updated', 'Community profile updated', 'public']
+  ['ProfileUpdated', 'metadata', 'metadata.profile_updated', 'Community profile updated', 'public'],
+  // The pipeline infers no role for the NQG adapter's Epoch* events, so they arrive as 'unknown'.
+  ['EpochPruned', 'unknown', 'nqg-votes.epoch_pruned', 'NQG scores pruned', 'admin'],
+  ['MetadataHookFailed', 'token', 'token.metadata_hook_failed', 'Artwork traits not set at mint', 'admin']
 ];
 for (const [eventName, role, kind, title, visibility] of newEventCases) {
   const row = invoke({ event_id: 'n', event_name: eventName, contract_role: role, deployment_id: 'test', contract_id: 'test' });
@@ -425,6 +428,16 @@ for (const [eventName, role, kind, title, visibility] of newEventCases) {
   assert.strictEqual(row.title, title, `${eventName}/${role} title`);
   assert.strictEqual(row.visibility, visibility, `${eventName}/${role} visibility`);
 }
+const prunedRow = invoke({
+  event_id: 'p', event_name: 'EpochPruned', contract_role: 'unknown', deployment_id: 'test', contract_id: 'NQG',
+  args: JSON.stringify({ epoch: '3', pruned: '2' })
+});
+assert.strictEqual(prunedRow.summary, 'Epoch 3: 2 accounts without a membership removed');
+const hookFailedRow = invoke({
+  event_id: 'h', event_name: 'MetadataHookFailed', contract_role: 'token', deployment_id: 'test', contract_id: 'TOK',
+  args: JSON.stringify({ first_token_id: '5', count: '1' })
+});
+assert.strictEqual(hookFailedRow.summary, 'Traits not set for 1 token from #5; seed them from Manage → Artwork');
 for (const removed of ['MarketplaceUpgraded', 'TreasuryChanged', 'TokenContractChanged', 'GovernorAuthorityChanged', 'GovernorChanged', 'TreasuryUpdated', 'VersionSynced', 'AllowlistSetEvent', 'DescriptionUpdated',
   'PlatformMinterSet', 'MerkleRootSetEvent', 'MerkleClaimEvent', 'PrimaryListingCreated', 'PrimaryListingPurchased', 'PrimaryListingCommented']) {
   assert.strictEqual(invoke({ event_id: 'r', event_name: removed, deployment_id: 'test', contract_id: 'test' }).kind, 'contract.' + removed.toLowerCase(), `${removed} must be unmapped`);

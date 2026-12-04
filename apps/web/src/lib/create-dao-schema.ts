@@ -16,12 +16,20 @@ import {
 } from './dao-profile';
 import { formatDuration } from './duration';
 import {
+  MAX_AUCTION_TIME_BUFFER_SECONDS,
   MAX_MARKETPLACE_FEE_BPS,
+  MIN_AUCTION_TIME_BUFFER_SECONDS,
   validateQueueDelay,
   validateVotingDelay,
   validateVotingPeriod
 } from './governance-limits';
-import { DEFAULT_NQG_ACTIVATION_DELAY, MAX_NQG_ACTIVATION_DELAY, minNqgActivationDelay } from './nqg';
+import {
+  DEFAULT_NQG_ACTIVATION_DELAY,
+  MAX_NQG_ACTIVATION_DELAY,
+  minNqgActivationDelay,
+  NQG_CYCLE_TOO_LONG,
+  nqgCycleTooLong
+} from './nqg';
 import {
   isValidHttpUrl,
   isValidStellarAddress,
@@ -114,7 +122,7 @@ const auctionSchema = z.object({
       ctx.addIssue({ code: 'custom', message: 'Use an amount from 0.0001 with up to 7 decimal places (within i128)' });
   }),
   duration: z.number().int().min(300).max(2_592_000),
-  timeBuffer: z.number().int().min(60).max(86_400),
+  timeBuffer: z.number().int().min(MIN_AUCTION_TIME_BUFFER_SECONDS).max(MAX_AUCTION_TIME_BUFFER_SECONDS),
   /** Only approved wallets bid (docs/designs/private-sales.md); the gate is set in Setup. Older drafts: open. */
   private: z.boolean().default(false)
 });
@@ -185,6 +193,11 @@ const governanceObject = z.object({
  */
 const governanceSchema = governanceObject.superRefine((governance, ctx) => {
   if (!governance.nqgEnabled) return;
+  // The cycle plus a day is over the 30-day cap: no wait fits, so ask for shorter timings instead.
+  if (nqgCycleTooLong(governance)) {
+    ctx.addIssue({ code: 'custom', path: ['nqgActivationDelay'], message: NQG_CYCLE_TOO_LONG });
+    return;
+  }
   const shortest = minNqgActivationDelay(governance);
   if (governance.nqgActivationDelay < shortest)
     ctx.addIssue({

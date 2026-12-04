@@ -779,17 +779,19 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
 describe('validators refuse what each contract rejects', () => {
   const U32_OVER = '4294967296';
   const cases: Array<[ProposalActionType, Record<string, unknown>, string, Partial<DaoNetworkConfig>?]> = [
-    // Governor: timings 300..=2_592_000 s, quorum 1..=10_000 bps, threshold at least 1.
+    // Governor: timings 300..=2_592_000 s, quorum 1..=5_000 bps, threshold at least 1.
     ['set-voting-delay', { value: '299' }, 'below the 5 minute floor'],
     ['set-voting-period', { value: '2592001' }, 'above the 30 day cap'],
     ['set-queue-delay', { value: '299' }, 'below the 5 minute floor'],
     ['set-quorum-bps', { value: '0' }, 'zero quorum'],
-    ['set-quorum-bps', { value: '10001' }, 'over 100%'],
+    ['set-quorum-bps', { value: '5001' }, 'over the 50% cap'],
+    ['set-quorum-bps', { value: '10001' }, 'over 100%, far above the 50% cap'],
     ['set-proposal-threshold', { value: '0' }, 'zero threshold'],
-    // Auction: duration 300..=2_592_000 s, time buffer 1..=86_400 s, increment 1..=100%, reserve ≥ 1000 stroops.
+    // Auction: duration 300..=2_592_000 s, time buffer 60..=86_400 s, increment 1..=100%, reserve ≥ 1000 stroops.
     ['set-auction-duration', { value: '299' }, 'below the 5 minute floor'],
     ['set-auction-duration', { value: '2592001' }, 'above the 30 day cap'],
     ['set-auction-time-buffer', { value: '0' }, 'no extension'],
+    ['set-auction-time-buffer', { value: '59' }, 'below the 1 minute floor'],
     ['set-auction-time-buffer', { value: '86401' }, 'over a day'],
     ['set-auction-min-bid-increment', { value: '0' }, 'zero increment'],
     ['set-auction-min-bid-increment', { value: '101' }, 'over 100%'],

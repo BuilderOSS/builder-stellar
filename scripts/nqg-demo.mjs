@@ -23,10 +23,11 @@
  *                   wired to its locked, members-only Token and its Treasury, with no per-tribe approval; then
  *                   admin_checklist (one token each to four members; the fifth scored account is never a member).
  *   sync            the keeper (scripts/nqg-keeper.mjs) copies round 1 into epoch 1: scores clamped, scaled to 9
- *                   decimals and gated by membership.
+ *                   decimals and gated by membership. Epoch 1 counts after the activation delay (about 24 hours).
  *   launch          launch_dao, which needs the adapter's nonzero total.
- *   governance      MEMBER_A proposes that the Treasury change the adapter's activation delay. NQG then publishes
- *                   round 2, which gives DAO_OWNER enough to defeat it, and the keeper activates epoch 2 before the
+ *   governance      NQG publishes round 2, which gives DAO_OWNER enough to defeat a proposal, and the keeper stages
+ *                   it as epoch 2. Shortly before epoch 2 can count (about 24 hours later), MEMBER_A proposes that
+ *                   the Treasury change the adapter's activation delay; the keeper activates epoch 2 before the
  *                   vote opens. The proposal is still counted on epoch 1 (its snapshot): MEMBER_A for, DAO_OWNER
  *                   against, it succeeds, is queued, and the Treasury executes it on the adapter.
  *   report          assertions, transactions and contract links; writes .e2e/nqg-demo-report.json.
@@ -43,7 +44,8 @@
  * Never run this next to another script that signs with the same identities (TxBadSeq).
  *
  * The run before VoteSource::Nqg existed deployed and approved the adapter itself; docs/qa/NQG_DEMO.md records both.
- * About 25 minutes (the 300s governance minimums, three times). Costs testnet XLM in fees only.
+ * About two days: the activation delay must be at least the Governor's cycle plus a day (87,300s here), and the
+ * run waits it out twice (epoch 1 before launch, epoch 2 before the vote). Costs testnet XLM in fees only.
  * Safety: refuses any network other than `testnet` (see e2e-testnet.mjs). Never run it in CI.
  * On this Mac, native builds need SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk.
  */
@@ -75,10 +77,25 @@ export const NQG_ONE = 10n ** 18n;
 /** Adapter decimals and the scale from NQG's 18. */
 export const DECIMALS = 9;
 export const SCALE = 10n ** BigInt(18 - DECIMALS);
-/** Short for a demo; 72 hours is the suggestion for a real tribe. */
-export const ACTIVATION_DELAY_S = 120;
-/** What the proposal sets the activation delay to. */
-export const PROPOSED_DELAY_S = 90;
+/** The demo tribe's Governor timings: the 300s minimums, so a proposal runs in about 15 minutes. */
+export const DEMO_GOVERNANCE = { votingDelay: 300, votingPeriod: 300, queueDelay: 300 };
+/** common::MIN_NQG_ACTIVATION_DELAY: one day for members to check a copied round. */
+export const MIN_NQG_ACTIVATION_DELAY_S = 86_400;
+/**
+ * The shortest wait the Manager accepts at create_dao (InvalidNqgConfig): voting delay + voting period + queue
+ * delay + one day, so members could pass a proposal that drops a bad round before it counts. 87,300s.
+ */
+export const ACTIVATION_DELAY_S =
+  DEMO_GOVERNANCE.votingDelay + DEMO_GOVERNANCE.votingPeriod + DEMO_GOVERNANCE.queueDelay + MIN_NQG_ACTIVATION_DELAY_S;
+/** What the proposal sets the activation delay to: two days, within the adapter's 1..=30 day bounds. */
+export const PROPOSED_DELAY_S = 172_800;
+/**
+ * How long before epoch 2 can count MEMBER_A proposes. Shorter than the voting delay, so the proposal's
+ * snapshot is on epoch 1 and epoch 2 counts before the vote opens.
+ */
+export const PROPOSE_LEAD_S = 120;
+/** Waits that span an activation delay: the delay plus an hour of slack. */
+const ACTIVATION_WAIT_S = ACTIVATION_DELAY_S + 3600;
 
 /** SCF's example layers (examples/scripts/governance_deploy.sh): [[neuron, weight]], aggregator. */
 export const LAYERS = [
@@ -148,9 +165,7 @@ export function demoDaoConfig(template, { nonce, owner, founders, nqgSource, run
       profile: { ...template.metadata.profile, description: `NQG demonstration tribe (run ${runId}). Votes are Neural Quorum Governance scores. Safe to ignore.` }
     },
     governance: {
-      queueDelay: 300,
-      votingDelay: 300,
-      votingPeriod: 300,
+      ...DEMO_GOVERNANCE,
       quorumBps: 1000,
       // In adapter units: a score of 1.0.
       proposalThreshold: 10 ** DECIMALS,
@@ -421,7 +436,8 @@ function checkEpoch(ctx, round, label) {
 
 async function syncPhase(ctx) {
   const s = ctx.state;
-  const out = await keeperSync({ call: keeper(ctx), adapter: s.adapter, pollMs: 15_000 });
+  // Epoch 1 counts only after the activation delay: poll every few minutes until then.
+  const out = await keeperSync({ call: keeper(ctx), adapter: s.adapter, pollMs: 300_000, timeoutMs: ACTIVATION_WAIT_S * 1000 });
   out.txs.forEach((t, i) => ctx.tx(`keeper.round1.${i}.${t.step.split(' ')[0]}`, t.txHash));
   ctx.check('keeper activated epoch 1', out.status === 'activated' || (out.status === 'up-to-date' && Number(view(ctx, s.adapter, 'active_epoch')) === 1), JSON.stringify({ status: out.status, epoch: out.epoch }));
   const ep = view(ctx, s.adapter, 'epoch', { id: 1 });
@@ -454,7 +470,28 @@ async function governance(ctx) {
     'propose', ...paramArgs({ ...enc, description: `${g.description} (outsider)`, proposer: ctx.id('OUTSIDER') })]);
   ctx.check('OUTSIDER (top NQG score, not a member) cannot propose', !blocked.ok);
 
+  // NQG publishes round 2 and the keeper stages it as epoch 2 without waiting: it counts only once the
+  // activation delay has passed.
+  if (!s.rounds?.[2]) publishRound(ctx, 2, ROUND_2_OVERRIDES);
+  if (!g.steps.epoch2Staged) {
+    const out = await keeperSync({ call: keeper(ctx), adapter: s.adapter, wait: false, pollMs: 10_000 });
+    out.txs.forEach((t, i) => ctx.tx(`keeper.round2.stage.${i}.${t.step.split(' ')[0]}`, t.txHash));
+    if (out.status !== 'waiting') throw new Error(`epoch 2 should wait for its activation delay, but the keeper reported ${out.status}`);
+    g.steps.epoch2Staged = { epoch: out.epoch, activatesAt: out.activatesAt, at: nowS() };
+    ctx.save();
+  }
+
+  // Propose shortly before epoch 2 can count: the snapshot is on epoch 1, and epoch 2 activates during the
+  // voting delay (PROPOSE_LEAD_S < votingDelay), before any vote is cast.
   if (!g.steps.propose) {
+    const proposeAt = g.steps.epoch2Staged.activatesAt - PROPOSE_LEAD_S;
+    await waitFor('epoch 2 activation delay (propose just before it ends)', async () => {
+      const left = proposeAt - nowS();
+      return { done: left <= 0, note: `${left}s left` };
+    }, { timeoutS: ACTIVATION_WAIT_S, every: 60_000 });
+    if (Number(view(ctx, s.adapter, 'active_epoch')) !== 1) {
+      throw new Error('epoch 2 already counts, so a new proposal would not be counted on epoch 1. Rerun with a fresh --state');
+    }
     const predicted = view(ctx, dao.governor, 'get_proposal_id', { ...enc, description_hash: g.descriptionHash });
     const exists = () => { try { return !!normalizeState(view(ctx, dao.governor, 'proposal_state', { proposal_id: predicted })); } catch { return false; } };
     const r = await writeOrConfirm(ctx, dao.governor, 'propose', { ...enc, description: g.description, proposer: ctx.id('MEMBER_A') }, 'MEMBER_A', 'gov.propose', exists);
@@ -467,10 +504,9 @@ async function governance(ctx) {
   ctx.save();
   ctx.check('proposal quorum is 10% of the epoch 1 total', big(info.quorum) === (big(s.epoch1Total) * 1000n + 9999n) / 10000n, String(info.quorum));
 
-  // NQG publishes round 2 during the voting delay; the keeper activates epoch 2 before the vote opens.
-  if (!s.rounds?.[2]) publishRound(ctx, 2, ROUND_2_OVERRIDES);
+  // The keeper activates epoch 2 once its delay ends, during the proposal's voting delay.
   if (!g.steps.epoch2) {
-    const out = await keeperSync({ call: keeper(ctx), adapter: s.adapter, pollMs: 10_000 });
+    const out = await keeperSync({ call: keeper(ctx), adapter: s.adapter, pollMs: 10_000, timeoutMs: (PROPOSE_LEAD_S + 600) * 1000 });
     out.txs.forEach((t, i) => ctx.tx(`keeper.round2.${i}.${t.step.split(' ')[0]}`, t.txHash));
     g.steps.epoch2 = { status: out.status, at: nowS() };
     ctx.save();

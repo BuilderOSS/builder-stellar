@@ -524,7 +524,14 @@ function ApproveSheet({
             </FieldHelperText>
           ) : null}
         </Field>
-        {error ? <Callout variant="error" title="Not approved" description={error} role="alert" /> : null}
+        {error ? (
+          <Callout
+            variant="error"
+            title={approved === true ? 'Approval not withdrawn' : 'Not approved'}
+            description={error}
+            role="alert"
+          />
+        ) : null}
       </div>
     </Sheet>
   );

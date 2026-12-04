@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   anyMemberScored,
   epochActivatesAt,
+  isMissingFunction,
   MAX_PRUNE_BATCH,
   MAX_STAGE_BATCH,
   NQG_ERR,
@@ -34,6 +35,8 @@ function fakeAdapter({
   formerMembers = 0,
   /** An adapter deployed before `prune` existed. */
   noPrune = false,
+  /** How a `prune` simulation fails, if it does: a contract error code, or a network failure. */
+  pruneFails = undefined as undefined | Probe,
   /** Runs before each send: someone else's step landing first. */
   beforeSend = (_method: string, _st: unknown) => {}
 } = {}) {
@@ -71,6 +74,7 @@ function fakeAdapter({
     }
     if (method === 'prune') {
       if (noPrune) return { ok: false, code: null, text: 'non-existent contract function' };
+      if (pruneFails) return pruneFails;
       if (ep.state !== 'Staged') return fail(NQG_ERR.WrongEpochState);
       const removed = Math.min(st.formerMembers, (args.accounts as string[]).length);
       if (send) st.formerMembers -= removed;
@@ -232,6 +236,42 @@ describe('syncNqg', () => {
     const clean = fakeAdapter();
     expect((await syncNqg(clean.api, undefined, { pruneCandidates: async () => ['GA'] })).status).toBe('activated');
     expect(clean.st.log).toEqual(['open_epoch', 'stage', 'activate']);
+  });
+
+  it('stops on a prune the contract or the network refuses, instead of skipping it', async () => {
+    const contractError = fakeAdapter({
+      formerMembers: 2,
+      pruneFails: { ok: false, code: 7911, text: 'Error(Contract, #7911)' }
+    });
+    await expect(syncNqg(contractError.api, undefined, { pruneCandidates: async () => ['GA'] })).rejects.toThrow(
+      'The network refused to remove the scores of accounts without a membership (error 7911).'
+    );
+    expect(contractError.st.log).toEqual(['open_epoch', 'stage']);
+    const rpc = fakeAdapter({
+      formerMembers: 2,
+      pruneFails: { ok: false, code: null, text: 'Failed to fetch' }
+    });
+    await expect(syncNqg(rpc.api, undefined, { pruneCandidates: async () => ['GA'] })).rejects.toBeInstanceOf(
+      NqgSyncError
+    );
+    expect(rpc.st.log).toEqual(['open_epoch', 'stage']);
+  });
+
+  it('treats only a missing function as an adapter without prune', () => {
+    expect(isMissingFunction({ ok: false, code: null, text: 'function prune not found in the contract spec' })).toBe(
+      true
+    );
+    expect(
+      isMissingFunction({
+        ok: false,
+        code: null,
+        text: 'HostError: Error(WasmVm, MissingValue) trying to invoke non-existent contract function'
+      })
+    ).toBe(true);
+    expect(isMissingFunction({ ok: false, code: 7906, text: 'Error(Contract, #7906)' })).toBe(false);
+    expect(isMissingFunction({ ok: false, code: null, text: 'HostError: Error(Storage, MissingValue)' })).toBe(false);
+    expect(isMissingFunction({ ok: false, code: null, text: 'Failed to fetch' })).toBe(false);
+    expect(isMissingFunction({ ok: true, value: 0 })).toBe(false);
   });
 
   it('copies the round that already counts again when asked to restage', async () => {

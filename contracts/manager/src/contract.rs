@@ -584,7 +584,6 @@ impl ManagerContract {
             + u64::from(governance.queue_delay);
         let min_activation_delay = cycle.saturating_add(common::MIN_NQG_ACTIVATION_DELAY);
         if nqg.decimals > common::NQG_DECIMALS
-            || nqg.activation_delay < common::MIN_NQG_ACTIVATION_DELAY
             || nqg.activation_delay < min_activation_delay
             || nqg.activation_delay > common::MAX_NQG_ACTIVATION_DELAY
             || !matches!(

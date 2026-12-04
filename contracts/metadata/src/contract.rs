@@ -651,7 +651,9 @@ impl MetadataContract {
     ///   this from its own `token_uri`, after refusing an id it never minted
     ///   (`NonExistentToken`), and Soroban forbids calling back into it
     /// * `StringTooLong` / `InvalidName` - `token_name` is longer than
-    ///   `common::MAX_STRING_LENGTH` or contains `"`, `\` or a control character
+    ///   `common::MAX_STRING_LENGTH` or is not safe text (invalid UTF-8, `"`,
+    ///   `\`, a control character or a bidirectional control; see
+    ///   `common::is_safe_text`)
     /// * `TokenUriTooLong` - the document would not fit its buffer
     pub fn token_uri(env: Env, token_id: u32, token_name: String) -> Result<String, Error> {
         let attributes = get_attributes(&env, token_id);

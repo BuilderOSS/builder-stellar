@@ -637,3 +637,118 @@ mod ttl_policy {
 fn a_storage_variant_missing_from_the_samples_fails_the_guard() {
     crate::testutils::assert_every_variant_sampled("Example", &[0, 2], 3);
 }
+
+// ---- set_delay state machine: a pending reduction meets a later change ----
+
+/// Move the ledger sequence forward by `ledgers`.
+fn advance(e: &Env, ledgers: u32) {
+    use soroban_sdk::testutils::Ledger as _;
+    e.ledger().with_mut(|l| l.sequence_number += ledgers);
+}
+
+/// The last event emitted (each test's last call is the `set_delay` under test).
+fn last_delay_change(e: &Env) -> soroban_sdk::xdr::ContractEvent {
+    e.events().all().events().last().unwrap().clone()
+}
+
+fn delay_change(
+    e: &Env,
+    c: &HarnessClient,
+    from: u32,
+    to: u32,
+    at: u32,
+) -> soroban_sdk::xdr::ContractEvent {
+    upgrade::UpgradeDelayChanged {
+        from_ledgers: from,
+        to_ledgers: to,
+        effective_ledger: at,
+    }
+    .to_xdr(e, &c.address)
+}
+
+/// Pending reduction × raise: the raise applies at once and drops the
+/// pending reduction, which never takes effect.
+#[test]
+fn set_delay_raise_drops_a_pending_reduction() {
+    let (e, c, _) = setup();
+    let notice = upgrade::RECOMMENDED_UPGRADE_DELAY;
+    let start = e.ledger().sequence();
+    c.set_delay(&1_000);
+    assert_eq!(c.delay(), notice);
+    advance(&e, 10);
+    c.set_delay(&(notice + 100));
+    assert_eq!(
+        last_delay_change(&e),
+        delay_change(&e, &c, notice, notice + 100, start + 10)
+    );
+    assert_eq!(c.delay(), notice + 100);
+    // Past the dropped reduction's ledger the raise still holds.
+    advance(&e, notice);
+    assert_eq!(c.delay(), notice + 100);
+}
+
+/// Pending reduction × reduction: the second replaces the first, and its wait
+/// is measured from the notice in force (the first never took effect).
+#[test]
+fn set_delay_reduction_replaces_a_pending_reduction() {
+    let (e, c, _) = setup();
+    let notice = upgrade::RECOMMENDED_UPGRADE_DELAY;
+    c.set_delay(&1_000);
+    let first_effective = e.ledger().sequence() + notice;
+    advance(&e, 10);
+    let seq = e.ledger().sequence();
+    c.set_delay(&500);
+    assert_eq!(
+        last_delay_change(&e),
+        delay_change(&e, &c, notice, 500, seq + notice)
+    );
+    // The replaced reduction's ledger comes and goes: nothing changes.
+    advance(&e, first_effective - seq);
+    assert_eq!(c.delay(), notice);
+    advance(&e, seq + notice - first_effective - 1);
+    assert_eq!(c.delay(), notice);
+    advance(&e, 1);
+    assert_eq!(c.delay(), 500);
+}
+
+/// Reduction due × raise: the due reduction is committed, then the raise
+/// (measured from it) applies at once.
+#[test]
+fn set_delay_raise_after_a_due_reduction_applies_at_once() {
+    let (e, c, _) = setup();
+    let notice = upgrade::RECOMMENDED_UPGRADE_DELAY;
+    c.set_delay(&1_000);
+    advance(&e, notice);
+    assert_eq!(c.delay(), 1_000);
+    let seq = e.ledger().sequence();
+    c.set_delay(&2_000);
+    assert_eq!(
+        last_delay_change(&e),
+        delay_change(&e, &c, 1_000, 2_000, seq)
+    );
+    assert_eq!(c.delay(), 2_000);
+    advance(&e, notice * 2);
+    assert_eq!(c.delay(), 2_000);
+}
+
+/// Reduction due × reduction: the due value is committed as the new base, so
+/// the next reduction waits that notice, not the one before it.
+#[test]
+fn set_delay_reduction_after_a_due_reduction_waits_the_committed_notice() {
+    let (e, c, _) = setup();
+    let notice = upgrade::RECOMMENDED_UPGRADE_DELAY;
+    c.set_delay(&1_000);
+    advance(&e, notice);
+    let seq = e.ledger().sequence();
+    c.set_delay(&500);
+    assert_eq!(
+        last_delay_change(&e),
+        delay_change(&e, &c, 1_000, 500, seq + 1_000)
+    );
+    // The committed 1,000 is in force until the new reduction is due.
+    assert_eq!(c.delay(), 1_000);
+    advance(&e, 999);
+    assert_eq!(c.delay(), 1_000);
+    advance(&e, 1);
+    assert_eq!(c.delay(), 500);
+}

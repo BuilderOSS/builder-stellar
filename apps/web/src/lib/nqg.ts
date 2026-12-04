@@ -31,6 +31,18 @@ export function minNqgActivationDelay(cycle: GovernorCycle): number {
   return cycle.votingDelay + cycle.votingPeriod + cycle.queueDelay + MIN_NQG_ACTIVATION_DELAY;
 }
 
+/**
+ * Shown instead of an impossible range when the Governor's cycle leaves no room for the wait: the
+ * cycle plus one day must fit within `MAX_NQG_ACTIVATION_DELAY`, so the cycle is at most 29 days.
+ */
+export const NQG_CYCLE_TOO_LONG =
+  'NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days. Shorten them to use NQG.';
+
+/** True when no wait the adapter accepts is long enough for these timings. */
+export function nqgCycleTooLong(cycle: GovernorCycle): boolean {
+  return minNqgActivationDelay(cycle) > MAX_NQG_ACTIVATION_DELAY;
+}
+
 /** When a copied round starts to count, in words: "as soon as it is copied" or "1 day after it is copied". */
 export function nqgWaitPhrase(seconds: number, format: (seconds: number) => string): string {
   return seconds > 0 ? `${format(seconds)} after it is copied` : 'as soon as it is copied';

@@ -112,6 +112,20 @@ describe('governance type choice', () => {
     expect(renderToStaticMarkup(<GovernanceStep />)).not.toContain('Lock them on the Membership step.');
   });
 
+  it('asks for shorter timings when the NQG wait could not fit under 30 days', () => {
+    Object.assign(state, { nqgAvailable: true, transfersLocked: true, nqgEnabled: true, nqgSource: ADAPTER });
+    state.votingDelay = 2_592_000; // with the 3-day period and 1-hour safety delay, over 29 days
+    const html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain(
+      'NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days. Shorten them to use NQG.'
+    );
+    expect(html).not.toContain('Up to 30 days.');
+    state.votingDelay = 86400;
+    const fits = renderToStaticMarkup(<GovernanceStep />);
+    expect(fits).not.toContain('Shorten them to use NQG.');
+    expect(fits).toContain('Up to 30 days.');
+  });
+
   it('hides the NQG settings for token-weighted voting', () => {
     state.nqgAvailable = true;
     state.transfersLocked = true;

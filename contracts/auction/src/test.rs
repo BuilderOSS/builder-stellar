@@ -1156,6 +1156,33 @@ mod refunds {
         assert_eq!(nft_holder(&c, id), Some(c.treasury.clone()));
     }
 
+    /// Ended × no bids × cancel: the unsold token goes to the Treasury, the
+    /// auction is settled, and no payment moves (there is no one to refund).
+    #[test]
+    fn cancel_an_ended_auction_with_no_bids() {
+        let c = setup();
+        let state = c.auction.get_auction();
+        assert!(state.highest_bidder.is_none());
+        c.e.ledger().with_mut(|l| l.timestamp = state.end_time + 1);
+        let treasury_before = c.token.balance(&c.treasury);
+        c.pause();
+        c.auction.cancel_auction();
+        let after = c.auction.get_auction();
+        assert!(after.settled);
+        assert!(after.highest_bidder.is_none());
+        assert_eq!(
+            nft_holder(&c, state.token_id as u32),
+            Some(c.treasury.clone())
+        );
+        assert_eq!(c.token.balance(&c.auction.address), 0);
+        assert_eq!(c.token.balance(&c.treasury), treasury_before);
+        c.assert_invariant();
+        assert_eq!(
+            c.auction.try_cancel_auction().err().unwrap().unwrap(),
+            AuctionError::AuctionSettled.into()
+        );
+    }
+
     #[test]
     fn cancel_with_bidder_refunds_and_sends_nft_to_treasury() {
         let mut c = setup();

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { SAFE_TEXT_MESSAGE } from '@/lib/contract-text';
+
 import {
   addArtworkPropertiesHandler,
   type ArtworkPropertiesDraft,
@@ -54,6 +56,23 @@ describe('metadata admin ABI handlers for lead registration', () => {
       validateArtworkProperties({ ...batch, ipfsGroup: { base_uri: `ipfs://${'a'.repeat(250)}`, extension: '.png' } })
         .valid
     ).toBe(false);
+  });
+  it('names the fix for a long or unsafe artwork directory before the format rule', () => {
+    const long = validateArtworkProperties({
+      ...batch,
+      ipfsGroup: { base_uri: `ipfs://${'a'.repeat(250)}`, extension: '.png' }
+    });
+    expect(long).toEqual({ valid: false, message: expect.stringContaining('Use at most 256 bytes.') });
+    const unsafe = validateArtworkProperties({
+      ...batch,
+      ipfsGroup: { base_uri: 'ipfs://bafy/"x', extension: '.png' }
+    });
+    expect(unsafe).toEqual({ valid: false, message: expect.stringContaining(SAFE_TEXT_MESSAGE) });
+    const format = validateArtworkProperties({ ...batch, ipfsGroup: { base_uri: 'https://x', extension: '.png' } });
+    expect(format).toEqual({
+      valid: false,
+      message: 'Use an ipfs:// artwork directory and .png, .jpg, .jpeg, or .webp extension.'
+    });
   });
   it('restricts the renderer URL and maps it to the current ABI', () => {
     for (const value of ['javascript:alert(1)', 'ipfs://renderer', 'https://r.example/"q', 'https://r.example/\u202e'])

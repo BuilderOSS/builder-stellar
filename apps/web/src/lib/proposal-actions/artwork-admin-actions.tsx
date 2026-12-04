@@ -61,11 +61,21 @@ export function validateArtworkProperties(data: ArtworkPropertiesDraft): Validat
       valid: false,
       message: `Property and item names use at most ${MAX_ARTWORK_NAME_BYTES} bytes. ${SAFE_TEXT_MESSAGE}.`
     };
+  // Length (StringTooLong) and safe text (InvalidName) first, so each has its own fix.
+  const baseUri = data.ipfsGroup?.base_uri;
+  if (typeof baseUri === 'string' && utf8ByteLength(baseUri) > MAX_CONTRACT_STRING_BYTES)
+    return {
+      valid: false,
+      message: `The artwork directory is too long. Use at most ${MAX_CONTRACT_STRING_BYTES} bytes.`
+    };
+  if (typeof baseUri === 'string' && !isSafeContractText(baseUri))
+    return {
+      valid: false,
+      message: `The artwork directory has a character the contract refuses. ${SAFE_TEXT_MESSAGE}.`
+    };
   if (
     !data.ipfsGroup ||
     !/^ipfs:\/\/[^\s]+$/.test(data.ipfsGroup.base_uri) ||
-    !isSafeContractText(data.ipfsGroup.base_uri) ||
-    utf8ByteLength(data.ipfsGroup.base_uri) > MAX_CONTRACT_STRING_BYTES ||
     !/^\.(png|jpg|jpeg|webp)$/.test(data.ipfsGroup.extension)
   )
     return { valid: false, message: 'Use an ipfs:// artwork directory and .png, .jpg, .jpeg, or .webp extension.' };

@@ -32,6 +32,19 @@ export type Probe = { ok: true; value: unknown } | { ok: false; code: number | n
  */
 export type EpochView = { state: string; staged_at: bigint | number | null; activates_at?: bigint | number | null };
 
+/**
+ * A probe that failed because the adapter has no such function: the spec client has no method of that name,
+ * or the host refused to invoke a non-existent function (Error(WasmVm, MissingValue)). Only this means an
+ * adapter deployed before the function existed; a contract error or a network failure is a real failure.
+ */
+export function isMissingFunction(probe: Probe): boolean {
+  return (
+    !probe.ok &&
+    probe.code === null &&
+    /function\b.{0,60}\bnot found|non-existent contract function|Error\(WasmVm,\s*MissingValue\)/i.test(probe.text)
+  );
+}
+
 /** When a staged epoch can activate: its recorded time, or for an older adapter staging end plus the delay. */
 export async function epochActivatesAt(epoch: EpochView, activationDelay: () => Promise<number>): Promise<number> {
   const recorded = Number(epoch.activates_at ?? 0);
@@ -128,8 +141,8 @@ export async function syncNqg(
     probe.code === NQG_ERR.EpochNotPending || probe.code === NQG_ERR.WrongEpochState;
   /**
    * Remove the power of `accounts` that no longer hold a membership from the staged epoch, a batch at a
-   * time, sending only batches that would remove someone. An adapter without `prune` (deployed before it
-   * existed) fails the simulation without a contract error: skip it.
+   * time, sending only batches that would remove someone. Only an adapter without `prune` (deployed before
+   * it existed) is skipped; any other refusal, from the contract or the network, stops the sync.
    */
   const prune = async (epoch: number, accounts: string[]): Promise<'done' | 'moved'> => {
     for (let start = 0; start < accounts.length; start += MAX_PRUNE_BATCH) {
@@ -137,7 +150,8 @@ export async function syncNqg(
       const probe = await api.probe('prune', { epoch, accounts: batch });
       if (!probe.ok) {
         if (moved(probe)) return 'moved';
-        return 'done';
+        if (isMissingFunction(probe)) return 'done';
+        throw failure('prune', probe);
       }
       if (Number(probe.value) === 0) continue;
       onStep({ method: 'prune', epoch, remaining: Number(probe.value) });
@@ -247,10 +261,17 @@ export async function syncNqg(
   );
 }
 
-function failure(step: 'open' | 'copy' | 'count', probe: Extract<Probe, { ok: false }>): NqgSyncError {
+const FAILED_STEP = {
+  open: 'start copying scores',
+  copy: 'copy the scores',
+  prune: 'remove the scores of accounts without a membership',
+  count: 'make the scores count'
+} as const;
+
+function failure(step: keyof typeof FAILED_STEP, probe: Extract<Probe, { ok: false }>): NqgSyncError {
   if (probe.code === NQG_ERR.MembershipUnlocked)
     return new NqgSyncError('Memberships can be sold freely, so scores can’t be copied. Lock memberships first.');
-  const what = step === 'open' ? 'start copying scores' : step === 'copy' ? 'copy the scores' : 'make the scores count';
+  const what = FAILED_STEP[step];
   return new NqgSyncError(
     `The network refused to ${what}${probe.code ? ` (error ${probe.code})` : ''}. Try again in a moment.`
   );

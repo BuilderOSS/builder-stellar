@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isMissingFunction } from './nqg-sync';
 import { contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
 
 // The SDK keeps a spec client's error cases by doc text; the code is mapped back from the spec.
@@ -35,6 +36,12 @@ describe('contract error codes from a spec client', () => {
     expect(await probeCall(calls, 'plain')).toEqual({ ok: true, value: 7 });
     expect(await probeCall(calls, 'err')).toMatchObject({ ok: false, code: 7909 });
     expect(await probeCall(calls, 'big')).toMatchObject({ ok: false, code: null });
+  });
+
+  it('reports a function the spec does not have as missing, not as a contract error', async () => {
+    const probe = await probeCall(client as unknown as Parameters<typeof probeCall>[0], 'prune');
+    expect(probe).toEqual({ ok: false, code: null, text: 'function prune not found in the contract spec' });
+    expect(isMissingFunction(probe)).toBe(true);
   });
 });
 

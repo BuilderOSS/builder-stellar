@@ -58,6 +58,17 @@ export function isTransient(text) {
     /client error \(SendRequest\)|timed out|ETIMEDOUT|ECONNRESET|503 Service|502 Bad Gateway|TRY_AGAIN_LATER/i.test(t);
 }
 
+/**
+ * A failure that says the contract has no such function: the CLI finds no function of that name in the
+ * contract's spec, or the host refuses to invoke a non-existent function (Error(WasmVm, MissingValue)).
+ * Only this means "an adapter deployed before that function existed"; any other failure is real.
+ */
+export function isMissingFunction(text) {
+  return /FunctionNotFound|function\b.{0,60}\bnot found|non-existent contract function|unrecognized subcommand|Error\(WasmVm,\s*MissingValue\)/i.test(
+    String(text ?? '')
+  );
+}
+
 export function errorCode(text) {
   const match = String(text ?? '').match(/Error\(Contract,\s*#(\d+)\)/);
   return match ? Number(match[1]) : null;
@@ -225,9 +236,17 @@ async function syncOnce({ call, adapter, batch = MAX_STAGE_BATCH, wait = true, p
       reread();
     }
 
+    let prunedBeforeActivate = false;
     while (variant(ep.state) === 'Staged') {
       const probe = call.sim(adapter, 'activate', { epoch: id });
       if (probe.ok) {
+        // Members may have left during the activation delay: prune once more just before the scores count.
+        if (prune && !prunedBeforeActivate) {
+          prunedBeforeActivate = true;
+          const removed = pruneEpoch({ call, adapter, epoch: id, log });
+          for (const tx of removed.txs) txs.push(tx);
+          if (removed.txs.length) { reread(); continue; }
+        }
         if (!trySend(`activate epoch ${id}`, 'activate', { epoch: id })) continue;
         return { status: 'activated', epoch: id, txs };
       }
@@ -273,18 +292,38 @@ export function scoredAccounts(map) {
 
 /**
  * `prune` a Staged epoch: send, in batches of `MAX_PRUNE_BATCH`, the scored accounts that hold no membership
- * now, and only the batches that would remove someone. Skipped for adapters without `prune`.
+ * now, and only the batches that would remove someone. Skipped only for adapters without `prune` (the
+ * function is missing); stops when the epoch moved on meanwhile (the caller re-reads it). Any other
+ * contract error or RPC failure is raised.
  */
 export function pruneEpoch({ call, adapter, epoch, log = console.log }) {
   const txs = [];
-  if (!call.sim(adapter, 'prune', { epoch, accounts: [] }).ok) return { pruned: 0, txs };
+  const refused = (probe) => {
+    const moved = probe.code === NQG_ERR.EpochNotPending || probe.code === NQG_ERR.WrongEpochState;
+    if (moved) return 'moved';
+    if (probe.code === null && isMissingFunction(probe.text)) return 'missing';
+    throw Object.assign(new Error(`prune would fail: ${String(probe.text ?? '').slice(0, 400)}`), {
+      code: probe.code,
+      transient: probe.code === null && isTransient(probe.text)
+    });
+  };
+  const first = call.sim(adapter, 'prune', { epoch, accounts: [] });
+  if (!first.ok) {
+    const why = refused(first);
+    if (why === 'missing') log('  this adapter has no prune; skipping it');
+    return { pruned: 0, txs };
+  }
   const config = call.view(adapter, 'config', {});
   const holders = new Set(tokenHolders({ call, token: config.membership_token }));
   const candidates = scoredAccounts(call.view(config.source, 'get_voting_powers', {})).filter((a) => !holders.has(a));
   let pruned = 0;
   for (const part of chunks(candidates, MAX_PRUNE_BATCH)) {
     const probe = call.sim(adapter, 'prune', { epoch, accounts: part });
-    if (!probe.ok || Number(probe.value ?? 0) === 0) continue;
+    if (!probe.ok) {
+      refused(probe);
+      break;
+    }
+    if (Number(probe.value ?? 0) === 0) continue;
     const r = call.send(adapter, 'prune', { epoch, accounts: part });
     pruned += Number(r.value ?? 0);
     txs.push({ step: `prune epoch ${epoch}`, txHash: r.txHash });

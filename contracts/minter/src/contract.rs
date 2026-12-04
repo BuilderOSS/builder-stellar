@@ -140,7 +140,9 @@ impl ClaimMinter {
     /// R4). With an assurance list, the drive must be Met: at least
     /// `threshold_claimers` distinct claimers, and now no later than its
     /// deadline (`AssuranceNotMet`), whatever the Manager decided. `open` is
-    /// ignored: lists have no pause. Fails if already Live.
+    /// ignored: the module has no pause switch. Free lists are paused only
+    /// while a launch drive is open (`ListsFrozen`) and reopen here. Fails if
+    /// already Live.
     pub fn launch(e: &Env, treasury: Address, _open: bool) -> Result<(), Error> {
         require_current_layout(e)?;
         let config = get_config(e);

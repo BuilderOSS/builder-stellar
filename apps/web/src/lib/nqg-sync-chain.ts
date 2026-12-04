@@ -24,6 +24,9 @@ export function contractErrorCode(client: Pick<contract.Client, 'spec'>, error: 
 
 /** Simulate one call: its value, or its contract error code (null when the failure isn't a contract error). */
 export async function probeCall(client: SpecClient, method: string, args?: Record<string, unknown>): Promise<Probe> {
+  // An adapter deployed before `method` existed has no such function in its spec (see isMissingFunction).
+  if (typeof client[method] !== 'function')
+    return { ok: false, code: null, text: `function ${method} not found in the contract spec` };
   try {
     const result = (await client[method]!(args)).result as unknown;
     const wrapped = result as { isErr?: () => boolean; unwrap?: () => unknown; error?: unknown };

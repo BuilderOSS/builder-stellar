@@ -89,11 +89,14 @@ function profileJson(config) {
 const LIMITS = {
   minGovernanceDelay: 300,
   maxGovernanceDelay: 2_592_000,
-  maxBps: 10_000,
+  maxQuorumBps: 5_000, // common::MAX_QUORUM_BPS (50%)
   maxFeeBps: 2_500, // common::MAX_FEE_BPS (25%)
   minAuctionDuration: 300,
   minReservePrice: 1000n,
+  minTimeBuffer: 60, // common::MIN_AUCTION_TIME_BUFFER
   maxTimeBuffer: 86_400,
+  minNqgActivationDelay: 86_400, // common::MIN_NQG_ACTIVATION_DELAY
+  maxNqgActivationDelay: 2_592_000, // common::MAX_NQG_ACTIVATION_DELAY (30 days)
   maxString: 256,
   maxProfileBytes: 4_096, // common::MAX_PROFILE_LENGTH
   maxArtworkItemsPerCall: 30,
@@ -189,7 +192,7 @@ function validateDaoConfig(config) {
   for (const key of ['votingDelay', 'votingPeriod', 'queueDelay']) {
     intRange(`governance.${key}`, gov[key], LIMITS.minGovernanceDelay, LIMITS.maxGovernanceDelay);
   }
-  intRange('governance.quorumBps', gov.quorumBps, 1, LIMITS.maxBps);
+  intRange('governance.quorumBps', gov.quorumBps, 1, LIMITS.maxQuorumBps);
   const threshold = bigint('governance.proposalThreshold', gov.proposalThreshold, 1n);
   // Optional: an approved vote source (docs/designs/governance-adapter.md); omitted = token-weighted.
   if (gov.voteSource !== undefined && gov.voteSource !== null) {
@@ -203,8 +206,14 @@ function validateDaoConfig(config) {
     if (gov.voteSource) err('governance.nqg and governance.voteSource are exclusive: a DAO has one vote source');
     if (typeof nqg.source !== 'string' || !CONTRACT_RE.test(nqg.source)) err('governance.nqg.source must be the NQG governance contract (C...)');
     if (!Number.isInteger(nqg.decimals) || nqg.decimals < 0 || nqg.decimals > 18) err('governance.nqg.decimals must be an integer 0..=18');
-    if (!Number.isInteger(nqg.activationDelay) || nqg.activationDelay < 0 || nqg.activationDelay > 2_592_000) {
-      err('governance.nqg.activationDelay must be 0..=2592000 seconds (30 days)');
+    // The Manager's deploy_nqg_adapter (InvalidNqgConfig): at least the Governor's cycle plus a day, so members
+    // can pass a proposal that drops a bad round before it counts, and at most 30 days.
+    const cycle = ['votingDelay', 'votingPeriod', 'queueDelay'].reduce((sum, key) => sum + (Number.isInteger(gov[key]) ? gov[key] : 0), 0);
+    const minDelay = cycle + LIMITS.minNqgActivationDelay;
+    if (minDelay > LIMITS.maxNqgActivationDelay) {
+      err(`governance.nqg needs votingDelay + votingPeriod + queueDelay <= ${LIMITS.maxNqgActivationDelay - LIMITS.minNqgActivationDelay} seconds (29 days); they add up to ${cycle}`);
+    } else if (!Number.isInteger(nqg.activationDelay) || nqg.activationDelay < minDelay || nqg.activationDelay > LIMITS.maxNqgActivationDelay) {
+      err(`governance.nqg.activationDelay must be ${minDelay}..=${LIMITS.maxNqgActivationDelay} seconds (votingDelay + votingPeriod + queueDelay + 86400, up to 30 days)`);
     }
     if (config.tokenSettings?.transfersLocked !== true) err('governance.nqg needs tokenSettings.transfersLocked (VoteSourceNeedsLockedToken)');
   }
@@ -220,7 +229,7 @@ function validateDaoConfig(config) {
     const auction = config.auction;
     if (!(Number.isSafeInteger(auction.duration) && auction.duration >= LIMITS.minAuctionDuration)) err(`auction.duration must be an integer >= ${LIMITS.minAuctionDuration} seconds`);
     bigint('auction.reservePrice', auction.reservePrice, LIMITS.minReservePrice);
-    intRange('auction.timeBuffer', auction.timeBuffer, 1, LIMITS.maxTimeBuffer);
+    intRange('auction.timeBuffer', auction.timeBuffer, LIMITS.minTimeBuffer, LIMITS.maxTimeBuffer);
     addr('auction.paymentAsset', auction.paymentAsset, CONTRACT_RE);
   }
   if (kinds.marketplace) {

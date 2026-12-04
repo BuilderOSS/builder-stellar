@@ -376,7 +376,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
         <Callout
           variant="warning"
           title="Opening a drive transfers control of the tribe to its Treasury now"
-          description="Add your artwork and mint founder tokens first: after this you can't change settings, artwork, founder tokens or modules. Free claim lists pause while the drive runs and reopen at launch, so claim any tokens you are owed on them first. The tribe launches once enough people claim, with the launch choices below. If not enough people claim, it does not launch and everyone who paid can take their payment back."
+          description="Add your artwork and mint founder tokens first: after this you can't change settings, artwork, founder tokens or modules. The tribe launches once enough people claim, with the launch choices below. If not enough people claim, it does not launch and everyone who paid can take their payment back."
         />
       ) : null}
       {mode === 'drive' && openFreeLists > 0 ? (

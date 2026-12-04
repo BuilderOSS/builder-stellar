@@ -2905,6 +2905,56 @@ fn create_dao_emits_dao_created_with_module_wasm_hashes() {
     assert!(emitted.events().contains(&expected));
 }
 
+/// `revoke_upgrade` × a DAO module's `upgrade`: once the Manager withdraws
+/// the approval of a path, a module on that path is refused
+/// (`UpgradeNotApproved`) and keeps its code; approving it again re-opens it.
+#[test]
+fn a_revoked_path_refuses_a_module_upgrade() {
+    use common::testutils::empty_wasm;
+    use common::CommonError;
+    use marketplace::MarketplaceContractClient;
+
+    let (env, client, _admin) = setup();
+    let name = String::from_str(&env, "Marketplace");
+    let b = BytesN::from_array(&env, &[0xB; 32]);
+    let c = empty_wasm(&env);
+    client.register_implementation(&name, &String::from_str(&env, "0.2.0"), &b);
+    client.register_implementation(&name, &String::from_str(&env, "0.3.0"), &c);
+    let id = env.register(
+        marketplace::MarketplaceContract,
+        (
+            Address::generate(&env),
+            Address::generate(&env),
+            Address::generate(&env),
+            env.register_stellar_asset_contract_v2(Address::generate(&env))
+                .address(),
+            client.address.clone(),
+            b.clone(),
+            250u32,
+        ),
+    );
+    let m = MarketplaceContractClient::new(&env, &id);
+
+    client.approve_upgrade(&b, &c);
+    client.revoke_upgrade(&b, &c);
+    assert!(!client.is_upgrade_approved(&b, &c));
+    assert_eq!(
+        m.try_upgrade(&b, &c).err().unwrap().unwrap(),
+        CommonError::UpgradeNotApproved.into()
+    );
+    env.as_contract(&id, || {
+        assert_eq!(common::upgrade::current_hash(&env), b);
+    });
+    assert_eq!(m.version(), String::from_str(&env, "0.2.0"));
+
+    // Approved again, the same path works.
+    client.approve_upgrade(&b, &c);
+    m.upgrade(&b, &c);
+    env.as_contract(&id, || {
+        assert_eq!(common::upgrade::current_hash(&env), c);
+    });
+}
+
 /// Module on a REVOKED hash can still migrate to an approved active hash, and
 /// still answers `version()`; a revoked TARGET is rejected by the module.
 #[test]

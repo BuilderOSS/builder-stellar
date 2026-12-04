@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { sectionSchemas } from '@/lib/create-dao-schema';
-import { MIN_NQG_ACTIVATION_DELAY, minNqgActivationDelay } from '@/lib/nqg';
+import {
+  MAX_NQG_ACTIVATION_DELAY,
+  MIN_NQG_ACTIVATION_DELAY,
+  minNqgActivationDelay,
+  NQG_CYCLE_TOO_LONG
+} from '@/lib/nqg';
 import { defaultConfiguration } from '@/stores/create-dao-store';
 
 // The Manager refuses an NQG adapter whose wait is shorter than the Governor's cycle plus a day
@@ -37,5 +42,23 @@ describe('the NQG activation delay', () => {
     expect(
       sectionSchemas.governance.safeParse({ ...slower, nqgActivationDelay: minNqgActivationDelay(slower) }).success
     ).toBe(true);
+  });
+
+  it('asks for shorter timings when no wait fits under the 30-day cap', () => {
+    const governance = { ...defaultConfiguration('testnet').governance, nqgEnabled: true };
+    // 29 days of cycle plus the 1-day floor is exactly the cap: still possible.
+    const fits = { ...governance, votingDelay: 2_505_600 - governance.votingPeriod - governance.queueDelay };
+    expect(minNqgActivationDelay(fits)).toBe(MAX_NQG_ACTIVATION_DELAY);
+    expect(sectionSchemas.governance.safeParse({ ...fits, nqgActivationDelay: MAX_NQG_ACTIVATION_DELAY }).success).toBe(
+      true
+    );
+
+    const tooLong = { ...fits, votingDelay: fits.votingDelay + 1, nqgActivationDelay: MAX_NQG_ACTIVATION_DELAY };
+    const result = sectionSchemas.governance.safeParse(tooLong);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['nqgActivationDelay'], message: NQG_CYCLE_TOO_LONG })
+    ]);
+    expect(sectionSchemas.governance.safeParse({ ...tooLong, nqgEnabled: false }).success).toBe(true);
   });
 });
