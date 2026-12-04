@@ -35,7 +35,7 @@ describe('RootLayout', () => {
   });
 
   it("on a white-label site, adds the site's colours with the nonce and starts from its default mode", async () => {
-    requestHeaders.value = new Headers({ 'x-nonce': 'bm9uY2U=', host: 'example.localhost:4242' });
+    requestHeaders.value = new Headers({ 'x-nonce': 'bm9uY2U=', host: 'market.localhost:4242' });
     const html = renderToStaticMarkup(await RootLayout({ children: null }));
     expect(html).toMatch(/<html[^>]* data-theme="light" data-theme-scope="site" data-theme-default="light"/);
     expect(html).toMatch(/<style nonce="bm9uY2U=">\[data-theme=light\]\{--colors-canvas:#[0-9A-F]{6};/);
@@ -53,11 +53,11 @@ describe('RootLayout', () => {
 
 describe('root metadata and manifest per host', () => {
   it("names the site and uses its origin and icons on the site's host", async () => {
-    requestHeaders.value = new Headers({ host: 'example.localhost:4242' });
+    requestHeaders.value = new Headers({ host: 'market.localhost:4242' });
     const metadata = await generateMetadata();
-    expect(metadata.title).toEqual({ default: 'Example Market', template: '%s · Example Market' });
-    expect(metadata.metadataBase?.host).toBe('example.localhost:4242');
-    expect(JSON.stringify(metadata.icons)).toContain('/site-assets/example/');
+    expect(metadata.title).toEqual({ default: 'Builder Market', template: '%s · Builder Market' });
+    expect(metadata.metadataBase?.host).toBe('market.localhost:4242');
+    expect(JSON.stringify(metadata.icons)).toContain('/site-assets/market/');
     const siteColours = (await generateViewport()).themeColor;
     requestHeaders.value = new Headers();
     expect(siteColours).not.toEqual((await generateViewport()).themeColor);
@@ -69,8 +69,8 @@ describe('root metadata and manifest per host', () => {
   });
 
   it("serves the site's manifest by Host", async () => {
-    requestHeaders.value = new Headers({ host: 'example.localhost:4242' });
-    expect((await manifest()).name).toBe('Example Market');
+    requestHeaders.value = new Headers({ host: 'market.localhost:4242' });
+    expect((await manifest()).name).toBe('Builder Market');
     requestHeaders.value = new Headers({ host: 'tribes.build' });
     expect((await manifest()).name).toBe('Tribe Builder');
   });

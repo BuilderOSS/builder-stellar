@@ -12,12 +12,14 @@ import { E2E_ROOT } from './run.ts';
  * PINATA_JWT in apps/e2e/.env.local; it builds into its own directory.
  */
 export const E2E_CAPTURE = process.env.E2E_CAPTURE === '1';
+/** The white-label sites build (`E2E_SITES=1`, W18 to W20): it indexes the builder Manager. */
+export const E2E_SITES = process.env.E2E_SITES === '1';
 
 /** Build-time flags for the walkthrough build of apps/web (inlined by Next, so they must be set at build). */
 export const E2E_BUILD_ENV = {
   NEXT_PUBLIC_NETWORK: 'testnet',
   NEXT_PUBLIC_E2E_WALLET: '1',
-  NEXT_DIST_DIR: E2E_CAPTURE ? '.next-capture' : '.next-e2e',
+  NEXT_DIST_DIR: E2E_CAPTURE ? '.next-capture' : E2E_SITES ? '.next-sites' : '.next-e2e',
   NEXT_PUBLIC_SITE_URL: E2E_SITE_URL,
   NEXT_PUBLIC_PINATA_UPLOADS_ENABLED: E2E_CAPTURE ? 'true' : 'false',
   NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ''

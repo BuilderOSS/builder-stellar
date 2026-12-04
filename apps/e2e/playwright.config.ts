@@ -71,7 +71,34 @@ const captureProjects: Project[] = process.env.E2E_CAPTURE === '1'
     ]
   : [];
 
-const projects: Project[] = process.env.E2E_CAPTURE === '1' ? captureProjects : [...matrixProjects, ...chainProjects];
+// White-label site walkthroughs (W18 to W20, `@sites`): only with E2E_SITES=1, against the sites build
+// (`pnpm build:sites`), which indexes the builder Manager that owns the showcase tribes. Read only, so
+// they run at desktop (dark) and mobile (light).
+// PLAYWRIGHT_CHROMIUM_PATH points at an installed Chromium when Playwright's own build isn't downloaded.
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH?.trim();
+const siteLaunch = chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {};
+const siteProjects: Project[] =
+  process.env.E2E_SITES === '1'
+    ? [
+        {
+          name: 'sites-desktop-dark',
+          grep: /@sites/,
+          use: { ...VIEWPORTS.desktop, ...siteLaunch, browserName: 'chromium' as const, colorScheme: 'dark' as const, theme: 'dark' as const }
+        },
+        {
+          name: 'sites-mobile-light',
+          grep: /@sites/,
+          use: { ...VIEWPORTS.mobile, ...siteLaunch, browserName: 'chromium' as const, colorScheme: 'light' as const, theme: 'light' as const }
+        }
+      ]
+    : [];
+
+const projects: Project[] =
+  process.env.E2E_CAPTURE === '1'
+    ? captureProjects
+    : process.env.E2E_SITES === '1'
+      ? siteProjects
+      : [...matrixProjects, ...chainProjects];
 
 const id = runId();
 const reports = runDir(id);

@@ -144,3 +144,19 @@ export function activeNavKey<T extends { href: string; exact?: boolean }>(pathna
   }
   return best;
 }
+
+/**
+ * A visitor without a membership on a members-only site: only Home (the landing page) and claims.
+ * With two items left, both are tabs on phones, so joining is never behind More.
+ */
+export function membersOnlyNav(nav: DaoNav): DaoNav {
+  const keep = (item: DaoNavItem) => item.key === 'home' || item.key === 'claims';
+  const open = [...nav.tabs, ...nav.more].filter(keep);
+  return {
+    ...nav,
+    tabs: open,
+    rail: nav.rail.filter(keep),
+    railFooter: nav.railFooter.filter(keep),
+    more: []
+  };
+}

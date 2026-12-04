@@ -14,6 +14,7 @@ const SITE: SiteConfig = {
   hosts: ['lantern.example.org'],
   devHosts: ['lantern.localhost'],
   sections: {},
+  access: 'public',
   theme: { defaultMode: 'light', light: { canvas: hex('EEF4F1') }, dark: { canvas: hex('0E1714') } },
   assets: {
     icon: '/site-assets/lantern/icon.svg?v=1',

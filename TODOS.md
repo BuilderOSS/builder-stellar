@@ -156,6 +156,61 @@
 **Priority:** P2
 **Depends on:** Circle v1 on testnet with the forfeit path tested
 
+## White-label sites
+
+### Recreate the showcase tribes after a testnet reset
+
+**What:** A script that recreates the three showcase tribes (Builder Market, Builder Auctions, and Builder Claims) from `presets/*/dao.json` after a testnet reset, and rewrites `daoId` in `sites/market`, `sites/auctions`, and `sites/club` to the new Token addresses.
+
+**Why:** A testnet reset removes every contract, so the showcase sites (`*.showcase.tribes.build`) would point at Token addresses that no longer exist, and the W18 to W20 walkthroughs would fail. Today recreating them is three manual `pnpm deploy:dao` runs (create, checklist, launch) and three hand edits.
+
+**Context:**
+- `scripts/deploy-dao.mjs` creates and launches a tribe from a config and writes `deploys/<network>-dao-<n>.json`; the script reads the new Token address from that file.
+- The configs need a fresh `nonce` and the builder testnet Manager (`deploys/builder-testnet-manager.json`), which itself may need redeploying first (`docs/MANAGER_DEPLOYMENT.md`).
+- After rewriting the sites, run `pnpm --dir apps/web codegen` and the sites walkthroughs (`docs/qa/WALKTHROUGHS.md`).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** the showcase sites (presets PR)
+
+### Custom-domain origins from the site registry
+
+**What:** Derive the origins a site host needs from `sites/*/site.json`: the CSP `connect-src` in `apps/web/src/lib/content-security-policy.ts`, `images.remotePatterns` in `apps/web/next.config.mjs`, and the WalletConnect project's allowed origins.
+
+**Why:** Sites on `*.showcase.tribes.build` share the platform's origins, so nothing extra is needed today. A customer's own domain (`tribe.example.org`) is a new origin: WalletConnect refuses it until the domain is added to the project's allowlist, and a site that loads images or calls services from its own domain needs them in the CSP and image patterns. Keeping these lists by hand is easy to forget when a site is added.
+
+**Context:**
+- Sign-in and transaction origins already follow the registry (`getAuthOrigin`, `docs/WHITE_LABEL_SITES.md`).
+- The CSP and image patterns can be generated at build from the registry, like `sites.generated.ts`. WalletConnect's allowlist lives in the WalletConnect dashboard, so the script can only list what to add, or a per-site project id can go in `site.json`.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** the first site on a customer's own domain
+
+### Rebuild invitation links for an open list
+
+**What:** On Manage → Claim lists, a **Download invitation links** for each open or proposed list, built from its published tree (`treeUri`), not only right after the list is built.
+
+**Why:** Personal invitation links (`/claims?proof=…`, `apps/web/src/lib/minter/invite.ts`) are offered once, from the tree in the browser's memory. A reload, or leaving the page before downloading, loses them; for a list in a proposal, the links are needed only after the vote. The list link (`/claims?list=…`) keeps working, so invitees can still claim while the published list loads.
+
+**Context:** The server already fetches and checks the tree (`lib/minter/claim-list.ts`); a route or client fetch can return every entry's proof for the manager. `inviteLinksCsv` builds the file.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** invitation links (presets PR)
+
+### Members-only check when the indexer is behind or the tribe votes through an adapter
+
+**What:** Decide what a members-only site shows when the membership lookup fails, when a member has just claimed and the indexer hasn't caught up, and for tribes whose votes come from another source.
+
+**Why:** `siteAccess()` (`apps/web/src/lib/site-config/access.ts`) uses `useDaoMembership().isMember`, which reads the indexed token count and voting power. A lookup error or lag shows a member the landing page ("The connected wallet doesn't hold a membership") until it refreshes, and a tribe with a custom vote source counts token holders only. It is a landing page, not data protection, so nothing leaks; the cost is a confusing page for a real member.
+
+**Context:** Options: show a retry on a lookup error, refresh the member query after a claim confirms, or read the token balance on chain for the check.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** members-only sites (presets PR)
+
 ## Build and dependencies
 
 ### Move to OpenZeppelin `v0.8.0` with soroban-sdk 28

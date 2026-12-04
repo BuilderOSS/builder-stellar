@@ -36,6 +36,15 @@ A claim list sets aside membership tokens for specific wallets. Each wallet on t
 
    <Shot id="claims/create/06" alt="The new claim list card marked Open, showing it is free, its total and its closing date" />
 
+## Send invitation links
+
+An invitation link opens the tribe's Claims page ready to claim. Nothing about it is stored, and it works only for the wallets on the list.
+
+- **A link to one list.** On each open list's card in Manage → Claim lists, choose **Copy invitation link**. Anyone on the list who opens it can claim once they connect their wallet.
+- **A personal link for each wallet.** After you open a list, or add it to your proposal, choose **Download invitation links**. You get a CSV with each wallet, its amount, and its own link. The link carries that wallet's proof, so the person can claim even if the published list can't be loaded. For a list in a proposal, send the links once members approve it.
+
+A personal link holds only public information: the proof works for one wallet, and the app checks it against the list on chain before anything is signed.
+
 ## Close a list early
 
 A list stays open until its closing date, including after launch. So a free list opened during setup can still mint its unclaimed tokens once the tribe is live, up to the claims module's mint allowance. The claims page and Manage → Membership show these tokens as **Founder supply**, and the card of each such list says it was opened during setup. They are not in the token supply until someone claims them.

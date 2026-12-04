@@ -1,0 +1,13 @@
+{
+  "id": "my-tribe",
+  "name": "My Tribe",
+  "network": "testnet",
+  "daoId": "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW",
+  "hosts": ["tribe.example.org"],
+  "devHosts": ["my-tribe.localhost"],
+  "access": "members-only",
+  "sections": {
+    "enabled": ["vote", "claims", "treasury", "members"],
+    "labels": { "claims": "Join" }
+  }
+}

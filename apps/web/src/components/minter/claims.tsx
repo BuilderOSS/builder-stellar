@@ -1,7 +1,8 @@
 'use client';
 
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
-import { RefreshCw, Upload } from 'lucide-react';
+import { Check, Link2, RefreshCw, Upload } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 import { useSWRConfig } from 'swr';
@@ -48,8 +49,10 @@ import {
   useOpenClaimLists
 } from '@/lib/minter/hooks';
 import { assertPreparedIdentity } from '@/lib/minter/identity';
+import { inviteHref, readInvite } from '@/lib/minter/invite';
 import { MAX_CLAIM_PER_CALL } from '@/lib/minter/limits';
 import { parseProofFile, verifyClaimProof } from '@/lib/minter/proof';
+import { isClaimRefreshKey } from '@/lib/minter/refresh';
 import { assertClaimEnvelope } from '@/lib/minter/transaction';
 import type { ClaimAction, ClaimListView, ClaimState, PreparedClaim } from '@/lib/minter/types';
 import { ACTION_SOURCES } from '@/lib/proposal-actions/action-request';
@@ -96,7 +99,11 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   const { propose: proposeAction } = useProposeAction();
   const { mutate } = useSWRConfig();
   const tx = useTransactionFeedback(config.name);
-  const [proofText, setProofText] = useState('');
+  // An invitation link (`?list=…&proof=…`, see lib/minter/invite.ts) opens the page ready to claim.
+  const searchParams = useSearchParams();
+  const invite = admin ? null : readInvite(searchParams);
+  const [proofText, setProofText] = useState(() => (invite?.entry ? JSON.stringify(invite.entry) : ''));
+  const [proofOpen, setProofOpen] = useState(Boolean(invite?.entry));
   const proofInput = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,13 +135,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   const api = `/api/dao/${encodeURIComponent(config.tokenContractId)}/claims`;
 
   async function refreshAll() {
-    await mutate(
-      (key) =>
-        Array.isArray(key) &&
-        ['minter', 'member-directory', 'token-holder'].includes(key[0]) &&
-        key[1] === DEPLOYMENT_ID &&
-        key[2] === config.tokenContractId
-    );
+    await mutate((key) => isClaimRefreshKey(key, DEPLOYMENT_ID, config.tokenContractId));
   }
 
   /** Simulate a claim of the next batch of this entry on the server, then check it before showing it. */
@@ -372,6 +373,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
             Refresh
           </Button>
         </div>
+        {invite ? <InviteNote invite={invite} state={data} signedIn={signedIn} /> : null}
         {current.isLoading ? <p role="status">Checking what you can claim…</p> : null}
         {current.error ? (
           <Callout variant="error" title="Claims didn't load" description={current.error.message} />
@@ -430,6 +432,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
                 onRefund={() => refund(list)}
                 onLaunch={launch}
                 driveCode={driveCode}
+                inviteLink={admin ? inviteHref(daoRoute(routeId, 'claims'), { listId: list.listId }) : null}
               />
             ))}
           </div>
@@ -509,9 +512,9 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </section>
       ) : null}
 
-      {!admin && openLists.length ? (
+      {!admin && (openLists.length || invite?.entry) ? (
         <section className={styles.panel}>
-          <Disclosure title="Have a proof file instead?">
+          <Disclosure title="Have a proof file instead?" open={proofOpen} onOpenChange={setProofOpen}>
             <p>
               If a claim list can&apos;t be loaded, the organizer can give you a small proof file with your amount. We
               check it against the open lists before you sign.
@@ -661,7 +664,8 @@ function ClaimListCard({
   onClaim,
   onRefund,
   onLaunch,
-  driveCode
+  driveCode,
+  inviteLink
 }: {
   list: ClaimListView;
   state: ClaimState;
@@ -675,6 +679,8 @@ function ClaimListCard({
   onRefund: () => void;
   onLaunch: () => void;
   driveCode: DriveCodeQuery;
+  /** Admin view: the invitation link to this list (path and query on this host). */
+  inviteLink: string | null;
 }) {
   const { daoConfig: config } = useDaoContext();
   const phase = listPhase(list);
@@ -794,6 +800,7 @@ function ClaimListCard({
           />
         </div>
       ) : null}
+      {inviteLink && phase === 'open' ? <CopyInviteLink path={inviteLink} /> : null}
       {drive ? <ReleaseSlug disabled={disabled} /> : null}
       <Disclosure title="List details">
         <p className={styles.address}>Root: {list.root}</p>
@@ -801,5 +808,75 @@ function ClaimListCard({
         <Address value={list.asset} label="Payment asset" />
       </Disclosure>
     </section>
+  );
+}
+
+/** What an invitation link says on the claims page: which list, and what to do first. */
+function InviteNote({
+  invite,
+  state,
+  signedIn
+}: {
+  invite: NonNullable<ReturnType<typeof readInvite>>;
+  state: ClaimState | undefined;
+  signedIn: boolean;
+}) {
+  if (invite.error)
+    return <Callout variant="warning" title="This invitation link is damaged" description={invite.error} />;
+  const list = invite.listId === null ? null : state?.lists.find((item) => item.listId === invite.listId);
+  const anyOpen = Boolean(state?.lists.some((item) => listPhase(item) === 'open'));
+  if (state && !anyOpen)
+    return (
+      <Callout
+        variant="info"
+        title="You have an invitation"
+        description="No claim list is open yet. Keep this link, and open it again once the tribe opens its list."
+      />
+    );
+  const where = list ? listName(list).toLowerCase() : 'a claim list';
+  return (
+    <Callout
+      variant="info"
+      title="You have an invitation"
+      description={
+        signedIn
+          ? invite.entry
+            ? `Your proof is filled in below. Check it to claim from ${where}.`
+            : `Claim your tokens from ${where} below.`
+          : `Connect the wallet this invitation was made for. Then claim your tokens from ${where}.`
+      }
+    />
+  );
+}
+
+/** Admin view: copy the link that opens this list's claims page for an invitee. */
+function CopyInviteLink({ path }: { path: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const link = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = setTimeout(() => setState('idle'), 2_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  async function copy() {
+    try {
+      // Unavailable outside a secure context, and the browser can refuse it.
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(link);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+  }
+  return (
+    <div className={styles.row}>
+      <Button variant="secondary" size="sm" onClick={() => void copy()}>
+        {state === 'copied' ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+        Copy invitation link
+      </Button>
+      <span role="status" className={styles.muted}>
+        {state === 'copied' ? 'Link copied.' : state === 'failed' ? `Couldn't copy. The link is ${link}` : ''}
+      </span>
+    </div>
   );
 }

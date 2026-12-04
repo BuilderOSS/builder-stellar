@@ -23,6 +23,7 @@ import {
   Textarea
 } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { downloadText } from '@/lib/download-text';
 import { getExplorerAccountUrl } from '@/lib/explorer-links';
 import {
   BENEFICIAL_OWNER_BPS,
@@ -102,16 +103,6 @@ const US_MEMBER_OPTIONS = [
   { value: 'unknown', label: 'Not known yet' }
 ];
 
-function download(name: string, type: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Give the browser a moment to start the download before freeing the blob.
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
 const pct = (bps: number) => `${(bps / 100).toLocaleString('en-GB', { maximumFractionDigits: 2 })}%`;
 
 /** Which steps a set of errors belongs to, so Continue stops on the step that needs fixing. */
@@ -177,8 +168,8 @@ export function LegalExport({ config, daoId }: { config: DaoNetworkConfig; daoId
   function exportFiles(kind: 'json' | 'md') {
     if (!bundle) return;
     const stem = bundleFileStem(bundle);
-    if (kind === 'json') download(`${stem}.json`, 'application/json', `${JSON.stringify(bundle, null, 2)}\n`);
-    else download(`${stem}.md`, 'text/markdown', markdown);
+    if (kind === 'json') downloadText(`${stem}.json`, 'application/json', `${JSON.stringify(bundle, null, 2)}\n`);
+    else downloadText(`${stem}.md`, 'text/markdown', markdown);
     setExported(kind === 'json' ? 'The JSON bundle downloaded.' : 'The summary downloaded.');
   }
 

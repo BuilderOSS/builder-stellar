@@ -3,7 +3,7 @@
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
 import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import { Buffer } from 'buffer';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 
 import {
@@ -20,7 +20,9 @@ import {
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import type { NetworkName } from '@/config/networks';
 import { useDaoContext } from '@/contexts/dao-context';
+import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { downloadText } from '@/lib/download-text';
 import { parseMarketplaceAmount } from '@/lib/marketplace/amount';
 import { claimListAction } from '@/lib/minter/allocation-proposal';
 import { claimEntries, parseClaimCsv } from '@/lib/minter/claim-csv';
@@ -28,6 +30,7 @@ import { claimMinterClient } from '@/lib/minter/client';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
 import { claimAmountLabel, claimAssetCode, formatClaimDate } from '@/lib/minter/display';
 import { claimFetch } from '@/lib/minter/hooks';
+import { type InviteEntry, inviteLinksCsv } from '@/lib/minter/invite';
 import { type ClaimListDraft, validateClaimListDraft } from '@/lib/minter/proposal-actions';
 import { buildClaimTree, type ClaimEntry, claimTreeJson, MAX_TREE_CLAIMS } from '@/lib/minter/tree';
 import type { ClaimState } from '@/lib/minter/types';
@@ -77,7 +80,7 @@ type Published = { root: string; list: number; treeUri: string; gatewayUrl: stri
  * - Live: the allowance grant and the list go into a proposal.
  */
 export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; onOpened: () => void }) {
-  const { daoConfig: config } = useDaoContext();
+  const { daoConfig: config, routeId } = useDaoContext();
   const session = useAuthSessionStore();
   const address = session.authStatus === 'authenticated' ? session.address : null;
   const { propose } = useProposeAction();
@@ -100,6 +103,13 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
   const [published, setPublished] = useState<Published | null>(null);
   const [root, setRoot] = useState('');
   const [confirmDrive, setConfirmDrive] = useState<DriveSummary | null>(null);
+  // Each invitee's proof from the last list opened or proposed here, for personal invitation links.
+  const builtClaims = useRef<Record<string, InviteEntry> | null>(null);
+  const [invites, setInvites] = useState<{
+    root: string;
+    claims: Record<string, InviteEntry>;
+    proposed: boolean;
+  } | null>(null);
   const deferredText = useDeferredValue(text);
   const parsed = useMemo(() => (deferredText.trim() ? parseClaimCsv(deferredText) : null), [deferredText]);
   const entries = parsed ? claimEntries(parsed) : null;
@@ -124,6 +134,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     setSource(nextSource);
     setStages(null);
     setMessage('');
+    setInvites(null);
   }
 
   /** Build the tree, and publish it unless this exact list is already on IPFS. */
@@ -147,6 +158,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     };
     validateClaimListDraft(draft);
     setRoot(tree.merkleRoot);
+    builtClaims.current = tree.claims;
     stage('tree', 'done');
     stage('ipfs', 'active');
     let upload = published?.root === tree.merkleRoot && published.list === tree.list ? published : null;
@@ -254,6 +266,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           onAdded: () => stage('open', 'done')
         });
         if (result.outcome === 'invalid') throw new Error(result.message);
+        if (builtClaims.current) setInvites({ root: draft.root, claims: builtClaims.current, proposed: true });
         return;
       }
       if (mode === 'free') await openFree(draft, fresh.claimsContractId!);
@@ -261,6 +274,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
       stage('open', 'done');
       changeList('', null);
       setPublished(null);
+      if (builtClaims.current) setInvites({ root: draft.root, claims: builtClaims.current, proposed: false });
       onOpened();
     } catch (error) {
       setStages((current) => {
@@ -275,6 +289,30 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
     }
   }
 
+  // Shown after a list opens or goes into a proposal, including once a launch drive is open.
+  const inviteLinks = invites ? (
+    <div className={css({ display: 'grid', gap: '2', justifyItems: 'start' })}>
+      <p className={intro}>
+        {invites.proposed ? 'Once members approve the proposal, send' : 'Send'} each person their invitation link. It
+        opens the claims page with their proof filled in, so they can claim even if the published list doesn&apos;t
+        load. A link only works for the wallet it was made for. Download them now: they can&apos;t be made again later.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          downloadText(
+            `invitation-links-${invites.root.slice(0, 8)}.csv`,
+            'text/csv',
+            inviteLinksCsv(window.location.origin, daoRoute(routeId, 'claims'), invites.claims)
+          )
+        }
+      >
+        Download invitation links
+      </Button>
+    </div>
+  ) : null;
+
   if (driveOpen)
     return (
       <div className={form}>
@@ -283,6 +321,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           The launch drive is open, so no other list can open now. Once the tribe launches, new lists go through a
           proposal.
         </p>
+        {inviteLinks}
       </div>
     );
 
@@ -459,6 +498,7 @@ export function ClaimListDraftForm({ state, onOpened }: { state?: ClaimState; on
           ]}
         />
       ) : null}
+      {inviteLinks}
       {message ? (
         <p role="status" aria-live="polite" className={intro}>
           {message}

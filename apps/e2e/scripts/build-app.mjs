@@ -9,7 +9,12 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
-const artifact = process.env.E2E_MANAGER_ARTIFACT?.trim() || 'deploys/dev-testnet-manager.json';
+// E2E_SITES=1: the white-label sites build (W18 to W20), into .next-sites. Its showcase tribes live on
+// the builder testnet Manager, so it indexes that one.
+const sites = process.env.E2E_SITES === '1';
+const artifact =
+  process.env.E2E_MANAGER_ARTIFACT?.trim() ||
+  (sites ? 'deploys/builder-testnet-manager.json' : 'deploys/dev-testnet-manager.json');
 // E2E_CAPTURE=1: the docs capture build (src/app-env.ts), with real IPFS uploads, into .next-capture.
 const capture = process.env.E2E_CAPTURE === '1';
 const localEnv = resolve(root, 'apps/e2e/.env.local');
@@ -22,7 +27,7 @@ const env = {
   ...process.env,
   NEXT_PUBLIC_NETWORK: 'testnet',
   NEXT_PUBLIC_E2E_WALLET: '1',
-  NEXT_DIST_DIR: capture ? '.next-capture' : '.next-e2e',
+  NEXT_DIST_DIR: capture ? '.next-capture' : sites ? '.next-sites' : '.next-e2e',
   // The public site the tribes a walkthrough creates point at: their default image and renderer base
   // are written on chain, and they are real tribes on dev.tribes.build. A localhost URL here broke
   // both (and the default image failed "https:// or ipfs://" validation): BUG-W03-1.
