@@ -27,7 +27,7 @@ vi.mock('@/lib/minter/open-lists', async (importOriginal) => ({
 vi.mock('@/lib/names/resolve-name', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/names/resolve-name')>()),
   resolveName: work,
-  ownsName: work
+  addressName: work
 }));
 vi.mock('@/lib/goldsky', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/goldsky')>()),

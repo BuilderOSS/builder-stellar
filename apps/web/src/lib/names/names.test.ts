@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { federationResult, federationServerFromToml } from './federation';
 import { isLookupName, parseNameInput } from './name-input';
 import { forThisNetwork } from './resolve-name';
-import { contractErrorCode, domainNode, lookupSorobanDomain, ownsSorobanDomain } from './soroban-domains';
+import { contractErrorCode, domainNode, lookupSorobanDomain } from './soroban-domains';
 
 /** xbull.xlm on mainnet (checked 2026-12-04). */
 const ACCOUNT = 'GBGFEZ5QZFLQJTTCQUYWTJBGZN6QEVFF57F3LVD2MF7MRYWUNKFBJWIV';
@@ -112,37 +112,6 @@ describe('Soroban Domains', () => {
     });
     const withoutSub = xdr.ScVal.scvVec([record(ACCOUNT), xdr.ScVal.scvVoid()]);
     await expect(lookupSorobanDomain('pay.xbull.xlm', server(simSuccess(withoutSub)))).rejects.toThrow(/no address/);
-  });
-});
-
-describe('ownsSorobanDomain', () => {
-  const balance = (count: number) => ({
-    simulateTransaction: async () =>
-      ({
-        result: { retval: nativeToScVal(count, { type: 'u32' }), auth: [] },
-        transactionData: undefined,
-        minResourceFee: '0',
-        events: [],
-        _parsed: true,
-        latestLedger: 1
-      }) as unknown as rpc.Api.SimulateTransactionResponse
-  });
-
-  it('reads the name NFT balance', async () => {
-    await expect(ownsSorobanDomain(ACCOUNT, balance(0))).resolves.toBe(false);
-    await expect(ownsSorobanDomain(ACCOUNT, balance(3))).resolves.toBe(true);
-  });
-
-  it('throws when the registry cannot be read, so the caller can hold back', async () => {
-    const failing = {
-      simulateTransaction: async () =>
-        ({
-          error: 'HostError: Error(Storage, MissingValue)',
-          events: [],
-          _parsed: true
-        }) as unknown as rpc.Api.SimulateTransactionResponse
-    };
-    await expect(ownsSorobanDomain(ACCOUNT, failing)).rejects.toThrow(/ownership/);
   });
 });
 
