@@ -68,7 +68,7 @@ Each account's voting units equal its token balance, and are zero for the Treasu
 
 ### INV-02: System holders never vote
 
-The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 5002), even with votes delegated to it. A non-voting module's tokens carry no votes.
+The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), even with votes delegated to it. A non-voting module's tokens carry no votes.
 
 One delegation is kept on purpose: a delegation made to an address before it was registered as a non-voting module stays until the holder changes it. Those votes belong to a voting holder, so they stay in the supply, and the module could cast them if its code calls the Governor ([KI-14](KNOWN_ISSUES.md#ki-14-modules-can-be-delegates)). Once the holder moves the delegation away, it cannot come back.
 
@@ -93,7 +93,7 @@ An account votes once per proposal, with a known vote type (OpenZeppelin `count_
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_second_vote_fails_already_voted`, `an_unknown_vote_type_fails_invalid_vote_type`, `only_the_proposer_can_cancel` (another account, with its own authorisation, cannot cancel; the proposer then can).
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cancel_is_refused_once_a_vote_is_cast`, `a_proposer_suffix_binds_the_proposal_to_its_proposer`, `a_recovery_proposal_can_be_cancelled_while_a_migration_is_due`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `protocol_runs_on_chain_state_only` has the proposer cancel a pending proposal.
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 5009, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 4209, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
 
 **Covered.**
 

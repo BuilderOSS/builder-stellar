@@ -9,7 +9,7 @@ use crate::storage::AssuranceTerms;
 /// and its terms. The terms never change afterwards, except that
 /// `close_list` can move `expires_at` earlier (`ListClosed`). `assurance` is
 /// set only on the assurance list.
-#[contractevent]
+#[contractevent(sparse = false)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ListOpened {
     #[topic]

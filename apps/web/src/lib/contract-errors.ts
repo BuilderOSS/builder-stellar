@@ -26,6 +26,28 @@ export const ERROR_CODE_BLOCKS: Record<ContractName | 'common', number> = {
   nqgVotes: 7900
 };
 
+/**
+ * OpenZeppelin governor library messages, by offset from the library's first code: 4200 since
+ * OpenZeppelin v0.8.0 (Governor 0.7.0), 5000 before it. A tribe keeps the older numbering until
+ * it upgrades its Governor, so both are listed.
+ */
+function governorLibraryErrors(base: number): Record<number, string> {
+  const messages: Record<number, string> = {
+    0: 'Proposal not found.',
+    1: 'This proposal already exists.',
+    2: 'You do not have enough votes to create a proposal. The Treasury cannot propose.',
+    5: 'Voting is not open for this proposal.',
+    // Governor.queue raises it both for a proposal that didn't pass and for one already queued.
+    6: "This proposal can't be queued: it didn't pass, or it's already queued. Refresh to see where it stands.",
+    7: 'This proposal is not queued (or it expired).',
+    8: 'This proposal has already been executed.',
+    9: 'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.',
+    16: 'You have already voted on this proposal.',
+    21: 'The proposal description is too long.'
+  };
+  return Object.fromEntries(Object.entries(messages).map(([offset, message]) => [base + Number(offset), message]));
+}
+
 const ERRORS: Record<number, string> = {
   // common
   7001: 'The DAO has not been launched yet (NotLive).',
@@ -281,17 +303,9 @@ const ERRORS: Record<number, string> = {
   // OpenZeppelin (shared library codes)
   1000: 'This contract is paused.',
   1001: 'This contract is not paused.',
-  5000: 'Proposal not found.',
-  5001: 'This proposal already exists.',
-  5002: 'You do not have enough votes to create a proposal. The Treasury cannot propose.',
-  5005: 'Voting is not open for this proposal.',
-  // Governor.queue raises it both for a proposal that didn't pass and for one already queued.
-  5006: "This proposal can't be queued: it didn't pass, or it's already queued. Refresh to see where it stands.",
-  5007: 'This proposal is not queued (or it expired).',
-  5008: 'This proposal has already been executed.',
-  5009: 'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.',
-  5016: 'You have already voted on this proposal.',
-  5021: 'The proposal description is too long.'
+  ...governorLibraryErrors(4200),
+  // Governors before 0.7.0 run OpenZeppelin before v0.8.0, which numbered these from 5000.
+  ...governorLibraryErrors(5000)
 };
 
 /** Contract that owns `code`, or undefined for OpenZeppelin and unknown codes. */

@@ -193,7 +193,7 @@ fn full_governance_flow_executes_treasury_call() {
 }
 
 #[test]
-#[should_panic(expected = "#5002")]
+#[should_panic(expected = "#4202")]
 fn propose_fails_below_threshold() {
     let (e, _token, _treasury, governor, target, _) = setup();
     let proposer = Address::generate(&e);
@@ -335,7 +335,7 @@ fn execute_fails_before_queue_delay_elapses() {
 }
 
 #[test]
-#[should_panic(expected = "#5008")]
+#[should_panic(expected = "#4208")]
 fn execute_cannot_run_twice() {
     let (e, token, treasury, governor, target, owner) = setup();
     let proposer = Address::generate(&e);
@@ -845,7 +845,7 @@ fn queued_proposal_can_execute_before_expiration() {
 }
 
 #[test]
-#[should_panic(expected = "HostError: Error(Contract, #5007)")]
+#[should_panic(expected = "HostError: Error(Contract, #4207)")]
 fn expired_proposal_cannot_be_executed() {
     let (e, token, treasury, governor, target, owner) = setup();
     let proposer = Address::generate(&e);
@@ -887,7 +887,7 @@ fn expired_proposal_cannot_be_executed() {
         ProposalState::Expired
     );
 
-    // Try to execute expired proposal (should fail with ProposalNotQueued error #5007)
+    // Try to execute expired proposal (should fail with ProposalNotQueued error #4207)
     treasury.execute(&targets, &functions, &args, &desc_hash);
 }
 
@@ -965,7 +965,7 @@ fn execute_prevents_reentrancy_attack() {
 
     // Execute the proposal
     // The malicious contract's attack() function will be called
-    // It will try to re-enter execute(), which should fail with ProposalAlreadyExecuted error #5006
+    // It will try to re-enter execute(), which should fail with ProposalAlreadyExecuted error #4208
     treasury.execute(&targets, &functions, &args, &desc_hash);
 }
 
@@ -1918,7 +1918,7 @@ mod comments {
     }
 
     #[test]
-    #[should_panic(expected = "HostError: Error(Contract, #5000)")]
+    #[should_panic(expected = "HostError: Error(Contract, #4200)")]
     fn comment_on_unknown_proposal_fails() {
         let (e, _token, _treasury, governor, _target, _owner) = setup();
         governor.comment(
@@ -3065,7 +3065,7 @@ mod hardening {
         (e, governor, id, proposer, voter)
     }
 
-    /// A second vote by the same voter fails `AlreadyVoted` (5016), whatever
+    /// A second vote by the same voter fails `AlreadyVoted` (4216), whatever
     /// its type, and the tally keeps only the first.
     #[test]
     fn a_second_vote_fails_already_voted() {
@@ -3087,7 +3087,7 @@ mod hardening {
     }
 
     /// A vote type other than 0 (Against), 1 (For) or 2 (Abstain) fails
-    /// `InvalidVoteType` (5017) and records nothing.
+    /// `InvalidVoteType` (4217) and records nothing.
     #[test]
     fn an_unknown_vote_type_fails_invalid_vote_type() {
         let (e, governor, id, _proposer, voter) = active_with_vote();
@@ -3105,7 +3105,7 @@ mod hardening {
     }
 
     /// Only the proposer can cancel. Another account fails
-    /// `ProposalNotCancellable` (5009) even with its own authorization, and
+    /// `ProposalNotCancellable` (4209) even with its own authorization, and
     /// the proposal is unchanged.
     #[test]
     fn only_the_proposer_can_cancel() {

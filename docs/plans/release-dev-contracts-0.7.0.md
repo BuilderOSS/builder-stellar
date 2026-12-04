@@ -1,0 +1,131 @@
+# Release plan: contracts 0.7.0 on dev.tribes.build
+
+Status: **phase 1 in review (this PR). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
+`stellar-contracts` from the untagged commit `fbfde38` to the tagged, audited `v0.8.0` (`ddc327e`), and
+soroban-sdk from 27.0.6 to 28.0.0, which `v0.8.0` requires ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md)).
+dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
+(`docs/plans/release-dev-contracts-0.6.1.md`, `docs/plans/release-main-2.md`), byte for byte the same code.
+tribes.build gets 0.7.0 with a later release promotion, from 0.6.1, with its own plan. Every step marked
+**(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs.
+
+## Open question: the audit
+
+`TODOS.md` made this move depend on the external audit, unless the audit is rescoped to `v0.8.0`. The code
+here is ready, but the release should not be tagged (phase 2) until the user decides one of:
+
+1. **Rescope the audit to `v0.8.0`** and soroban-sdk 28: the auditors review this release's diff (the SDK
+   and library change, the Manager's `deploy_contract` and `update_current_contract` calls, and the event
+   packing change below) before the tag.
+2. **Release after the audit**: keep 0.6.1 on both networks until the audit of `contracts-0.6.0`/0.6.1 is
+   closed, then release 0.7.0 with its own diff review.
+3. **Release now on dev only**, as a rehearsal, and hold tribes.build until 1 or 2.
+
+## What ships
+
+Every contract changes hash, because every one is rebuilt with soroban-sdk 28. From the 0.6.1 code
+(`releases/hashes.json` at `contracts-0.6.1`):
+
+| Contract    | dev and production today (0.6.1) | Changes                                                                                                                                                                       |
+| ----------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manager     | `13fa94e6…`                      | soroban-sdk 28: deploys modules and adapters with `deploy_contract` and upgrades itself with `update_current_contract` (the same host functions as before)                     |
+| Governor    | `0772f78c…`                      | OpenZeppelin's `GovernorError` codes move from 5000–5023 to 4200–4223. Logic and storage keys are unchanged                                                                 |
+| Token       | `ca37741e…`                      | Mints with OpenZeppelin's `Base::mint` (renamed from `Base::sequential_mint`; same storage, events and errors). `DelegateChanged` omits `from_delegate` when there was none |
+| Auction     | `548fadae…`                      | soroban-sdk 28. `AuctionSettled` keeps publishing `winner` when it is empty (`sparse = false`)                                                                              |
+| Treasury    | `6397f978…`                      | soroban-sdk 28                                                                                                                                                                |
+| Marketplace | `3894b40a…`                      | soroban-sdk 28                                                                                                                                                                |
+| ClaimMinter | `08a4d295…`                      | soroban-sdk 28. `ListOpened` keeps publishing `assurance` when it is empty (`sparse = false`)                                                                               |
+| Metadata    | `0880ffb2…`                      | soroban-sdk 28                                                                                                                                                                |
+| NqgVotes    | `51183a4e…`                      | soroban-sdk 28                                                                                                                                                                |
+
+**No storage layout changes:** every module stays on storage version 1, so there is no `migrate()` step.
+**No Manager argument change:** `create_dao` takes the same arguments as 0.6.1. The contract interfaces
+(function names and argument types) are unchanged; only the Governor's library error codes move.
+
+**soroban-sdk 28 behaviour to know** (its migration guide, `soroban-sdk` `_migrating`, v27 to v28):
+
+- An event field that is empty (`None`) is left out of the event's data instead of being written as void.
+  Our two events with optional fields opt out (`sparse = false`), so their data is unchanged. OpenZeppelin's
+  `DelegateChanged` leaves out `from_delegate` on a first delegation; the indexer and the activity feed
+  already read a missing field as empty (`pick`, `->>` in the views).
+- A `contracttype` struct read from storage or an argument tolerates missing `Option` fields and ignores
+  extra fields. Every struct the contracts store is written by the same release that reads it.
+- Each natively registered test contract has its own code hash. Only tests change (the Manager's tests
+  register each mock's code).
+
+**The app on `dev`** shows the same message for a Governor library error in either numbering, so tribes
+still on a 0.6.1 Governor and tribes on 0.7.0 read the same text. The bindings carry the new codes.
+
+**NQG tribes already created** keep their 0.6.1 adapter, which can't be upgraded. New NQG tribes get 0.7.0.
+
+## Decisions
+
+1. **Version 0.7.0** for all nine contracts in `releases/contracts.json`: a dependency release with an error
+   code change, no storage or Manager argument change.
+2. **Announce every module as latest and set all seven current**, and NqgVotes current for new NQG tribes.
+3. **Proof tribe:** upgrade a launched dev tribe already on 0.6.1, by proposal.
+4. **One approved path per module, from 0.6.1.** Tribes still on 0.4.0 or 0.6.0 upgrade to 0.6.1 first, or
+   the operator approves their direct path in phase 5 (`scripts/upgrade-contract.mjs` with the older hash).
+
+## Phase 1: prepare (this PR)
+
+1. OpenZeppelin `v0.8.0` and soroban-sdk 28 in `Cargo.toml` and `Cargo.lock`, the code and tests that follow,
+   and the Governor bindings and the web's error messages for the new codes.
+2. All nine contracts set to 0.7.0 in `releases/contracts.json`. Members' release notes in
+   `apps/web/src/lib/release-notes.ts`, and the changelog.
+3. The 0.6.1 WASM both networks run in `contracts/e2e/fixtures/`, and `contracts/e2e/src/release_0_7_0.rs`
+   replaying the release against it: the Manager upgrade after its notice, all seven modules approved from
+   their 0.6.1 hashes, a tribe in setup upgrading and minting on the new Token, a live tribe upgrading by
+   proposal (the Treasury alone first, then every other module) with a proposal made on 0.6.1 queued and run
+   after the Governor's upgrade, the new error numbering, a 0.6.1 NQG tribe keeping its adapter, and a new
+   token-weighted and NQG tribe on 0.7.0.
+4. The release built in the pinned container (`node scripts/build-wasm.mjs --write-hashes`), and
+   `releases/hashes.json` committed.
+
+## Phase 2: tag (approval)
+
+Only after the audit question above is answered. Push `contracts-0.7.0` on this PR's head commit once it is
+reviewed and green. The Contract release build workflow must rebuild it to `releases/hashes.json`.
+
+## Phase 3: record the dev Manager's state (read-only)
+
+Before any upgrade: `version`, `wasm_hash`, `current_implementations`, the latest pointers,
+`current_nqg_votes`, `upgrade_delay`, and every dev tribe's module versions, saved to
+`deploys/dev-release-0.7.0/pre-release-state.json`.
+
+## Phase 4: indexer
+
+No new events and no decoder change: nothing to apply. Check after phase 6 that a first delegation on a
+0.7.0 Token shows in the activity feed (its `DelegateChanged` has no `from_delegate`).
+
+## Phase 5: contracts on the dev Manager (testnet-admin, each step an **approval**)
+
+All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built-commit>/wasm`.
+
+1. Manager 0.7.0, first run: uploads, registers, approves and announces, and prints the ledger the notice
+   ends (720 ledgers):
+   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-dev-manager.json 13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed`
+2. After the notice, the second run (the same command) upgrades the Manager. Tribe creation keeps working
+   throughout.
+3. Each module from its 0.6.1 hash, using a launched dev tribe's config; the script uploads, registers and
+   approves, and writes a proposal payload, but sends nothing to the tribe. For tribes still on 0.4.0 or
+   0.6.0 (`pre-release-state.json`), approve those paths too, as release 0.6.1 did.
+4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.7.0 hashes.
+5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
+6. Verify read-only and record `deploys/dev-release-0.7.0/post-release-state.json`.
+
+## Phase 6: prove it on dev.tribes.build
+
+1. Manage → Contract upgrades on a dev tribe lists the 0.7.0 upgrades with their release notes.
+2. The proof tribe upgrades by proposal: the Treasury alone first, then every other module.
+3. Afterwards: a second vote on a proposal fails with 4216, and the app shows "You have already voted on
+   this proposal. (code 4216)". A membership mints (a claim or an auction settlement).
+4. Create one token-weighted tribe and one NQG tribe on 0.7.0.
+
+## Rollback
+
+| Failure                                        | Response                                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manager upgrade fails before `upgrade_manager` | Nothing changed on chain. Fix, then retry                                                                                                      |
+| Manager misbehaves after the upgrade           | Approve the reverse path to `13fa94e6…` and upgrade back (no storage change)                                                                   |
+| A bad module release                           | `set_latest_implementation` back to the 0.6.1 hash, then `revoke_implementation` the 0.7.0 hash. Tribes already on it upgrade back by proposal |
+| A bad NqgVotes release                         | `set_current_nqg_votes` back to `51183a4e…` and `revoke_implementation` the 0.7.0 hash                                                         |

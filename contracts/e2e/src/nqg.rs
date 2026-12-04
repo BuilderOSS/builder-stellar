@@ -338,8 +338,8 @@ fn launch_refuses_nqg_code_with_another_admin() {
     let adapter_id = e
         .deployer()
         .with_address(Address::generate(&e), BytesN::from_array(&e, &[9; 32]))
-        .deploy_v2(
-            hash,
+        .deploy_contract(
+            soroban_sdk::ContractExecutable::Wasm(hash),
             (
                 nqg.address.clone(),
                 predicted.token.clone(),
