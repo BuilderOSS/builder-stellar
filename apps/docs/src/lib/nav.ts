@@ -134,6 +134,7 @@ export const NAV: DocSection[] = [
       guide('setup', 'contracts', 'Set up: contracts', 'Check each contract’s release, and apply approved upgrades.'),
       guide('setup', 'launch', 'Launch your tribe', 'Pass control of every setting to the tribe.'),
       guide('setup', 'assurance-drives', 'Assurance drives', 'Launch only when enough people commit.'),
+      guide('setup', 'private-sales', 'Private sales', 'Let only approved wallets bid and buy.'),
       guide('proposals', 'write', 'Write a proposal', 'Explain the reason, then add the actions.'),
       guide('proposals', 'actions', 'Choose actions', 'Payments, settings, and the other action groups.'),
       guide('proposals', 'vote', 'Vote', 'For, Against, or Abstain, with an optional reason.'),
@@ -186,7 +187,8 @@ export const NAV: DocSection[] = [
         'Payment asset, resale fee, pausing, and pools, changed by vote.'
       ),
       guide('legal', 'export', 'Legal entity export', 'Prepare a bundle for MIDAO.'),
-      guide('platform', 'operators', 'Running the platform', 'The platform page, for operators.')
+      guide('platform', 'operators', 'Running the platform', 'The platform page, for operators.'),
+      guide('platform', 'flag-it', 'Flag it', 'For testers: report a bug, an idea, or something unclear from any page.')
     ]
   },
   {

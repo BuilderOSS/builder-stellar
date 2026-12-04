@@ -23,6 +23,8 @@ describe('marketplace governance queue adapter', () => {
       'pause-marketplace',
       'set-marketplace-payment-token',
       'set-marketplace-secondary-fee',
+      'set-pool-gate',
+      'set-resale-gate',
       'unpause-marketplace'
     ]);
     expect(marketplaceGovernanceContext(config).targetRole).toBe('marketplace');

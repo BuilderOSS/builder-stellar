@@ -23,7 +23,11 @@ Membership is section 2 of **Build a tribe**. You choose how people become membe
 
    <Shot id="create/membership/02" alt="The Who can hold a membership? choices with Open membership selected" />
 
-3. Open **Advanced settings** if you want to change the defaults. The groups you see depend on your choice in step 1.
+3. If your tribe has an auction or a market, choose under **Who can join?**.
+   - **Anyone can join**: anyone with a Stellar wallet can bid or buy.
+   - **Approved wallets only**: only wallets you approve can bid or buy. You choose them in setup, before launch: members only, or a published invite list. This also locks memberships, and lets members resell to approved wallets. Switching back to **Anyone can join** unlocks them again, unless you chose a members-only club. See [Private sales](/guides/setup/private-sales).
+
+4. Open **Advanced settings** if you want to change the defaults. The groups you see depend on your choice in step 1.
    - **Auctions**: **Bids are in** (XLM or USDC), **Starting price** (the lowest first bid, at least 0.0001, up to 7 decimal places; default 1), **Each auction lasts** (5 minutes to 30 days; default 1 day), and **A late bid adds** (a bid near the end extends the auction by this much, up to 1 day; default 15 minutes).
    - **Market**: **Prices are in** (XLM or USDC) and **Fee on resales** (paid by the seller, from 0% to 25%; default 5%).
    - **Membership rules**: the three rules behind step 2, one checkbox each. A mix that matches neither option is shown as your own mix.
@@ -33,7 +37,7 @@ Membership is section 2 of **Build a tribe**. You choose how people become membe
 
    <Callout title="Payment assets are set when you create the tribe" description="Check Bids are in, Prices are in, and Paid lists are in before you create the tribe. The app treats these assets as fixed, and launch is refused if a module no longer uses the asset chosen at creation." />
 
-4. Select **Continue to Voting**.
+5. Select **Continue to Voting**.
 
    <Shot id="create/membership/04" alt="The Voting section opening below a completed Membership section" />
 
@@ -55,7 +59,7 @@ Modules you leave out can be added later: directly in Setup, or by vote after la
 
 - **"Use an amount from 0.0001 with up to 7 decimal places"**. Check the **Starting price**. Use a dot for decimals and no more than 7 digits after it.
 - **"The marketplace fee is at most 2,500 bps (25%)."** Lower the **Fee on resales** to 25% or less.
-- **A message says members can't resell on the market.** This appears when you choose a market and memberships are locked. The market can still sell new tokens from pools the tribe opens by vote.
+- **A message says members can't resell on the market.** This appears when you choose a market and memberships are locked. The market can still sell new tokens from pools the tribe opens by vote. With **Approved wallets only**, members can resell, but only to approved wallets.
 - **The review says "only founder tokens exist until a vote adds a way to join".** You chose **Invite only** and turned off claim lists. Turn claim lists back on, or choose another option.
 
 ## Related
@@ -65,3 +69,4 @@ Modules you leave out can be added later: directly in Setup, or by vote after la
 - [Modules](/concepts/modules)
 - [Assurance drives](/guides/setup/assurance-drives)
 - [Make a claim list](/guides/claims/create)
+- [Private sales](/guides/setup/private-sales)

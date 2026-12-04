@@ -14,6 +14,7 @@ import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketpla
 import { useMarketplaceReadiness } from '@/lib/marketplace/hooks';
 import { formatListingEnd, isPendingListing } from '@/lib/marketplace/sell';
 import type { MarketplaceAction, MarketplaceCommunity, MarketplaceListing } from '@/lib/marketplace/types';
+import { GATE_LABEL } from '@/lib/sale-gates/gate';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import { ListingComments } from './listing-comments';
@@ -100,6 +101,9 @@ export function ListingCard({
     <article className={styles.card}>
       <div className={styles.row}>
         <span className={styles.chip}>{pool ? 'Quick-buy pool' : 'Resale'}</span>
+        {listing.gate && listing.gate !== 'open' ? (
+          <span className={styles.chip}>{GATE_LABEL[listing.gate]}</span>
+        ) : null}
         <span className={styles.status}>{status}</span>
       </div>
       <div className={styles.tokenArt} aria-hidden="true">

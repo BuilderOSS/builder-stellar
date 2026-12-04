@@ -427,6 +427,7 @@ dependencies = [
  "marketplace",
  "metadata",
  "minter",
+ "nqg-votes",
  "proptest",
  "soroban-sdk",
  "stellar-governance",
@@ -1014,6 +1015,7 @@ dependencies = [
  "marketplace",
  "metadata",
  "minter",
+ "nqg-votes",
  "soroban-sdk",
  "stellar-access",
  "token",
@@ -1052,6 +1054,14 @@ dependencies = [
  "serde_json",
  "soroban-sdk",
  "token",
+]
+
+[[package]]
+name = "nqg-votes"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "soroban-sdk",
 ]
 
 [[package]]

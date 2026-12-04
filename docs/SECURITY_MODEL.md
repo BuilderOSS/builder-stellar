@@ -240,6 +240,7 @@ These are behaviors of the current contracts, not planned fixes.
 - Manager admin trust. The admin selects the hashes future DAOs deploy, can revoke implementations and pause the factory. It holds no minting power over any DAO: every module that mints is the DAO's own, capped by an allowance the DAO sets, and upgrades only by the DAO's proposal, apart from `recover_claims` on a failed drive (docs/designs/membership-models.md supersedes the shared Minter and STORAGE_DIET D41). **The Manager's own upgrade is visible for the full notice (D42):** it applies only `upgrade_delay()` ledgers after the approval and only to the hash the registry announces as latest (`latest_pointer(name)`), counting from the later of the approval and that announcement; re-announcing or re-approving never restarts the clock, and a reduction of the delay waits out the notice in force. Manage shows the pending upgrade with the ledger it can apply from. DAO contracts keep per-path approvals (a migration can pass through v2 on the way to v3) and need no latest-only rule, except a recovery upgrade (see [Assurance launch](#assurance-launch)). Creators should verify `DaoCreated.wasm_hashes` before launch. The admin is a single address with a two-step handover and no timelock; `PendingAdmin` has no expiry (withdraw with `cancel_pending_admin`). The admin can also end an assurance drive in refunds, and, with the launch admin of a failed drive, replace that drive's ClaimMinter code once the upgrade notice has passed (see [Assurance launch](#assurance-launch)).
 - Assurance proves a launch, not a community. A drive shows that enough listed addresses claimed before the deadline. The launch admin wrote the list, so the addresses may all be theirs; the threshold counts addresses, not people.
 - A drive holds its slug until its deadline. `open_assurance` reserves the slug when the drive opens, and `release_slug` frees it only once the drive has failed. A drive nobody intends to meet can therefore keep a slug from other DAOs for up to 90 days (`MAX_ASSURANCE_WINDOW`).
+- Sale gates guard the DAO's own sales, not the Token ([private sales](designs/private-sales.md)). A gate on the Auction or the Marketplace decides who may bid and buy there; on an unlocked DAO an admitted member can still transfer a token to anyone, so a private DAO locks transfers. An allowlist root is not bound to a contract or network, like a claim root, and the published list is public. The gate is checked only on the way in, so a gate change never blocks a refund, settlement, cancellation, expiry, or sweep, and a leading bidder keeps their place. A Treasury purchase (`treasury-buy-listing`) carries the Treasury's own proof, found when the purchase is prepared; the web refuses to prepare one the resale gate would refuse. Making the Marketplace a transfer agent lets it move a locked token into escrow on the seller's own signature, only behind a resale gate.
 - Claim list hashing. Merkle leaves and nodes carry no tag, and a root is not bound to a list, a ClaimMinter, or a network. Tags would add no protection here: the contract computes every leaf itself from the claimer and amount, a leaf never has a node's length for any address `claim` accepts (a node hashes 64 bytes, an account leaf 60, and a contract leaf 56; a muxed address would make 64, but `claim` takes an `Address`, which a muxed address never converts to), and a root takes effect only when an admin opens a list with it. A root opened on two lists lets each listed address claim on both, as the admins chose. Changing the format would also cost more than it gives: binding the list id needs the id when the tree is built, but a proposal opens its list under the id current when it executes, and a hashing version recorded per list would depend on the code running at that moment unless `open_list` took the version as an argument. `contracts/minter/test-vectors/merkle-v1.json` pins the format for the contract and the web's tree builder.
 - Issuer-controlled payment assets. A pool, claim list or escrow priced in an asset whose issuer can freeze, claw back or deauthorize holders can be frozen or drained by that issuer, including the escrow refunds depend on. DAOs should price in plain assets (see the payment-asset limitation above).
 - Modules can be delegates. A voting module holds voting units like any member and can receive delegations; if its code calls the Governor it can vote them. Manage → Membership shows the votes each module holds.
@@ -482,6 +483,9 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
+Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
+stored reports, so it holds across server instances ([Flag it](#flag-it-tester-reports)).
+
 Over the limit, a route answers 429 with `Retry-After`. The limits leave room for a group that
 shares one network address, such as people claiming at an event. The client is identified as
 sign-in identifies it: by `x-vercel-forwarded-for` on Vercel, or by the header
@@ -490,6 +494,34 @@ sign-in refuses it, so these public routes stay available; off Vercel the limits
 `TRUSTED_CLIENT_IP_HEADER` is set. Local development is not counted. The limits stop one client
 from hammering a route; they don't stop a distributed flood, which needs the platform's own
 protection. Each health route also reuses one result for 10 seconds.
+
+### Flag it (tester reports)
+
+Testers send reports from the Flag it tab ([runbook](FLAG_IT.md)). They are the app's only
+writes, and go to the `appdata` schema as `app_writer`, a role with no access to the read model;
+`app_server` and the pipeline's writer can't read them ([db/README.md](../db/README.md#app-data-appdata)).
+
+- **Who.** Every Flag it route needs a signed-in session. Sending and reading your own reports need
+  the account to be on the tester list or to be the platform admin. The inbox, screenshots, triage
+  and the tester list need the platform admin, which the server reads from the Manager
+  (`get_admin`) and keeps for a minute; a failed read counts as no admin. Being a tester grants
+  nothing else: no other check reads the list. Writes are refused from any page but the app's own
+  (`Sec-Fetch-Site`, as for sign-in).
+- **What is stored.** The page's path without its query or fragment; the message and marks; the
+  window size, pixel ratio, colour scheme, time zone and browser; up to five recent uncaught errors
+  with emails and secret seeds masked; and up to three screenshots. The environment and version
+  come from the server. The tab tells the tester what is sent before they send it.
+- **Screenshots** are checked by decoding them (PNG, JPEG or WebP only, 600 KB each), stored in
+  the database rather than on IPFS, and served only to the admin, `private, no-store`, with
+  `nosniff`. A tester can't read one back, not even their own. The report and its screenshots are
+  written in one transaction.
+- **What testers see back:** their own reports' status and the admin's note, never the admin's
+  fixed-in link.
+- **Webhook.** An optional `FLAG_WEBHOOK_URL` gets the kind, a short reporter address, the path,
+  the message's first line and a link to the inbox, never a screenshot. It is sent after the
+  response, with a 3-second limit, and a failure is only logged.
+- Every tester change and every triage writes a row to `appdata.audit`, which `app_writer` can
+  add to but not change or delete.
 
 ### Server-side fetches
 

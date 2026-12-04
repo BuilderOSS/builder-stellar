@@ -130,4 +130,10 @@ pub enum ManagerError {
     /// hash announced as the latest ClaimMinter at least `upgrade_delay()`
     /// ledgers ago
     DriveCodeNotAllowed = 7148,
+    /// The vote source gives power only to holders of a membership token
+    /// (`GatedVoteSourceApi`), and that token is not this DAO's Token
+    VoteSourceWrongToken = 7149,
+    /// The vote source gates by membership, and the DAO's Token does not
+    /// lock transfers, so a membership could be bought to gain its score
+    VoteSourceNeedsLockedToken = 7150,
 }

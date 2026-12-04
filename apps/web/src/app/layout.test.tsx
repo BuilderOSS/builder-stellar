@@ -14,7 +14,7 @@ vi.mock('@/components/shell/app-shell', () => ({ GlobalShell: passthrough }));
 vi.mock('@/components/shell/wallet-session', () => ({ WalletSessionProvider: passthrough }));
 vi.mock('@/components/warm-ink-theme', () => ({ WarmInkThemeRuntime: () => null }));
 vi.mock('@/components/app-toaster', () => ({ AppToaster: () => null }));
-vi.mock('@/components/agentation-dev-toolbar', () => ({ AgentationDevToolbar: () => null }));
+vi.mock('@/components/flag-it/flag-it-mount', () => ({ FlagItMount: () => null }));
 
 import RootLayout, { generateMetadata, generateViewport } from './layout';
 import manifest from './manifest';

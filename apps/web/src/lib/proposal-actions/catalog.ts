@@ -328,6 +328,10 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
   'open-pool': { section: 'elsewhere', part: 'Selling', keywords: 'quick buy pool' },
   'close-pool': { section: 'setting', part: 'Selling', keywords: 'pool' },
   'sweep-pool': { section: 'setting', part: 'Selling', keywords: 'pool unsold' },
+  // Who can join (docs/designs/private-sales.md).
+  'set-bid-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only auction' },
+  'set-pool-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only pool' },
+  'set-resale-gate': { section: 'setting', part: 'Selling', keywords: 'private invite allowlist members only resale' },
 
   // Advanced
   'upgrade-dao-module': { section: 'elsewhere', part: 'System', keywords: 'upgrade release contract' },
@@ -370,7 +374,8 @@ const AUCTION_TYPES = new Set<ProposalActionType>([
   'set-auction-time-buffer',
   'set-auction-min-bid-increment',
   'set-auction-payment-token',
-  'cancel-auction'
+  'cancel-auction',
+  'set-bid-gate'
 ]);
 const MARKET_TYPES = new Set<ProposalActionType>([
   'set-marketplace-payment-token',
@@ -380,7 +385,9 @@ const MARKET_TYPES = new Set<ProposalActionType>([
   'open-pool',
   'close-pool',
   'sweep-pool',
-  'treasury-buy-listing'
+  'treasury-buy-listing',
+  'set-pool-gate',
+  'set-resale-gate'
 ]);
 
 const MODULE_FIX: Pick<Availability & { available: false }, 'fixHref' | 'fixLabel'> = {
@@ -414,6 +421,9 @@ export function actionAvailability(
       fixHref: ACTION_SOURCES.membership.href,
       fixLabel: ACTION_SOURCES.membership.label
     };
+  // Every Auction setter needs the pause; the bid gate too.
+  if (type === 'set-bid-gate' && values.auction && !values.auction.paused)
+    return { available: false, reason: 'Pause auctions first, earlier in this proposal.' };
   if (type === 'pause-auction' && values.auction?.paused)
     return { available: false, reason: 'Auctions are already paused.' };
   if (type === 'unpause-auction' && values.auction && !values.auction.paused)

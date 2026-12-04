@@ -1,6 +1,7 @@
 #![allow(clippy::too_many_arguments)] // constructors take every wired address/param explicitly
 
 use common::clients::NftClient;
+use common::gate::{GateRefusal, SaleGate};
 use common::modules::RenewalPage;
 use soroban_sdk::token::TokenClient;
 use soroban_sdk::{
@@ -14,19 +15,20 @@ use stellar_macros::{when_not_paused, when_paused};
 use crate::{
     error::AuctionError,
     events::{
-        emit_auction_cancelled, emit_auction_initialized, emit_duration_updated, emit_launched,
-        emit_min_bid_increment_updated, emit_payment_token_updated, emit_refund_withdrawn,
-        emit_reserve_price_updated, emit_time_buffer_updated,
+        emit_auction_cancelled, emit_auction_initialized, emit_bid_gate_changed,
+        emit_duration_updated, emit_launched, emit_min_bid_increment_updated,
+        emit_payment_token_updated, emit_refund_withdrawn, emit_reserve_price_updated,
+        emit_time_buffer_updated,
     },
     helpers::{
         create_auction, process_bid, refund_bid, require_stellar_asset, settle_auction_internal,
         start_next_or_pause, validate_bid_amount,
     },
     storage::{
-        clear_pending_refund, get_auction, get_config, get_pending_refund, has_auction,
-        is_payment_token_locked, set_auction, set_config, set_payment_token_locked, AuctionConfig,
-        AuctionState, DataKey, MAX_AUCTION_DURATION, MAX_BID_INCREMENT_PERCENT, MAX_TIME_BUFFER,
-        MIN_AUCTION_DURATION, MIN_RESERVE_PRICE, STORAGE_VERSION,
+        clear_pending_refund, get_auction, get_config, get_gate, get_pending_refund, has_auction,
+        is_payment_token_locked, set_auction, set_config, set_gate, set_payment_token_locked,
+        AuctionConfig, AuctionState, DataKey, MAX_AUCTION_DURATION, MAX_BID_INCREMENT_PERCENT,
+        MAX_TIME_BUFFER, MIN_AUCTION_DURATION, MIN_RESERVE_PRICE, STORAGE_VERSION,
     },
 };
 
@@ -55,8 +57,16 @@ pub trait DaoAuctionContractTrait {
         current_hash: BytesN<32>,
     );
 
-    /// Bid on the current auction (the bidder signs).
-    fn create_bid(e: &Env, bidder: Address, token_id: u128, amount: i128, comment: String);
+    /// Bid on the current auction (the bidder signs). `proof` is the
+    /// bidder's allowlist proof under an Allowlist gate, empty otherwise.
+    fn create_bid(
+        e: &Env,
+        bidder: Address,
+        token_id: u128,
+        amount: i128,
+        comment: String,
+        proof: Vec<BytesN<32>>,
+    );
 
     /// Settle the ended auction and start the next one, or pause when the
     /// Auction may no longer mint (anyone, while unpaused).
@@ -96,6 +106,10 @@ pub trait DaoAuctionContractTrait {
     fn set_time_buffer(e: &Env, time_buffer: u64);
     /// Set the payment token before the first bid (the admin, while paused).
     fn set_payment_token(e: &Env, payment_token: Address);
+    /// Set who may bid (the admin, while paused).
+    fn set_gate(e: &Env, gate: SaleGate);
+    /// Who may bid (read-only).
+    fn gate(e: &Env) -> SaleGate;
     /// One-shot launch, Setup to Live (the Manager).
     fn launch(e: &Env, treasury: Address, start: bool);
     /// Hand the admin to the Treasury early and stay in Setup (the Manager).
@@ -379,8 +393,21 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
     /// times. `comment` is optional (empty for none), at most
     /// `MAX_COMMENT_LENGTH` bytes, and only emitted in `BidPlaced`. The first
     /// bid locks the payment token.
+    ///
+    /// The bidder must pass the gate (`set_gate`): under Members only they
+    /// hold a token (`NotAHolder`), under an allowlist `proof` leads from
+    /// their leaf `(bidder, 1)` to the root (`NotOnAllowlist`). The gate is
+    /// read only here, never at settlement or refund, so a leader keeps their
+    /// place when the gate changes (docs/designs/private-sales.md § 6).
     #[when_not_paused]
-    fn create_bid(e: &Env, bidder: Address, token_id: u128, amount: i128, comment: String) {
+    fn create_bid(
+        e: &Env,
+        bidder: Address,
+        token_id: u128,
+        amount: i128,
+        comment: String,
+        proof: Vec<BytesN<32>>,
+    ) {
         Self::require_current_layout(e);
         bidder.require_auth();
         common::ttl::extend_instance(e);
@@ -401,6 +428,15 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
         // Validate the bid economics before any payment moves, rather than
         // relying on rollback to protect the bidder.
         validate_bid_amount(e, &auction, &config, amount);
+        if let Err(refusal) = get_gate(e).check(e, &config.token_contract, &bidder, &proof) {
+            panic_with_error!(
+                e,
+                match refusal {
+                    GateRefusal::NotAHolder => AuctionError::NotAHolder,
+                    GateRefusal::NotOnAllowlist => AuctionError::NotOnAllowlist,
+                }
+            );
+        }
 
         if !is_payment_token_locked(e) {
             set_payment_token_locked(e);
@@ -684,6 +720,29 @@ impl DaoAuctionContractTrait for DaoAuctionContract {
         set_config(e, &config);
 
         emit_time_buffer_updated(e, time_buffer, &admin);
+    }
+
+    /// Set who may bid from the next bid on (the admin, while paused, like
+    /// every setter): `Open`, `Holders` (a wallet holding a token), or an
+    /// `Allowlist` of `(address, 1)` leaves with its published `ipfs://`
+    /// tree. An allowlist needs a non-zero root and a valid tree URI
+    /// (`InvalidGate`). The running auction keeps its leader and end time.
+    /// Emits `BidGateChanged`.
+    #[when_paused]
+    fn set_gate(e: &Env, gate: SaleGate) {
+        Self::require_current_layout(e);
+        let admin = common::admin::require_admin(e);
+        common::ttl::extend_instance(e);
+        if !gate.is_valid() {
+            panic_with_error!(e, AuctionError::InvalidGate);
+        }
+        set_gate(e, &gate);
+        emit_bid_gate_changed(e, &gate, &admin);
+    }
+
+    /// Who may bid (`Open` until a gate is set).
+    fn gate(e: &Env) -> SaleGate {
+        get_gate(e)
     }
 
     /// Set the payment token (the admin, while paused). It must be a

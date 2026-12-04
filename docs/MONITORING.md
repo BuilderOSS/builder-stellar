@@ -72,6 +72,7 @@ The timestamp helper accepts epoch milliseconds, epoch seconds, ISO timestamps, 
 - **Shared storage:** shared code, the registry records and the Manager instance, rated against the platform thresholds (renew soon under 60 days, renew now under 14). The admin gets a price and renews from the page; values at or under the contracts' own 4-day code bump are refused.
 - **Tribes:** every tribe of this deployment, checked from chain three at a time and sorted worst first, each linking to its Renewal tab. A renewal (`ExtendFootprintTTL`) emits no event, so when a tribe last renewed is not observable; the earliest expiry is shown instead.
 - **Registry and factory:** registered versions (listed from the index, re-checked on chain), what new tribes get, the factory switch, the upgrade notice and the admin.
+- **Flag it** (admin only, where Flag it is set up): how many flags are new and seen, the newest three, and a link to the inbox at `/platform/feedback`. Unlike the rest of the page, the inbox holds private data, so the server checks the signed-in account against the Manager's admin and shows anyone else a 404. See [Flag it](FLAG_IT.md).
 
 ## Maintenance and investigation
 

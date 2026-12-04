@@ -10,6 +10,8 @@
 //! - [`ttl`]: the shared instance and persistent TTL policy.
 //! - [`modules`]: the Token's module registry types (`ModuleEntry`, `MintGrant`, kinds).
 //! - [`clients`]: typed `#[contractclient]` traits for cross-contract calls (no linked exports).
+//! - [`merkle`]: the `merkle-v1` leaf, node and proof rules (claim lists and allowlists).
+//! - [`gate`]: [`gate::SaleGate`], who may bid or buy (docs/designs/private-sales.md).
 //! - [`error`]: typed errors and the error-code block of every crate
 //!   ([`error::codes`]); codes are unique across all project contracts.
 
@@ -18,7 +20,9 @@
 pub mod admin;
 pub mod clients;
 pub mod error;
+pub mod gate;
 pub mod lifecycle;
+pub mod merkle;
 pub mod modules;
 pub mod ttl;
 pub mod upgrade;

@@ -1,5 +1,6 @@
 import type { NetworkName } from '@/config/networks';
 import type { CommentItem } from '@/lib/comments';
+import type { SaleGateKind } from '@/lib/sale-gates/gate';
 
 /** `pool`: a quick-buy pool of newly minted tokens (id = pool id); `secondary`: a resale (id = token id). */
 export type ListingKind = 'pool' | 'secondary';
@@ -57,6 +58,8 @@ export interface MarketplaceListing {
   transactionHash: string;
   /** Set for pools only. */
   pool?: PoolTerms;
+  /** Who may buy a pool (indexed; the purchase rechecks the live gate). Unset for resales. */
+  gate?: SaleGateKind;
 }
 export interface MarketplaceSale {
   eventId: string;

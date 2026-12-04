@@ -73,6 +73,7 @@ Because the source is permanent and is consulted on every proposal and vote, an 
 - `approve_vote_source(source, approved, name)`, Manager admin only. Approving probes every read the Governor makes, plus `decimals` (the two checkpoint reads at `seq - 1`), and fails with `InvalidVoteSource` when any of them doesn't answer. Launch reads the source's `get_total_supply` through `try_`, so a source that stops answering fails launch with `InvalidVoteSource`, not a trap. Each call emits `VoteSourceApproved { #[topic] source, approved, name }`. The approval is a persistent `ApprovedVoteSource(source) -> name` record, which `scripts/renew-code-ttl.mjs` renews (with `--vote-source` or the indexer's `manager.vote_sources`).
 - `is_vote_source_approved(source)` is the chain's answer.
 - `create_dao` refuses an unapproved source with `VoteSourceNotApproved`.
+- A source that gives power only to members answers `membership_token()` (`common::clients::GatedVoteSourceApi`; the NQG adapter does). The Manager probes it with `try_`: if it answers, it must name the DAO's own Token (`VoteSourceWrongToken`, 7149) and that Token must have `transfers_locked` (`VoteSourceNeedsLockedToken`, 7150). `create_dao` checks the requested settings and launch checks the Token's current lock, since the launch admin can change it in Setup. A source that doesn't answer is ungated and passes, as the mock does.
 - `launch_pending`, which every launch path goes through, re-checks approval (D6) and requires the source's `get_total_supply() > 0`, next to the Token's own supply check, which stays. A withdrawn approval therefore stops pending tribes from launching too. An assurance drive in that position fails at its deadline and refunds, as for any other launch-time revert. Tribes already launched keep their source.
 - A Governor older than `vote_source()` (0.4.0) is treated as token-weighted at launch.
 
@@ -141,5 +142,5 @@ The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR,
 
 ## 10. Follow-ups
 
-- **The NQG adapter** (`NqgVotes`, `nqg-compatibility.md` §4) and enabling the NQG choice. This is tracked in TODOS.md.
+- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). Enabling the NQG choice in the create flow, a keeper, and epoch renewal are tracked in TODOS.md.
 - **Approval by code hash.** Per-tribe NQG adapters would each need an address approval. A Manager-deployed adapter factory, or approval of a WASM hash, would remove that step.

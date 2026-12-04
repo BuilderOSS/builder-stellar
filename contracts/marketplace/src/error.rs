@@ -72,4 +72,14 @@ pub enum MarketplaceError {
     /// (or, for an older layout, another `upgrade`) brings the two back in
     /// step
     StorageVersionMismatch = 7730,
+    /// `buy_from_pool` or `buy` under a Members-only gate by a wallet that
+    /// holds no token
+    NotAHolder = 7731,
+    /// `buy_from_pool` or `buy` under an allowlist gate whose proof does not
+    /// lead from the buyer's leaf to the root (or has more than 32 siblings)
+    NotOnAllowlist = 7732,
+    /// `open_pool`, `set_pool_gate` or `set_resale_gate` with an allowlist
+    /// whose root is zero or whose `tree_uri` is empty, longer than
+    /// `common::MAX_STRING_LENGTH`, or not `ipfs://`
+    InvalidGate = 7733,
 }

@@ -92,6 +92,8 @@ Replace the secret first, then look for use. Removing a secret from a commit or 
 | Goldsky CLI login | Replace the account's API key in Goldsky | Pipelines and secrets changed since the leak |
 | `goldsky_writer` password | `setup-roles.sh --rotate goldsky_writer`, update the Goldsky secret | Landing rows from unexpected sources (below) |
 | `app_server` password | `setup-roles.sh --rotate app_server`, update `APP_DATABASE_URL`, redeploy | Connections in the Neon console |
+| `app_writer` password | `setup-roles.sh --rotate app_writer`, update `APP_WRITER_DATABASE_URL`, redeploy | `appdata.audit` and Flag it reports for rows nobody sent; connections in the Neon console |
+| `FLAG_WEBHOOK_URL` | Delete the webhook in the channel's settings, make a new one, update the variable, redeploy | Messages in that channel nobody's flag explains |
 | Database owner | Replace in the Neon console | Roles, grants and schemas (`./db/debug-database.sh`) |
 
 A leaked writer password lets the holder insert rows into the landing tables. Rows the pipeline wrote have a

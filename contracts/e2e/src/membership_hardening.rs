@@ -97,7 +97,8 @@ fn a_payment_asset_that_is_not_a_stellar_asset_is_refused_everywhere() {
                 &2,
                 &1,
                 &2,
-                &3_600
+                &3_600,
+                &common::gate::SaleGate::Open
             )
             .err()
             .unwrap()
@@ -159,6 +160,7 @@ fn unregistering_the_marketplace_while_it_holds_escrow_under_a_lock_is_refused()
         &1,
         &2,
         &3_600,
+        &common::gate::SaleGate::Open,
     );
     market.restock(&pool);
     // A member cannot send it straight to the Marketplace.
@@ -299,6 +301,7 @@ fn cutting_the_auction_allowance_mid_auction_still_settles_it() {
         &lot.token_id,
         &20_000_000,
         &String::from_str(e, ""),
+        &soroban_sdk::vec![&e],
     );
     // While it holds the auctioned token, the Auction cannot be unregistered.
     assert_eq!(

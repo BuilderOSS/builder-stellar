@@ -6,6 +6,7 @@ import {
   applyVotingPace,
   MEMBERSHIP_TYPES,
   membershipTypeOf,
+  settingsForAccess,
   votingPaceOf,
   votingPaceOfSettings,
   votingPaces
@@ -68,5 +69,22 @@ describe('voting paces', () => {
       timeBuffer: 900
     });
     expect(applyVotingPace(balanced, { duration: 7200, timeBuffer: 60 }).auction).toBeNull();
+  });
+});
+
+describe('settingsForAccess', () => {
+  const open = { transfersLocked: false, membersOnlyDelegation: false, daoRecovery: false };
+  const club = { transfersLocked: true, membersOnlyDelegation: true, daoRecovery: true };
+
+  it('locks memberships for approved wallets only', () => {
+    expect(settingsForAccess('private', open)).toEqual({ ...open, transfersLocked: true });
+  });
+
+  it('unlocks them again when the creator goes back to anyone', () => {
+    expect(settingsForAccess('anyone', settingsForAccess('private', open))).toEqual(open);
+  });
+
+  it("keeps a members-only club's own lock", () => {
+    expect(settingsForAccess('anyone', settingsForAccess('private', club))).toEqual(club);
   });
 });

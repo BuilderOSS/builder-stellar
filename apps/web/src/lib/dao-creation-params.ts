@@ -72,8 +72,9 @@ export function formDataToCreationParams(
         members_only_delegation: data.tokenSettings.membersOnlyDelegation,
         dao_recovery: data.tokenSettings.daoRecovery
       },
-      // No built-in module kind is a transfer agent yet (the Circle will be).
-      transfer_agents: [],
+      // A private market lists members' resales through agent_transfer while memberships are
+      // locked, so only approved wallets can buy them (docs/designs/private-sales.md § 5).
+      transfer_agents: data.marketplace.enabled && data.marketplace.private ? ['marketplace'] : [],
       governance: {
         voting_delay: data.governance.votingDelay,
         voting_period: data.governance.votingPeriod,

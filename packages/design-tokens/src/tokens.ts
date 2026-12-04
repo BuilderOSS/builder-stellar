@@ -35,6 +35,9 @@ export const tokens = defineTokens({
     // The rail floats over the sticky top bar when it widens.
     rail: { value: 41 },
     overlay: { value: 60 },
+    // Testers' Flag it tab, its pins and the picker outline: above sheets, so a bug inside one can
+    // be reported, and below toasts.
+    flag: { value: 70 },
     toast: { value: 80 }
   }
 });

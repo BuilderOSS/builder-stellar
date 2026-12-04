@@ -150,11 +150,12 @@ Manage → Storage renewal says so.
 | Key | Class | Holds | Renewed by |
 |---|---|---|---|
 | Treasury `Governor`, `Manager` | instance | Wiring | instance |
-| Auction `Config`, `Auction`, `Manager`, `PaymentTokenLocked` | instance | Settings and the running auction | instance |
+| Auction `Config`, `Auction`, `Manager`, `PaymentTokenLocked`, `Gate` | instance | Settings, the running auction, and who may bid (absent = Open) | instance |
 | Auction `PendingRefund(bidder)` | persistent | A refund the bidder can withdraw | Holder |
-| Marketplace `Config`, `NextPoolId`, `OpenPools` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts | instance |
+| Marketplace `Config`, `NextPoolId`, `OpenPools`, `ResaleGate` | instance | Settings, the pool counter, the open pools (≤ `MAX_OPEN_POOLS`) with their page counts, who may buy resales (absent = Open) | instance |
 | Marketplace `Listing(id)` | persistent | An open resale | Sweep while open (`renewal_keys` lists every slot up to the minted count; only present ones are renewed) |
 | Marketplace `Pool(id)`, `PoolStock(id, page)` | persistent | An open pool's terms and its stocked ids, 64 per page (D15 superseded: a 100-token pool is 3 entries, not 100) | Sweep while open |
+| Marketplace `PoolGate(id)` | persistent | Who may buy from a gated pool (`SaleGate`, at most about 350 bytes; absent = Open) | Sweep while the pool is open (`renewal_keys` lists it after the pool's stock pages) |
 | Marketplace `PoolBuyer(id, buyer)` | persistent | How many a buyer took from a pool | Holder |
 | ClaimMinter `Config`, `NextListId`, `AssuranceList` | instance | Wiring and payment asset, the list counter, the assurance list | instance |
 | ClaimMinter `List(id)` | persistent | `ClaimList { root, tree_uri, asset, price, expires_at, total, minted, claimers, threshold_claimers, deadline, escrow }`; `tree_uri` is `ipfs://`, ≤ 256 B | Sweep |
