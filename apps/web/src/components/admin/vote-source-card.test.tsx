@@ -12,6 +12,9 @@ vi.mock('@/lib/vote-source', () => ({
   useVoteSource: () => ({ voteSource: state.source, error: undefined }),
   useNqgAdapter: () => ({ data: state.nqg, error: state.nqgError, isValidating: false, mutate: vi.fn() })
 }));
+vi.mock('./nqg-epoch-note', () => ({
+  NqgEpochNote: ({ adapter }: { adapter: string }) => <div>epoch note ({adapter})</div>
+}));
 vi.mock('../launch/nqg-scores-action', () => ({
   NqgScoresAction: ({ mode }: { mode: string }) => <div>scores action ({mode})</div>
 }));
@@ -27,6 +30,7 @@ describe('VoteSourceCard', () => {
     const html = renderToStaticMarkup(<VoteSourceCard config={config} />);
     expect(html).toContain('Neural Quorum Governance');
     expect(html).toContain('scores action (manage)');
+    expect(html).toContain(`epoch note (${ADAPTER})`);
   });
 
   it('has no scores action for a token-weighted tribe or another vote source', () => {

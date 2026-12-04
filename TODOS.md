@@ -119,8 +119,8 @@
 **What:** what a tribe needs, beyond the adapter (`contracts/nqg-votes`, which the Manager deploys for `VoteSource::Nqg`), the keeper (`scripts/nqg-keeper.mjs`), the testnet demo (`scripts/nqg-demo.mjs`), the create flow's NQG option, and bringing in scores from the app, to use NQG from the app:
 - **Release.** tribes.build gets `NqgVotes` with release 2 (`docs/plans/release-main-2.md`).
 - **Scheduled keeper.** Run `nqg-keeper.mjs extend` (per-voter powers) on a schedule, or add `extend_powers` to the DAO sweep; the sweep already renews the adapter's instance, latest checkpoints, and epochs (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
-- **Web.**
-  - Show the epoch's age, and "re-sync after a membership change" on membership proposals.
+- **Web.** Done: which NQG round counts and how long ago it was copied, and when a copy in progress can count (tribe page, member profiles, launch checklist, Voting rules); a "bring in scores again" note on membership proposals, linking to the sync on Voting rules; plain messages for the 7900 error block. Left:
+  - Prepare proposals to the adapter, starting with copying the current round again (`open_epoch(true)`) from that note, then switching the NQG contract, changing the wait, and dropping or restoring a round. After launch these need the Treasury, and the composer has no vote-source actions yet.
   - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
 
 **Why:** this is the rest of the Tranche 2 NQG deliverable.

@@ -8,6 +8,7 @@ import { nqgWaitPhrase } from '@/lib/nqg';
 import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
 
 import { NqgScoresAction } from '../launch/nqg-scores-action';
+import { NqgEpochNote } from './nqg-epoch-note';
 
 /**
  * Where the tribe's voting power comes from (docs/designs/governance-adapter.md). Read from the
@@ -41,10 +42,10 @@ export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
             <Text size="sm">
               Neural Quorum Governance: each member&apos;s voting power is their NQG score, copied in one round at a
               time. A new round counts {nqgWaitPhrase(nqg.activationDelay, (t) => formatDuration(t, { style: 'long' }))}
-              , and a proposal always uses the round that counted when it was made.
-              {nqg.activeEpoch === null ? ' No round has been copied in yet.' : ''} A vote can switch to another NQG
+              , and a proposal always uses the round that counted when it was made. A vote can switch to another NQG
               contract or change the wait.
             </Text>
+            <NqgEpochNote config={config} adapter={voteSource.address} copyInProgress={false} />
             <Address value={nqg.source} label="NQG contract" />
             <Address value={voteSource.address} label="Vote source" />
             {config.tokenContractId ? (
