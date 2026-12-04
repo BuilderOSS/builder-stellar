@@ -36,10 +36,6 @@ Held back until a contract release, because each changes every contract hash
 | `serde_with` | 3.20.0 | 3.25.0 | `cargo update -p serde_with`. Fixes GHSA-7gcf-g7xr-8hxj |
 | `serde_json` | 1.0.150 | 1.0.154 | `cargo update -p serde_json`, from Dependabot's grouped Cargo update (#186) |
 
-`proptest` stays at 1.6.0: 1.12.0 (#186) changes its random generator, so the fixed-seed property tests
-in `contracts/e2e/src/audit_properties.rs` generate other sequences and their coverage floors need
-retuning. It is a test dependency only and changes no contract hash.
-
 ## Updated on 5 December 2026
 
 One pull request in place of Dependabot's #189, #194, and #209:
