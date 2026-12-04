@@ -1,19 +1,22 @@
 'use client';
 import { Stack } from 'styled-system/jsx';
 
-import { Address, Badge, Card, Heading, Text } from '@/components/ui';
+import { Address, Badge, Button, Card, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatDuration } from '@/lib/duration';
 import { nqgWaitPhrase } from '@/lib/nqg';
 import { useNqgAdapter, useVoteSource } from '@/lib/vote-source';
 
+import { NqgScoresAction } from '../launch/nqg-scores-action';
+
 /**
  * Where the tribe's voting power comes from (docs/designs/governance-adapter.md). Read from the
- * Governor; fixed when the tribe was created, so there is nothing to change here.
+ * Governor; fixed when the tribe was created. An NQG tribe can bring in each new NQG round here.
  */
 export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
   const { voteSource, error } = useVoteSource(config);
-  const nqg = useNqgAdapter(config, voteSource && !voteSource.isToken ? voteSource.address : null).data ?? null;
+  const adapter = useNqgAdapter(config, voteSource && !voteSource.isToken ? voteSource.address : null);
+  const nqg = adapter.data ?? null;
   if (!voteSource) {
     return error ? (
       <Card p="5">
@@ -44,6 +47,32 @@ export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
             </Text>
             <Address value={nqg.source} label="NQG contract" />
             <Address value={voteSource.address} label="Vote source" />
+            {config.tokenContractId ? (
+              <NqgScoresAction
+                mode="manage"
+                config={config}
+                token={config.tokenContractId}
+                adapter={voteSource.address}
+                nqgSource={nqg.source}
+                onSynced={() => void adapter.mutate()}
+              />
+            ) : null}
+          </>
+        ) : adapter.error ? (
+          // Not known to be NQG or not: say so, rather than describe an NQG tribe as another source.
+          <>
+            <Text size="sm">This vote source&apos;s details couldn&apos;t be read right now.</Text>
+            <Address value={voteSource.address} label="Vote source" />
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={adapter.isValidating}
+                onClick={() => void adapter.mutate()}
+              >
+                Try again
+              </Button>
+            </div>
           </>
         ) : (
           <>

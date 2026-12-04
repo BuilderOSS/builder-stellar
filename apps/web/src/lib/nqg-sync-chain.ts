@@ -5,7 +5,7 @@ import { contract } from '@stellar/stellar-sdk';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
-import type { EpochView, Probe, SyncApi } from '@/lib/nqg-sync';
+import { type EpochView, NQG_ERR, type Probe, type SyncApi, variant } from '@/lib/nqg-sync';
 
 type Config = Pick<DaoNetworkConfig, 'name' | 'rpcUrl' | 'passphrase'>;
 type Assembled = contract.AssembledTransaction<unknown>;
@@ -70,11 +70,40 @@ export async function nqgSyncApi(config: Config, address: string | null, adapter
   };
 }
 
-/** The tribe's membership holders and NQG's current scores, for the "is anyone scored?" check. */
+/** Where bringing scores in stands, read without signing. */
+export type SyncStatus = {
+  /** A copy in progress: its epoch, and when it can count once fully copied (null while still copying). */
+  pending: { id: number; activatesAt: number | null } | null;
+  /** NQG has no round newer than the one that counts, so there is nothing to bring in. */
+  upToDate: boolean;
+};
+
+export async function readSyncStatus(config: Config, adapter: string): Promise<SyncStatus> {
+  const api = await nqgSyncApi(config, null, adapter);
+  const id = await api.pendingEpoch();
+  if (id !== null) {
+    const epoch = await api.epoch(id);
+    const activatesAt =
+      variant(epoch.state) === 'Staged' ? Number(epoch.staged_at) + (await api.activationDelay()) : null;
+    return { pending: { id, activatesAt }, upToDate: false };
+  }
+  const probe = await api.probe('open_epoch', { restage: false });
+  return { pending: null, upToDate: !probe.ok && probe.code === NQG_ERR.RoundNotNewer };
+}
+
+/** Above this many tokens the "is anyone scored?" check is skipped: it reads every token's owner. */
+export const MAX_HOLDER_CHECK = 200;
+
+/**
+ * The tribe's membership holders and NQG's current scores, for the "is anyone scored?" check. Null
+ * when the tribe has more than `MAX_HOLDER_CHECK` tokens (a tribe that size is not empty of scores
+ * in practice, and the check would take hundreds of reads).
+ */
 export async function readHoldersAndScores(config: Config, token: string, nqgSource: string) {
   const options = readOptions(config);
   const tokenClient = new TokenClient({ ...options, contractId: token });
   const minted = Number((await tokenClient.minted()).result);
+  if (minted > MAX_HOLDER_CHECK) return null;
   const owners = await Promise.all(
     Array.from({ length: minted }, async (_, id) => (await tokenClient.owner_of({ token_id: id })).result)
   );

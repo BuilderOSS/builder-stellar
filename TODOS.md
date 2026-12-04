@@ -120,7 +120,6 @@
 - **Release.** Ship the Manager's `VoteSource` change with the web app behind a paused factory. Add `nqg-votes` to the release manifests, then `register_implementation("NqgVotes", …)` and `set_current_nqg_votes` (governance-adapter.md §9). The create flow offers NQG once `current_nqg_votes` is set.
 - **Scheduled keeper.** Run `nqg-keeper.mjs sync` and `extend` on a schedule for every NQG tribe, or add the adapter's `extend_storage` and `extend_powers` to the DAO sweep (`lib/chain-reads/renewal.ts`). Vote reads already extend what they touch; members who never vote need this.
 - **Web.**
-  - After launch, a "Bring in new scores" action for members (Manage or the tribe's home), reusing `syncNqg` (`apps/web/src/lib/nqg-sync.ts`). The launch checklist has it in setup.
   - Show the epoch's age, and "re-sync after a membership change" on membership proposals.
   - Map the 7900 error block in `contract-errors.ts`.
   - The NQG contract's admin isn't shown before signing: SCF's contract has no admin view. Show it if NQG adds one.
@@ -178,6 +177,10 @@
 ### Vitest 4 in the web, docs, and walkthrough packages (2026-11-25)
 
 `apps/web`, `apps/docs`, and `apps/e2e` run Vitest 4.1.12, which clears the Vitest 3, `@vitest/mocker`, and `tinypool` advisories (`docs/DEPENDENCIES.md`). The web config gained a `styled-system` alias, as the docs config already had, and the `/api/health` test clears its mocks' calls itself, since `vi.restoreAllMocks()` no longer does.
+
+### Bringing in new NQG rounds after launch (2026-12-03)
+
+Manage → Voting rules' "How votes are counted" card has **Bring in new scores** for NQG tribes, the same sync as the launch checklist. It reads whether NQG has a newer round (`open_epoch` simulates to RoundNotNewer when not) and disables the button with "Up to date" when it hasn't. The member pre-check is skipped above 200 tokens, where it would read every owner.
 
 ### Bringing in NQG scores from the app (2026-12-03)
 
