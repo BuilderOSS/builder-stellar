@@ -18,7 +18,8 @@ interface DaoLayoutProps {
   params: Promise<{ daoId: string }>;
 }
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const normalName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+const sameName = (a: string, b: string) => normalName(a) === normalName(b);
 
 export async function generateMetadata({ params }: { params: Promise<{ daoId: string }> }) {
   const { daoId: routeId } = await params;
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ daoId: st
       plainSummary(daoConfig.profile.description) || (site ? SITE_TRIBE_FALLBACK_SUBTITLE : TRIBE_FALLBACK_SUBTITLE);
     return {
       // On a site named after its tribe (token name), a tribe page without its own title is just
-      // that name, not "Name · Name". Case and spacing don't matter.
+      // that name, not "Name · Name". Case and runs of spaces don't matter.
       title: site && sameName(site.name, title) ? { absolute: title } : title,
       description,
       // Share previews show the tribe, not the site name; the image comes from opengraph-image.tsx.

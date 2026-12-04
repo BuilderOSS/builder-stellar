@@ -131,7 +131,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ text: string; on: string; min: numb
   { text: 'ink', on: 'hover', min: 4.5 },
   { text: 'primary.fg', on: 'primary', min: 4.5 },
   { text: 'primary.fg', on: 'primary.hover', min: 4.5 },
-  // A filled button must stand out from the page (WCAG 1.4.11, non-text contrast).
+  // House rule: a filled button stands out from the page canvas (3:1, after WCAG 1.4.11).
   { text: 'primary', on: 'canvas', min: 3 }
 ];
 

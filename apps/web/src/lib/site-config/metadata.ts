@@ -87,15 +87,11 @@ export function siteNameFor(site: Pick<SiteConfig, 'name'> | null): string {
 }
 
 /**
- * Browser chrome can't read CSS variables, so themeColor takes the canvas colour. A site that opens
- * in a fixed appearance gets that appearance's canvas, so its browser bar matches its first page;
- * otherwise each appearance's canvas follows the device's setting.
+ * Browser chrome can't read CSS variables, so themeColor takes the canvas colour of each appearance,
+ * chosen by the device's setting. It doesn't follow a visitor's stored choice or the site's default
+ * appearance (see docs/WHITE_LABEL_SITES.md, Colours).
  */
 export function rootViewport(site: SiteConfig | null): Viewport {
-  const fixed = site?.theme?.defaultMode;
-  if (fixed === 'light' || fixed === 'dark') {
-    return { themeColor: themePalette(site?.theme, fixed).canvas, viewportFit: 'cover' };
-  }
   return {
     themeColor: [
       { media: '(prefers-color-scheme: dark)', color: themePalette(site?.theme, 'dark').canvas },

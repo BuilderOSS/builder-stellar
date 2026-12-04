@@ -79,7 +79,7 @@ describe('tribe page title on a white-label site', () => {
   it('is just the name when the site is named after its tribe, not "Name · Name"', async () => {
     mocks.site.mockResolvedValue({ id: 'lantern', name: 'Lantern Club', daoId: DAO });
     expect((await metadata()).title).toEqual({ absolute: 'Lantern Club' });
-    mocks.site.mockResolvedValue({ id: 'lantern', name: ' lantern club ', daoId: DAO });
+    mocks.site.mockResolvedValue({ id: 'lantern', name: ' lantern  club ', daoId: DAO });
     expect((await metadata()).title).toEqual({ absolute: 'Lantern Club' });
   });
 

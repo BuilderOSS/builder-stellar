@@ -869,7 +869,7 @@ pnpm --dir apps/e2e build:sites
 pnpm --dir apps/e2e test:sites
 ```
 
-Each site's first check is its look: its `theme.json` colours in the appearance the page shows, its first-visit appearance on a light and a dark device, and its own tab icon, iOS icon, menu logo, and web manifest (`expectSiteColours`, `expectDefaultAppearance`, and `expectSiteBranding` in `apps/e2e/src/sites.ts`).
+Each site's first check is its look: its `theme.json` colours in the appearance the page shows, its first-visit appearance on a light and a dark device, and its own tab icon, iOS icon, logo (in the menu or top bar), and web manifest (`expectSiteColours`, `expectDefaultAppearance`, and `expectSiteBranding` in `apps/e2e/src/sites.ts`).
 
 | Spec | What it checks (desktop dark and mobile light) |
 |---|---|
