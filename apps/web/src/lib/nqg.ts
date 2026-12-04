@@ -209,6 +209,34 @@ export async function readNqgEpochs(options: RpcOptions, address: string): Promi
   };
 }
 
+/** An earlier copy that counted, which a proposal can restore (`reinstate_epoch`). */
+export type NqgCountedEpoch = { id: number; round: number; copiedAt: number };
+
+/** How many copies before the active one the restore form offers. */
+export const NQG_RESTORE_LOOKBACK = 12;
+
+/**
+ * The copies before `activeId` that counted once and could count again, newest first, from the
+ * adapter's `epoch` view: a copy that activated keeps the Active state after a later one replaces
+ * it, and dropped copies never had it. At most `NQG_RESTORE_LOOKBACK` ids are read.
+ */
+export async function readNqgCountedEpochs(
+  options: RpcOptions,
+  address: string,
+  activeId: number
+): Promise<NqgCountedEpoch[]> {
+  const adapter = await clientFor(options, address);
+  if (typeof adapter.epoch !== 'function') return [];
+  const ids: number[] = [];
+  for (let id = activeId - 1; id >= 1 && ids.length < NQG_RESTORE_LOOKBACK; id -= 1) ids.push(id);
+  const epochs = await Promise.all(
+    ids.map(async (id) => ({ id, epoch: ((await adapter.epoch({ id })).result ?? null) as EpochRead | null }))
+  );
+  return epochs
+    .filter(({ epoch }) => epoch && variant(epoch.state) === 'Active')
+    .map(({ id, epoch }) => ({ id, round: Number(epoch!.nqg_round), copiedAt: Number(epoch!.staged_at ?? 0) }));
+}
+
 /**
  * How old the scores that count are, and when a copy in progress counts, in sentences. `format`
  * spells a length of time ("3 days"); `date` a moment ("4 Dec 2026, 14:05").

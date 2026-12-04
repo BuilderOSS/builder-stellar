@@ -1,6 +1,6 @@
 /** Which of the tribe's contracts a call goes to. Labels depend on it: auction `pause` is not market `pause`. */
 export type ContractRole =
-  'token' | 'governor' | 'treasury' | 'auction' | 'marketplace' | 'metadata' | 'claims' | 'manager';
+  'token' | 'governor' | 'treasury' | 'auction' | 'marketplace' | 'metadata' | 'claims' | 'manager' | 'nqg';
 
 /**
  * The composer's words for each call, by contract. Every proposal action's handler label appears here, so a
@@ -61,11 +61,20 @@ const ROLE_CALLS: Record<ContractRole, Record<string, string>> = {
     regenerate: 'Seed traits for a token'
   },
   claims: { open_list: 'Open a claim list', close_list: 'Close a claim list' },
-  manager: { create_module: 'Add a module', change_slug: 'Change the tribe link' }
+  manager: { create_module: 'Add a module', change_slug: 'Change the tribe link' },
+  // The tribe's NQG vote source (nqg-votes). `open_epoch(true)` is the only open a proposal makes.
+  nqg: {
+    open_epoch: 'Copy the current NQG round again',
+    set_source: 'Switch the NQG contract',
+    set_activation_delay: 'Change the wait before new NQG scores count',
+    abandon_epoch: 'Drop a copied NQG round',
+    reinstate_epoch: 'Restore an earlier NQG round'
+  }
 };
 
 /** Titles for calls whose contract isn't known: same-named calls on other contracts read generically. */
 const KNOWN_CALLS: Record<string, string> = {
+  ...ROLE_CALLS.nqg,
   ...ROLE_CALLS.manager,
   ...ROLE_CALLS.claims,
   ...ROLE_CALLS.metadata,
@@ -101,7 +110,8 @@ export function contractRole(
       | 'auctionContractId'
       | 'marketplaceContractId'
       | 'metadataContractId'
-      | 'claimsContractId',
+      | 'claimsContractId'
+      | 'nqgAdapterContractId',
       string
     >
   >,
@@ -115,6 +125,7 @@ export function contractRole(
   if (target === config.marketplaceContractId) return 'marketplace';
   if (target === config.metadataContractId) return 'metadata';
   if (target === config.claimsContractId) return 'claims';
+  if (target === config.nqgAdapterContractId) return 'nqg';
   if (managerAddress && target === managerAddress) return 'manager';
   return undefined;
 }

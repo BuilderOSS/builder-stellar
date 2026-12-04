@@ -59,7 +59,12 @@ export type ProposalActionType =
   | 'create-module'
   | 'register-module'
   | 'unregister-module'
-  | 'open-module';
+  | 'open-module'
+  | 'restage-nqg-round'
+  | 'set-nqg-source'
+  | 'set-nqg-activation-delay'
+  | 'abandon-nqg-round'
+  | 'reinstate-nqg-round';
 
 /**
  * Queued action structure (persisted in store)

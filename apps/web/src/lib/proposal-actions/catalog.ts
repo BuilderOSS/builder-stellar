@@ -15,6 +15,8 @@ import { formatDuration } from '@/lib/duration';
 import { feePercentText } from '@/lib/marketplace/amount';
 import type { MarketplaceConfig } from '@/lib/marketplace/types';
 import type { MembershipState } from '@/lib/membership-state';
+import type { NqgAdapterInfo, NqgEpochs } from '@/lib/nqg';
+import { NQG_ACTION_TYPES } from '@/lib/proposal-actions/nqg-actions';
 import { getActionHandler, getAllActionHandlers } from '@/lib/proposal-actions/registry';
 import type { ActionFormProps, ActionHandler, ProposalActionType } from '@/lib/proposal-actions/types';
 
@@ -29,6 +31,16 @@ export type SettingValues = {
   marketplace?: (MarketplaceConfig & { assetCode?: string }) | null;
   /** Whether the tribe's ClaimMinter has `close_list`; releases up to 0.5.0 don't. */
   claimsCanCloseLists?: boolean;
+  /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
+  nqg?: NqgSettingValues | null;
+};
+
+/** A tribe's NQG vote source, as the composer reads it. */
+export type NqgSettingValues = NqgAdapterInfo & {
+  /** The adapter's address: what its proposals call. */
+  address: string;
+  /** The round that counts and any copy in progress; null until read. */
+  epochs: NqgEpochs | null;
 };
 
 /** Where an action sits in the picker. "Elsewhere" actions are prepared on their own page and never picked. */
@@ -197,6 +209,50 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
       helper: 'How many votes someone needs to make a proposal. At least 1. A higher number reduces spam proposals.'
     }),
     keywords: 'threshold propose'
+  },
+  // The tribe's NQG vote source: offered only when it votes with NQG scores (isOffered).
+  'restage-nqg-round': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) => {
+      const active = values.nqg?.epochs?.active;
+      return active ? { draft: {}, text: `NQG round ${active.round}` } : null;
+    },
+    keywords: 'nqg scores round copy again restage new members epoch'
+  },
+  'set-nqg-source': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) =>
+      values.nqg
+        ? { draft: { source: '' }, text: `${values.nqg.source.slice(0, 4)}…${values.nqg.source.slice(-4)}` }
+        : null,
+    keywords: 'nqg contract source scores switch'
+  },
+  'set-nqg-activation-delay': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) =>
+      values.nqg
+        ? { draft: { value: String(values.nqg.activationDelay) }, text: long(values.nqg.activationDelay) }
+        : null,
+    keywords: 'nqg wait activation delay scores'
+  },
+  'abandon-nqg-round': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) => {
+      const pending = values.nqg?.epochs?.pending;
+      return pending
+        ? { draft: { epoch: String(pending.id) }, text: `copy of NQG round ${pending.round} in progress` }
+        : null;
+    },
+    keywords: 'nqg drop abandon reject bad round copy epoch'
+  },
+  'reinstate-nqg-round': {
+    section: 'setting',
+    part: 'Rules',
+    keywords: 'nqg restore reinstate earlier previous round epoch undo'
   },
   'set-quorum-bps': {
     section: 'setting',
@@ -395,6 +451,14 @@ const MODULE_FIX: Pick<Availability & { available: false }, 'fixHref' | 'fixLabe
   fixLabel: ACTION_SOURCES.membership.label
 };
 
+/**
+ * Whether the picker lists the action for this tribe at all. The NQG vote source actions appear only
+ * once the tribe is known to vote with NQG scores; every other action is always listed.
+ */
+export function isOffered(type: ProposalActionType, values: SettingValues): boolean {
+  return !NQG_ACTION_TYPES.has(type) || Boolean(values.nqg);
+}
+
 /** Whether this tribe can run the action, and if not, why and where to fix it. Unknown state never blocks. */
 export function actionAvailability(
   type: ProposalActionType,
@@ -414,6 +478,12 @@ export function actionAvailability(
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };
+  if (NQG_ACTION_TYPES.has(type) && values.nqg === null)
+    return { available: false, reason: 'This tribe doesn’t vote with NQG scores.' };
+  if (type === 'abandon-nqg-round' && values.nqg?.epochs && !values.nqg.epochs.pending)
+    return { available: false, reason: 'No copy of NQG scores is in progress.' };
+  if (type === 'reinstate-nqg-round' && values.nqg?.epochs && (values.nqg.epochs.active?.id ?? 0) <= 1)
+    return { available: false, reason: 'No earlier NQG round has counted in this tribe.' };
   if (type === 'dao-transfer' && values.membership && !values.membership.settings.daoRecovery)
     return {
       available: false,

@@ -73,7 +73,11 @@ describe('composer and proposal page labels', () => {
       'open-claim-list'
     ]);
     // A draft the form starts empty and refuses to build until it is filled in.
-    const filled: Partial<Record<string, unknown>> = { 'close-claim-list': { listId: '0' } };
+    const filled: Partial<Record<string, unknown>> = {
+      'close-claim-list': { listId: '0' },
+      'abandon-nqg-round': { epoch: '2' },
+      'reinstate-nqg-round': { epoch: '1' }
+    };
     const checked: string[] = [];
     for (const handler of getAllActionHandlers()) {
       if (ownTitle.has(handler.type)) continue;

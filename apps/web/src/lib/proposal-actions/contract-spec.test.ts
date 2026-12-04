@@ -35,6 +35,8 @@ const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 const USDC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
 const MANAGER = getDeploymentConfig().managerAddress;
 const NEW_MODULE = contract(20);
+const NQG_ADAPTER = contract(21);
+const NQG_SOURCE = contract(22);
 const alice = wallet(7);
 const bob = wallet(8);
 const FUTURE = 1_893_456_000; // 2030-01-01T00:00:00Z
@@ -51,6 +53,7 @@ const config: DaoNetworkConfig = {
   marketplaceContractId: contract(5),
   metadataContractId: contract(6),
   claimsContractId: contract(7),
+  nqgAdapterContractId: NQG_ADAPTER,
   tokenSettings: { transfersLocked: false, membersOnlyDelegation: false, daoRecovery: false },
   assuranceOutcome: null,
   assuranceDeadline: null,
@@ -82,7 +85,9 @@ const TARGETS = {
   // A module the same proposal deploys (create_module), called at its predicted address.
   newAuction: [NEW_MODULE, AuctionClient],
   // The native asset's SAC: not ours, so no bindings; transfer(from, to, i128) by convention.
-  xlm: [XLM, null]
+  xlm: [XLM, null],
+  // The tribe's NQG vote source (nqg-votes): no bindings package, so each fixture gives its arguments.
+  nqg: [NQG_ADAPTER, null]
 } as const;
 type TargetKey = keyof typeof TARGETS;
 
@@ -97,6 +102,8 @@ type Fixture = {
   /** Form context changes, e.g. a tribe without the module a fixture adds. */
   config?: Partial<DaoNetworkConfig>;
   encoding?: Partial<ProposalEncodingContext>;
+  /** For a contract without bindings (the NQG vote source): the arguments' names and XDR, from contract.rs. */
+  raw?: { names: string[]; values: xdr.ScVal[] };
 };
 
 const hash = (byte: string) => byte.repeat(32);
@@ -560,6 +567,47 @@ const FIXTURES: Fixture[] = [
     target: 'token',
     fn: 'migrate',
     expected: {}
+  },
+  // The tribe's NQG vote source (contracts/nqg-votes/src/contract.rs), as its admin, the Treasury.
+  {
+    type: 'restage-nqg-round',
+    draft: {},
+    target: 'nqg',
+    fn: 'open_epoch',
+    expected: { restage: true },
+    raw: { names: ['restage'], values: [xdr.ScVal.scvBool(true)] }
+  },
+  {
+    type: 'set-nqg-source',
+    draft: { source: NQG_SOURCE },
+    target: 'nqg',
+    fn: 'set_source',
+    expected: { source: NQG_SOURCE },
+    raw: { names: ['source'], values: [nativeToScVal(NQG_SOURCE, { type: 'address' })] }
+  },
+  {
+    type: 'set-nqg-activation-delay',
+    draft: { value: '172800' },
+    target: 'nqg',
+    fn: 'set_activation_delay',
+    expected: { activation_delay: 172_800n },
+    raw: { names: ['activation_delay'], values: [nativeToScVal(172_800n, { type: 'u64' })] }
+  },
+  {
+    type: 'abandon-nqg-round',
+    draft: { epoch: '4' },
+    target: 'nqg',
+    fn: 'abandon_epoch',
+    expected: { epoch: 4 },
+    raw: { names: ['epoch'], values: [xdr.ScVal.scvU32(4)] }
+  },
+  {
+    type: 'reinstate-nqg-round',
+    draft: { epoch: '2' },
+    target: 'nqg',
+    fn: 'reinstate_epoch',
+    expected: { epoch: 2 },
+    raw: { names: ['epoch'], values: [xdr.ScVal.scvU32(2)] }
   }
 ];
 
@@ -579,6 +627,7 @@ const xdrs = (args: xdr.ScVal[]) => args.map((arg) => arg.toXDR('base64'));
 
 /** The bindings' encoding of the expected arguments; the SAC takes (from, to, i128). */
 function expectedScVals(fixture: Fixture): xdr.ScVal[] {
+  if (fixture.raw) return fixture.raw.values;
   const spec = specFor(fixture.target);
   if (spec) return spec.funcArgsToScVals(fixture.fn, fixture.expected);
   const { from, to, amount } = fixture.expected as { from: string; to: string; amount: bigint };
@@ -681,7 +730,7 @@ describe('every registered proposal action encodes to its contract function’s 
     expect(xdrs(encoded[0]!)).toEqual(xdrs(expected));
     const names = spec
       ? spec.getFunc(fixture.fn).inputs.map((input) => input.name.toString())
-      : ['from', 'to', 'amount'];
+      : (fixture.raw?.names ?? ['from', 'to', 'amount']);
     expect(Object.fromEntries(encoded[0]!.map((arg, i) => [names[i], readable(arg)]))).toEqual(
       readable(fixture.expected)
     );
@@ -872,6 +921,15 @@ describe('validators refuse what each contract rejects', () => {
       'a second auction'
     ],
     ['upgrade-dao-module', { module: 'token', fromHash: hash('01'), toHash: hash('01') }, 'the same hash'],
+    // NQG vote source: a wait of 1..=30 days (InvalidActivationDelay), copies from 1 in u32, a contract source.
+    ['set-nqg-activation-delay', { value: '86399' }, 'under a day'],
+    ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
+    ['set-nqg-source', { source: alice }, 'a wallet, not a contract'],
+    ['set-nqg-source', { source: NQG_ADAPTER }, 'the vote source itself'],
+    ['abandon-nqg-round', { epoch: '0' }, 'copy 0'],
+    ['reinstate-nqg-round', { epoch: U32_OVER }, 'a copy id over u32'],
+    ['restage-nqg-round', {}, 'a tribe that does not vote with NQG', { nqgAdapterContractId: undefined }],
+    ['restage-nqg-round', { adapter: contract(23) }, 'a draft made for another NQG vote source'],
     ['transfer-sac-token', { recipient: alice, amount: '0.00000001', assetCode: 'XLM' }, 'eight decimals']
   ];
 
@@ -881,4 +939,34 @@ describe('validators refuse what each contract rejects', () => {
       expect(getActionHandler(type).validate(draft, formContext({ config: change })).valid).toBe(false);
     }
   );
+});
+
+describe('calls to the tribe’s NQG vote source', () => {
+  it('encode only when the browser has read the vote source as this NQG adapter', () => {
+    const { nqgAdapterContractId: _read, ...unread } = config;
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['open_epoch'], [[true]], unread)).toThrow(
+      /Unsupported external call/
+    );
+    expect(() =>
+      encodeProposalCallArgs([NQG_ADAPTER], ['open_epoch'], [[true]], { ...config, nqgAdapterContractId: contract(24) })
+    ).toThrow(/Unsupported external call/);
+  });
+
+  it('refuse other adapter calls and wrong argument types', () => {
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['stage'], [[1, 40]], config)).toThrow(/Unsupported NQG/);
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['open_epoch'], [['true']], config)).toThrow(/boolean/);
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['set_source'], [[alice]], config)).toThrow(/contract address/);
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['abandon_epoch'], [['4294967296']], config)).toThrow(
+      /out of range/
+    );
+    expect(() => encodeProposalCallArgs([NQG_ADAPTER], ['abandon_epoch'], [[1, 2]], config)).toThrow(/argument count/);
+  });
+
+  it('refuse to build a draft made for another NQG vote source', () => {
+    const handler = getActionHandler('restage-nqg-round');
+    const action = handler.serialize({ adapter: contract(25) }, formContext({}));
+    expect(() => buildProposalCallVectors([action], config.tokenContractId, config.treasuryContractId, config)).toThrow(
+      /another NQG vote source/
+    );
+  });
 });

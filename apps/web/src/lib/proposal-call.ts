@@ -320,6 +320,15 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     const name = /^\d+$/.test(id) ? `claim list ${Number(id) + 1} (list ID ${id})` : `claim list ${id}`;
     return `Close ${name} now: claims on it stop, and its unclaimed tokens can no longer be minted from it`;
   }
+  if (action.type === 'restage-nqg-round')
+    return 'Copy NQG’s current round again, dropping any copy in progress. It counts once it is brought in and its wait has passed';
+  if (action.type === 'set-nqg-source')
+    return `Copy later NQG rounds from ${shortId(action.source)}, dropping any copy in progress`;
+  if (action.type === 'set-nqg-activation-delay')
+    return `Make new NQG scores count ${seconds(action.value || action.amount)} after they are copied`;
+  if (action.type === 'abandon-nqg-round') return `Drop copy ${action.epoch} of NQG scores before it counts`;
+  if (action.type === 'reinstate-nqg-round')
+    return `Make copy ${action.epoch} of NQG scores count again, for proposals made from then on`;
   if (action.type === 'sweep-pool') return `Move pool #${action.poolId}’s unsold tokens to the treasury`;
   if (action.type === 'batch-mint-governance-token') {
     if (Array.isArray(action.allocations) && action.allocations.length) {
