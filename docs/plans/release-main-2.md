@@ -116,16 +116,21 @@ All runs from the `contracts-0.6.1` tag, with `WASM_DIR=target/wasm-build/<built
 
 The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
 (`TODOS.md`, NQG showcase site). It needs NqgVotes 0.6.1 on the production Manager (phase 5, step 5).
-The NQG tribe of phase 6 of the 0.6.1 dev plan uses the same NQG source on the dev Manager, so it rehearses
-steps 2 to 4; check that it launched before starting. Step 1, scoring new founders in a new round, has no
-rehearsal.
+The NQG tribe of phase 6 of the 0.6.1 dev plan rehearses steps 2 to 4 on the dev Manager with the same NQG
+source (as the 0.6.1 release session reports; its phase 6 record names the tribe and adapter). Check that it
+launched before starting. Step 1, scoring new founders in a new round, has no rehearsal. Founder 1,
+`testnet-admin`, is also `NQG_ADMIN`, so the account that uploads the scores is a member: the user chose
+this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps them apart.
 
 1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
    showcase founders (`presets/nqg/dao.json`) **(approval)**. The contract is shared with other testnet
    tribes, so the round must keep every member the current round scores and add the founders: a round
    without them drops their votes, or leaves their next copy empty, when those tribes sync. `NQG_ADMIN`
    uploads the neuron results and runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only
-   for its own demo accounts, so scoring these addresses needs its own invocations. Check:
+   for its own demo accounts, so scoring these addresses needs its own invocations. First run
+   `nqg-keeper.mjs status` on each adapter that reads this contract (the NQG demo's `CAMK4RW4…4UQAQ` in
+   `docs/qa/NQG_DEMO.md`, and the dev rehearsal tribe's), so none is mid-copy: a new round makes a copy in
+   progress start again. Check:
    `get_voting_powers` still lists every account the previous round scored, and gives each founder a score
    of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
    doesn't check this for an NQG tribe, and below it nobody can propose. Every later round must likewise

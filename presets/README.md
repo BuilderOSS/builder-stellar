@@ -18,11 +18,14 @@ Each folder holds:
   tribe's. Change the deployer, launch admin, nonce, slug, name, metadata, founders, and payment
   assets before creating a tribe from it. Check it with `pnpm deploy:dao --validate-only <file>`.
 - `site/site.json`: the site, in the `sites/*/site.json` format. Copy the folder to `sites/<id>/` and
-  set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address). The `nqg` template
-  also has a `theme.json` and `assets/`, and its `daoId` is the Builder Auctions tribe's until you set it, like the other templates' (no NQG showcase tribe exists yet).
-- `nqg/dao.json` also names the NQG contract that supplies scores (`governance.nqg.source`). The
-  founders need scores in its current round before the first copy, and the tribe launches only once a
-  copied round counts ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
+  set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address).
+
+The `nqg` preset differs in three ways. Its site template also has a `theme.json` and `assets/`. Its
+`daoId` names the Builder Auctions tribe until you set it, because no NQG showcase tribe exists yet; the
+other templates name their own showcase tribes. And its `dao.json` names the NQG contract that supplies
+scores (`governance.nqg.source`): the founders need scores in that contract's current round before the
+first copy, and the tribe launches only once a copied round counts
+([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
 
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.
 The showcase sites in `sites/` (`market`, `auctions`, and `club`) were made from these presets.
