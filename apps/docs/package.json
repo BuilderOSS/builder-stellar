@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10.2",
-    "@pandacss/dev": "1.11.5",
+    "@pandacss/dev": "2.6.0",
     "@pandacss/preset-panda": "1.11.5",
     "@types/mdast": "^4.0.4",
     "@types/mdx": "^2.0.13",
