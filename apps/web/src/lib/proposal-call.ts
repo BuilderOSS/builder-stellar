@@ -261,6 +261,10 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Register ${moduleNoun(action.kind)} (${action.address}) with the membership token${action.nonVoting === false ? '' : '; it holds memberships without votes'}`;
   if (action.type === 'unregister-module')
     return `Remove ${moduleNoun(action.kind)} (${action.address}) from the tribe. Its mint allowance is cleared with it.`;
+  if (action.type === 'return-listing')
+    return `Return listed membership #${action.tokenId} to its seller, ending the listing (market ${action.address})`;
+  if (action.type === 'recover-token')
+    return `Send membership #${action.tokenId}, which ${moduleNoun(action.kind)} (${action.address}) holds but no sale records, to the treasury`;
   if (action.type === 'open-module')
     return action.kind === 'auction'
       ? `Start the first auction of ${action.address}`

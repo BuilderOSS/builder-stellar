@@ -59,7 +59,9 @@ export type ProposalActionType =
   | 'create-module'
   | 'register-module'
   | 'unregister-module'
-  | 'open-module';
+  | 'open-module'
+  | 'return-listing'
+  | 'recover-token';
 
 /**
  * Queued action structure (persisted in store)

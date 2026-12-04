@@ -28,22 +28,6 @@
 **Priority:** P3
 **Depends on:** quick-buy pools (docs/designs/membership-models.md §4), shipped on testnet in 0.4.0
 
-### Clean-up steps for listings and stray tokens when removing a market or auction
-
-**What:** In Manage → Membership → Remove, offer two more clean-up steps for the same proposal: "Return a listing" (`marketplace.return_listing(token_id)`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`marketplace.recover_token` or `auction.recover_token`, to the Treasury). Add both to the proposal-action catalogue.
-
-**Why:** The Token now refuses to unregister a non-voting module that holds any token (`ModuleHoldsTokens`, 7222). The Remove sheet adds close-and-sweep for pools (enough sweeps for each pool's largest possible stock) and pause-and-cancel for a running auction, and its chain check passes when those steps empty the module. A market with open listings, or a module someone sent a token to directly, can only be emptied with these two calls, which the app doesn't offer, so for those the sheet shows the 7222 message and can't add the removal.
-
-**Context:**
-- `apps/web/src/lib/modules/plans.ts` (`buildDetachPlan`), `readiness.ts` (`planEmptiesModule` decides whether the chosen steps empty the module), `use-module-reads.ts` (`checkDetach` skips simulating the removal alone when they do).
-- The listings to return come from the market index; stray tokens are tokens the module holds that no listing, pool page, or running auction records.
-- Both calls need the module paused first; `recover_token` on the market also needs every pool swept (`PoolOpen`).
-- The Token refuses a token sent to a module by anyone but the module (`ModuleCustodyClosed`, 7224), so a stray token is one sent before that rule. A listing made after drafting still makes the proposal fail (`return_listing` skips one cancelled meanwhile); the sheet can only check what the module holds now, so it could suggest pausing the market in an earlier proposal.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** nothing. Contracts 0.6.0 added `return_listing` and `recover_token`; tribes.build has them since release 2 (4 December 2026), for tribes that upgrade the module
-
 ## Token
 
 ### Verify `data:` token URIs in Stellar wallets
@@ -223,6 +207,10 @@ Codegen (`scripts/generate-site-registry.mjs`) derives the origins sites add fro
 ### OpenZeppelin `v0.8.0` with soroban-sdk 28 (2026-12-04)
 
 The contracts build on OpenZeppelin `stellar-contracts` `v0.8.0` (tagged and audited) and soroban-sdk 28.0.0, as contract release 0.7.0 (`docs/OPENZEPPELIN_PIN.md`). The Token mints with the renamed `Base::mint`; the Governor library's error codes are 4200–4223, and the web and the error reference show the same message for the old 5000s codes. `contracts/e2e/src/release_0_7_0.rs` upgrades the 0.6.1 code both networks run. Releasing it waits on the audit decision in `docs/plans/release-dev-contracts-0.7.0.md`.
+
+### Clean-up steps for listings and stray tokens when removing a market or auction (2026-12-04)
+
+Manage → Membership → Remove now offers two more clean-up steps in the same proposal: "Return a listing" (`marketplace.return_listing`, one per open listing, after "Pause the market") and "Recover a token sent to the module" (`recover_token` on the auction or the market, to the Treasury), both in the proposal-action catalogue as Membership actions made elsewhere. The sheet takes listings from the market index and stray tokens from the token index (what the module holds that no listing, pool, or running auction records), and checks each on chain (`owner_of`, `get_listing`). `buildDetachPlan` pauses auctions only when they aren't paused already, closes a pool past its closing time before sweeping it, and sweeps every pool before a market recovery (`PoolOpen`). `planEmptiesModule` counts the new steps. While the market is open, the sheet says a listing made before the proposal runs still makes the removal fail, and suggests pausing the market in an earlier proposal.
 
 ### NQG tribes stay current without a hand-run keeper (2026-12-04)
 

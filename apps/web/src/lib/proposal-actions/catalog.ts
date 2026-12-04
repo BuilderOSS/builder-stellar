@@ -346,7 +346,10 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
   'create-module': { section: 'elsewhere', part: 'Membership' },
   'register-module': { section: 'elsewhere', part: 'Membership' },
   'unregister-module': { section: 'elsewhere', part: 'Membership' },
-  'open-module': { section: 'elsewhere', part: 'Selling' }
+  'open-module': { section: 'elsewhere', part: 'Selling' },
+  // Clean-up steps of Manage → Membership → Remove, which empty a module before it is removed.
+  'return-listing': { section: 'elsewhere', part: 'Membership' },
+  'recover-token': { section: 'elsewhere', part: 'Membership' }
 };
 
 export function getActionMeta(type: ProposalActionType): ActionMeta {
