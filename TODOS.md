@@ -175,7 +175,7 @@
 
 ### NQG showcase site
 
-**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, plus a `presets/nqg/` preset (`dao.json` with `governance.nqg`, a site template, and its own theme and logo) and a walkthrough, W21, like W18 to W20.
+**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-2.md`.
 
 **Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. It can't be built yet: the preset and site must name a real NQG contract and a real tribe, and the showcase tribes live on the production Manager, which gets the NqgVotes adapter only in release 2 (`docs/plans/release-main-2.md`).
 

@@ -138,8 +138,8 @@ describe('every preset in presets/', () => {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-  it('includes the three presets', () => {
-    expect(names.sort()).toEqual(['auctions-public', 'invite-only', 'market-public']);
+  it('includes the four presets', () => {
+    expect(names.sort()).toEqual(['auctions-public', 'invite-only', 'market-public', 'nqg']);
   });
 
   it.each(names)('%s has a valid site template', (name) => {

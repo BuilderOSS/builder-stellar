@@ -103,6 +103,7 @@ A preset is a tribe configuration and a site template that fit together. Each on
 | `market-public` | New memberships sell from quick-buy pools; founders can hand out claim lists. Only members can be delegates. | Proposals, Market, Claims, Treasury, and Members. |
 | `auctions-public` | A new membership is auctioned every period and the proceeds go to the treasury. Members can resell on the market. | Proposals, Auction, Market, Treasury, and Members. |
 | `invite-only` | Memberships are claimed from free lists by invitation. Transfers are locked, only members can be delegates, and the tribe can recover a membership by vote. | Members-only, with Proposals, Join (claims), Treasury, and Members. |
+| `nqg` | Votes are NQG scores, copied into an adapter the Manager deploys. Memberships are claimed by invitation, and transfers are locked. | Proposals, Join (claims), Treasury, and Members, in an indigo theme that opens in dark. |
 
 To start a site from a preset:
 
@@ -122,7 +123,7 @@ Three sites in `sites/` show the presets on testnet, each on one tribe of the bu
 | `auctions` | Builder Auctions, with a copper theme that opens in dark, and its own logo and icons | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
 | `club` | Builder Claims, with a plum theme that follows the device's setting, and its own logo and icons | `invite-only` | `club.showcase.tribes.build` | `club.localhost` |
 
-Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 (`TODOS.md`, NQG showcase site).
+Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 from the `nqg` preset (`docs/plans/release-main-2.md`, phase 7).
 
 The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreating them is a TODO (`TODOS.md`, White-label sites). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
 
