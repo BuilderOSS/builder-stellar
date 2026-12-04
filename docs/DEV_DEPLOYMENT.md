@@ -70,6 +70,11 @@ independent:
 3. For Flag it ([runbook](FLAG_IT.md)), once: create `app_writer` (on Neon, set its password as plain
    text: [Flag it](FLAG_IT.md#setting-it-up-on-a-site)), `./db/appdata/migrate.sh`, then
    `./db/grant-permissions.sh` again. Later resets keep `appdata`. Done on the `dev` branch on 3 December 2026.
+4. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
+   on the `dev` branch when the change merges and on `production` with the next release. Pending: **0019**
+   (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay). Until it runs, the
+   web reads proposals without it, and proposals that call external contracts, treasury purchases included,
+   can't be voted on, queued, or executed from the app.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.

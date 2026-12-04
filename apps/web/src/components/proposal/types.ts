@@ -12,6 +12,8 @@ export type ProposalDetail = {
   targets: string[];
   functions: string[];
   args: ProposalCallArgs;
+  /** Each action's arguments as XDR-JSON ScVals, with their types; null before migration 0019. */
+  argsTyped?: unknown[] | null;
   vote_end: number;
   vote_snapshot: number;
   vote_start: number;

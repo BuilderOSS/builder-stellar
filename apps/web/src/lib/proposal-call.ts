@@ -16,6 +16,7 @@ import type {
 } from '@/lib/proposal-actions/types';
 import { encodeSupportedCall, type ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { describeAuthNodes } from '@/lib/treasury-authorize';
+import { typedProposalCallArgs } from '@/lib/xdr-json-scval';
 
 export type ProposalCallArg = string | number | boolean | null | ProposalCallArg[] | { [key: string]: ProposalCallArg };
 
@@ -30,55 +31,6 @@ export type ProposalCallVectors = {
   functions: string[];
   args: ProposalCallArgs;
 };
-
-function unwrapScValLike(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => unwrapScValLike(item));
-  }
-
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length !== 1) {
-    return Object.fromEntries(entries.map(([key, inner]) => [key, unwrapScValLike(inner)]));
-  }
-
-  const [key, inner] = entries[0];
-  if (key === 'string' || key === 'symbol' || key === 'address' || key === 'bytes' || key === 'binary') {
-    return unwrapScValLike(inner);
-  }
-
-  if (key === 'vec') {
-    return unwrapScValLike(inner);
-  }
-  if (key === 'map') {
-    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return unwrapScValLike(inner);
-    if (!Array.isArray(inner)) throw new Error('Invalid indexed map.');
-    const pairs = inner.map((entry) => {
-      const pair = Array.isArray(entry) ? entry : [entry?.key, entry?.val ?? entry?.value];
-      if (pair.length !== 2) throw new Error('Invalid indexed map entry.');
-      const name = unwrapScValLike(pair[0]);
-      if (typeof name !== 'string') throw new Error('Expected a string/symbol struct key.');
-      return [name, unwrapScValLike(pair[1])] as const;
-    });
-    if (new Set(pairs.map(([name]) => name)).size !== pairs.length) throw new Error('Duplicate indexed map key.');
-    return Object.fromEntries(pairs);
-  }
-
-  if (key === 'bool') {
-    if (typeof inner !== 'boolean') throw new Error('Invalid indexed boolean.');
-    return inner;
-  }
-
-  if (key === 'u32' || key === 'i32' || key === 'u64' || key === 'i64' || key === 'u128' || key === 'i128') {
-    if (typeof inner === 'number' && !Number.isSafeInteger(inner)) throw new Error('Unsafe indexed integer.');
-    return key === 'u32' || key === 'i32' ? Number(inner) : String(inner);
-  }
-
-  return { [key]: unwrapScValLike(inner) };
-}
 
 export function normalizeProposalCallArgs(value: ProposalCallArgs | unknown): ProposalCallArgs {
   const raw = Array.isArray(value) ? value : [];
@@ -101,9 +53,7 @@ export function normalizeProposalCallArgs(value: ProposalCallArgs | unknown): Pr
           })()
         : item;
 
-    return Array.isArray(decoded)
-      ? (unwrapScValLike(decoded) as ProposalCallArg[])
-      : [unwrapScValLike(decoded) as ProposalCallArg];
+    return Array.isArray(decoded) ? (decoded as ProposalCallArg[]) : [decoded as ProposalCallArg];
   });
 }
 
@@ -117,6 +67,22 @@ export function encodeProposalCallArgs(
   if (!targets.length || targets.length !== functions.length || targets.length !== normalized.length)
     throw new Error('Invalid proposal call vector lengths.');
   return normalized.map((callArgs, i) => encodeSupportedCall(targets[i]!, functions[i]!, callArgs, config));
+}
+
+/**
+ * An indexed proposal's calls as the chain hashed them. With the typed arguments (migration 0019)
+ * every call is rebuilt exactly, whatever its callee; without them (a database not yet migrated)
+ * only the calls this app knows the signature of, through the composer's allowlist.
+ */
+export function encodeIndexedProposalCallArgs(
+  detail: { targets: string[]; functions: string[]; args: ProposalCallArgs | unknown; argsTyped?: unknown },
+  config: ProposalEncodingContext
+): EncodedProposalCallArgs {
+  if (detail.argsTyped === null || detail.argsTyped === undefined)
+    return encodeProposalCallArgs(detail.targets, detail.functions, detail.args, config);
+  if (!detail.targets.length || detail.targets.length !== detail.functions.length)
+    throw new Error('Invalid proposal call vector lengths.');
+  return typedProposalCallArgs(detail.argsTyped, detail.targets.length);
 }
 
 /** stellar_governance::governor::hash_proposal: three XDR values then raw description hash. */

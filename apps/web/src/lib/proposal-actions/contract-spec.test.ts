@@ -15,9 +15,15 @@ import { MAX_BATCH_MINT } from '@/lib/batch-mint-budget';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { keccak256Bytes } from '@/lib/keccak';
-import { buildProposalCallVectors, encodeProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
+import {
+  buildProposalCallVectors,
+  encodeIndexedProposalCallArgs,
+  encodeProposalCallArgs,
+  proposalCallId
+} from '@/lib/proposal-call';
 import type { ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { treasuryPurchaseAuthNodes } from '@/lib/treasury-authorize';
+import { toXdrJson } from '@/lib/xdr-json-scval.fixtures';
 
 import { getActionHandler, getAllActionHandlers } from './registry';
 import type { FormContext, ProposalActionType, ProposalQueuedAction } from './types';
@@ -605,34 +611,6 @@ function readable(value: unknown): unknown {
   return value;
 }
 
-/** The indexer's tagged form of an argument (`{ u32: 5 }`, `{ vec: [...] }`), as the detail page reads it. */
-function indexed(value: xdr.ScVal): unknown {
-  switch (value.type) {
-    case 'scvVoid':
-      return null;
-    case 'scvBool':
-    case 'scvU32':
-    case 'scvI32':
-    case 'scvString':
-    case 'scvSymbol':
-    case 'scvAddress':
-      return { [value.type.slice(3).toLowerCase()]: scValToNative(value) };
-    case 'scvU64':
-    case 'scvI64':
-    case 'scvU128':
-    case 'scvI128':
-      return { [value.type.slice(3).toLowerCase()]: String(scValToNative(value)) };
-    case 'scvBytes':
-      return { bytes: Buffer.from(scValToNative(value) as Uint8Array).toString('base64') };
-    case 'scvVec':
-      return { vec: (value.vec ?? []).map(indexed) };
-    case 'scvMap':
-      return { map: (value.map ?? []).map((entry) => ({ key: indexed(entry.key), val: indexed(entry.val) })) };
-    default:
-      throw new Error(`No indexed form for ${value.type}.`);
-  }
-}
-
 /** The queued action as the store persists it, then the call vector and its XDR. */
 function encodeQueued(fixture: Fixture) {
   const handler = getActionHandler(fixture.type);
@@ -687,14 +665,12 @@ describe('every registered proposal action encodes to its contract function’s 
     );
 
     // Re-encoding gives the same proposal id: from the queued action again, and from the indexer's
-    // tagged form of the arguments (how the proposal page recomputes it).
+    // typed arguments (XDR-JSON, app.proposal_detail.args_typed), as the proposal page recomputes it.
     const description = keccak256Bytes(`contract-spec ${label(fixture)}`);
     const id = proposalCallId(vectors.targets, vectors.functions, encoded, description);
     expect(proposalCallId(vectors.targets, vectors.functions, encodeQueued(fixture).encoded, description)).toBe(id);
-    const fromIndex = encodeProposalCallArgs(
-      vectors.targets,
-      vectors.functions,
-      [encoded[0]!.map(indexed)],
+    const fromIndex = encodeIndexedProposalCallArgs(
+      { ...vectors, args: [], argsTyped: [encoded[0]!.map(toXdrJson)] },
       encodingContext(fixture)
     );
     expect(proposalCallId(vectors.targets, vectors.functions, fromIndex, description)).toBe(id);
@@ -703,8 +679,8 @@ describe('every registered proposal action encodes to its contract function’s 
 
 /**
  * The indexer's decoder (packages/goldsky decoded-events.script.js `native`) as the proposal API
- * serves it: no type tags, integers above 32 bits as strings, maps as objects. An authorize node's
- * `Vec<Val>` args lose their types here, which is what the encoder has to recover.
+ * serves `args`: no type tags, integers above 32 bits as strings, maps as objects. An authorize
+ * node's `Vec<Val>` args lose their types here.
  */
 function decoded(value: xdr.ScVal): unknown {
   switch (value.type) {
@@ -732,14 +708,12 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
   const authorizeFixture = FIXTURES.find((candidate) => candidate.type === 'treasury-authorize')!;
   const reencode = (nodes: unknown[]) => {
     const { encoded } = encodeQueued({ ...authorizeFixture, draft: { nodes } });
-    const fromApi = encodeProposalCallArgs([treasury], ['authorize'], [encoded[0]!.map(decoded)], config);
-    return { encoded: xdrs(encoded[0]!), fromApi: xdrs(fromApi[0]!) };
+    const fromApi = encodeIndexedProposalCallArgs(
+      { targets: [treasury], functions: ['authorize'], args: [], argsTyped: [encoded[0]!.map(toXdrJson)] },
+      config
+    );
+    return { encoded: xdrs(encoded[0]!), fromApi: xdrs(fromApi[0]!), untyped: [encoded[0]!.map(decoded)] };
   };
-
-  it('types each transfer from the asset contract’s transfer(from, to, i128)', () => {
-    const { encoded, fromApi } = reencode(authNodes);
-    expect(fromApi).toEqual(encoded);
-  });
 
   it('rebuilds both transfers of a purchase with a fee, and the single transfer without one', () => {
     for (const fee of [125_000n, 0n]) {
@@ -750,15 +724,16 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     }
   });
 
-  it('types a node calling one of the DAO’s contracts from that contract’s spec (token.transfer takes a u32)', () => {
+  it('rebuilds a node calling any contract, with whatever argument types it takes', () => {
     const nodes = [
       {
-        contract: config.tokenContractId,
-        fnName: 'transfer',
+        contract: contract(42),
+        fnName: 'pay',
         args: [
           { type: 'address', value: treasury },
-          { type: 'address', value: seller },
-          { type: 'u32', value: '7' }
+          { type: 'u64', value: '18446744073709551615' },
+          { type: 'u32', value: '7' },
+          { type: 'string', value: 'Ana’s café' }
         ],
         sub: []
       }
@@ -767,12 +742,14 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     expect(fromApi).toEqual(encoded);
   });
 
-  it('refuses an untyped node whose callee has no known signature', () => {
-    const unknown = contract(42);
-    const indexedNode = { args: [treasury, '5'], contract: unknown, fn_name: 'pay', sub: [] };
-    expect(() => encodeProposalCallArgs([treasury], ['authorize'], [[[indexedNode]]], config)).toThrow(
-      /Untyped authorization arguments/
-    );
+  it('cannot rebuild untyped authorization arguments before migration 0019, and says so', () => {
+    const { untyped } = reencode(authNodes);
+    expect(() =>
+      encodeIndexedProposalCallArgs(
+        { targets: [treasury], functions: ['authorize'], args: untyped, argsTyped: null },
+        config
+      )
+    ).toThrow(/Untyped Val argument/);
   });
 });
 

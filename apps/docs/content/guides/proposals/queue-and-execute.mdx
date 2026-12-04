@@ -58,7 +58,7 @@ The wallet that submits each step pays the Stellar network fee in XLM. Tribe Bui
 ## If something goes wrong
 
 - **The buttons are disabled with "Live chain state is unavailable".** The app couldn't read the proposal from the network. Wait a moment, then choose **Refresh**.
-- **"Indexed arguments do not reproduce this proposal ID" or "Untyped Val argument; submission is disabled."** The app couldn't rebuild the proposal's actions exactly, so it won't submit them. Nothing was signed. The second message can appear on proposals that include a Treasury purchase. See [Troubleshooting](/reference/troubleshooting/).
+- **"Indexed arguments do not reproduce this proposal ID" or "Untyped Val argument; submission is disabled."** The app couldn't rebuild the proposal's actions exactly, so it won't submit them. Nothing was signed. The second message can appear for a short time after an app update, on proposals that call a contract outside the tribe, such as a Treasury purchase. Try again later. See [Troubleshooting](/reference/troubleshooting/).
 - **"This proposal changed since you opened it. Refresh and try again."** Someone else may have queued or executed it first. Refresh the page.
 - **"The safety delay isn't over yet."** Wait until the countdown ends.
 - **Execution failed.** One of the actions couldn't run, for example because the Treasury doesn't hold enough funds or a setting is already at that value. The proposal stays queued. Fix the cause if you can, for example by adding funds, then execute again before it expires. Otherwise a new proposal is needed.

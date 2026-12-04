@@ -789,6 +789,16 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
   const detail = one(`SELECT actions FROM app.proposal_detail WHERE proposal_id = 'p1'`);
   assert.deepEqual(detail.actions.map((a) => [a.action_index, a.target, a.function]), [[0, 'CTRE1', 'transfer'], [1, 'CTOK1', 'mint']]);
   assert.deepEqual(detail.actions[0].args, ['GBOB', '5']);
+  // Migration 0019: the same arguments with their types, as the event's XDR-JSON (one array per action).
+  assert.deepEqual(
+    one(`SELECT args_typed FROM app.proposal_detail WHERE proposal_id = 'p1'`).args_typed,
+    [[addr('GBOB'), i128(5)], [addr('GBOB')]]
+  );
+  assert.equal(
+    one(`SELECT count(*)::int AS n FROM app.proposal_detail WHERE args_typed IS NULL`).n,
+    0,
+    'every proposal has its typed arguments'
+  );
   assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 8);
   assert.deepEqual(
     rows(`SELECT voter, support, weight FROM governance.proposal_votes WHERE proposal_id = 'p1' ORDER BY event_ledger, event_index`).map((v) => [v.voter, v.support, Number(v.weight)]),

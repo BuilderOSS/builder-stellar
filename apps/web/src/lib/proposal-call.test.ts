@@ -8,6 +8,7 @@ import { keccak256Bytes } from './keccak';
 import { getActionHandler, getAllActionHandlers } from './proposal-actions/registry';
 import type { BuildContext, FormContext, ProposalActionType } from './proposal-actions/types';
 import {
+  encodeIndexedProposalCallArgs,
   encodeProposalCallArgs,
   getProposalActionLabel,
   getProposalActionSummary,
@@ -208,15 +209,19 @@ describe('current proposal ABI encoding', () => {
   });
 
   it('retains wide indexed integers exactly, rejects already-lossy values and invalid booleans', () => {
-    const args = [[{ u128: '900719925474099312345' }]];
-    expect(normalizeProposalCallArgs(args)).toEqual([['900719925474099312345']]);
+    const typed = (argsTyped: unknown[][]) =>
+      encodeIndexedProposalCallArgs(
+        { targets: [config.governorContractId], functions: ['set_proposal_threshold'], args: [], argsTyped },
+        config
+      );
+    expect(scValToNative(typed([[{ u128: '900719925474099312345' }]])[0]![0]!)).toBe(900719925474099312345n);
+    // The decoder's untyped form (before migration 0019) re-encodes from the governor's signature.
+    expect(normalizeProposalCallArgs([['900719925474099312345']])).toEqual([['900719925474099312345']]);
     expect(
-      scValToNative(
-        encode(config.governorContractId, 'set_proposal_threshold', normalizeProposalCallArgs(args)[0]!)[0]!
-      )
+      scValToNative(encode(config.governorContractId, 'set_proposal_threshold', ['900719925474099312345'])[0]!)
     ).toBe(900719925474099312345n);
-    expect(() => normalizeProposalCallArgs([[{ u128: 9007199254740992 }]])).toThrow(/Unsafe/);
-    expect(() => normalizeProposalCallArgs([[{ bool: 'false' }]])).toThrow(/boolean/);
+    expect(() => typed([[{ u128: 9007199254740992 }]])).toThrow(/Unsafe/);
+    expect(() => typed([[{ bool: 'false' }]])).toThrow(/Unreadable/);
   });
 
   it('builds exact SAC amounts and validates balance precision without floats', () => {
@@ -257,12 +262,12 @@ describe('current proposal ABI encoding', () => {
       [nativeToScVal(900719925474099312345n, { type: 'u128' })],
       [xdr.ScVal.scvBytes(new Uint8Array(32).fill(11)), xdr.ScVal.scvBytes(new Uint8Array(32).fill(12))]
     ];
-    const indexed = [
+    const argsTyped = [
       [{ address: config.treasuryContractId }, { vec: [{ address: recipient }] }, { vec: [{ u128: '20' }] }],
       [{ u128: '900719925474099312345' }],
-      [{ bytes: Buffer.alloc(32, 11).toString('base64') }, { bytes: Buffer.alloc(32, 12).toString('hex') }]
+      [{ bytes: Buffer.alloc(32, 11).toString('hex') }, { bytes: Buffer.alloc(32, 12).toString('hex') }]
     ];
-    const reencoded = encodeProposalCallArgs(targets, functions, indexed, config) as xdr.ScVal[][];
+    const reencoded = encodeIndexedProposalCallArgs({ targets, functions, args: [], argsTyped }, config);
     expect(reencoded.map((call) => call.map((arg) => arg.toXDR('base64')))).toEqual(
       original.map((call) => call.map((arg) => arg.toXDR('base64')))
     );
@@ -308,9 +313,10 @@ describe('current proposal ABI encoding', () => {
       expect(encoded.map((arg) => arg.toXDR('base64'))).toEqual(
         spec.funcArgsToScVals(fn, native).map((arg) => arg.toXDR('base64'))
       );
+      // The decoder's untyped form: wide integers as strings.
       const indexed = encoded.map((arg) => {
         const value = scValToNative(arg);
-        return typeof value === 'bigint' ? { [arg.type.slice(3).toLowerCase()]: value.toString() } : value;
+        return typeof value === 'bigint' ? value.toString() : value;
       });
       const reencoded = encode(config.marketplaceContractId, fn, indexed);
       const hash = keccak256Bytes('Marketplace admin');
