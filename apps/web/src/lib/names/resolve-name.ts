@@ -4,7 +4,8 @@ import { cached } from '@/lib/server-cache';
 
 import { lookupFederationName } from './federation';
 import { type NameLookup, parseNameInput } from './name-input';
-import { lookupSorobanDomain, ownsSorobanDomain } from './soroban-domains';
+import { type AddressName, nameForAddress } from './owned-names';
+import { lookupSorobanDomain } from './soroban-domains';
 
 /**
  * How long a lookup is reused. Short, because a name can lapse or be pointed elsewhere; the
@@ -46,10 +47,21 @@ export function forThisNetwork(lookup: NameLookup, network = activeNetworkName()
   };
 }
 
-/** Ownership changes rarely (a registration, a transfer, a lapse); it only decides a hint. */
-export const OWNERSHIP_CACHE_MS = 10 * 60_000;
+/** How long the name shown for an address is reused before it is checked again. */
+export const ADDRESS_NAME_CACHE_MS = NAME_CACHE_MS;
 
-/** Whether `address` owns a `.xlm` name. Throws when the registry could not be read. */
-export function ownsName(address: string): Promise<boolean> {
-  return cached(`names:owns:${address}`, OWNERSHIP_CACHE_MS, () => ownsSorobanDomain(address));
+/**
+ * The `.xlm` name to show for `address`, or null. `tokenId` is the name shown last time, which
+ * is checked first (see `owned-names.ts`). A contract address is a different contract off the
+ * network names come from, so it never has a name there. Throws when the contracts could not be read.
+ */
+export function addressName(
+  address: string,
+  tokenId?: number,
+  network = activeNetworkName()
+): Promise<AddressName | null> {
+  if (address.startsWith('C') && namesFromAnotherNetwork(network)) return Promise.resolve(null);
+  return cached(`names:address:${address}:${tokenId ?? ''}`, ADDRESS_NAME_CACHE_MS, () =>
+    nameForAddress(address, tokenId)
+  );
 }
