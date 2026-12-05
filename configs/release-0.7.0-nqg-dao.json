@@ -1,0 +1,78 @@
+{
+  "$comment": "Phase 6 proof for contracts 0.7.0 on dev.tribes.build: an NQG tribe on NqgVotes 0.6.1, voting with the NQG demo contract's scores (scripts/nqg-demo.mjs) and its members. Created by testnet-dev; it launches once its scores count, at least a day after the keeper copies them.",
+  "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "nonce": 70002,
+  "launchAdmin": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "slug": "release-070-nqg",
+  "token": {
+    "name": "Release 0.7.0 NQG",
+    "symbol": "R70N"
+  },
+  "metadata": {
+    "profile": {
+      "description": "NQG proof tribe for contracts 0.6.1 on dev.tribes.build (testnet). Votes are Neural Quorum Governance scores. Safe to ignore.",
+      "links": [
+        {
+          "label": "Website",
+          "url": "https://tribes.build"
+        }
+      ],
+      "image": "https://tribes.build/images/dao-logo.png"
+    },
+    "rendererBase": "https://tribes.build/api/render",
+    "artwork": {
+      "ipfs": {
+        "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+        "extension": ".png"
+      },
+      "properties": [
+        {
+          "name": "0-backgrounds",
+          "items": [
+            "bg-cool",
+            "bg-warm"
+          ]
+        }
+      ]
+    }
+  },
+  "governance": {
+    "queueDelay": 300,
+    "votingDelay": 300,
+    "votingPeriod": 300,
+    "quorumBps": 1000,
+    "proposalThreshold": 1000000000,
+    "nqg": {
+      "source": "CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z",
+      "decimals": 9,
+      "activationDelay": 87300
+    }
+  },
+  "founders": [
+    {
+      "address": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+      "amount": 1
+    },
+    {
+      "address": "GBCHDAHPSQH6OLWFTV5HEEDKATZ3ITBBJXICJSSDFGXIRI6HJXH7RASI",
+      "amount": 1
+    },
+    {
+      "address": "GAKUJEE2UPAGQDT6AFFVRJH2FBAECGXXUMCGNPMIZFCTQAIWOWJMOAEP",
+      "amount": 1
+    },
+    {
+      "address": "GAHWJXPUYKTNUKMKK5AY2DTAGFXGULXEY7VXW7MB677MLD7Q62MUZ5PU",
+      "amount": 1
+    }
+  ],
+  "launch": {
+    "launchAuction": false,
+    "launchMarketplace": false
+  },
+  "tokenSettings": {
+    "transfersLocked": true,
+    "membersOnlyDelegation": true,
+    "daoRecovery": false
+  }
+}
