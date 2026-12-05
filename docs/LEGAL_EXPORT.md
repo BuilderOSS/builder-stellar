@@ -10,7 +10,7 @@ The page exports two files:
 - `<legal-name>-<provider>-<date>.json`: the machine-readable bundle (`$schema: https://tribes.build/schemas/legal-export/v3`).
 - `<legal-name>-<provider>-<date>.md`: the same content as a readable summary.
 
-This is the SCF Tranche 2 "Legal Wrapper Wizard (export-only)".
+This is the legal wrapper wizard: it exports a bundle and files nothing itself.
 
 ## What it is not
 
@@ -205,7 +205,7 @@ Amounts and voting power are strings: exact integers, or seven-decimal SAC balan
 
 ## Open with the providers
 
-The award's sign-off asks MIDAO to confirm that the bundle is useful for their intake.
+The aim is for MIDAO to confirm that the bundle is useful for their intake.
 
 Questions for MIDAO:
 

@@ -1,7 +1,7 @@
 # NQG testnet demonstration: run record
 
 The record of runs of `scripts/nqg-demo.mjs` on testnet: the demonstration that
-[nqg-compatibility.md](../designs/nqg-compatibility.md) §2 describes, for the SCF #44 Tranche 2 NQG deliverable. The
+[nqg-compatibility.md](../designs/nqg-compatibility.md) §2 describes. The
 runbook is in [DAO deployment](../DAO_DEPLOYMENT.md). The contracts are throwaway: demo Managers built from these
 branches, not the dev or production Manager.
 
