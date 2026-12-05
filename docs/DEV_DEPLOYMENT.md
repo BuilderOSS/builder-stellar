@@ -100,6 +100,11 @@ The generated `pipelines/builder-stellar-dev-events.yaml` indexes only the dev M
 deployment ledger, into `BUILDER_DEV_POSTGRES_SECRET`. A replay after a dev database reset:
 stop and `goldsky turbo delete builder-stellar-testnet-dev`, reset as in step 2, then apply again.
 
+Last replay: 5 December 2026, for #180's `dao_vote_adapters` allowlist. The pipeline was deleted and applied
+again from `dev`, the read model reset with appdata kept, and it caught up in about 1 hour 50 minutes (from the
+dev Manager's first ledger, 5,806,065, to 6,083,402). Raw, decoded, and feed rows matched (4,349), with no
+`unknown` role, 64 tribes registered, and both NQG adapters' events in their tribes' feeds.
+
 ## 4. Vercel: dev.tribes.build (`builder-stellar-dev`)
 
 A project of its own in the `nouns-builder` team, so dev.tribes.build is a **production**
