@@ -117,21 +117,23 @@ export function DaoShell({ children }: { children: ReactNode }) {
     isMember: membership.isMember,
     canManage: membership.canManage
   };
-  const chainMembership = useChainMembership(daoConfig, accessInput.address, chainCheckNeeded(accessInput));
-  const access = siteAccess({
-    ...accessInput,
-    chain: {
-      holdsToken: chainMembership.holdsToken,
-      loading: chainMembership.isLoading,
-      error: Boolean(chainMembership.error)
-    }
-  });
+  // The menu follows who you are, not which page you're on: a visitor on the open claims page keeps
+  // the visitor's menu, so it asks the question the tribe's home page would.
+  const memberInput = { ...accessInput, pathname: '/' };
+  const chainMembership = useChainMembership(daoConfig, accessInput.address, chainCheckNeeded(memberInput));
+  const chain = {
+    holdsToken: chainMembership.holdsToken,
+    loading: chainMembership.isLoading,
+    error: Boolean(chainMembership.error)
+  };
+  const access = siteAccess({ ...accessInput, chain });
+  const memberAccess = siteAccess({ ...memberInput, chain });
   const retryMembership = () => {
     void membership.refresh();
     void chainMembership.refresh();
   };
   // The menu shrinks only for a confirmed visitor, never while sign-in or membership loads.
-  const gated = access === 'landing';
+  const gated = memberAccess === 'landing';
   const nav = useMemo(() => (gated ? membersOnlyNav(fullNav) : fullNav), [fullNav, gated]);
   // A section the site turns off is not just out of the menu: its pages are "Page not found", even when
   // the activity feed or a card links there.

@@ -876,9 +876,9 @@ Each site's first check is its look: its `theme.json` colours in the appearance 
 
 | Spec | What it checks (desktop dark and mobile light) |
 |---|---|
-| `w18-site-market` | The green theme opening in light, then the tribe at `/`, a click through to `/proposals`, no `/dao/` link on any page, platform pages and other tribes answer 404, `/dao/<own slug or id>/…` redirects (308) to the clean path, and tribes.build (`localhost`) still serves `/dao/builder-market/…` |
+| `w18-site-market` | The green theme opening in light, then the tribe at `/`, a click through to `/proposals`, no `/dao/` link on any page, platform pages and other tribes answer 404, `/dao/<own slug or id>/…` redirects (308) to the clean path, `/admin` is the tribe's Manage, `/platform` and unknown paths show Page not found with a link back to the tribe, and tribes.build (`localhost`) still serves `/dao/builder-market/…` and sends `/admin` to `/platform` |
 | `w19-site-auctions` | The copper theme opening in dark, then the home with the auction, clean links to `/auctions` and `/proposals`, Claims hidden from the menu and its page showing "Page not found" because the site doesn't enable it, and 404s for platform pages and other tribes |
-| `w20-site-club` | The plum theme following the device's setting, then the members-only landing on every tribe page for a signed-out visitor, a menu of Home and Join only, the open claims page and an invitation link (`/claims?list=0`), and the claims API still answering without a session |
+| `w20-site-club` | The plum theme following the device's setting, then the members-only landing on every tribe page for a signed-out visitor, a menu of Home and Join only (also on the claims page), the open claims page and an invitation link (`/claims?list=0`), and the claims API still answering without a session |
 
 They skip against a preview deployment (`E2E_BASE_URL`), where `*.localhost` names don't reach it.
 After a testnet reset, recreate the tribes and rewrite the sites' `daoId` first with `pnpm deploy:showcase` ([docs/WHITE_LABEL_SITES.md](../WHITE_LABEL_SITES.md#after-a-testnet-reset)).

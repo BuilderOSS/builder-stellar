@@ -94,7 +94,7 @@ On a site host:
 - Page titles read `<page> · <site name>`, and the site's name is the app name and the share `siteName`. Share links and images use the site's own origin: the host the visitor used when it is one of the site's hosts (with the scheme of `APP_URL`, and never a port from the request; dev hosts keep theirs), else `APP_URL`.
 - The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. Middleware serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because middleware doesn't run for it.
 - Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site. A site host serves only its own tribe's images: another tribe's (or a slug's) image path there is a 404, so no one can dress another tribe in the site's name.
-- The rail's home link shows the site's logo (else the tribe's art) and name, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
+- The rail's home link shows the site's logo (else the tribe's art) and name; the logo shows as soon as the page arrives, not after its scripts load, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
 
 ## Start from a preset
 
@@ -158,7 +158,7 @@ A testnet reset removes every contract, so the showcase sites would name Token a
 
 With `"access": "members-only"`, a visitor who doesn't hold a membership of the tribe sees a short landing page instead of the tribe's pages: the tribe's name, how to get an invitation, and a button to connect a wallet. Members see the whole site.
 
-- The claims page (`/claims`) stays open to everyone, so an invitation still works.
+- The claims page (`/claims`) stays open to everyone, so an invitation still works. The menu follows the visitor, not the page: on `/claims` a visitor still sees only Home and Join.
 - Connecting a wallet stays open. A member who connects sees the site at once; nothing reloads.
 - The launch admin of a tribe in Setup sees the whole site, so they can finish setting it up.
 - Holding a token is what makes a member, also for a tribe that votes through an adapter (NQG). The shell asks the index first. When the index doesn't count the signed-in wallet, or the lookup fails, it reads the Token's `balance` on chain (`useChainMembership` in `apps/web/src/hooks/use-chain-membership.ts`) and shows the landing page only when the wallet holds no token. A member the index hasn't caught up with yet sees the site.
@@ -219,8 +219,13 @@ request ──▶ middleware.ts
                         ├─ /dao/…  ─▶ tribe layout: this site's tribe → 308 to the clean path
                         │                           any other tribe   → 404
                         └─ anything else ─▶ rewritten to /dao/<daoId>/<path>
-                                            (/discover, /create … become tribe paths that don't exist: 404)
+                                            (/discover, /create, /platform … become tribe paths that don't
+                                             exist: 404)
 ```
+
+An unknown path answers HTTP 404 with the app's "Page not found" (`app/not-found.tsx`), which on a site shows the site's logo and a link back to the tribe. It sits outside the tribe's header and menu on purpose: the tribe's loading screen starts the response early, and a page under it could only answer 200. `/admin` is the tribe's Manage page on a site; only on the platform does middleware send `/admin` to `/platform`. That redirect lives in middleware, not `next.config.mjs`, because config redirects run before middleware on every host.
+
+Platform pages are not part of a site. Where the shell offers one to the platform admin, it links to the platform's host (`siteHref()`): the You sheet's **Flag it inbox** opens `/platform/feedback` on tribes.build, where the admin signs in again because sessions are per host. A deployment serving only one site (`SITE_ID`) has no platform pages, so the row isn't shown there.
 
 Prefetches are rewritten too, so the router never caches a platform page for a site path. Share images keep their `/dao/<id>/…opengraph-image` paths, because that is where Next links them from the page metadata.
 

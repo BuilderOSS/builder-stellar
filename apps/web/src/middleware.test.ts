@@ -42,6 +42,20 @@ describe('middleware on the platform', () => {
   });
 });
 
+describe('/admin', () => {
+  it('sends the platform admin page to /platform on the platform', () => {
+    const response = middleware(request('http://localhost:4242/admin'));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('http://localhost:4242/platform');
+  });
+
+  it("is the tribe's own Manage page on a site", () => {
+    const response = middleware(request('http://lantern.localhost:4242/admin'));
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`http://lantern.localhost:4242/dao/${DAO}/admin`);
+  });
+});
+
 describe('middleware on a site host', () => {
   it('serves the tribe at clean paths and passes on the path the visitor asked for', () => {
     const response = middleware(request('http://lantern.localhost:4242/proposals/3?tab=votes'));
