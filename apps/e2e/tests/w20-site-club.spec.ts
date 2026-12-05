@@ -67,6 +67,11 @@ test.describe('W20 members-only club site', { tag: '@sites' }, () => {
     await expect(page).toHaveURL(siteUrl(site, '/claims'));
     await waitForVisible(page.getByRole('heading', { name: 'Claim your tokens', level: 1 }), 'claims heading');
     await expect(landing(page)).toHaveCount(0);
+    // The menu follows the visitor, not the page: still only Home and Join here.
+    const links = page.getByRole('navigation', { name: `${site.name} sections` }).getByRole('link');
+    for (const label of ['Proposals', 'Treasury', 'Members']) {
+      await expect(links.filter({ hasText: label })).toHaveCount(0);
+    }
 
     await page.goto(siteUrl(site, '/claims?list=0'));
     await waitForVisible(page.getByText('You have an invitation'), 'invitation note');

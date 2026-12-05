@@ -72,6 +72,20 @@ test.describe('W18 market site', { tag: '@sites' }, () => {
     }
   });
 
+  test("opens the tribe's own Manage at /admin, and a Page not found that leads back to the tribe", async ({
+    page
+  }) => {
+    const admin = await page.request.get(siteUrl(site, '/admin'), { maxRedirects: 0 });
+    expect(admin.status(), '/admin on a site is Manage, not the platform page').toBe(200);
+
+    for (const path of ['/platform', '/no-such-page']) {
+      await page.goto(siteUrl(site, path));
+      await waitForVisible(page.getByRole('heading', { name: 'Page not found', level: 1 }), `404 on ${path}`);
+      await expect(page.getByRole('link', { name: `Back to ${site.name}` })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+    }
+  });
+
   test('leaves the platform unchanged on tribes.build', async ({ page }) => {
     await page.goto(`/dao/${site.slug}`);
     await waitForVisible(page.getByRole('heading', { name: site.name, level: 1 }).first(), `${site.name} heading`);
@@ -80,5 +94,8 @@ test.describe('W18 market site', { tag: '@sites' }, () => {
     expect(hrefs).not.toContain('/proposals');
     const discover = await page.request.get('/discover');
     expect(discover.status()).toBe(200);
+    const admin = await page.request.get('/admin', { maxRedirects: 0 });
+    expect(admin.status(), '/admin on the platform goes to /platform').toBe(307);
+    expect(admin.headers().location).toMatch(/\/platform$/);
   });
 });

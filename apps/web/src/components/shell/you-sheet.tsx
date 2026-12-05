@@ -35,7 +35,7 @@ import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
 import { chooseName, useAddressName, useChosenNames } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
-import { DISCORD_URL, docsHref } from '@/lib/site';
+import { DISCORD_URL, docsHref, siteHref, siteUrl } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
 import { hasSeenWalletIntro } from '@/lib/wallet-intro';
 import { syncFlagTab, useFlagTabStore } from '@/stores/flag-tab-store';
@@ -202,8 +202,22 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * back only from here, so a hidden tab is never lost; the admin also gets the inbox. Both follow
  * the server's answer (/api/feedback/me), so they show only where Flag it is set up.
  */
+/**
+ * Where the Flag it inbox is. It is a platform page, and a tribe's own site has no platform pages:
+ * on a site served by the platform's deployment it opens on the platform's host (where the admin
+ * signs in again, because sign-in is per host); a deployment serving only one site has no inbox.
+ */
+function useInboxHref(): string | null {
+  const site = useSite();
+  if (!site) return '/platform/feedback';
+  const platform = siteUrl();
+  if (typeof window === 'undefined' || window.location.host === platform.host) return null;
+  return siteHref('/platform/feedback');
+}
+
 function FlagItSection({ address }: { address: string }) {
   const access = useFeedbackAccess(address);
+  const inboxHref = useInboxHref();
   const inbox = useInboxSummary(access.admin);
   const hidden = useFlagTabStore((s) => s.hidden);
   const show = useFlagTabStore((s) => s.show);
@@ -212,12 +226,12 @@ function FlagItSection({ address }: { address: string }) {
   if (!access.tester) return null;
   return (
     <section className={block} aria-label="Flag it">
-      {access.admin ? (
+      {access.admin && inboxHref ? (
         <ListRow
-          href={'/platform/feedback' as Route}
+          href={inboxHref as Route}
           media={<Inbox aria-hidden="true" />}
           title="Flag it inbox"
-          meta="What testers flagged on this site"
+          meta={inboxHref.startsWith('/') ? 'What testers flagged on this site' : `Opens on ${siteUrl().host}`}
           trailing={inbox?.counts.new ? <Chip tone="live">{inbox.counts.new} new</Chip> : null}
         />
       ) : null}

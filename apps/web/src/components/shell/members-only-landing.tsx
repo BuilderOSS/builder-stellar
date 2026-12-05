@@ -3,7 +3,8 @@
 import type { Route } from 'next';
 import { css } from 'styled-system/css';
 
-import { Button, ButtonLink, Crest, EmptyState, ErrorState, Spinner } from '@/components/ui';
+import { NotFoundView } from '@/components/not-found-view';
+import { Button, ButtonLink, Crest, ErrorState, Spinner } from '@/components/ui';
 
 import { useWalletSession } from './wallet-session';
 
@@ -106,15 +107,14 @@ export function MembersOnlyLanding({
 /** A page of a section the site turns off (`sections.enabled`): not part of this site. */
 export function SiteSectionNotFound({ homeHref }: { homeHref: string }) {
   return (
-    <EmptyState
-      title="Page not found"
-      action={
+    <NotFoundView
+      actions={
         <ButtonLink href={homeHref as Route} variant="secondary">
           Go to the home page
         </ButtonLink>
       }
     >
       This site doesn&apos;t include this page.
-    </EmptyState>
+    </NotFoundView>
   );
 }

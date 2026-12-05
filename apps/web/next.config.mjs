@@ -54,8 +54,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      // The operator page is /platform; /admin is where people look for it first.
-      { source: '/admin', destination: '/platform', permanent: false },
+      // /admin -> /platform is in src/middleware.ts: it must not apply on a tribe's own site, where
+      // /admin is the tribe's Manage page, and redirects here run before middleware for every host.
       {
         source: `/:path((?!${LEGACY_KEPT_PATHS.map((path) => path.replace('/', '\\/')).join('|')}).*)`,
         has: [{ type: 'host', value: LEGACY_HOST }],
