@@ -122,7 +122,7 @@ policy that keeps the number of live versions, and so the bill, bounded if rent 
 
 ### 5. Grants
 
-The Stellar Community Fund (Tribe Builder already has an SCF project) and financial-inclusion funders for the Circle. Not
+Ecosystem grants and financial-inclusion funders for the Circle. Not
 revenue, but the realistic way the first year is paid for while lines 1–3 grow. The Circle, which takes no fee
 (RV-2), is the strongest grant story: savings and credit for people banks do not serve.
 
@@ -181,7 +181,7 @@ So two things matter more than the exact fee rate:
 
 1. **Indexer cost per community.** Measure it as communities arrive on testnet (Goldsky usage per pipeline and per
    event volume) and keep it under the fees above, by filtering events earlier, sizing pipelines, or another indexer.
-2. **Grants for year one.** Fees cover today's bill at a few dozen active communities; an SCF award bridges the time
+2. **Grants for year one.** Fees cover today's bill at a few dozen active communities; a grant bridges the time
    to get there, and the Circle is a fundable story on its own.
 
 ## Positioning

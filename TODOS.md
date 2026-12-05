@@ -64,7 +64,7 @@
 
 **What:** Get MIDAO, and DAObox, to confirm the export bundle (`docs/LEGAL_EXPORT.md`) is useful for their intake, then fold their answers into the next schema version. Schema v3 (2026-12-04) follows both providers' published forms: MIDAO's Certificate of Formation, operating agreement template, BOIR and Form 1, and DAObox's formation checklist. Neither publishes an API or import format. The open questions for each are in `docs/LEGAL_EXPORT.md`.
 
-**Why:** The SCF Tranche 2 sign-off reads "DAO registrar exports a bundle that is confirmed by MIDAO as useful for their intake process".
+**Why:** the export helps only if a registrar can take it in, so MIDAO confirming that the bundle suits their intake is the test.
 
 **Effort:** S (code), external (review)
 **Priority:** P1
@@ -78,10 +78,10 @@
 - Show the NQG contract's admin before signing. SCF's contract has no admin view; show it if NQG adds one.
 - Install the scheduled keeper's cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`). It pays with `testnet-renewer`, which doesn't exist yet (Operations). Until then, run `nqg-keeper.mjs sync` by hand for each new round.
 
-**Why:** this is the rest of the Tranche 2 NQG deliverable.
+**Why:** this finishes NQG support in the app.
 
 **Effort:** M
-**Priority:** P1 (SCF Tranche 2)
+**Priority:** P1
 **Depends on:** nothing. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
 
 ## Savings Circle

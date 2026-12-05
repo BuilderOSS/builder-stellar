@@ -1,8 +1,8 @@
 # Design: Neural Quorum Governance (NQG) compatibility
 
-This is the compatibility specification for the SCF #44 Tranche 2 deliverable: "Written compatibility specification and an adapter contract for the available SDF NQG testnet contract that demonstrates how vote-power attribution and quorum logic would plug into Builder-launched DAOs". It covers what NQG exposes on-chain, where it is deployed, how a Tribe Builder Governor can take its votes from NQG through an adapter, and what an adopting DAO must run off-chain. The Governor's configurable vote source is built ([governance-adapter](governance-adapter.md)), and so is the adapter, [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md). §10 records where the adapter differs from the design in §4. This document fixes the interface they share.
+This is the compatibility specification for Neural Quorum Governance (NQG): an adapter contract for the available SDF NQG testnet contract, and how vote-power attribution and quorum logic plug into Builder-launched DAOs. It covers what NQG exposes on-chain, where it is deployed, how a Tribe Builder Governor can take its votes from NQG through an adapter, and what an adopting DAO must run off-chain. The Governor's configurable vote source is built ([governance-adapter](governance-adapter.md)), and so is the adapter, [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md). §10 records where the adapter differs from the design in §4. This document fixes the interface they share.
 
-The award marks this work as best-effort and contingent on upstream readiness. §2 shows that upstream is only partly ready, and §8 lists what we need from SDF/SCF.
+This work is best-effort and depends on upstream readiness. §2 shows that upstream is only partly ready, and §8 lists what we need from upstream.
 
 Sources:
 

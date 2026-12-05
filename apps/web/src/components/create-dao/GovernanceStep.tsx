@@ -275,7 +275,7 @@ function NqgSettings() {
         <CreationField
           id="nqgSource"
           label="NQG contract"
-          hint="The NQG governance contract that publishes scores, such as the Stellar Community Fund's."
+          hint="The NQG governance contract that publishes the scores."
         >
           <Input
             id="nqgSource"
