@@ -1,6 +1,6 @@
 # Release plan: contracts 0.7.0 on dev.tribes.build
 
-Status: **phase 2 done: `contracts-0.7.0` tagged on 5 December 2026, after every internal audit fix merged. No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
+Status: **phases 1 to 5 done on 5 December 2026: the dev Manager runs 0.7.0, with every module path approved and NqgVotes 0.7.0 current. Phase 6 (proving it on dev.tribes.build) is next.** Contracts 0.7.0 move OpenZeppelin
 `stellar-contracts` from the untagged commit `fbfde38` to the tagged, audited `v0.8.0` (`ddc327e`), and
 soroban-sdk from 27.0.6 to 28.0.0, which `v0.8.0` requires ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md)).
 dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
@@ -166,6 +166,19 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 4. `set_latest_implementation` for all seven, then `set_current_implementations` with the seven 0.7.0 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
 6. Verify read-only and record `deploys/dev-release-0.7.0/post-release-state.json`.
+
+### Phase 3 and 5 record (2026-12-05)
+
+| Step | Result |
+|---|---|
+| Phase 3 | `deploys/dev-release-0.7.0/pre-release-state.json`: Manager 0.6.1 `13fa94e6…`; 62 tribes, with 295 modules on 0.4.0, 1 on 0.4.1 (e2e-w16's Metadata, no path), and 21 on 0.6.1 |
+| Build | `node scripts/build-wasm.mjs contracts-0.7.0` in the pinned container: all nine hashes match `releases/hashes.json`. `WASM_DIR` is its `wasm/` folder |
+| Manager | First run approved at ledger 6082015, notice to 6082736. Second run at about 02:22 UTC: `version` `0.7.0`, `wasm_hash` `71213cf3…`, storage version 1; tribes still resolve by slug. The script needs `LEGACY_MANAGER_VERSION` (here 0.6.1) on every Manager run: it registers the running hash under it, and skips that when it is registered |
+| Module paths | 14 approved. From 0.6.1: Token, Metadata, Auction, Governor, Treasury, and Marketplace through e2e-w09 (all on 0.6.1), and the ClaimMinter by a direct `approve_upgrade` (`08a4d295…` → `727f8ddf…`, ledger 6082813), since no dev tribe has a 0.6.1 ClaimMinter. From 0.4.0: all seven, with `MODULE_ADDRESS` set to a module that runs it. Payloads in `deploys/dev-release-0.7.0/` |
+| Pointers | `latest_pointer` for the seven modules and `current_implementations` are the 0.7.0 hashes |
+| NqgVotes | 0.7.0 `60a0c929…` registered and current |
+| Record | `deploys/dev-release-0.7.0/post-release-state.json`. Tribes keep their code until they vote to upgrade |
+| Cost | About 1,250 testnet XLM in total, nearly all for extending the newly uploaded code for 170 days |
 
 ## Phase 6: prove it on dev.tribes.build
 

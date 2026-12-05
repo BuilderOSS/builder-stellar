@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "module": "treasury",
+  "target": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+  "sourceCommit": "08a505b13346c15caf58db17c3ab9416686213f2",
+  "releaseTag": "contracts-0.7.0",
+  "fromHash": "6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1",
+  "toHash": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920",
+  "version": "0.7.0",
+  "managerApproval": "submitted",
+  "governor": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+  "treasury": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+  "proposal": {
+    "targets": [
+      "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1"
+        },
+        {
+          "bytes": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+        }
+      ]
+    ],
+    "description": "Upgrade treasury to 0.7.0 (af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920)",
+    "description_hash": "d162998edfcd615c4ecae84a34659ced9c6381383f3acfd6a89d6d50b588a682"
+  }
+}
