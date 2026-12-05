@@ -87,6 +87,33 @@ const config = [
     }
   },
   {
+    // Server-only code (the keeper's signing key, cron auth) never reaches a client bundle. `server-only`
+    // fails the build if a client module imports it; this catches it earlier, in the editor and in CI.
+    files: [
+      'src/components/**/*.{ts,tsx}',
+      'src/hooks/**/*.{ts,tsx}',
+      'src/contexts/**/*.{ts,tsx}',
+      'src/stores/**/*.{ts,tsx}',
+      'src/app/**/*.tsx',
+      'src/lib/**/*.tsx'
+    ],
+    ignores: ['src/app/api/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['*.module.css'], message: 'CSS modules are retired; use Panda (DESIGN.md).' },
+            {
+              group: ['@/lib/server/*', '**/lib/server/*'],
+              message: 'src/lib/server is server-only (it holds signing keys); import it from API routes only.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     ignores: ['styled-system/**', '.next-e2e/**', '.next-capture/**', '.next-sites/**']
   }
 ];

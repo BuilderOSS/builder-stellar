@@ -167,9 +167,9 @@ the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps th
 6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
    (the user).
 7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
-   members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
-   ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
-   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
+   members' stored scores, and the keeper's Vercel Cron job (`/api/cron/nqg-keeper`) brings in each new NQG round
+   ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until `CRON_SECRET` and `KEEPER_SECRET_KEY` are set
+   on `builder-stellar-web` (`TODOS.md`, Operations), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
    for each new round by hand.
 
 ## Rollback

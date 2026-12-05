@@ -90,32 +90,69 @@ node scripts/renew-code-ttl.mjs deploys/builder-testnet-manager.json --dry-run  
 
 Renew (drop `--dry-run`) when any hash is under 60 days; under 14 is urgent. Contracts bump code only 2 → 4 days
 on their own, so after a lapse members pay a few days of code rent per transaction and idle code archives. The
-Renewal tab's "Shared contract code" row shows the same status to every DAO. A cron line that fails loudly:
-
-```cron
-0 9 * * 1  cd /path/to/repo && node scripts/renew-code-ttl.mjs deploys/builder-testnet-manager.json --dry-run || mail -s "code TTL check failed" ops@example.com
-```
+Renewal tab's "Shared contract code" row shows the same status to every DAO. The weekly check runs as a Vercel
+Cron job, `/api/cron/code-ttl` (see the scheduled jobs below): it reads the same code
+hashes as the dry run (the Manager's own, what new tribes get, each name's latest, and every hash a tribe runs),
+sends nothing, and answers 500 when any hash is under 60 days, is archived, or could not be read. It checks code
+only; the dry run above also quotes the Manager's records.
 
 Use [storage and TTL](TTL_ECONOMICS.md) for renewal. The platform renews shared code and the Manager registry with `scripts/renew-code-ttl.mjs`; each DAO renews everything it owns (slug, modules and their records included) with one sweep from Manage → Storage renewal or `scripts/renew-dao.mjs`, which also restores archived keys. Watch for a module the sweep reports as not covered (registered from outside the Manager without `renewal_keys`): only its instance is renewed. Watch the Renewal tab's expiry dates or run `renew-dao.mjs --dry-run` per DAO; per-holder entries (owners, balances, refunds, claim records, pool purchase counts) renew on use. Members' NQG scores are in the sweep (the active epoch's, and the previous one's while a live proposal reads it). No renewal scheduler is installed.
 
 **New NQG rounds need a keeper on a schedule.** NQG has no events, so nothing tells a tribe that a new round is out,
-and an epoch counts only after its activation delay. `nqg-keeper.mjs all` finds every launched tribe that votes
-through an NQG adapter and runs `sync` on each without waiting: it opens and stages a new round, prunes accounts that
-no longer hold a membership, and activates an epoch whose delay has passed. Tribes are listed from the app's public
-index (`--tribes`), and each one's vote source is read from chain; `--adapter` (repeatable) names adapters directly,
-with no index. Tribes still in setup are skipped, since their founder brings in the first scores. Every call is
+and an epoch counts only after its activation delay. The keeper finds every launched tribe that votes through its own
+NQG adapter and brings NQG's current round in without waiting: it opens and stages a new round, prunes accounts that
+no longer hold a membership, and activates an epoch whose delay has passed. Each tribe's vote source is read from
+chain. Tribes still in setup are skipped, since their founder brings in the first scores. Every call is
 permissionless, so the renewal payer pays the fees. Every 6 hours is enough: the delay is at least a day, so a round
-counts at most 6 hours late, and each run prunes again during the delay. One tribe's failure doesn't stop the others,
-and the run exits 1 if any failed:
+counts at most 6 hours late, and each run prunes again during the delay. One tribe's failure doesn't stop the others.
+The keeper refuses mainnet until the adapter is audited.
 
-```cron
-0 */6 * * *  cd /path/to/repo && node scripts/nqg-keeper.mjs all --network testnet --source testnet-renewer --tribes https://tribes.build || mail -s "NQG keeper failed" ops@example.com
-30 */6 * * * cd /path/to/repo && node scripts/nqg-keeper.mjs all --network testnet --source testnet-renewer --tribes https://dev.tribes.build || mail -s "NQG keeper (dev) failed" ops@example.com
+**Scheduled jobs (Vercel Cron).** Both web projects, `builder-stellar-web` (tribes.build) and `builder-stellar-dev` (dev.tribes.build), run the same
+jobs from `apps/web/vercel.json`, each against its own Manager and index. Vercel Cron calls only Production
+deployments, never previews.
+
+| Job | Route | Schedule (UTC) | What it does |
+| --- | --- | --- | --- |
+| NQG keeper | `/api/cron/nqg-keeper` | `0 */6 * * *` | `syncNqg` on each launched NQG tribe from this deployment's own index, never waiting and never restaging (the CLI's `all --tribes`, with `sync --no-wait`), signed by `KEEPER_SECRET_KEY`. No tribe starts after 180 seconds and nothing is signed after 240, inside the 300-second limit; a sync cut short resumes on the next run. Answers 500 if any tribe failed |
+| Shared code check | `/api/cron/code-ttl` | `0 9 * * 1` | Read-only: days left on each shared code hash. Answers 500 when any is under 60 days, archived, or unreadable |
+
+**Environment variables**, on both projects, **Production only** ([preview-secrets rule](KEY_CUSTODY.md#rules-for-every-secret)), sensitive:
+
+- `CRON_SECRET`: a random string of at least 32 characters (`openssl rand -base64 48`), different per project.
+  Vercel sends it as `Authorization: Bearer <CRON_SECRET>`; the routes compare it in constant time and answer 401
+  to any other caller. Unset, both routes answer 503.
+- `KEEPER_SECRET_KEY`: the renewal payer's secret, `testnet-renewer` on testnet
+  ([key custody](KEY_CUSTODY.md#renewal-payer)). Unset, the keeper route answers 503. The code check doesn't use it.
+
+Redeploy after setting them. Until then the jobs run and answer 503, and nothing is signed.
+
+**Seeing runs.** In the project on Vercel, Settings → Cron Jobs lists both jobs with their last runs and a **Run**
+button. Each run's output is in the function logs (Logs, filtered by the route): the keeper writes one line per tribe,
+`[nqg-keeper] <dao id> (adapter C...): <status>`, then a summary with the payer's public address; the code check
+writes `[code-ttl]` lines. The JSON response holds the same per-tribe results.
+
+**Running one by hand**, for example after a new round or to check the setup (this sends real transactions on the
+deployment's network):
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://dev.tribes.build/api/cron/nqg-keeper
 ```
 
+**Failures don't email anyone by default.** A failed run is a 500 in the logs and the Cron Jobs page. Add a Vercel
+alert (Observability → Alerts, or a log drain to the team's channel) on 5xx responses from `/api/cron/nqg-keeper` and
+`/api/cron/code-ttl`, so a failure reaches someone. A 503 means the variables are missing.
+
+**Manual and backup route.** The CLI keeper does the same from any machine with the Stellar CLI, signed by the
+`testnet-renewer` key in its key store, and exits 1 if any tribe failed:
+
+```bash
+node scripts/nqg-keeper.mjs all --network testnet --source testnet-renewer --tribes https://dev.tribes.build
+```
+
+`--tribes` lists tribes from an app's public index; `--adapter` (repeatable) names adapters directly, with no index.
 Add `--extend` to also renew every adapter's storage and members' scores from the payer, for tribes nobody renews
-from Manage → Storage renewal. Anyone can run the same keeper for their own tribe with `--adapter`. The keeper
-refuses mainnet until the adapter is audited.
+from Manage → Storage renewal (the Vercel job doesn't extend). Anyone can run the same keeper for their own tribe
+with `--adapter`.
 
 For missing indexed data, first compare artifact/network/start ledger and scoped contract IDs; then inspect pipeline processing/transform errors with the configured Goldsky CLI. The wrapper and CLI prerequisite caveat are in [the package README](../packages/goldsky/README.md). Do not print secrets to diagnose configuration.
 
@@ -138,8 +175,8 @@ incident.
 | App or database down | `/api/health` or `/api/goldsky/health` returns 503 or 500, or doesn't answer | Two checks in a row | Vercel and Neon status, then the logs |
 | A view stopped reading | A page or `/api/health` fails with a database error while the pipeline is current | Once | [Malformed indexer event](INCIDENT_RUNBOOK.md#a-malformed-indexer-event) |
 | Pinata spend | Pinata usage and billing (storage, bandwidth, requests); upload route error rates in the Vercel logs | Usage passes half, then 80% of the monthly budget; uploads rise far above their usual daily count | Check upload logs per account; [leaked `PINATA_JWT`](INCIDENT_RUNBOOK.md#leaked-secrets) if the uploads aren't the app's |
-| Shared code expiring | `renew-code-ttl.mjs --dry-run` (the weekly cron above) | Any hash under 60 days, or the dry run fails | Renew; under 14 days is urgent |
-| NQG keeper failing | `nqg-keeper.mjs all` (the 6-hourly cron above) exits 1 | Two runs in a row | Read the failing tribe's line; `nqg-keeper.mjs status --adapter C...` shows its epochs. `MembershipUnlocked` means the tribe unlocked transfers and needs a proposal; a low payer balance means topping up the renewal payer |
+| Shared code expiring | `/api/cron/code-ttl` (the weekly Vercel Cron job above), or `renew-code-ttl.mjs --dry-run` | Any hash under 60 days, or the check fails (a 500) | Renew; under 14 days is urgent |
+| NQG keeper failing | `/api/cron/nqg-keeper` (the 6-hourly Vercel Cron job above) answers 500 | Two runs in a row | Read the failing tribe's `[nqg-keeper]` line in the function logs; `nqg-keeper.mjs status --adapter C...` shows its epochs. `MembershipUnlocked` means the tribe unlocked transfers and needs a proposal; a low payer balance means topping up the renewal payer |
 
 **How to collect them.** Three small pieces cover every row:
 

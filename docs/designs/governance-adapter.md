@@ -165,5 +165,5 @@ The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR,
 
 ## 10. Follow-ups
 
-- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and `nqg-keeper.mjs all` brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
+- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and the keeper's Vercel Cron job (`/api/cron/nqg-keeper`, or `nqg-keeper.mjs all` by hand) brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
 - **Approval by code hash** is done for NQG: the Manager deploys each tribe's adapter from the current `NqgVotes` implementation (§4a). Other adapter kinds still need an address approval.

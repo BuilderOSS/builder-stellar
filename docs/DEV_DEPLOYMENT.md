@@ -131,6 +131,14 @@ Protection (team login), and lifting that would make every PR preview public too
 | `PINATA_JWT` | dev's own Pinata key, never production's (see [Pinata keys](#pinata-keys)), sensitive |
 | `NEXT_PUBLIC_PINATA_UPLOADS_ENABLED` | as production (`true`) |
 
+Production only (never Preview), sensitive, on both `builder-stellar-dev` and `builder-stellar-web`, for the
+scheduled jobs in `apps/web/vercel.json` ([monitoring](MONITORING.md#maintenance-and-investigation)):
+
+| Variable | Value |
+|---|---|
+| `CRON_SECRET` | its own random string of at least 32 characters per project (`openssl rand -base64 48`). Vercel Cron sends it as a bearer token. Unset, `/api/cron/*` answers 503 |
+| `KEEPER_SECRET_KEY` | the renewal payer's secret (`testnet-renewer`, `GDNYUXGV…YVJG`), which pays the NQG keeper's fees ([key custody](KEY_CUSTODY.md#renewal-payer)). Unset, `/api/cron/nqg-keeper` answers 503 |
+
 Sign-in secrets (both projects):
 
 - **Rotating `IRON_PASSWORD`.** The steps are in [key custody](KEY_CUSTODY.md#web-app-secrets).
