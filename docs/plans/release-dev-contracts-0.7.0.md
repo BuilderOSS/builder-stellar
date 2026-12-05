@@ -1,6 +1,6 @@
 # Release plan: contracts 0.7.0 on dev.tribes.build
 
-Status: **phase 1 merged (pull request 202); the internal audit's fixes are in review, and the audit package targets 0.7.0 once they are merged (decided 5 December 2026). No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
+Status: **phase 2 done: `contracts-0.7.0` tagged on 5 December 2026, after every internal audit fix merged. No on-chain step has run.** Contracts 0.7.0 move OpenZeppelin
 `stellar-contracts` from the untagged commit `fbfde38` to the tagged, audited `v0.8.0` (`ddc327e`), and
 soroban-sdk from 27.0.6 to 28.0.0, which `v0.8.0` requires ([OpenZeppelin pin](../OPENZEPPELIN_PIN.md)).
 dev.tribes.build and tribes.build both run 0.6.1 since 4 December 2026
@@ -130,6 +130,15 @@ still on a 0.6.1 Governor and tribes on 0.7.0 read the same text. The bindings c
 
 Only after every freeze blocker in [the audit](#the-audit-decided-5-december-2026) is merged and the hashes and
 `SCOPE.md` are rebuilt after them: push `contracts-0.7.0` on that commit once it is reviewed and green. The Contract release build workflow must rebuild it to `releases/hashes.json`.
+
+### Phase 2 record (2026-12-05)
+
+| Step | Result |
+|---|---|
+| Freeze blockers | NQG-01 (#210), GOV-01, MKT-01, GOV-02, TOK-01, and SDK-02 (#212) merged into `dev`, and the report (#213) |
+| Hashes and scope | #215: `releases/hashes.json` from a container build, and `docs/audit/SCOPE.md` regenerated, with `--check` passing |
+| Tag | `contracts-0.7.0` (annotated, `86b4a2d3…`) on `08a505b1`, #215's merge commit, with the user's go-ahead |
+| Release build | [Contract release build](https://github.com/BuilderOSS/builder-stellar/actions/runs/47459303839): the native and pinned-container rebuilds both match `releases/hashes.json` |
 
 ## Phase 3: record the dev Manager's state (read-only)
 
