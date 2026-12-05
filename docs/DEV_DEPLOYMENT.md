@@ -63,7 +63,8 @@ independent:
 
 1. New passwords for `neondb_owner`, `goldsky_writer` and `app_server` on the `dev` branch only
    (Neon roles are per branch; production's passwords are unchanged).
-2. `./db/reset-database.sh` (it asks for `<database>@<host>`, typed in full), then
+2. `./db/reset-database.sh` (it asks for `<database>@<host label>`, typed in full: the database name and the first
+   label of the host, for dev `neondb@ep-quiet-band-b56stuld`; `--confirm-database` takes the same), then
    `DROP SCHEMA streamling CASCADE` as `goldsky_writer` (it owns the allowlists), then `./db/migrate.sh`
    and `./db/grant-permissions.sh`, all with the dev branch's owner URL in `DATABASE_URL` (direct host, not
    the pooler). The scripts read the URL from the environment only.
@@ -76,10 +77,11 @@ independent:
    again, with the owner URL in `DATABASE_URL` as in step 2, and keep `APP_WRITER_DATABASE_URL`
    set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
    says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
-   merging the code alone changes nothing. Not yet done on `dev`.
+   merging the code alone changes nothing. Done on `dev` on 4 December 2026, with appdata 0003 (chosen names).
 5. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
-   on the `dev` branch when the change merges and on `production` with the next release. Pending: **0019**
-   (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay). Until it runs, the
+   on the `dev` branch when the change merges and on `production` with the next release. **0019**
+   (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay) is on `dev` since 4
+   December 2026 and reaches `production` with release 3 (`docs/plans/release-main-3.md`). Until it runs, the
    web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
    still verify); proposals that call other external contracts become votable once it runs.
 
