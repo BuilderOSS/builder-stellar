@@ -95,9 +95,10 @@ version and 0.7.0, so tribes on 0.4.0 read the 0.6.0, 0.6.1, and 0.7.0 notes.
 All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built-commit>/wasm`.
 
 1. Manager 0.7.0, run twice, the second time after 720 ledgers:
-   `DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-manager.json 13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed`.
-   The 0.6.1 Manager exposes `get_implementation_version`, so no `LEGACY_MANAGER_VERSION`. Check: `version` is
-   `0.7.0`, and tribes and slugs still resolve.
+   `LEGACY_MANAGER_VERSION=0.6.1 DEPLOY_IDENTITY=testnet-admin node scripts/upgrade-contract.mjs manager configs/testnet-manager.json 13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed`.
+   The script needs `LEGACY_MANAGER_VERSION` on every Manager run, as the 0.7.0 dev run showed.
+   `WASM_DIR` is the `wasm/` folder of the container build of `contracts-0.7.0`. Check: `version` is `0.7.0`,
+   and tribes and slugs still resolve.
 2. Each of the seven modules from 0.6.1, with `configs/testnet-builder-dao-1.json` (`builder-auctions`, on
    0.6.1 since release 2). `builder-auctions` has no ClaimMinter, so approve the ClaimMinter path with
    `MODULE_ADDRESS` set to another tribe's module. Then every older `from` hash phase 2 finds, at least the

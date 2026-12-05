@@ -1,0 +1,127 @@
+{
+  "status": "operational",
+  "network": "testnet",
+  "label": "dev",
+  "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "nonce": 70001,
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "versions": {
+    "manager": "0.4.0",
+    "token": "0.4.0",
+    "metadata": "0.4.0",
+    "auction": "0.4.0",
+    "governor": "0.4.0",
+    "treasury": "0.4.0",
+    "marketplace": "0.4.0",
+    "minter": "0.4.0"
+  },
+  "sourceCommit": "185983e793894833a0acdd84b62014bfbd54fcd7",
+  "addresses": {
+    "token": "CCA4ZBGIL53PAYCXKD3QYC24XIW2NPW4CHP6YVOS2BAZPJHTCO2Y5WKV",
+    "metadata": "CDIIWUOPAKAQHA35TIAWVCT7UQ6SQTA7HGKJ5UKNB72SQ5VUORM4KTXA",
+    "governor": "CCO2TBFM2Q5X3KLCDWULBPZJ3D4DN4CZVMSCA3QPOOIQ7YV4V5AK33D3",
+    "treasury": "CB2H77T2PDHNJQW2NOFV6BGBXT4JGRO25LYHLY6XOTWBDSGIJ47NCPVZ",
+    "auction": "CB6NDELWWF4JVY56TVJRQHDHB4HOI3RIEUKXNH75IQSQRFWXCNVLIRIS",
+    "marketplace": "CAL2BIOGLLUDOZ5D73PT2JU53XJ22SIR5PVBCOJ3SHQ6EJEWRUR4WU5I",
+    "claims": null
+  },
+  "config": {
+    "$comment": "Phase 6 proof for contracts 0.7.0 on dev.tribes.build (docs/plans/release-dev-contracts-0.6.1.md): a token-weighted tribe created and launched on 0.6.1 by testnet-dev, with e2e-w09-founder and e2e-w09-member-a as founders.",
+    "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+    "nonce": 70001,
+    "launchAdmin": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+    "slug": "release-070-token",
+    "token": {
+      "name": "Release 0.7.0 Token",
+      "symbol": "R70T"
+    },
+    "metadata": {
+      "profile": {
+        "description": "Proof tribe for contracts 0.6.1 on dev.tribes.build (testnet). Safe to ignore.",
+        "links": [
+          {
+            "label": "Website",
+            "url": "https://tribes.build"
+          }
+        ],
+        "image": "https://tribes.build/images/dao-logo.png"
+      },
+      "rendererBase": "https://tribes.build/api/render",
+      "artwork": {
+        "ipfs": {
+          "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+          "extension": ".png"
+        },
+        "properties": [
+          {
+            "name": "0-backgrounds",
+            "items": [
+              "bg-cool",
+              "bg-warm"
+            ]
+          }
+        ]
+      }
+    },
+    "auction": {
+      "duration": 300,
+      "reservePrice": "10000000",
+      "timeBuffer": 60,
+      "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    },
+    "marketplace": {
+      "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "secondaryFeeBps": 250
+    },
+    "governance": {
+      "queueDelay": 300,
+      "votingDelay": 300,
+      "votingPeriod": 300,
+      "quorumBps": 1000,
+      "proposalThreshold": 1
+    },
+    "founders": [
+      {
+        "address": "GATWAQMGDOGSOK4EXPXMCKH2QMNFGU5AYYHVQA4PX5BTOBOCG5AJFCOM",
+        "amount": 6
+      },
+      {
+        "address": "GCCPSUJCCJPBIRZCCTWZGMSUWEOMUSXLBYT25HGER3KIQHWNVTVY4CFI",
+        "amount": 2
+      }
+    ],
+    "launch": {
+      "launchAuction": true,
+      "launchMarketplace": true
+    }
+  },
+  "updatedAt": "2026-12-05T02:41:10.042Z",
+  "transactions": {
+    "createDao": {
+      "txHash": "f7f6e5b259eaf61382feb725efc8c7edb61e9fd967c02944c9725e7cd26098be",
+      "ledger": 6082957
+    },
+    "artworkBatches": [
+      {
+        "txHash": "df776bd1fa69659093ffaadda1a0f443b6fd015ac61a4a821ed8047f567810c2",
+        "batch": 1,
+        "items": 2,
+        "ledger": 6082959
+      }
+    ],
+    "founderMintBatches": [
+      {
+        "txHash": "6cc32af13729bd6d6c4c6857ffc3ebf81fded0ed421165654de7e2ba2aaf5574",
+        "batch": 1,
+        "tokens": 8,
+        "ledger": 6082961
+      }
+    ],
+    "regenerated": [],
+    "launchDao": {
+      "txHash": "f14529f4e20730c1f929536ee8ad1c4ce99a55a6a3086b20c0bfecf909adcd29",
+      "ledger": 6082964
+    }
+  },
+  "deploymentLedger": 6082957
+}
