@@ -186,7 +186,7 @@ scored members add about 18 KB and 33 XLM to a 180-day sweep (twice that while a
 epoch). Staging a round writes its entries at the network maximum, and an extension pays only for the days it adds,
 so a tribe that brings in a round every month or two pays little to renew them. At 360 entries a batch, 1,000 scored
 members add about three sweep transactions. New rounds are not a storage matter: they need the keeper's `sync`
-(`nqg-keeper.mjs all` on a schedule, [monitoring](MONITORING.md#maintenance-and-investigation)) or **Bring in new
+(the scheduled keeper job, `/api/cron/nqg-keeper`, or `nqg-keeper.mjs all`; [monitoring](MONITORING.md#maintenance-and-investigation)) or **Bring in new
 scores** in the app.
 
 ### Manager (platform)

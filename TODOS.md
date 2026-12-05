@@ -72,11 +72,10 @@
 
 ## Governance
 
-### NQG: proposals to the adapter, and the keeper's cron
+### NQG: the NQG contract's admin before signing
 
 **What:** what's left for NQG tribes after release 2:
 - Show the NQG contract's admin before signing. SCF's contract has no admin view; show it if NQG adds one.
-- Install the scheduled keeper's cron for tribes.build and dev.tribes.build (`docs/MONITORING.md`). It pays with `testnet-renewer`, which doesn't exist yet (Operations). Until then, run `nqg-keeper.mjs sync` by hand for each new round.
 
 **Why:** this finishes NQG support in the app.
 
@@ -148,10 +147,15 @@
 - Separate the dev and production Manager admins ([KEY_CUSTODY](docs/KEY_CUSTODY.md#separate-dev-and-production-admins)).
 - Make the production Manager admin a multisig ([KEY_CUSTODY](docs/KEY_CUSTODY.md#a-multisig-admin)).
 - Create and fund a renewal payer key (`<network>-renewer`) for each network ([KEY_CUSTODY](docs/KEY_CUSTODY.md#renewal-payer)). The NQG keeper's cron pays with it too.
+- Turn on the scheduled jobs: set `CRON_SECRET` and `KEEPER_SECRET_KEY` (the `testnet-renewer` secret) on `builder-stellar-web` and `builder-stellar-dev`, Production only, and redeploy ([MONITORING](docs/MONITORING.md#maintenance-and-investigation)). Until then the cron routes answer 503 and new NQG rounds need `nqg-keeper.mjs all` by hand.
 - Give dev its own Pinata key and gateway ([DEV_DEPLOYMENT](docs/DEV_DEPLOYMENT.md#pinata-keys)).
 - Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
 
 ## Completed
+
+### The NQG keeper runs on Vercel Cron (2026-12-05)
+
+Each web project runs the keeper itself: `apps/web/vercel.json` schedules `/api/cron/nqg-keeper` every 6 hours and `/api/cron/code-ttl` on Mondays at 09:00 UTC, on `builder-stellar-web` and `builder-stellar-dev` alike, each against its own Manager. The keeper route does what `nqg-keeper.mjs all --tribes` does: it lists the deployment's tribes from its own index, keeps launched tribes whose vote source is an NQG adapter for their own token, and runs `syncNqg` on each without waiting or restaging, signed on the server by `KEEPER_SECRET_KEY` (`lib/server/keeper-signer.ts`, server-only). It refuses mainnet, isolates failures per tribe, answers 500 if any failed, and stops starting tribes before its 300-second limit; the next run resumes. The code-TTL route is a read-only check that answers 500 when any shared code hash is under 60 days. Both routes accept only Vercel Cron's bearer and answer 503 until `CRON_SECRET` (and, for the keeper, `KEEPER_SECRET_KEY`) is set (Operations). The CLI keeper stays as the manual and backup route. Setup is in `docs/MONITORING.md`.
 
 ### Recreate the showcase tribes after a testnet reset (2026-12-04)
 

@@ -612,6 +612,28 @@ writes, and go to the `appdata` schema as `app_writer`, a role with no access to
 - Every tester change and every triage writes a row to `appdata.audit`, which `app_writer` can
   add to but not change or delete.
 
+### Scheduled jobs and the keeper's key
+
+The app server holds one Stellar signing key besides the SEP-10 server key: `KEEPER_SECRET_KEY`, the
+renewal payer ([key custody](KEY_CUSTODY.md#renewal-payer)). It signs only the NQG keeper's calls from
+`/api/cron/nqg-keeper` (`open_epoch(false)`, `stage`, `prune`, `activate`, and `abandon_epoch` where anyone
+may call it), which are permissionless: anyone may send the same calls, so the key adds no authority to any
+tribe. It has no admin rights on the Manager, a Governor, a Treasury, or an adapter, and cannot restage a
+launched tribe's scores. What a holder of the key can do is spend its balance on fees, so it is kept low
+(10,000 testnet XLM) and is set for Vercel's Production environment only.
+
+- **Who can start a run.** The `/api/cron/*` routes answer only `Authorization: Bearer <CRON_SECRET>`,
+  compared in constant time; anyone else gets 401, and the routes answer 503 while a variable is unset.
+  Someone with `CRON_SECRET` can only start a run early. A run repeats nothing: every step re-reads the
+  adapter and sends only what is still to do.
+- **Where the key can be read.** Only in `apps/web/src/lib/server/keeper-signer.ts`, which imports
+  `server-only` (a client build that imports it fails) and sits in `src/lib/server`, which an ESLint rule
+  keeps out of components, hooks, contexts, stores, and pages. The key is never logged or returned: logs and
+  the response carry the payer's public address, and error text is scrubbed of anything shaped like a secret.
+- **Limits.** The keeper refuses mainnet until the NQG adapter has been audited, as the CLI keeper does. It
+  never waits for an activation delay, starts no tribe after 180 seconds and signs nothing after 240, inside
+  the function's 300-second limit.
+
 ### Server-side fetches
 
 The server fetches remote content in three places: artwork layers (`/api/render` and share
