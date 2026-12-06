@@ -3,6 +3,7 @@ import { css, cx } from 'styled-system/css';
 
 import { GlossaryTerm } from '@/components/help/glossary';
 import { Avatar, VoteTally } from '@/components/ui';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
 
 type ProposalVoteSummaryProps = {
   totals: { for: string; against: string; abstain: string };
@@ -14,6 +15,8 @@ type ProposalVoteSummaryProps = {
   celebrateViewer?: boolean;
   /** Where voting stands: before it opens, while it's open, or after it closed. */
   phase?: 'upcoming' | 'open' | 'closed';
+  /** Decimal places of the tribe's votes: 9 for NQG scores, 0 (the default) for token votes. */
+  voteDecimals?: number;
 };
 
 const wrap = css({ display: 'grid', gap: '4' });
@@ -47,19 +50,22 @@ function toBigInt(value: string) {
   }
 }
 
-function format(value: bigint) {
-  return new Intl.NumberFormat().format(value);
-}
-
-function quorumLine(quorum: bigint | null, participation: bigint, met: boolean, phase: 'upcoming' | 'open' | 'closed') {
+function quorumLine(
+  quorum: bigint | null,
+  participation: bigint,
+  met: boolean,
+  phase: 'upcoming' | 'open' | 'closed',
+  decimals: number
+) {
   if (quorum === null) return 'Quorum unavailable';
+  const format = (value: bigint) => formatVoteCount(value, decimals);
   // "5 votes, 1 needed": "(5 of 1)" read backwards (BUG-CAP-10).
   if (met)
-    return `Quorum reached: ${format(participation)} ${participation === 1n ? 'vote' : 'votes'}, ${format(quorum)} needed`;
+    return `Quorum reached: ${format(participation)} ${votesWord(format(participation))}, ${format(quorum)} needed`;
   const missing = quorum > participation ? quorum - participation : 0n;
-  const votes = missing === 1n ? 'vote' : 'votes';
+  const votes = votesWord(format(missing));
   if (phase === 'upcoming')
-    return `Needs ${format(quorum)} For or Abstain ${quorum === 1n ? 'vote' : 'votes'} to reach quorum`;
+    return `Needs ${format(quorum)} For or Abstain ${votesWord(format(quorum))} to reach quorum`;
   if (phase === 'closed') return `Missed quorum by ${format(missing)} ${votes}`;
   return `${format(missing)} more For or Abstain ${votes} to reach quorum`;
 }
@@ -74,7 +80,8 @@ export function ProposalVoteSummary({
   voters = [],
   viewer,
   celebrateViewer,
-  phase = 'open'
+  phase = 'open',
+  voteDecimals = 0
 }: ProposalVoteSummaryProps) {
   const forVotes = toBigInt(totals.for);
   const againstVotes = toBigInt(totals.against);
@@ -92,11 +99,12 @@ export function ProposalVoteSummary({
         againstVotes={againstVotes}
         abstainVotes={abstainVotes}
         quorum={quorum && quorum > 0n ? quorum : null}
+        formatValue={(value) => formatVoteCount(value, voteDecimals)}
       />
       <ul className={statusList}>
         <li className={status} data-met={quorumMet ? '' : undefined}>
           {quorumMet ? <CircleCheck aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
-          {quorumLine(quorum, participation, quorumMet, phase)}
+          {quorumLine(quorum, participation, quorumMet, phase, voteDecimals)}
           <GlossaryTerm term="quorum" />
         </li>
         <li className={status} data-met={approvalMet ? '' : undefined}>

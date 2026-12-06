@@ -46,6 +46,19 @@ export function nqgCycleTooLong(cycle: GovernorCycle): boolean {
   return minNqgActivationDelay(cycle) > MAX_NQG_ACTIVATION_DELAY;
 }
 
+/**
+ * The NQG wait to keep when the Governor timings change in the create flow, or null to leave it. A
+ * wait at the old minimum follows the new minimum (up or down), and a wait now too short rises to
+ * it, so a new pace never leaves the founder a wait the Manager refuses (`InvalidNqgConfig`, 7151).
+ * Null too when no wait fits the new timings (the form says to shorten them instead).
+ */
+export function nqgDelayForTimings(delay: number, before: GovernorCycle, after: GovernorCycle): number | null {
+  const next = minNqgActivationDelay(after);
+  if (next > MAX_NQG_ACTIVATION_DELAY) return null;
+  if (delay === minNqgActivationDelay(before) || !Number.isFinite(delay) || delay < next) return next;
+  return null;
+}
+
 /** When a copied round starts to count, in words: "as soon as it is copied" or "1 day after it is copied". */
 export function nqgWaitPhrase(seconds: number, format: (seconds: number) => string): string {
   return seconds > 0 ? `${format(seconds)} after it is copied` : 'as soon as it is copied';
@@ -76,6 +89,9 @@ export function nqgDriveTooShort(
 type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };
 type Called = { result: unknown };
 type AnyClient = Record<string, (args?: Record<string, unknown>) => Promise<Called>>;
+
+/** `readNqgSource`'s error for a contract without NQG's views, as against a failed read. */
+export const NOT_NQG_CONTRACT = 'This contract is not an NQG governance contract.';
 
 /** What the founder sees about the NQG contract they named, before they sign. */
 export type NqgSourceInfo = {
@@ -117,7 +133,7 @@ function sizeOf(value: unknown): number {
 export async function readNqgSource(options: RpcOptions, address: string): Promise<NqgSourceInfo> {
   const nqg = await clientFor(options, address);
   if (typeof nqg.get_current_round !== 'function' || typeof nqg.get_voting_powers !== 'function')
-    throw new Error('This contract is not an NQG governance contract.');
+    throw new Error(NOT_NQG_CONTRACT);
   const round = Number((await nqg.get_current_round()).result);
   let scored: number | null = null;
   try {

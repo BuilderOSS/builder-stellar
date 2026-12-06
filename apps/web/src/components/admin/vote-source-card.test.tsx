@@ -5,11 +5,16 @@ import { describe, expect, it, vi } from 'vitest';
 const ADAPTER = `C${'A'.repeat(55)}`;
 const state = vi.hoisted(() => ({
   source: null as null | { address: string; isToken: boolean; decimals: number },
-  nqg: null as null | { source: string; activationDelay: number; activeEpoch: number | null },
+  nqg: null as null | undefined | { source: string; activationDelay: number; activeEpoch: number | null },
   nqgError: undefined as Error | undefined
 }));
 vi.mock('@/lib/vote-source', () => ({
-  useVoteSource: () => ({ voteSource: state.source, error: undefined }),
+  // `data` is the Governor's answer; `voteSource` falls back to the token while it loads.
+  useVoteSource: () => ({
+    data: state.source ?? undefined,
+    voteSource: state.source ?? { address: 'CTOKEN', isToken: true, decimals: 0 },
+    error: undefined
+  }),
   useNqgAdapter: () => ({ data: state.nqg, error: state.nqgError, isValidating: false, mutate: vi.fn() })
 }));
 vi.mock('./nqg-epoch-note', () => ({
@@ -50,5 +55,21 @@ describe('VoteSourceCard', () => {
     expect(html).toContain('Try again');
     expect(html).not.toContain('approved vote source');
     state.nqgError = undefined;
+  });
+
+  it('never calls an NQG tribe token-weighted or another kind while it loads', () => {
+    state.nqgError = undefined;
+    // The Governor hasn't answered.
+    state.source = null;
+    let html = renderToStaticMarkup(<VoteSourceCard config={config} />);
+    expect(html).toContain('Loading how votes are counted');
+    expect(html).not.toContain('Token-weighted');
+    // The Governor named an adapter; whether it is NQG isn't known yet.
+    state.source = { address: ADAPTER, isToken: false, decimals: 9 };
+    state.nqg = undefined;
+    html = renderToStaticMarkup(<VoteSourceCard config={config} />);
+    expect(html).toContain('Loading how votes are counted');
+    expect(html).not.toContain('approved vote source');
+    state.nqg = null;
   });
 });

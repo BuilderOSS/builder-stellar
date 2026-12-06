@@ -6,7 +6,14 @@ import { Callout, Chip, ChoiceGroup, Disclosure, DurationInput, Input, OptionSel
 import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-presets';
 import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
-import { MAX_NQG_ACTIVATION_DELAY, minNqgActivationDelay, NQG_CYCLE_TOO_LONG, nqgCycleTooLong } from '@/lib/nqg';
+import {
+  MAX_NQG_ACTIVATION_DELAY,
+  minNqgActivationDelay,
+  NOT_NQG_CONTRACT,
+  NQG_CYCLE_TOO_LONG,
+  nqgCycleTooLong,
+  nqgDelayForTimings
+} from '@/lib/nqg';
 import { type ApprovedVoteSource, useApprovedVoteSources, useNqgAvailable, useNqgSource } from '@/lib/vote-source';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
@@ -122,8 +129,15 @@ export function GovernanceStep() {
           if (!next) return;
           const patch = applyVotingPace(next, auction);
           const store = useCreateDaoStore.getState();
+          const before = store.governance;
           update(patch.governance);
           GOVERNANCE_FIELDS.forEach((field) => store.clearValidationError(field));
+          // The NQG wait depends on these timings: keep it at least their minimum.
+          if (before.nqgEnabled) {
+            const delay = nqgDelayForTimings(before.nqgActivationDelay, before, { ...before, ...patch.governance });
+            if (delay !== null) update({ nqgActivationDelay: delay });
+            store.clearValidationError('nqgActivationDelay');
+          }
           if (patch.auction) {
             store.updateAuction(patch.auction);
             store.clearValidationError('auction.duration');
@@ -284,6 +298,8 @@ function NqgSettings() {
             spellCheck={false}
             autoComplete="off"
             {...fieldAccessibility('nqgSource', errors)}
+            aria-invalid={Boolean(problem || nqg.error) || undefined}
+            aria-describedby={problem || nqg.error ? 'nqgSource-error' : undefined}
             onChange={(e) => {
               update({ nqgSource: e.target.value.trim() });
               useCreateDaoStore.getState().clearValidationError('nqgSource');
@@ -297,7 +313,11 @@ function NqgSettings() {
         ) : nqg.isLoading ? (
           <p className={styles.muted}>Checking the contract…</p>
         ) : nqg.error ? (
-          <p className={styles.error}>This address doesn&apos;t answer as an NQG contract. Check it and try again.</p>
+          <p className={styles.error} id="nqgSource-error">
+            {nqg.error instanceof Error && nqg.error.message === NOT_NQG_CONTRACT
+              ? 'This address doesn’t answer as an NQG contract. Check it and try again.'
+              : 'We couldn’t read this contract. Check the address, or try again in a moment.'}
+          </p>
         ) : nqg.data ? (
           <p className={styles.muted}>
             {nqg.data.scored === null

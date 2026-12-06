@@ -390,6 +390,13 @@ describe('admin draft wording', () => {
     expect(getProposalActionSummary(setting('set-queue-delay', '172800'))).toBe('Change the safety delay to 2 days');
     expect(getProposalActionSummary(setting('set-proposal-threshold', '5'))).toBe('Require 5 votes to make a proposal');
     expect(getProposalActionSummary(setting('set-proposal-threshold', '1'))).toBe('Require 1 vote to make a proposal');
+    // An NQG tribe's threshold is in score units (9 decimal places); the draft carries them.
+    expect(getProposalActionSummary({ ...setting('set-proposal-threshold', '2000000000'), voteDecimals: 9 })).toBe(
+      'Require 2 votes to make a proposal'
+    );
+    expect(getProposalActionSummary({ ...setting('set-proposal-threshold', '1000000000'), voteDecimals: 9 })).toBe(
+      'Require 1 vote to make a proposal'
+    );
     expect(getProposalActionSummary(setting('set-quorum-bps', '1250'))).toBe('Change the quorum to 12.5%');
     expect(getProposalActionSummary(setting('set-marketplace-secondary-fee', '250'))).toBe(
       'Change the resale fee to 2.5%'

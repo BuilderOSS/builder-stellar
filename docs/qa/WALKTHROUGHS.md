@@ -884,6 +884,30 @@ Each site's first check is its look: its `theme.json` colours in the appearance 
 They skip against a preview deployment (`E2E_BASE_URL`), where `*.localhost` names don't reach it.
 After a testnet reset, recreate the tribes and rewrite the sites' `daoId` first with `pnpm deploy:showcase` ([docs/WHITE_LABEL_SITES.md](../WHITE_LABEL_SITES.md#after-a-testnet-reset)).
 
+## W22: tribes that vote with NQG scores
+
+`w22-nqg-tribes` (`@matrix`, read only) opens the two NQG tribes launched on dev.tribes.build,
+`release-061-nqg` (contracts 0.6.1) and `release-070-nqg` (0.7.0), as a visitor without a wallet. They
+live on the dev Manager, so the spec runs against dev.tribes.build, or a preview or local build that
+indexes the dev Manager with `E2E_NQG_TRIBES=1`; anywhere else it skips. Nothing signs, so the preflight
+can be skipped:
+
+```bash
+E2E_BASE_URL=https://dev.tribes.build E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e exec playwright test tests/w22-nqg-tribes.spec.ts
+```
+
+| Check | What it asserts |
+|---|---|
+| Voting rules, each tribe | The NQG card (never "Token-weighted" or a generic source), the round that counts, the NQG contract, "Bring in new scores" disabled until a wallet connects, and the threshold in whole votes |
+| Home | The membership card names the NQG round that counts without a wallet |
+| A member's profile, each tribe | `alice`'s score and its round, in score units, with no delegation |
+| Members | No sort by token votes |
+| Proposals | `release-061-nqg` proposal 2 reads 359.2 For in the list, on its page, in the quorum line, and in each vote |
+
+Bringing in a round, the composer's five NQG settings, the re-sync note on a membership proposal, and a
+dropped round each need a transaction; the unit tests in `apps/web` cover them (BUG-NQG-1 to 6 in
+`BUG_LEDGER.md`).
+
 ## When something fails
 
 | Failure | Meaning | What to do |
