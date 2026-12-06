@@ -1,0 +1,80 @@
+{
+  "id": "nqg/create/01",
+  "appCommit": "fecb8a97",
+  "ledger": 6102789,
+  "capturedAt": "2026-12-06T06:13:15.582Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the NQG choice",
+      "box": {
+        "desktop": {
+          "x": 0.4319,
+          "y": 0.2701,
+          "w": 0.2431,
+          "h": 0.1563
+        },
+        "mobile": {
+          "x": 0.0853,
+          "y": 0.2794,
+          "w": 0.8293,
+          "h": 0.1393
+        }
+      }
+    },
+    {
+      "n": 2,
+      "label": "the NQG contract field and its current round",
+      "box": {
+        "desktop": {
+          "x": 0.1806,
+          "y": 0.4748,
+          "w": 0.4944,
+          "h": 0.0494
+        },
+        "mobile": {
+          "x": 0.0853,
+          "y": 0.4723,
+          "w": 0.8293,
+          "h": 0.0548
+        }
+      }
+    },
+    {
+      "n": 3,
+      "label": "the wait before new scores count",
+      "box": {
+        "desktop": {
+          "x": 0.1806,
+          "y": 0.6189,
+          "w": 0.4944,
+          "h": 0.1757
+        },
+        "mobile": {
+          "x": 0.0853,
+          "y": 0.6562,
+          "w": 0.8293,
+          "h": 0.262
+        }
+      }
+    }
+  ]
+}
