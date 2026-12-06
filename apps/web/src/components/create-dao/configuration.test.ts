@@ -165,6 +165,25 @@ describe('one current creation configuration', () => {
     config.governance.nqgEnabled = false;
     expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source.tag).toBe('Token');
   });
+  it('leaves the veto off by default, and checks a vetoer only once turned on', () => {
+    const config = valid();
+    expect(config.governance.vetoerEnabled ?? false).toBe(false);
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    const issue = () => createDaoSchema.safeParse(config).error?.issues[0];
+    // A stray address while the veto is off is ignored.
+    config.governance = { ...config.governance, vetoer: 'not-an-address' };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    config.governance = { ...config.governance, vetoerEnabled: true };
+    expect(issue()).toMatchObject({ path: ['governance', 'vetoer'] });
+    config.governance = { ...config.governance, vetoer: wallet, vetoerUntil: 1000 };
+    expect(issue()).toMatchObject({ path: ['governance', 'vetoerUntil'] });
+    config.governance = { ...config.governance, vetoerUntil: Math.floor(Date.now() / 1000) + 86400 };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    // create_dao never carries it: Setup names the vetoer.
+    expect(
+      JSON.stringify(formDataToCreationParams(config, wallet, 1n), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+    ).not.toContain('veto');
+  });
   it('refuses NQG without locked memberships, a valid contract, or alongside an approved source', () => {
     const config = valid();
     const nqg = StrKey.encodeContract(Buffer.alloc(32, 2));

@@ -88,7 +88,9 @@ export function sectionOfKey(key: string): FormSectionId | null {
       'proposalThreshold',
       'voteSource',
       'nqgSource',
-      'nqgActivationDelay'
+      'nqgActivationDelay',
+      'vetoer',
+      'vetoerUntil'
     ].includes(key)
   )
     return 'voting';

@@ -68,6 +68,12 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
       : []),
     ['Voting pace', votingPaceOf(governance)?.title ?? 'Custom'],
     [
+      'Veto',
+      governance.vetoerEnabled && governance.vetoer
+        ? `${short(governance.vetoer)} can stop any proposal before it runs${governance.vetoerUntil ? `, until ${new Date(governance.vetoerUntil * 1000).toLocaleString()}` : ', with no end date'}. You name it from the launch checklist in Setup, and it accepts there.`
+        : 'Off. Members can still stop a proposal by passing another one. A vote can name a vetoer later.'
+    ],
+    [
       'Auctions',
       auction.enabled
         ? `On at launch. Each runs ${formatDuration(auction.duration, { style: 'long' })}, starting at ${auction.reservePrice} ${assetName(auction.paymentAsset)}. Late bids add ${formatDuration(auction.timeBuffer, { style: 'long' })}.`

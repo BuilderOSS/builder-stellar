@@ -100,7 +100,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
       <Stack gap="3">
         <div>
           <Badge tone={state.vetoer && !expired ? 'warning' : 'outline'}>
-            {state.vetoer ? (expired ? 'Ended' : 'Active') : 'None'}
+            {state.vetoer && !expired ? 'Veto: on' : 'Veto: off'}
           </Badge>
         </div>
         <Heading size="heading">Vetoer</Heading>
@@ -117,7 +117,9 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
             <Address value={state.vetoer} label="Vetoer" />
           </>
         ) : (
-          <Text size="sm">No one can stop a proposal that has passed. A vote can name a vetoer.</Text>
+          <Text size="sm">
+            No one person can stop a proposal. A vote can name a vetoer, or turn it off again later.
+          </Text>
         )}
         {state.pending ? (
           <>
@@ -129,6 +131,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
             <Address value={state.pending.vetoer} label="Waiting to accept" />
           </>
         ) : null}
+        <Text size="sm">Members can always stop a proposal that hasn’t run by passing a proposal that vetoes it.</Text>
         {isPending || isVetoer ? (
           <div className={actions}>
             {isPending ? (

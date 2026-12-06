@@ -68,6 +68,7 @@ Roles appear only in proposal text.
   Daily auction and Balanced first, as the guides describe, before the story picks its own settings.
 - **Voting:** token-weighted, at the Super fast testnet pace: votes open after 5 minutes, run for 10,
   and a passed proposal waits 5 more. Quorum 1% until proposal 5 raises it to 15% (and the safety delay to 6 minutes); 1 vote to propose throughout.
+- **Veto:** off, the default. The create and setup shots show **Veto: off** and the Veto row reading "Off".
 - **Auction:** 5-minute auctions from a 1 XLM starting price, until proposal 2 sets 10 XLM.
 - **Market:** proposal 4 sets the resale fee to 2%.
 

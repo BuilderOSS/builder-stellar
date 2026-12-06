@@ -12,7 +12,8 @@ const state = vi.hoisted(() => ({
   nqgEnabled: false,
   nqgSource: '',
   nqgRead: undefined as undefined | { round: number; scored: number | null },
-  transfersLocked: false
+  transfersLocked: false,
+  vetoerEnabled: false
 }));
 
 vi.mock('@/lib/vote-source', () => ({
@@ -38,7 +39,10 @@ vi.mock('@/stores/create-dao-store', () => {
         voteSource: state.voteSource,
         nqgEnabled: state.nqgEnabled,
         nqgSource: state.nqgSource,
-        nqgActivationDelay: 86400
+        nqgActivationDelay: 86400,
+        vetoerEnabled: state.vetoerEnabled,
+        vetoer: '',
+        vetoerUntil: null
       },
       tokenSettings: { transfersLocked: state.transfersLocked }
     } as typeof store);
@@ -168,5 +172,24 @@ describe('governance type choice', () => {
     const html = renderToStaticMarkup(<GovernanceStep />);
     expect(html).toContain('Advanced settings');
     expect(html).not.toContain('Only sources the platform approved are listed.');
+  });
+});
+
+describe('the veto choice', () => {
+  beforeEach(() => {
+    state.vetoerEnabled = false;
+  });
+
+  it('is off by default, shown as a choice rather than a missing value', () => {
+    const html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('Veto: off');
+    expect(html).not.toContain('Can veto until');
+  });
+
+  it('asks for the vetoer and an end date once turned on', () => {
+    state.vetoerEnabled = true;
+    const html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('Can veto until');
+    expect(html).toContain('G… or C…');
   });
 });

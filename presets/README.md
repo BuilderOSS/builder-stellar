@@ -27,5 +27,9 @@ scores (`governance.nqg.source`): the founders need scores in that contract's cu
 first copy, and the tribe launches only once a copied round counts
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
 
+No preset names a vetoer: the veto is off unless a tribe chooses one. To start with a vetoer, add
+`governance.vetoer` and, recommended, `governance.vetoerUntil` (unix seconds) to the copied `dao.json`
+([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)); `scripts/presets.test.mjs` checks that the presets leave it off.
+
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.
 The showcase sites in `sites/` (`market`, `auctions`, and `club`) were made from these presets.

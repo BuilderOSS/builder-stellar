@@ -79,7 +79,11 @@ export function defaultConfiguration(network: CreationNetwork = configuredCreati
       nqgEnabled: false,
       nqgSource: '',
       // The shortest wait the Manager accepts with these timings: their sum plus one day.
-      nqgActivationDelay: minNqgActivationDelay(timings)
+      nqgActivationDelay: minNqgActivationDelay(timings),
+      // No vetoer unless the creator turns it on (named in Setup, before launch).
+      vetoerEnabled: false,
+      vetoer: '',
+      vetoerUntil: null
     }
   };
 }

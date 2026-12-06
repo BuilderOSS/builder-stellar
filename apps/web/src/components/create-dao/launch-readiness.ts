@@ -166,3 +166,81 @@ export function launchReadinessIssues(readiness: LaunchReadiness, launchAdmin: s
     issues.push('Restore the payment assets set at creation in every module before launch.');
   return issues;
 }
+
+/** The vetoer the creator chose in the create flow (kept with the creation record in their browser). */
+export type VetoIntent = { vetoer: string; until: number | null } | null;
+
+type VetoCreationRecord = {
+  deployment?: {
+    addresses?: { token?: string };
+    configuration?: { governance?: { vetoerEnabled?: boolean; vetoer?: string; vetoerUntil?: number | null } };
+  };
+};
+
+/** The creator's vetoer choice for the tribe whose Token is `daoId`, or null when the veto was left off. */
+export function vetoIntentOf(drafts: readonly VetoCreationRecord[], daoId: string): VetoIntent {
+  const governance = drafts.find((draft) => draft.deployment?.addresses?.token === daoId)?.deployment?.configuration
+    ?.governance;
+  if (!governance?.vetoerEnabled || !governance.vetoer) return null;
+  return { vetoer: governance.vetoer, until: governance.vetoerUntil ?? null };
+}
+
+/** What the launch checklist shows for the veto, and the one action it offers. */
+export type VetoSetup = {
+  status: 'done' | 'todo' | 'loading';
+  detail: string;
+  /** `name`: sign `set_vetoer` with the chosen vetoer; `accept`: the pending vetoer accepts. */
+  next: 'name' | 'accept' | null;
+};
+
+const shortId = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+const utcDate = (seconds: number) =>
+  `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(seconds * 1000))} UTC`;
+
+/**
+ * The veto row of the launch checklist. "Off" is a complete answer and nothing here blocks launch:
+ * a named vetoer that has not accepted shows as waiting, and the tribe launches without a vetoer
+ * until it does. `chain` is `useVetoer`'s read: undefined while loading, null for a Governor release
+ * without the vetoer.
+ */
+export function vetoSetupOf(
+  chain:
+    | { vetoer: string | null; until: number | null; pending: { vetoer: string; until: number | null } | null }
+    | null
+    | undefined,
+  intent: VetoIntent,
+  viewer: string | null | undefined,
+  nowMs: number
+): VetoSetup {
+  if (chain === undefined) return { status: 'loading', detail: 'Checking…', next: null };
+  if (chain === null)
+    return { status: 'done', detail: 'Off. This tribe’s Governor release has no vetoer.', next: null };
+  if (chain.vetoer) {
+    const ended = chain.until !== null && nowMs >= chain.until * 1000;
+    return {
+      status: 'done',
+      detail: ended
+        ? `Off: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}.`
+        : `On: ${shortId(chain.vetoer)} can stop any proposal before it runs${chain.until ? `, until ${utcDate(chain.until)}` : ', with no end date'}.`,
+      next: null
+    };
+  }
+  if (chain.pending)
+    return {
+      status: 'todo',
+      detail: `Waiting for ${shortId(chain.pending.vetoer)} to accept. Until it does, the tribe has no vetoer; launch doesn’t wait for it.`,
+      next: viewer && viewer === chain.pending.vetoer ? 'accept' : null
+    };
+  if (intent)
+    return {
+      status: 'todo',
+      detail: `You chose ${shortId(intent.vetoer)} as vetoer${intent.until ? `, until ${utcDate(intent.until)}` : ''}. Name it now; it then accepts the role. Or leave the veto off.`,
+      next: 'name'
+    };
+  return {
+    status: 'done',
+    detail:
+      'Off. Members can still stop a proposal by passing another one. You can name a vetoer now, or later by vote.',
+    next: null
+  };
+}

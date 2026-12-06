@@ -184,7 +184,17 @@ const governanceObject = z.object({
     .int()
     .min(0)
     .max(MAX_NQG_ACTIVATION_DELAY, 'At most 30 days.')
-    .default(DEFAULT_NQG_ACTIVATION_DELAY)
+    .default(DEFAULT_NQG_ACTIVATION_DELAY),
+  /**
+   * An optional vetoer (docs/SECURITY_MODEL.md, "Vetoer"), off by default. It isn't part of
+   * `create_dao`: the launch checklist names it in Setup with the Governor's `set_vetoer`, and the
+   * named address accepts the role. Drafts saved before this existed have it off.
+   */
+  vetoerEnabled: z.boolean().default(false),
+  /** The vetoer: an account (G…) or a contract account (C…). Kept while the veto is off. */
+  vetoer: z.string().trim().default(''),
+  /** Unix seconds from which the vetoer can no longer veto; null for no end date. */
+  vetoerUntil: z.number().int().positive().nullable().default(null)
 });
 /**
  * With NQG on, the Manager refuses a wait shorter than the wait before voting opens, the voting
@@ -192,6 +202,16 @@ const governanceObject = z.object({
  * vote to drop a bad round before it counts.
  */
 const governanceSchema = governanceObject.superRefine((governance, ctx) => {
+  if (governance.vetoerEnabled) {
+    if (!StrKey.isValidEd25519PublicKey(governance.vetoer) && !StrKey.isValidContract(governance.vetoer))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vetoer'],
+        message: 'Enter a Stellar address (G… or C…), or turn the veto off.'
+      });
+    if (governance.vetoerUntil !== null && governance.vetoerUntil * 1000 <= Date.now())
+      ctx.addIssue({ code: 'custom', path: ['vetoerUntil'], message: 'Choose an end date in the future.' });
+  }
   if (!governance.nqgEnabled) return;
   // The cycle plus a day is over the 30-day cap: no wait fits, so ask for shorter timings instead.
   if (nqgCycleTooLong(governance)) {
