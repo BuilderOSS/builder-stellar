@@ -17,6 +17,7 @@ export const config = {
   marketplaceContractId: contract(5),
   metadataContractId: contract(6),
   claimsContractId: contract(7),
+  nqgAdapterContractId: contract(8),
   launchAdmin: wallet(9),
   status: 'operational'
 } as unknown as DaoNetworkConfig;

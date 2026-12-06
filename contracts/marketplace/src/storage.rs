@@ -51,6 +51,10 @@ pub const POOL_PAGE_SIZE: u32 = 64;
 pub const MAX_OPEN_POOLS: u32 = 8;
 /// Most tokens one `sweep_pool` call returns to the Treasury.
 pub const MAX_SWEEP: u32 = 25;
+/// Most stock pages one `sweep_pool` call visits, empty or not, so a pool
+/// sold out on many pages still sweeps within a transaction's limits
+/// (audit 0.7.0, MKT-01).
+pub const MAX_SWEEP_PAGES: u32 = 25;
 
 /// A quick-buy pool: stock minted into the Marketplace's custody and sold at
 /// one price, with a per-buyer cap and a pool-wide sales rate

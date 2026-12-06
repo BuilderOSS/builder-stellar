@@ -36,6 +36,7 @@ import { membershipHandlers } from './membership-actions';
 import { closeClaimListHandler, openClaimListHandler } from './minter-actions';
 import { moduleHandlers } from './module-actions';
 import { moduleUpgradeHandler } from './module-upgrade-actions';
+import { nqgHandlers } from './nqg-actions';
 import { reviewFixHandlers } from './review-fix-actions';
 import { changeDaoSlugHandler } from './slug-actions';
 import { setTokenMetadataHandler, transferDaoTokenHandler } from './token-actions';
@@ -94,7 +95,8 @@ const REGISTERED_HANDLERS: ActionHandler[] = [
   openClaimListHandler,
   closeClaimListHandler,
   registeredModuleUpgradeHandler,
-  ...reviewFixHandlers
+  ...reviewFixHandlers,
+  ...nqgHandlers
 ];
 
 const ACTION_REGISTRY = new Map<ProposalActionType, ActionHandler>(

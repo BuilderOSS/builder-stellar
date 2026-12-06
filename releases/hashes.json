@@ -9,40 +9,40 @@
   },
   "contracts": {
     "auction": {
-      "sha256": "548fadaef25c6253aa81a30bcf84e5afed5559a70cbbce8852bd0cb13ab949af",
-      "bytes": 45617
+      "sha256": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627",
+      "bytes": 45800
     },
     "governor": {
-      "sha256": "0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e",
-      "bytes": 52323
+      "sha256": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+      "bytes": 52746
     },
     "manager": {
-      "sha256": "13fa94e61265905515d3ff536caa8948e12a58c752d56e3c25b7a5dc2aef12ed",
-      "bytes": 93506
+      "sha256": "71213cf34f7b4827619af6e17a59cba1f3d49f810ce5a8d0fdee04f09e967cd0",
+      "bytes": 93570
     },
     "marketplace": {
-      "sha256": "3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670",
-      "bytes": 54870
+      "sha256": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa",
+      "bytes": 55037
     },
     "metadata": {
-      "sha256": "0880ffb206db9691190d4dce32df8d25be2802c09ba4ac64ba57f63cdc6cfba4",
-      "bytes": 43480
+      "sha256": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117",
+      "bytes": 43496
     },
     "minter": {
-      "sha256": "08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1",
-      "bytes": 41098
+      "sha256": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534",
+      "bytes": 41249
     },
     "nqg_votes": {
-      "sha256": "51183a4e2ddaedf336deb5fd53aaa48852cdd4223146931513a27b8dbcd19795",
-      "bytes": 30319
+      "sha256": "60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998",
+      "bytes": 30910
     },
     "token": {
-      "sha256": "ca37741e20ed324d68d33558a5ac44e5bc6b2567568f054f47b27ef7dcd70709",
-      "bytes": 60592
+      "sha256": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380",
+      "bytes": 60751
     },
     "treasury": {
-      "sha256": "6397f9785489058ee247c42185d5b5e0c1665f4494ef30173f187bf157e543b1",
-      "bytes": 18913
+      "sha256": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920",
+      "bytes": 18961
     }
   }
 }

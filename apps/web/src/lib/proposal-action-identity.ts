@@ -102,6 +102,8 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
         .toUpperCase()}`;
     case 'dao-transfer':
     case 'approved-transfer':
+    case 'return-listing':
+    case 'recover-token':
       // Any move of one token, by any path, is one resource.
       return `token:transfer:${String(action.tokenId ?? '').trim()}`;
     case 'open-pool':
@@ -194,6 +196,8 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'register-module' ||
     action.type === 'unregister-module' ||
     action.type === 'open-module' ||
+    action.type === 'set-nqg-source' ||
+    action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
 }
@@ -336,9 +340,9 @@ function prerequisiteFindings(
       'The treasury pays for a listing only with an authorization right before the purchase. Add it again from the Treasury page.'
     );
 
-  // Auction setters and cancel run only while auctions are paused (`when_paused`).
+  // Auction setters, cancel and recovering a token run only while auctions are paused (`when_paused`).
   if (
-    NEEDS_PAUSED_AUCTION.has(action.type) &&
+    (NEEDS_PAUSED_AUCTION.has(action.type) || (action.type === 'recover-token' && action.kind === 'auction')) &&
     lastToggleIndex('auction:pause-state', existing) < 0 &&
     state?.auctionPaused !== true
   )
@@ -348,6 +352,13 @@ function prerequisiteFindings(
         ? 'Auctions are running, and this needs them paused. Add Pause auctions before it.'
         : 'This needs auctions paused. Add Pause auctions before it unless they are paused already.'
     );
+
+  // Returning a listing and recovering a token from the market need it paused (NotPaused).
+  if (
+    (action.type === 'return-listing' || (action.type === 'recover-token' && action.kind !== 'auction')) &&
+    lastToggleIndex('marketplace:pause-state', existing) < 0
+  )
+    order('warning', 'This needs the market paused. Add Pause the market before it unless it is paused already.');
 
   // Opening a pool, a claim list or a new auction mints from that module's allowance.
   const minter = mintingModule(action, state);

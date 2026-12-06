@@ -2214,6 +2214,8 @@ mod review {
         let late = stub(&e);
         assert_fails_with!(frozen, client.try_register_module(&kind, &late, &false));
         assert_fails_with!(frozen, client.try_unregister_module(&claims));
+        // Audit 0.7.0, TOK-01: transfer agents are frozen with the registry.
+        assert_fails_with!(frozen, client.try_set_transfer_agent(&claims, &true));
         assert_eq!(client.modules().len(), 3);
         client.launch(&treasury, &grants(&e, &[]));
         client.register_module(&kind, &late, &false);

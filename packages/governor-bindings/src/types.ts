@@ -3,7 +3,7 @@ import {Address, xdr} from '@stellar/stellar-sdk';
     /**
  * Governor-specific errors (block `common::error::codes::GOVERNOR`).
  * Lifecycle errors shared with OpenZeppelin's governor (proposal not found,
- * not active, already executed, ...) keep their library codes (5000s).
+ * not active, already executed, ...) keep their library codes (4200s; 5000s before 0.7.0).
  */
 export const CustomGovernorError = {
   /**
@@ -428,100 +428,100 @@ export const GovernorError = {
   /**
    * The proposal was not found.
    */
-  5000 : { message: "ProposalNotFound" },
+  4200 : { message: "ProposalNotFound" },
   /**
    * The proposal already exists.
    */
-  5001 : { message: "ProposalAlreadyExists" },
+  4201 : { message: "ProposalAlreadyExists" },
   /**
    * The proposer does not have enough voting power.
    */
-  5002 : { message: "InsufficientProposerVotes" },
+  4202 : { message: "InsufficientProposerVotes" },
   /**
    * The proposal contains no actions.
    */
-  5003 : { message: "EmptyProposal" },
+  4203 : { message: "EmptyProposal" },
   /**
    * The targets, functions, and args vectors have different lengths.
    */
-  5004 : { message: "InvalidProposalLength" },
+  4204 : { message: "InvalidProposalLength" },
   /**
    * The proposal is not in the active state.
    */
-  5005 : { message: "ProposalNotActive" },
+  4205 : { message: "ProposalNotActive" },
   /**
    * The proposal has not succeeded.
    */
-  5006 : { message: "ProposalNotSuccessful" },
+  4206 : { message: "ProposalNotSuccessful" },
   /**
    * The proposal has not been queued.
    */
-  5007 : { message: "ProposalNotQueued" },
+  4207 : { message: "ProposalNotQueued" },
   /**
    * The proposal has already been executed.
    */
-  5008 : { message: "ProposalAlreadyExecuted" },
+  4208 : { message: "ProposalAlreadyExecuted" },
   /**
    * The proposal is in a non-cancellable state (`Canceled`, `Expired`, or
    * `Executed`).
    */
-  5009 : { message: "ProposalNotCancellable" },
+  4209 : { message: "ProposalNotCancellable" },
   /**
    * The voting delay has not been set.
    */
-  5010 : { message: "VotingDelayNotSet" },
+  4210 : { message: "VotingDelayNotSet" },
   /**
    * The voting period has not been set.
    */
-  5011 : { message: "VotingPeriodNotSet" },
+  4211 : { message: "VotingPeriodNotSet" },
   /**
    * The proposal threshold has not been set.
    */
-  5012 : { message: "ProposalThresholdNotSet" },
+  4212 : { message: "ProposalThresholdNotSet" },
   /**
    * The name has not been set.
    */
-  5013 : { message: "NameNotSet" },
+  4213 : { message: "NameNotSet" },
   /**
    * The version has not been set.
    */
-  5014 : { message: "VersionNotSet" },
+  4214 : { message: "VersionNotSet" },
   /**
    * Arithmetic overflow occurred.
    */
-  5015 : { message: "MathOverflow" },
+  4215 : { message: "MathOverflow" },
   /**
    * The account has already voted on this proposal.
    */
-  5016 : { message: "AlreadyVoted" },
+  4216 : { message: "AlreadyVoted" },
   /**
    * The vote type is invalid (must be 0, 1, or 2).
    */
-  5017 : { message: "InvalidVoteType" },
+  4217 : { message: "InvalidVoteType" },
   /**
    * The quorum has not been set.
    */
-  5018 : { message: "QuorumNotSet" },
+  4218 : { message: "QuorumNotSet" },
   /**
    * The token contract has already been set (can only be initialized once).
    */
-  5019 : { message: "TokenContractAlreadySet" },
+  4219 : { message: "TokenContractAlreadySet" },
   /**
    * The token contract has not been set.
    */
-  5020 : { message: "TokenContractNotSet" },
+  4220 : { message: "TokenContractNotSet" },
   /**
    * The proposal description exceeds the maximum allowed length.
    */
-  5021 : { message: "DescriptionTooLong" },
+  4221 : { message: "DescriptionTooLong" },
   /**
    * Queuing is not enabled for this governor.
    */
-  5022 : { message: "QueueNotEnabled" },
+  4222 : { message: "QueueNotEnabled" },
   /**
    * The voting period is zero, which would leave every proposal unvotable.
    */
-  5023 : { message: "InvalidVotingPeriod" }
+  4223 : { message: "InvalidVotingPeriod" }
 }
 
 /**

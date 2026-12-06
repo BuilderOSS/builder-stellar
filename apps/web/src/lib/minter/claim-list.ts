@@ -102,3 +102,26 @@ export async function claimListState(
     };
   }
 }
+
+/** Every entry of a published list with its proof, for the manager's invitation links. */
+export type ClaimListInvites = {
+  root: string;
+  treeUri: string;
+  claims: Record<string, { amount: string; proof: string[] }>;
+};
+
+/**
+ * The verified tree behind a list that is open or in a proposal. The file is public and every proof
+ * only works for its own wallet, so this adds nothing a member could not read from IPFS; the tree
+ * must still be built for this tribe and network and match the root, as on the claims page.
+ */
+export async function claimListInvites(
+  merkle: { root: string; treeUri: string },
+  scope: { network: string; token: string }
+): Promise<ClaimListInvites> {
+  const tree = await loadClaimTree(merkle.treeUri, { ...scope, root: merkle.root });
+  const claims = Object.fromEntries(
+    Object.entries(tree.claims).map(([address, entry]) => [address, { amount: entry.amount, proof: entry.proof }])
+  );
+  return { root: tree.merkleRoot, treeUri: merkle.treeUri, claims };
+}

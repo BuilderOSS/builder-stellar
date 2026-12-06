@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 
 import { accountNotFound, sep10HorizonUrl } from '@/lib/auth/sep10-account';
 import { AuthError, getConfiguredNetwork, requireAuthenticatedSession } from '@/lib/auth/server';
+import { resetSharedStoreForTests, sharedStore } from '@/lib/shared-store';
 
 /**
  * Who may upload to IPFS through the operator's Pinata account.
@@ -11,8 +12,13 @@ import { AuthError, getConfiguredNetwork, requireAuthenticatedSession } from '@/
  * the operator money, so each upload route limits how often one account may call it, then
  * requires that the account exists on the deployment's network (it was funded with at least the
  * base reserve). On testnet Friendbot funds accounts for free, so there the funded check costs an
- * abuser only a Friendbot call per key. Both checks are per server instance: a warm instance
- * remembers an account's result and counts calls in memory.
+ * abuser only a Friendbot call per key. A deployment-wide budget (UPLOAD_BUDGET_PER_HOUR) can cap
+ * the uploads every account together may start.
+ *
+ * The counts are kept in the shared store (lib/shared-store): per server instance by default, or
+ * across every instance once the shared store is set up. If the store cannot be reached, the upload
+ * is refused (503), as a failed Horizon lookup is: uploads cost the operator money, so they never
+ * pass uncounted. The funded-account result is a cache and stays in each instance's memory.
  */
 
 export const FUNDED_TTL_MS = 10 * 60 * 1000;
@@ -30,10 +36,30 @@ export const UPLOAD_LIMITS = {
 
 export type UploadRoute = keyof typeof UPLOAD_LIMITS;
 
+/** The routes that start an upload, and so count against the deployment-wide budget. */
+export const BUDGETED_UPLOAD_ROUTES: readonly UploadRoute[] = ['generate-jwt', 'pinata-url'];
+export const UPLOAD_BUDGET_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * The uploads every account together may start in an hour (UPLOAD_BUDGET_PER_HOUR), or null for no
+ * budget: unset, empty, or not a positive whole number. With the memory store it is per instance.
+ */
+export function uploadBudgetPerHour(env: NodeJS.ProcessEnv = process.env): number | null {
+  const raw = env.UPLOAD_BUDGET_PER_HOUR?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
 export class UploadAccessError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: 'UPLOAD_ACCOUNT_UNFUNDED' | 'UPLOAD_ACCOUNT_LOOKUP_FAILED' | 'RATE_LIMIT_EXCEEDED',
+    public readonly code:
+      | 'UPLOAD_ACCOUNT_UNFUNDED'
+      | 'UPLOAD_ACCOUNT_LOOKUP_FAILED'
+      | 'RATE_LIMIT_EXCEEDED'
+      | 'UPLOAD_BUDGET_EXCEEDED'
+      | 'UPLOAD_LIMIT_UNAVAILABLE',
     message: string,
     public readonly retryAfter?: number
   ) {
@@ -44,10 +70,10 @@ export class UploadAccessError extends Error {
 
 const UNFUNDED_MESSAGE = 'Uploads need a funded Stellar account. Add funds to this account, then try again.';
 const LOOKUP_FAILED_MESSAGE = 'The account could not be checked. Try again later.';
+const LIMIT_UNAVAILABLE_MESSAGE = 'Uploads are unavailable right now. Try again in a few minutes.';
 
 /** Remembered lookups: until when an account counts as funded (true) or unfunded (false). */
 const accountStatus = new Map<string, { funded: boolean; until: number }>();
-const uploadWindows = new Map<string, { count: number; resetAt: number }>();
 
 function prune<T>(map: Map<string, T>, expired: (value: T) => boolean) {
   for (const [key, value] of map) if (expired(value)) map.delete(key);
@@ -70,31 +96,52 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]).finally(() => clearTimeout(timer));
 }
 
+/** Count one call against a shared-store counter; a store failure refuses the upload (503). */
+async function countOrRefuse(key: string, limit: number, windowMs: number) {
+  try {
+    return await (await sharedStore()).count(key, limit, windowMs);
+  } catch (error) {
+    console.error('[upload-access] shared store failed:', error instanceof Error ? error.message : 'unknown error');
+    throw new UploadAccessError(503, 'UPLOAD_LIMIT_UNAVAILABLE', LIMIT_UNAVAILABLE_MESSAGE);
+  }
+}
+
 /** Count one call by `address` to `route`; throws a 429 UploadAccessError past the limit. */
-export function countUpload(route: UploadRoute, address: string, now = Date.now()) {
-  prune(uploadWindows, (entry) => entry.resetAt <= now);
-  const key = `${route}:${address}`;
-  const current = uploadWindows.get(key);
-  if (!current || current.resetAt <= now) {
-    uploadWindows.set(key, { count: 1, resetAt: now + UPLOAD_WINDOW_MS });
-    return;
-  }
-  if (current.count >= UPLOAD_LIMITS[route]) {
-    throw new UploadAccessError(
-      429,
-      'RATE_LIMIT_EXCEEDED',
-      'Too many uploads from this account. Try again in a few minutes.',
-      Math.ceil((current.resetAt - now) / 1000)
-    );
-  }
-  current.count += 1;
+export async function countUpload(route: UploadRoute, address: string) {
+  const result = await countOrRefuse(`upload:${route}:${address}`, UPLOAD_LIMITS[route], UPLOAD_WINDOW_MS);
+  if (result.allowed) return;
+  throw new UploadAccessError(
+    429,
+    'RATE_LIMIT_EXCEEDED',
+    'Too many uploads from this account. Try again in a few minutes.',
+    result.retryAfterSeconds
+  );
+}
+
+/**
+ * Count one upload started on `route` against the deployment-wide budget, when there is one; throws
+ * a 429 UploadAccessError once the hour's budget is spent. Called last, so only uploads every other
+ * check let through count against it, and one account's refused calls cannot spend it.
+ */
+export async function countUploadBudget(route: UploadRoute) {
+  const budget = uploadBudgetPerHour();
+  if (budget === null || !BUDGETED_UPLOAD_ROUTES.includes(route)) return;
+  const result = await countOrRefuse('upload-budget', budget, UPLOAD_BUDGET_WINDOW_MS);
+  if (result.allowed) return;
+  throw new UploadAccessError(
+    429,
+    'UPLOAD_BUDGET_EXCEEDED',
+    'This site has reached its upload limit for now. Try again later.',
+    result.retryAfterSeconds
+  );
 }
 
 /**
  * The signed-in account, if it may call this upload route now. In order: a session on this
- * deployment's network (AuthError otherwise), within the route's limit for the account (429), and
- * an account that exists on that network (403 when Horizon says it doesn't, 503 when the lookup
- * fails: a failed lookup never counts as funded).
+ * deployment's network (AuthError otherwise), within the route's limit for the account (429), an
+ * account that exists on that network (403 when Horizon says it doesn't, 503 when the lookup fails:
+ * a failed lookup never counts as funded), and, for a route that starts an upload, within the
+ * deployment-wide budget (429). A shared store that cannot be reached refuses (503).
  */
 export async function requireUploadAccount(route: UploadRoute, lookup: AccountLookup = horizonLookup) {
   const session = await requireAuthenticatedSession();
@@ -102,14 +149,17 @@ export async function requireUploadAccount(route: UploadRoute, lookup: AccountLo
   if (session.network !== network.name) {
     throw new AuthError('NETWORK_MISMATCH', 'Sign in on this deployment’s network to upload.');
   }
-  countUpload(route, session.address);
+  await countUpload(route, session.address);
 
   const key = `${network.name}:${session.address}`;
   const now = Date.now();
   prune(accountStatus, (status) => status.until <= now);
   const known = accountStatus.get(key);
   if (known && known.until > now) {
-    if (known.funded) return session;
+    if (known.funded) {
+      await countUploadBudget(route);
+      return session;
+    }
     throw new UploadAccessError(403, 'UPLOAD_ACCOUNT_UNFUNDED', UNFUNDED_MESSAGE);
   }
 
@@ -131,6 +181,7 @@ export async function requireUploadAccount(route: UploadRoute, lookup: AccountLo
   }
 
   accountStatus.set(key, { funded: true, until: now + FUNDED_TTL_MS });
+  await countUploadBudget(route);
   return session;
 }
 
@@ -147,5 +198,5 @@ export function uploadAccessErrorResponse(error: UploadAccessError): NextRespons
 /** Test hook: forget remembered accounts and upload counts. */
 export function resetUploadAccessForTests() {
   accountStatus.clear();
-  uploadWindows.clear();
+  resetSharedStoreForTests();
 }

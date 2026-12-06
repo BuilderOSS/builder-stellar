@@ -17,6 +17,16 @@ const image = css({
   '&[aria-busy=true]': { opacity: '0', bg: 'skeleton' }
 });
 
+/** A file from a site's own folder (sites/<id>/assets), served at /site-assets/ on the site's host. */
+function isSiteAsset(src: string | null | undefined): boolean {
+  if (!src) return false;
+  try {
+    return new URL(src, 'http://local').pathname.startsWith('/site-assets/');
+  } catch {
+    return false;
+  }
+}
+
 /** Image that walks IPFS gateway fallbacks before using `errorFallbackSrc`. */
 export function FallbackImage({ src, errorFallbackSrc, ...props }: FallbackImageProps) {
   return <FallbackImageContent key={src ?? 'fallback'} src={src} errorFallbackSrc={errorFallbackSrc} {...props} />;
@@ -26,7 +36,9 @@ function FallbackImageContent({ src, errorFallbackSrc, className, ...props }: Fa
   const urls = useMemo(() => getFetchableUrls(src) ?? [], [src]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [hasExhaustedSources, setHasExhaustedSources] = useState(urls.length === 0);
-  const [isLoading, setIsLoading] = useState(urls.length > 0);
+  // A site's own logo is a small file on the same host: show it straight away rather than hide it
+  // until the page's scripts load, which can take seconds on a slow connection.
+  const [isLoading, setIsLoading] = useState(urls.length > 0 && !isSiteAsset(src));
 
   const imageSrc = hasExhaustedSources ? errorFallbackSrc : urls[currentIndex] || errorFallbackSrc;
   const fail = useCallback(() => {

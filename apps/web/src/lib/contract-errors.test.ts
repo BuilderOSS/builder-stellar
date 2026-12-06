@@ -61,10 +61,26 @@ describe('contract error mapping', () => {
     expect(getContractErrorMessage('manager', 7130)).toContain('UpgradeDelayNotElapsed');
     expect(getContractErrorMessage('manager', 7143)).toContain('UnknownAgentKind');
     expect(getContractErrorMessage('manager', 7146)).toContain('InvalidPaymentAsset');
-    // Queue raises 5006 for an already-queued proposal too.
-    expect(getContractErrorMessage('governor', 5006)).toContain('already queued');
-    expect(getContractErrorMessage('governor', 5009)).toBe(
-      'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.'
+    // Queue raises 4206 (5006 before Governor 0.7.0) for an already-queued proposal too.
+    for (const code of [4206, 5006]) expect(getContractErrorMessage('governor', code)).toContain('already queued');
+    for (const code of [4209, 5009]) {
+      expect(getContractErrorMessage('governor', code)).toBe(
+        'Only the person who made a proposal can cancel it, and only before voting closes and before anyone has voted.'
+      );
+    }
+  });
+
+  it('describes the governor library codes in both numberings', () => {
+    // OpenZeppelin v0.8.0 (Governor 0.7.0) moved them from 5000-5023 to 4200-4223.
+    for (const offset of [0, 1, 2, 5, 6, 7, 8, 9, 16, 21]) {
+      expect(getContractErrorMessage('governor', 4200 + offset)).toBe(
+        getContractErrorMessage('governor', 5000 + offset)
+      );
+      expect(getContractErrorMessage('governor', 4200 + offset)).toBeDefined();
+    }
+    expect(contractForErrorCode(4207)).toBeUndefined();
+    expect(describeContractError(new Error('HostError: Error(Contract, #4216)'))).toBe(
+      'You have already voted on this proposal. (code 4216)'
     );
   });
 

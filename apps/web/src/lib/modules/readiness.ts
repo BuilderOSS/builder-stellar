@@ -5,7 +5,7 @@
  * are plain data so the rules can be tested without the chain.
  */
 import { holdsWithoutVotes, type ModuleKind, UNLIMITED_ALLOWANCE } from './kinds';
-import type { PoolState } from './plans';
+import { poolNeedsCleanup, type PoolState } from './plans';
 
 export type ModuleFacts = {
   kind: ModuleKind;
@@ -18,8 +18,15 @@ export type ModuleFacts = {
   transferAgent: boolean;
   /** The market's pools; empty for other kinds. */
   pools: PoolState[];
-  /** Open resale listings; null when the index could not be read. */
-  openListings: number | null;
+  /** Token ids of the market's open resale listings; null when they could not be read. */
+  listedTokens: number[] | null;
+  /**
+   * Token ids the module holds that no listing, pool, or running auction records: sent to it directly
+   * before the Token refused that (7224). Null when they could not be read.
+   */
+  strayTokens: number[] | null;
+  /** The auction or market is paused now. */
+  paused: boolean;
   /** An auction exists and has not settled. */
   auctionRunning: boolean;
   /** Claim lists still open for claims; null when they could not be read. */
@@ -27,30 +34,45 @@ export type ModuleFacts = {
 };
 
 export type ReadinessRow = {
-  id: 'allowance' | 'holds' | 'votes' | 'listings' | 'auction' | 'lists' | 'agent';
+  id: 'allowance' | 'holds' | 'votes' | 'listings' | 'unpaused' | 'strays' | 'auction' | 'lists' | 'agent';
   tone: 'ok' | 'warn';
   title: string;
   detail: string;
   /** The clean-up the plan can add for this row. */
-  cleanup?: 'pools' | 'auction';
+  cleanup?: Cleanup;
 };
+
+export type Cleanup = 'pools' | 'auction' | 'listings' | 'strays';
+
+/** Which clean-up steps the person chose; a step the module doesn't need may be either. */
+export type CleanupChoices = Record<Cleanup, boolean>;
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /**
  * Whether the chosen clean-up leaves the module holding nothing, which the Token requires before it
- * removes a module without votes. A token no pool or running auction accounts for (an open listing, or
- * one sent to the module directly before the Token refused that, 7224) needs a step the plan cannot add, so
- * the answer is then false.
+ * removes a module without votes. Every token must be one the plan moves out: pool stock it sweeps, the
+ * running auction's token it cancels, a listing it returns, or a stray token it recovers. Listings or
+ * strays that could not be read make the answer false.
  */
-export function planEmptiesModule(facts: ModuleFacts, choices: { sweep: boolean; cancel: boolean }): boolean {
+export function planEmptiesModule(facts: ModuleFacts, choices: CleanupChoices): boolean {
   if (!holdsWithoutVotes(facts.kind)) return true;
   if (facts.balance === 0) return true;
-  if (facts.kind === 'auction') return facts.auctionRunning && choices.cancel && facts.balance === 1;
+  const strays = facts.strayTokens?.length ?? 0;
+  if (strays && !choices.strays) return false;
+  if (facts.kind === 'auction') {
+    const lot = facts.auctionRunning ? 1 : 0;
+    if (lot && !choices.auction) return false;
+    return facts.balance === lot + strays;
+  }
   if (facts.kind === 'marketplace') {
-    if (facts.openListings !== 0 || !choices.sweep) return false;
+    if (facts.listedTokens === null) return false;
+    const listed = facts.listedTokens.length;
+    if (listed && !choices.listings) return false;
     const pooled = facts.pools.reduce((sum, pool) => sum + pool.inStock, 0);
-    return facts.balance === pooled;
+    // `recover_token` refuses while any pool is not swept empty (PoolOpen).
+    if ((pooled || (strays && facts.pools.length)) && !choices.pools) return false;
+    return facts.balance === pooled + listed + strays;
   }
   return false;
 }
@@ -67,7 +89,7 @@ export function moduleReadiness(facts: ModuleFacts): ReadinessRow[] {
         : `It has ${facts.allowance.toLocaleString()} left. Removing it clears this for you.`
   });
 
-  const poolsToClean = facts.pools.filter((pool) => pool.open || pool.inStock > 0);
+  const poolsToClean = facts.pools.filter(poolNeedsCleanup);
   // A module without votes must be empty to be removed; a voting module keeps what it holds.
   const heldDetail = holdsWithoutVotes(facts.kind)
     ? 'The removal fails while it holds any. Add the clean-up steps first.'
@@ -92,13 +114,35 @@ export function moduleReadiness(facts: ModuleFacts): ReadinessRow[] {
       detail: heldDetail
     });
 
-  if (facts.kind === 'marketplace' && facts.openListings !== null && facts.openListings > 0)
+  if (facts.kind === 'marketplace' && facts.listedTokens?.length)
     rows.push({
       id: 'listings',
       tone: 'warn',
-      title: `${plural(facts.openListings, 'resale listing is', 'resale listings are')} open`,
+      title: `${plural(facts.listedTokens.length, 'resale listing is', 'resale listings are')} open`,
       detail:
-        'The removal fails while the market holds a listed token. Ask the sellers to cancel first, or wait for the listings to end and clear them.'
+        'The removal fails while the market holds a listed token. Returning a listing gives the token back to its seller, and no payment moves.',
+      cleanup: 'listings'
+    });
+
+  // The sheet sees only what the market holds now. A listing made before the proposal's pause runs
+  // still makes the removal fail (`return_listing` skips only listings that are gone).
+  if (facts.kind === 'marketplace' && !facts.paused)
+    rows.push({
+      id: 'unpaused',
+      tone: 'warn',
+      title: 'Members can still list memberships',
+      detail:
+        'A listing made before this proposal runs makes the removal fail, because this sheet can only check what the market holds now. To be sure, pause the market in an earlier proposal, then remove it.'
+    });
+
+  if (holdsWithoutVotes(facts.kind) && facts.strayTokens?.length)
+    rows.push({
+      id: 'strays',
+      tone: 'warn',
+      title: `${plural(facts.strayTokens.length, 'membership was', 'memberships were')} sent to it directly`,
+      detail:
+        'No listing, pool, or auction records them. They were sent before your tribe’s token refused this, and the removal fails while it holds them.',
+      cleanup: 'strays'
     });
 
   if (facts.kind === 'auction' && facts.auctionRunning)

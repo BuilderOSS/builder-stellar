@@ -106,6 +106,15 @@ function SetupNow() {
   const { daoId, routeId, daoConfig } = useDaoContext();
   const { plan } = useLaunchPlan(daoId, daoConfig);
   const next = plan.required.find((step) => step.status !== 'done');
+  // Launched on chain while the directory still lists it in setup.
+  if (plan.live)
+    return (
+      <Shell
+        meta={<Chip tone="success">Live</Chip>}
+        title={`${daoConfig.tokenName || 'Your tribe'} is live`}
+        text="Members can now join, bid, and vote. Auctions, votes, and members appear here within a minute."
+      />
+    );
   return (
     <Shell
       meta={<Chip tone="warning">In setup</Chip>}

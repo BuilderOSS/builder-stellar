@@ -23,6 +23,7 @@ Scores don't arrive by themselves. Each NQG round is copied into the tribe, wait
 
 1. **Lock memberships.** On the Membership step, under **Who can hold a membership?**, choose **Members-only club**, or choose **Approved wallets only** under **Who can join?**. See [Create a tribe: membership](/guides/create/membership).
 2. **Choose NQG.** On the Voting step, under **How are votes counted?**, choose **Neural Quorum Governance (NQG)**. Fill in:
+
    - **NQG contract**: the contract's address. The app shows its current round and how many accounts have a score, or says that this round's scores aren't published yet.
    - **Wait before new scores count**: at least the wait before voting opens, the voting period, and the safety delay together, plus 1 day, and at most 30 days. The field shows the shortest wait your voting rules allow.
 
@@ -48,7 +49,7 @@ If you open a [launch drive](/guides/setup/assurance-drives) before any scores c
 10. **Select Bring in new scores.** When NQG publishes a new round, anyone can bring it in, with the same steps as before launch. If there is nothing new, the card says "Up to date: NQG’s latest round already counts."
 11. **Finish after the wait.** Come back once the wait has passed and select **Finish bringing in scores**.
 
-Someone who becomes a member gets voting power from the next round that is copied. So a proposal that mints, gives, or recalls memberships, or opens a claim list or a sale, shows a note on its page: bring in NQG scores again once it runs, with a link to **Voting rules**. A member who leaves loses their voting power immediately, but their score counts toward quorum until the next copy. Copying the current round again, rather than waiting for NQG's next round, takes its own proposal, which the app doesn't prepare yet. During the wait, members can check the copied scores. If a round looks wrong, the tribe can vote to drop it before it counts. The proposal has to pass and run before the wait ends.
+Someone who becomes a member gets voting power from the next round that is copied. So a proposal that mints, gives, or recalls memberships, or opens a claim list or a sale, shows a note on its page: bring in NQG scores again once it runs, with a link to **Voting rules**. A member who leaves loses their voting power immediately, but their score counts toward quorum until the next copy. Copying the current round again, rather than waiting for NQG's next round, takes its own proposal. The note has **Propose copying the round again**, which adds that action to your proposal and opens the composer. During the wait, members can check the copied scores. If a round looks wrong, the tribe can vote to drop it before it counts. The proposal has to pass and run before the wait ends.
 
 ## Changing NQG settings by vote
 
@@ -62,7 +63,15 @@ After launch, the tribe's treasury controls its NQG vote source, so these change
 | Restore an earlier round                | Makes a round that counted before count again, for proposals made from then on.                                                                 |
 | Copy the current round again            | Copies the round that counts now again, for example so new members get voting power. Any copy in progress is dropped.                           |
 
-The app doesn't prepare these proposals yet. A proposal with one of these actions has to be made outside the app, as a call by the treasury to the tribe's NQG vote source. The vote source's address is on the **How votes are counted** card.
+Prepare them in the proposal composer: choose **Add an action**, then find them under **Change a setting · Rules**. They appear only in tribes that vote with NQG scores, and each row shows the current value where there is one.
+
+- **Copy the current NQG round again** needs no values. Once the proposal runs, anyone finishes bringing the copy in from **Voting rules**, and it counts after the wait.
+- **Switch the NQG contract** asks for the new contract's address. Under the field, the app shows its current round and how many accounts have a score, as the create flow does.
+- **Change the wait before new NQG scores count** starts from the current wait and takes 1 day to 30 days. If the new wait is shorter than the wait before voting opens, the voting period, and the safety delay together, plus 1 day, the form warns that a proposal to drop a bad round may not run in time.
+- **Drop a copied NQG round** names the copy in progress. It can't be chosen when no copy is in progress. If that copy has counted or been dropped by the time the proposal runs, the proposal fails.
+- **Restore an earlier NQG round** lists the earlier rounds that counted in this tribe, with the date each was copied. If no earlier round has counted, the form says so.
+
+Switching the NQG contract and restoring a round are high-risk, so the app asks you to confirm them before they are added. On the proposal page, each action reads as its label, for example "Switch the NQG contract".
 
 The tribe checks the wait against its voting rules only at creation. If the tribe later lengthens the wait before voting opens, the voting period, or the safety delay, lengthen the wait before new scores count too. Otherwise a proposal to drop a round may not run in time.
 
@@ -93,7 +102,7 @@ Each copied round is an epoch: `open_epoch` records NQG's round and a fingerprin
 
 Membership is checked twice: when scores are copied, and when votes are read. An account that holds no membership now has no voting power, even on a proposal made while it did. Copying and making a round count need the membership token's transfers locked (`MembershipUnlocked`, 7912), so if the tribe unlocks memberships, no new round can come in until they are locked again.
 
-Only one epoch can start to count in each ledger. Anyone can drop a copy that can never count: one where NQG has changed, or one in which no member has voting power. Any other copy can be dropped only by the treasury, by a proposal.
+Only one epoch can start to count in each ledger. Anyone can drop a copy that can never count: one where NQG has changed, or one in which no member has voting power. Any other copy can be dropped only by the treasury, by a proposal. When a proposal drops a copy, its round is set aside: nobody but the treasury can copy that round again until NQG publishes a newer one. This applies to tribes whose vote source is from contracts 0.7.0 or later; with an older vote source, anyone can copy the round again straight away, so the tribe has to drop each new copy until NQG moves on.
 
 At launch, the Manager accepts the vote source only if it runs an NQG release the platform still lists, and its admin is the tribe's treasury. If the platform withdraws that release before launch, the tribe can't launch (`VoteSourceNotApproved`, 7144).
 

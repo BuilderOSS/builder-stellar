@@ -21,6 +21,8 @@ A site can be members-only. If you are not a member, you see a short welcome pag
 
 - The tribe's join page (its claims) stays open to everyone, so an [invitation link](/guides/claims/claim) works before you are a member.
 - While a tribe is in setup, its launch admin sees the whole site, to finish setting it up.
+- If the app's records don't show your membership yet, the site checks Stellar directly. A member who has just claimed sees the site straight away, also in a tribe that votes with NQG scores.
+- If the check can't reach the network, the site says it couldn't check your membership and offers **Try again**.
 
 **Members-only is a front door, not privacy.** Everything on chain is public: proposals, votes, the treasury, and who holds a membership. Anyone can still read them on tribes.build, through the app's API, or with any Stellar explorer. Use members-only for a calmer welcome, never to keep something secret.
 
@@ -43,15 +45,16 @@ A site starts from one of four starting points, each a tribe and a site that fit
 
 ## Showcase sites
 
-Three showcase sites show what a site can be, each on one Tribe Builder test tribe, on Stellar testnet:
+Four showcase sites show what a site can be, each on one Tribe Builder test tribe, on Stellar testnet:
 
 | Site | Tribe | What it shows |
 |---|---|---|
 | `market.showcase.tribes.build` | Builder Market | Fixed-price sales, in green, opening in light |
 | `auctions.showcase.tribes.build` | Builder Auctions | Short test auctions, one after another, in copper, opening in dark |
 | `club.showcase.tribes.build` | Builder Claims | A members-only club you join by invitation, in plum, following your device's setting |
+| `nqg.showcase.tribes.build` | Builder NQG | A tribe whose votes are [NQG scores](/concepts/vote-sources#neural-quorum-governance-nqg), in indigo, opening in dark |
 
-The showcase tribes are tribes on tribes.build, so their sites open with the tribes.build release that includes white-label sites. A showcase for tribes that vote with [NQG scores](/concepts/vote-sources#neural-quorum-governance-nqg) follows once that release is out.
+The showcase tribes are tribes on tribes.build, so their sites open with the tribes.build release that includes white-label sites.
 
 ## Related
 

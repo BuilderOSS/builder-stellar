@@ -15,6 +15,7 @@ import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { parseList } from '@/lib/api-pagination';
 import { getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { prisma } from '@/lib/prisma';
+import { beforeMigration } from '@/lib/schema-guard';
 
 /**
  * Get the deployment_id for this app instance.
@@ -101,7 +102,10 @@ function mapProposalList(row: AppProposalList) {
   };
 }
 
-function mapProposalDetail(row: AppProposalDetail) {
+/** The detail row; before migration 0019 it has no `argsTyped`. */
+type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped'> & Partial<Pick<AppProposalDetail, 'argsTyped'>>;
+
+function mapProposalDetail(row: ProposalDetailRow) {
   const actions = Array.isArray(row.actions) ? row.actions : [];
   return {
     ...mapProposalList(row),
@@ -110,7 +114,9 @@ function mapProposalDetail(row: AppProposalDetail) {
       against: row.againstVotes.toString(),
       abstain: row.abstainVotes.toString()
     },
-    actions
+    actions,
+    // Each action's arguments as XDR-JSON ScVals; null before migration 0019 or when unreadable.
+    args_typed: Array.isArray(row.argsTyped) ? (row.argsTyped as unknown[]) : null
   };
 }
 
@@ -298,16 +304,20 @@ export async function getGoldskyProposalDetail(daoId: string, proposalId: string
   const deploymentId = getDeploymentId();
   const daoIdFromUrl = await getDaoIdFromUrl(daoId);
   const numericProposalNumber = Number(proposalId);
-  const row = await prisma.appProposalDetail.findFirst({
-    where: {
-      deploymentId,
-      daoId: daoIdFromUrl,
-      OR: [
-        { proposalId },
-        ...(Number.isInteger(numericProposalNumber) ? [{ proposalNumber: numericProposalNumber }] : [])
-      ]
-    }
-  });
+  const where = {
+    deploymentId,
+    daoId: daoIdFromUrl,
+    OR: [
+      { proposalId },
+      ...(Number.isInteger(numericProposalNumber) ? [{ proposalNumber: numericProposalNumber }] : [])
+    ]
+  };
+  // Before migration 0019 the view has no args_typed: read without it, and the page re-encodes
+  // the calls it knows from their signatures instead.
+  const row: ProposalDetailRow | null = await beforeMigration(
+    () => prisma.appProposalDetail.findFirst({ where }),
+    () => prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true } })
+  );
 
   if (!row) {
     throw new GoldskyProposalNotFoundError(proposalId);

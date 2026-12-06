@@ -3,12 +3,25 @@
 import { Flag, Inbox, LogOut, ServerCog, Settings, Wallet } from 'lucide-react';
 import type { Route } from 'next';
 import NextLink from 'next/link';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { css } from 'styled-system/css';
 
 import { DraftRow } from '@/components/drafts/draft-row';
 import { useAllDrafts } from '@/components/drafts/use-all-drafts';
-import { Address, Avatar, Button, Chip, ListRow, Sheet, Skeleton, Text } from '@/components/ui';
+import {
+  Address,
+  Avatar,
+  Button,
+  Chip,
+  Field,
+  FieldHelperText,
+  FieldLabel,
+  ListRow,
+  Select,
+  Sheet,
+  Skeleton,
+  Text
+} from '@/components/ui';
 import { ThemeSegments } from '@/components/ui/theme-switch';
 import { setThemePreference, useThemePreference } from '@/components/warm-ink-theme';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
@@ -20,9 +33,9 @@ import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useFeedbackAccess, useInboxSummary } from '@/lib/feedback/client';
 import { sellHref } from '@/lib/marketplace/sell';
-import { useOwnsName } from '@/lib/names/use-name-lookup';
+import { chooseName, useAddressName, useChosenNames } from '@/lib/names/use-name-lookup';
 import { useIsPlatformAdmin } from '@/lib/platform/registry';
-import { DISCORD_URL, docsHref } from '@/lib/site';
+import { DISCORD_URL, docsHref, siteHref, siteUrl } from '@/lib/site';
 import { formatVotes } from '@/lib/vote-source';
 import { hasSeenWalletIntro } from '@/lib/wallet-intro';
 import { syncFlagTab, useFlagTabStore } from '@/stores/flag-tab-store';
@@ -33,6 +46,14 @@ import { formatXlmBalance, useWalletSession } from './wallet-session';
 const block = css({ display: 'grid', gap: '3', py: '4', borderBottomWidth: '1px', borderColor: 'rule' });
 const identity = css({ display: 'flex', alignItems: 'center', gap: '3' });
 const stat = css({ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '3' });
+const nameLine = css({
+  textStyle: 'body',
+  fontWeight: '600',
+  m: '0',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
+});
 const statLabel = css({ textStyle: 'caption', color: 'ink.muted' });
 const statValue = css({ textStyle: 'body', fontWeight: '600', fontVariantNumeric: 'tabular-nums' });
 const heading = css({ textStyle: 'label', color: 'ink.muted', m: '0' });
@@ -181,8 +202,22 @@ function MembershipBlock({ config, daoId }: { config: DaoNetworkConfig; daoId: s
  * back only from here, so a hidden tab is never lost; the admin also gets the inbox. Both follow
  * the server's answer (/api/feedback/me), so they show only where Flag it is set up.
  */
+/**
+ * Where the Flag it inbox is. It is a platform page, and a tribe's own site has no platform pages:
+ * on a site served by the platform's deployment it opens on the platform's host (where the admin
+ * signs in again, because sign-in is per host); a deployment serving only one site has no inbox.
+ */
+function useInboxHref(): string | null {
+  const site = useSite();
+  if (!site) return '/platform/feedback';
+  const platform = siteUrl();
+  if (typeof window === 'undefined' || window.location.host === platform.host) return null;
+  return siteHref('/platform/feedback');
+}
+
 function FlagItSection({ address }: { address: string }) {
   const access = useFeedbackAccess(address);
+  const inboxHref = useInboxHref();
   const inbox = useInboxSummary(access.admin);
   const hidden = useFlagTabStore((s) => s.hidden);
   const show = useFlagTabStore((s) => s.show);
@@ -191,12 +226,12 @@ function FlagItSection({ address }: { address: string }) {
   if (!access.tester) return null;
   return (
     <section className={block} aria-label="Flag it">
-      {access.admin ? (
+      {access.admin && inboxHref ? (
         <ListRow
-          href={'/platform/feedback' as Route}
+          href={inboxHref as Route}
           media={<Inbox aria-hidden="true" />}
           title="Flag it inbox"
-          meta="What testers flagged on this site"
+          meta={inboxHref.startsWith('/') ? 'What testers flagged on this site' : `Opens on ${siteUrl().host}`}
           trailing={inbox?.counts.new ? <Chip tone="live">{inbox.counts.new} new</Chip> : null}
         />
       ) : null}
@@ -214,6 +249,54 @@ function FlagItSection({ address }: { address: string }) {
   );
 }
 
+/**
+ * Which of your .xlm names shows in place of your address, for an account that owns several. Only
+ * names you own and that point to this account are offered. Hidden when choosing isn't set up on
+ * this site or the names can't be read.
+ */
+function NamePicker({ address }: { address: string }) {
+  const owned = useChosenNames(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  if (!owned || owned.names.length < 2) return null;
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="you-name-shown">Name shown</FieldLabel>
+      <Select
+        id="you-name-shown"
+        value={String(owned.shown ?? owned.names[0].tokenId)}
+        disabled={saving}
+        aria-describedby="you-name-shown-help"
+        onChange={async (event) => {
+          setSaving(true);
+          setError('');
+          try {
+            await chooseName(address, Number(event.target.value));
+          } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'Your choice could not be saved right now.');
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {owned.names.map((option) => (
+          <option key={option.tokenId} value={option.tokenId}>
+            {option.name}
+          </option>
+        ))}
+      </Select>
+      {error ? (
+        <FieldHelperText id="you-name-shown-help" tone="error">
+          {error}
+        </FieldHelperText>
+      ) : (
+        <FieldHelperText id="you-name-shown-help">Shown in place of your address on every device.</FieldHelperText>
+      )}
+    </Field>
+  );
+}
+
 export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useCloseOnNavigate(() => onOpenChange(false));
   const wallet = useWalletSession();
@@ -227,9 +310,9 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const preference = useThemePreference();
   // Only the live Manager admin sees the link; the page itself is readable by anyone.
   const isPlatformAdmin = useIsPlatformAdmin(wallet.isAuthenticated ? wallet.address : null);
-  // Only asked where the hint could show. Hidden until the answer is a clear "no name", so it never
-  // flashes in and stays away when the check fails.
-  const ownsName = useOwnsName(wallet.isAuthenticated && !site ? wallet.address : null);
+  // The name shows above the address. The "Get a .xlm name" hint waits for a clear "no name", so it
+  // never flashes in and stays away when the lookup fails.
+  const addressName = useAddressName(wallet.isAuthenticated ? wallet.address : null);
 
   return (
     <Sheet
@@ -277,9 +360,11 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <div className={identity}>
             <Avatar address={wallet.address} size="lg" />
             <div className={css({ minW: '0', flex: '1' })}>
+              {addressName.name ? <p className={nameLine}>{addressName.name}</p> : null}
               <Address value={wallet.address} copyLabel="Copy address" />
             </div>
           </div>
+          {addressName.name ? <NamePicker address={wallet.address} /> : null}
           <div className={stat}>
             <span className={statLabel}>Balance</span>
             <span className={statValue}>
@@ -312,9 +397,9 @@ export function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
               How wallets work
             </Button>
           </div>
-          {/* Only for an address that owns no .xlm name; never on white-label sites, which carry no
-              third-party pointers (as with Guides and Discord). */}
-          {site || ownsName !== false ? null : (
+          {/* Only for an address with no .xlm name of its own; never on white-label sites, which carry
+              no third-party pointers (as with Guides and Discord). */}
+          {site || !addressName.known || addressName.name ? null : (
             <p className={nameHint}>
               <a href={GET_A_NAME_HREF} target="_blank" rel="noopener noreferrer">
                 Get a .xlm name for this address

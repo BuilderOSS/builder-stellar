@@ -2,7 +2,7 @@ use soroban_sdk::contracterror;
 
 /// Governor-specific errors (block `common::error::codes::GOVERNOR`).
 /// Lifecycle errors shared with OpenZeppelin's governor (proposal not found,
-/// not active, already executed, ...) keep their library codes (5000s).
+/// not active, already executed, ...) keep their library codes (4200s; 5000s before 0.7.0).
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]

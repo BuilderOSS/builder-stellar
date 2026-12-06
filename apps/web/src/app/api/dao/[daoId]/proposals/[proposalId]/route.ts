@@ -85,7 +85,10 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
         executionReceiptStatus,
         targets,
         functions,
-        args: proposal.actions.map((action: any) => action.args)
+        args: proposal.actions.map((action: any) => action.args),
+        // The same arguments with their types (XDR-JSON ScVals), so the page re-encodes any call
+        // exactly. Null before migration 0019, and the page falls back to the calls it knows.
+        argsTyped: proposal.args_typed
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

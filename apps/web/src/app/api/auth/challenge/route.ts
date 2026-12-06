@@ -30,7 +30,7 @@ const challengeSchema = z.object({ address: z.string().min(1) });
 export async function POST(request: Request) {
   const crossSite = rejectCrossSiteRequest(request);
   if (crossSite) return crossSite;
-  const rateLimitResponse = enforceAuthRateLimit(request, 'challenge', 30);
+  const rateLimitResponse = await enforceAuthRateLimit(request, 'challenge', 30);
   if (rateLimitResponse) return rateLimitResponse;
 
   try {

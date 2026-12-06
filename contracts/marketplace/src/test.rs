@@ -1176,6 +1176,62 @@ mod pools {
         assert_eq!(mp.sweep_pool(&pool), 0);
     }
 
+    /// Audit 0.7.0, MKT-01: a sweep visits at most `MAX_SWEEP_PAGES` pages,
+    /// so the empty pages a sold-out front leaves take further calls instead
+    /// of one call that could exceed a transaction's limits.
+    #[test]
+    fn a_sweep_visits_a_bounded_number_of_pages() {
+        let fixture = fixture();
+        let env = &fixture.env;
+        env.cost_estimate().budget().reset_unlimited();
+        let mp = &fixture.marketplace;
+        let pages = 27u32;
+        let size = crate::storage::POOL_PAGE_SIZE * pages;
+        fixture.token.set_mint_allowance(&mp.address, &size);
+        let pool = mp.open_pool(
+            &PRICE,
+            &fixture.payment.address,
+            &EXPIRES,
+            &size,
+            &size,
+            &size,
+            &3_600,
+            &common::gate::SaleGate::Open,
+        );
+        while mp.get_pool(&pool).unwrap().stocked < size {
+            mp.restock(&pool);
+        }
+        fixture
+            .payment
+            .mint(&fixture.buyer, &(PRICE * i128::from(size)));
+        // Every page but the last sells out, as buyers take the first page
+        // with stock.
+        for page in 0..pages - 1 {
+            for id in mp.pool_stock(&pool, &page).iter() {
+                mp.buy_from_pool(
+                    &pool,
+                    &page,
+                    &id,
+                    &fixture.buyer,
+                    &PRICE,
+                    &soroban_sdk::vec![env],
+                );
+            }
+        }
+        mp.close_pool(&pool);
+        // The last page's 64 tokens: 25, then 25 more.
+        assert_eq!(mp.sweep_pool(&pool), pages);
+        assert_eq!(mp.sweep_pool(&pool), pages);
+        // The last 14 empty the page; with it the call has visited one page
+        // and goes on through 24 empty ones, leaving 2.
+        assert_eq!(
+            mp.sweep_pool(&pool),
+            pages - crate::storage::MAX_SWEEP_PAGES
+        );
+        assert_eq!(mp.sweep_pool(&pool), 0);
+        assert!(mp.open_pools().is_empty());
+    }
+
     #[test]
     fn anyone_closes_an_expired_pool_and_restock_stops_at_expiry() {
         let fixture = fixture();

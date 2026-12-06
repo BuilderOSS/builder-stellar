@@ -255,10 +255,12 @@ impl DaoTokenContract {
     /// (`NotAModule`; `SettingUnchanged`). Same authority as
     /// `register_module`: in Setup only the Manager (at `create_dao`, for the
     /// kinds the creation config names), once Live only the admin (the
-    /// Treasury, by proposal). The launch admin can never grant it.
+    /// Treasury, by proposal). The launch admin can never grant it, and
+    /// between the handoff and launch nobody can (`Frozen`, audit 0.7.0
+    /// TOK-01), as with the registry.
     pub fn set_transfer_agent(e: &Env, module: Address, enabled: bool) {
         Self::require_current_layout(e);
-        let changed_by = Self::require_registrar(e);
+        let changed_by = Self::require_registry_open(e);
         common::ttl::extend_instance(e);
         if Self::find_module(e, &module).is_none() {
             panic_with_error!(e, TokenError::NotAModule);
@@ -743,7 +745,7 @@ impl DaoTokenContract {
         if let Some(holder) = holder {
             Self::ensure_self_delegate(e, holder);
         }
-        let token_id = Base::sequential_mint(e, to);
+        let token_id = Base::mint(e, to);
         if holder.is_some() {
             transfer_voting_units(e, None, holder, 1);
         } else {
@@ -1138,7 +1140,7 @@ impl DaoTokenContract {
         Self::read_modules(e).iter().find(|m| m.address == *address)
     }
 
-    /// `register_module` / `unregister_module`: `require_registrar`, but
+    /// `register_module` / `unregister_module` / `set_transfer_agent`: `require_registrar`, but
     /// refused (`Frozen`) in Setup once the admin is the Treasury, i.e. after
     /// the Manager's `open_assurance` handoff. Nothing legitimate changes the
     /// registry then: the Manager's `create_module` needs the admin's auth,

@@ -28,13 +28,14 @@ pub const PROPOSAL_TTL_EXTEND_TO: u32 = 120 * common::ttl::DAY_IN_LEDGERS;
 pub const PROPOSAL_TTL_THRESHOLD: u32 = 30 * common::ttl::DAY_IN_LEDGERS;
 
 /// TTL `cast_vote` gives the voter's OpenZeppelin `HasVoted(proposal_id,
-/// voter)` record (31 days of ledgers). OpenZeppelin writes it with only the
-/// network's minimum TTL; 31 days covers the longest voting period
-/// ([`MAX_VOTING_PERIOD`], 30 days) with a day to spare, so the record stays
-/// live, and `has_voted` reads it without a restore, for as long as the
-/// proposal can take votes.
-pub const HAS_VOTED_TTL: u32 = 31 * common::ttl::DAY_IN_LEDGERS;
-const _: () = assert!(HAS_VOTED_TTL as u64 * 5 > MAX_VOTING_PERIOD as u64);
+/// voter)` record (38 days of 5-second ledgers). OpenZeppelin writes it with
+/// only the network's minimum TTL; 38 days covers the longest voting period
+/// ([`MAX_VOTING_PERIOD`], 30 days) even if ledgers close every 4 seconds, as
+/// the proposal TTLs do, so the record stays live, and `has_voted` reads it
+/// without a restore, for as long as the proposal can take votes (audit
+/// 0.7.0, GOV-02: 31 days covered only about 24.8 days at 4 seconds).
+pub const HAS_VOTED_TTL: u32 = 38 * common::ttl::DAY_IN_LEDGERS;
+const _: () = assert!(HAS_VOTED_TTL as u64 * 4 > MAX_VOTING_PERIOD as u64);
 
 /// `#proposer=`: the marker that starts the optional proposer suffix of a
 /// proposal description (see [`PROPOSER_SUFFIX_LEN`]).

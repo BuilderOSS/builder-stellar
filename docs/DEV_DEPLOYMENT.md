@@ -63,13 +63,27 @@ independent:
 
 1. New passwords for `neondb_owner`, `goldsky_writer` and `app_server` on the `dev` branch only
    (Neon roles are per branch; production's passwords are unchanged).
-2. `./db/reset-database.sh` (it asks for `<database>@<host>`, typed in full), then
+2. `./db/reset-database.sh` (it asks for `<database>@<host label>`, typed in full: the database name and the first
+   label of the host, for dev `neondb@ep-quiet-band-b56stuld`; `--confirm-database` takes the same), then
    `DROP SCHEMA streamling CASCADE` as `goldsky_writer` (it owns the allowlists), then `./db/migrate.sh`
    and `./db/grant-permissions.sh`, all with the dev branch's owner URL in `DATABASE_URL` (direct host, not
    the pooler). The scripts read the URL from the environment only.
 3. For Flag it ([runbook](FLAG_IT.md)), once: create `app_writer` (on Neon, set its password as plain
    text: [Flag it](FLAG_IT.md#setting-it-up-on-a-site)), `./db/appdata/migrate.sh`, then
    `./db/grant-permissions.sh` again. Later resets keep `appdata`. Done on the `dev` branch on 3 December 2026.
+4. For the shared store (rate limits, sign-in challenge replay, the upload limits and budget,
+   and session revocation across instances; [THREAT_MODEL §5](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)):
+   `./db/appdata/migrate.sh` to apply appdata migration 0002, then `./db/grant-permissions.sh`
+   again, with the owner URL in `DATABASE_URL` as in step 2, and keep `APP_WRITER_DATABASE_URL`
+   set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
+   says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
+   merging the code alone changes nothing. Done on `dev` on 4 December 2026, with appdata 0003 (chosen names).
+5. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
+   on the `dev` branch when the change merges and on `production` with the next release. **0019**
+   (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay) is on `dev` since 4
+   December 2026 and reaches `production` with release 3 (`docs/plans/release-main-3.md`). Until it runs, the
+   web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
+   still verify); proposals that call other external contracts become votable once it runs.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.
@@ -85,6 +99,11 @@ GOLDSKY_ENV_FILE=dev.env ./scripts/deploy.sh deploy
 The generated `pipelines/builder-stellar-dev-events.yaml` indexes only the dev Manager from its
 deployment ledger, into `BUILDER_DEV_POSTGRES_SECRET`. A replay after a dev database reset:
 stop and `goldsky turbo delete builder-stellar-testnet-dev`, reset as in step 2, then apply again.
+
+Last replay: 5 December 2026, for #180's `dao_vote_adapters` allowlist. The pipeline was deleted and applied
+again from `dev`, the read model reset with appdata kept, and it caught up in about 1 hour 50 minutes (from the
+dev Manager's first ledger, 5,806,065, to 6,083,402). Raw, decoded, and feed rows matched (4,349), with no
+`unknown` role, 64 tribes registered, and both NQG adapters' events in their tribes' feeds.
 
 ## 4. Vercel: dev.tribes.build (`builder-stellar-dev`)
 
@@ -104,7 +123,8 @@ Protection (team login), and lifting that would make every PR preview public too
 | `NEXT_PUBLIC_NETWORK` | `testnet` |
 | `MANAGER_DEPLOYMENT_FILE` | `deploys/dev-testnet-manager.json` |
 | `APP_DATABASE_URL` | dev branch `app_server`, pooled host, `sslmode=require` (sensitive) |
-| `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off |
+| `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off and the shared store is not used |
+| `UPLOAD_BUDGET_PER_HOUR` | optional: the uploads every account together may start in an hour. Unset, there is no budget |
 | `FLAG_WEBHOOK_URL`, `FLAG_WEBHOOK_FORMAT` | optional: a channel webhook for new flags (sensitive) and its format, `discord` or `json` ([Flag it](FLAG_IT.md#webhook)) |
 | `NEXT_PUBLIC_SITE_URL`, `APP_URL` | `https://dev.tribes.build` |
 | `STELLAR_HOME_DOMAIN`, `STELLAR_WEB_AUTH_DOMAIN` | `dev.tribes.build` |
@@ -118,12 +138,21 @@ Protection (team login), and lifting that would make every PR preview public too
 | `PINATA_JWT` | dev's own Pinata key, never production's (see [Pinata keys](#pinata-keys)), sensitive |
 | `NEXT_PUBLIC_PINATA_UPLOADS_ENABLED` | as production (`true`) |
 
+Production only (never Preview), sensitive, on both `builder-stellar-dev` and `builder-stellar-web`, for the
+scheduled jobs in `apps/web/vercel.json` ([monitoring](MONITORING.md#maintenance-and-investigation)):
+
+| Variable | Value |
+|---|---|
+| `CRON_SECRET` | its own random string of at least 32 characters per project (`openssl rand -base64 48`). Vercel Cron sends it as a bearer token. Unset, `/api/cron/*` answers 503 |
+| `KEEPER_SECRET_KEY` | the renewal payer's secret (`testnet-renewer`, `GDNYUXGV…YVJG`), which pays the NQG keeper's fees ([key custody](KEY_CUSTODY.md#renewal-payer)). Unset, `/api/cron/nqg-keeper` answers 503 |
+
 Sign-in secrets (both projects):
 
 - **Rotating `IRON_PASSWORD`.** The steps are in [key custody](KEY_CUSTODY.md#web-app-secrets).
 - **Client addresses.** The sign-in rate limits read the client's address from
   `x-vercel-forwarded-for`, which Vercel sets, so `TRUSTED_CLIENT_IP_HEADER` stays unset here.
-  The limits and challenge replay checks are per server instance; there is no shared store.
+  The limits, challenge replay checks, and session revocations are per server instance until
+  the shared store is set up (below).
 
 `CSP_MODE` is left unset on both projects, so the page Content-Security-Policy is enforced
 (see "Response headers" in [SECURITY_MODEL.md](SECURITY_MODEL.md#response-headers)). To check a

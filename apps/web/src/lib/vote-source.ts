@@ -3,11 +3,12 @@
 import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
 import { Client as ManagerClient } from '@builder-stellar/manager-bindings';
 import { contract, StrKey } from '@stellar/stellar-sdk';
+import { useMemo } from 'react';
 import useSWR from 'swr';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
-import { isNqgAvailable, readNqgAdapter, readNqgEpochs, readNqgSource } from '@/lib/nqg';
+import { isNqgAvailable, readNqgAdapter, readNqgCountedEpochs, readNqgEpochs, readNqgSource } from '@/lib/nqg';
 
 /**
  * Where a tribe's voting power comes from (docs/designs/governance-adapter.md): its token
@@ -172,5 +173,44 @@ export function useNqgEpochs(config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphra
     ([, id, rpcUrl, networkPassphrase]) =>
       readNqgEpochs({ rpcUrl, networkPassphrase, allowHttp: rpcUrl.startsWith('http://') }, id),
     { revalidateOnFocus: false, dedupingInterval: 60_000 }
+  );
+}
+
+type VoteSourceConfig = Pick<DaoNetworkConfig, 'governorContractId' | 'tokenContractId' | 'rpcUrl' | 'passphrase'>;
+
+/**
+ * The tribe's NQG vote source address, once its Governor and the adapter have answered; undefined
+ * for a token-weighted tribe, another kind of vote source, or while either read is pending.
+ */
+export function useNqgAdapterAddress(config: VoteSourceConfig): string | undefined {
+  const { voteSource } = useVoteSource(config);
+  const address = voteSource && !voteSource.isToken ? voteSource.address : null;
+  const adapter = useNqgAdapter(config, address);
+  return address && adapter.data ? address : undefined;
+}
+
+/**
+ * The tribe's config with `nqgAdapterContractId` when its vote source is an NQG adapter, so the
+ * composer can offer, check and encode proposals to it, and the proposal page can rebuild them.
+ */
+export function useWithNqgAdapter<T extends DaoNetworkConfig>(config: T): T {
+  const nqgAdapterContractId = useNqgAdapterAddress(config);
+  return useMemo(
+    () => (nqgAdapterContractId === config.nqgAdapterContractId ? config : { ...config, nqgAdapterContractId }),
+    [config, nqgAdapterContractId]
+  );
+}
+
+/** Earlier copies of NQG scores that counted, for a proposal to restore one. Null key without an active copy. */
+export function useNqgCountedEpochs(
+  config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase'>,
+  address: string | null | undefined,
+  activeId: number | null | undefined
+) {
+  return useSWR(
+    address && activeId ? (['nqg-counted-epochs', address, activeId, config.rpcUrl, config.passphrase] as const) : null,
+    ([, id, active, rpcUrl, networkPassphrase]) =>
+      readNqgCountedEpochs({ rpcUrl, networkPassphrase, allowHttp: rpcUrl.startsWith('http://') }, id, active),
+    { revalidateOnFocus: false }
   );
 }

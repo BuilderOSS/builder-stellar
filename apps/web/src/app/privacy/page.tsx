@@ -53,9 +53,14 @@ export default function PrivacyPage() {
             public on Stellar.
           </li>
           <li>
-            <strong>On your device.</strong> Drafts, your appearance setting, market favourites and whether you&apos;ve
-            seen the wallet intro are saved in your browser&apos;s local storage. The wallet library remembers which
-            wallet you picked. None of this reaches us unless you submit it.
+            <strong>Your chosen .xlm name.</strong> If you own several Soroban Domains names and choose which one shows
+            in place of your address, we keep your public address and that name&apos;s token number in our database. The
+            name itself is read from Stellar each time.
+          </li>
+          <li>
+            <strong>On your device.</strong> Drafts, your appearance setting, market favourites, the .xlm name last
+            shown for your account and whether you&apos;ve seen the wallet intro are saved in your browser&apos;s local
+            storage. The wallet library remembers which wallet you picked. None of this reaches us unless you submit it.
           </li>
         </ul>
       </section>
@@ -100,6 +105,7 @@ export default function PrivacyPage() {
           <li>Sign-in attempt counts are kept in memory for about a minute.</li>
           <li>Request and error logs are kept for a limited time, as our hosting provider sets.</li>
           <li>The index of onchain events is kept while the service runs.</li>
+          <li>A chosen .xlm name is kept until you choose another, while the service runs.</li>
           <li>Transactions on Stellar and files on IPFS are permanent, and we can&apos;t delete them.</li>
         </ul>
       </section>

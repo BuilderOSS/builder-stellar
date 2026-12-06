@@ -22,7 +22,8 @@ repository's scripts and the intended practice; it does not record who holds whi
 | Secret | What it can do | Where it is stored | Used by |
 | --- | --- | --- | --- |
 | Manager admin key | Register and revoke implementations, set what new tribes deploy, approve upgrades and withdraw approvals, approve vote sources, set the NQG adapter code, pause the factory, upgrade the Manager after the notice, hand over the admin | Stellar CLI key store of the person who deploys | `deploy-manager.mjs`, `upgrade-contract.mjs`, `/platform` (wallet) |
-| Renewal payer (`<network>-renewer`) | Pay for TTL extensions and restores, and the NQG keeper's permissionless calls; no admin rights | Stellar CLI key store | `renew-code-ttl.mjs`, `renew-dao.mjs`, `nqg-keeper.mjs all` |
+| Renewal payer (`<network>-renewer`) | Pay for TTL extensions and restores, and the NQG keeper's permissionless calls; no admin rights | Stellar CLI key store; also Vercel as `KEEPER_SECRET_KEY` (Production only) | `renew-code-ttl.mjs`, `renew-dao.mjs`, `nqg-keeper.mjs all`, `/api/cron/nqg-keeper` |
+| `CRON_SECRET` | Call the scheduled-job routes (`/api/cron/*`) as Vercel Cron does | Vercel, per project, Production only | Vercel Cron |
 | `IRON_PASSWORD` | Seal and open session cookies; sign upload tokens unless `UPLOAD_TOKEN_SECRET` is set | Vercel, per project | the web app |
 | `UPLOAD_TOKEN_SECRET` (optional) | Sign upload and pin tokens; unset, a key derived from `IRON_PASSWORD` is used | Vercel, per project | the web app's upload routes |
 | `STELLAR_WEB_AUTH_SECRET` | Sign SEP-10 sign-in challenges as the server | Vercel, per project | the web app |
@@ -148,6 +149,17 @@ seed into Node. They refuse the Manager admin as
 payer unless `--allow-admin-payer` is passed. The scheduled NQG keeper (`nqg-keeper.mjs all --source <network>-renewer`,
 [monitoring](MONITORING.md#maintenance-and-investigation)) pays with the same key: its calls are permissionless, so it
 holds no tribe's rights either.
+
+The web app's scheduled keeper (`/api/cron/nqg-keeper`, [monitoring](MONITORING.md#maintenance-and-investigation))
+signs with the same key, so its secret also lives in Vercel as `KEEPER_SECRET_KEY`: a sensitive variable on
+`builder-stellar-web` and `builder-stellar-dev`, set for the **Production** environment only, so pull request
+previews never hold it (the preview-secrets rule above). It pays fees only. The keeper's calls are permissionless
+and the key has no admin rights on the Manager or any tribe. The app reads it only in the server-only module
+`apps/web/src/lib/server/keeper-signer.ts`, never logs it, and returns only its public address. To read the
+secret for Vercel, use `stellar keys show <network>-renewer` once on a trusted machine. Replacing the key means
+generating and funding a new one, setting it in both places, redeploying both projects, and moving what is left
+from the old one. `CRON_SECRET` only lets a caller start the scheduled jobs early; replace it by setting a new
+random value and redeploying.
 
 ```bash
 stellar keys generate testnet-renewer --fund     # testnet: Friendbot funds it

@@ -385,7 +385,8 @@ all use the same registration, allowance, and upgrade path.
   - `restock` refuses after `expires_at` or once the pool is closed.
   - `close_pool(pool_id)` needs the Treasury, by proposal, at any time, or anyone once the pool has expired.
   - `sweep_pool(pool_id)` can be called by anyone after close. It moves unsold stocked tokens back to the Treasury
-    in budget-sized chunks and empties their stock pages. Both holders are non-voting, so no votes move.
+    in budget-sized chunks (at most 25 tokens and 25 stock pages, empty or not, per call) and empties their stock
+    pages. Both holders are non-voting, so no votes move.
   - `close_pool` returns the pool's unstocked remainder, `n − stocked` for that pool only, through
     `token.release_mint_allowance(n − stocked)`, and drops the pool's reservation. `release_mint_allowance`
     saturates at the current allowance, because the Treasury may have lowered it by proposal in between. The Marketplace authorises that Token call itself, and it can only

@@ -2,7 +2,7 @@
 
 Status: built. The NQG option (§4a) shipped with contracts 0.6.0; §4a notes what changed in contracts 0.6.1.
 
-This document covers the SCF #44 Tranche 2 deliverable "Governance adapter interface and configuration schema". Its sign-off text is: "Governance adapter interface is documented and exercised with at least one mock governor; DAO-level configuration for advanced governors is visible in the UI."
+This document covers the governance adapter interface and its configuration schema: the interface is documented and exercised with at least one mock governor, and a DAO's configuration for advanced governors is visible in the UI.
 
 The Governor no longer assumes that its voting power is the DAO's NFT. It reads votes from a **vote source**. By default that is the DAO's Token (token-weighted voting). It can instead be an adapter the platform approved, for example a mock in tests, or Neural Quorum Governance (NQG) once an NQG adapter exists. The Token remains the DAO's identity and its membership and auction NFT either way.
 
@@ -165,5 +165,5 @@ The Governor's constructor is unchanged, but `GovernanceConfig` changes its XDR,
 
 ## 10. Follow-ups
 
-- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and `nqg-keeper.mjs all` brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
+- **The NQG adapter** is built: [`contracts/nqg-votes`](../../contracts/nqg-votes/README.md) (`nqg-compatibility.md` §4). The create flow offers it (§9), the app syncs it, the DAO sweep renews its epochs and members' power, and the keeper's Vercel Cron job (`/api/cron/nqg-keeper`, or `nqg-keeper.mjs all` by hand) brings in new rounds on a schedule ([monitoring](../MONITORING.md#maintenance-and-investigation)).
 - **Approval by code hash** is done for NQG: the Manager deploys each tribe's adapter from the current `NqgVotes` implementation (§4a). Other adapter kinds still need an address approval.

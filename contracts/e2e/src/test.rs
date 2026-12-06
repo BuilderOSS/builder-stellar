@@ -1954,9 +1954,12 @@ fn test_governor_proposal_threshold_cannot_exceed_supply() {
     assert_eq!(governor.proposal_threshold(), 5);
 }
 
+/// Once Live, a threshold above the supply is accepted (only a proposal can
+/// set it, and a supply check at `execute` could be griefed, audit 0.7.0
+/// GOV-01), and `propose` caps it at the supply. The Setup-time check is in
+/// the governor crate's `proposal_threshold_is_checked_against_the_adapter_supply_in_setup`.
 #[test]
-#[should_panic(expected = "Error(Contract, #7502)")] // CustomGovernorError::InvalidProposalThreshold
-fn test_governor_proposal_threshold_exceeds_supply() {
+fn test_governor_proposal_threshold_above_supply_is_capped_once_live() {
     let (e, token, _treasury, governor, _target, owner) = setup();
 
     // Mint exactly 5 tokens
@@ -1968,8 +1971,9 @@ fn test_governor_proposal_threshold_exceeds_supply() {
     // Advance ledger for checkpoint
     e.ledger().set_sequence_number(101);
 
-    // Setting threshold to 6 (more than total supply of 5) should panic
     governor.set_proposal_threshold(&6);
+    assert_eq!(governor.proposal_threshold(), 6);
+    assert_eq!(governor.votes_needed_to_propose(), 5);
 }
 
 // Token batch_mint tests removed - functionality delegated to Minter contract
@@ -6104,3 +6108,5 @@ mod audit_invariants;
 mod release_0_6_0;
 #[path = "release_0_6_1.rs"]
 mod release_0_6_1;
+#[path = "release_0_7_0.rs"]
+mod release_0_7_0;

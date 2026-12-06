@@ -10,7 +10,8 @@ This folder is the documentation package for an external security audit of the T
 | [STATE_MACHINES.md](STATE_MACHINES.md) | Diagrams, with transitions and guards, for the module lifecycle (Setup, handoff, Live), proposals, the assurance drive and claim lists, the auction, listings, quick-buy pools, and NQG epochs |
 | [INVARIANTS.md](INVARIANTS.md) | The properties the code must keep, each linked to the tests that check it, with missing tests marked |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Accepted, documented behaviours, so they are not reported as new findings |
-| [THREAT_MODEL.md](THREAT_MODEL.md) | The app and indexer tier: what a session proves, the cost of uploads, the indexer's trust in outside modules, the `goldsky_writer` role, per-instance replay and rate-limit state, what the app re-reads from chain, the response headers and server-side fetches, and what the wallet shows |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | The app and indexer tier: what a session proves, the cost of uploads, the indexer's trust in outside modules, the `goldsky_writer` role, replay, rate-limit, and revocation state (per instance, or shared), what the app re-reads from chain, the response headers and server-side fetches, and what the wallet shows |
+| [AUDIT_0.7.0.md](AUDIT_0.7.0.md) | The internal audit of contracts 0.7.0 (OpenZeppelin `v0.8.0`, soroban-sdk 28) before its tag: findings, fixes, and what was checked and found sound |
 | [SCOPE_LETTER.md](SCOPE_LETTER.md) | A template for the letter that agrees the scope with the audit firm |
 
 ## For auditors
@@ -26,6 +27,8 @@ A suggested reading order:
 The Rust source is authoritative. Where any document here disagrees with the code, the code is right and the document has a bug worth reporting.
 
 ## For the project team
+
+**Target.** The package targets contracts 0.7.0 (decided 5 December 2026), but only once every fix from the [internal audit 0.7.0](#audit-070) is merged into `dev` (pull requests 210 and 212, and any follow-up their reviews raise) and `releases/hashes.json` and `SCOPE.md` are rebuilt after them. Until then those fixes block it: NQG-01, GOV-01, MKT-01, GOV-02, TOK-01, and SDK-02. The other findings are accepted and documented. No audit firm is engaged; the freeze below happens when one is, at the commit current then, which need not be `contracts-0.7.0`.
 
 **At the freeze.**
 
@@ -51,7 +54,7 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## Status
 
-The pages in this folder describe the contracts at tag `contracts-0.6.1`: the [audit 0.6.0 fixes](#audit-060-fixes), merged in pull request 168 and released as contracts 0.6.1. `releases/hashes.json` publishes that release's hashes. This is the package's one status line; the other pages link here. What the package still needs comes from the freeze itself:
+The pages in this folder describe the contracts on `dev`: contracts 0.7.0, which move to OpenZeppelin `v0.8.0` and soroban-sdk 28 and are not yet tagged, with the [audit 0.7.0 fixes](#audit-070) (pull requests 210 and 212). The last tag is `contracts-0.6.1`, the [audit 0.6.0 fixes](#audit-060-fixes), which both networks run. `releases/hashes.json` is rebuilt for 0.7.0 once the audit fixes are merged, before the tag. This is the package's one status line; the other pages link here. What the package still needs comes from the freeze itself:
 
 - `SCOPE.md` regenerated from the frozen tag;
 - the published hashes and the release workflow's result for the frozen tag;
@@ -73,6 +76,16 @@ An internal security review of tag `contracts-0.6.0` (audit 0.6.0) found no Crit
 
 The fixes also make INV-02 and INV-12 hold as stated, and add INV-39 to INV-44 ([INVARIANTS.md](INVARIANTS.md)). A Governor on this release skips the Treasury check until the Treasury is upgraded ([KI-30](KNOWN_ISSUES.md#ki-30-older-treasuries-skip-the-governors-action-check)). `SCOPE.md` is generated (`node scripts/audit-scope.mjs`) and names the commit it describes.
 
+## Audit 0.7.0
+
+An internal security review of `dev` before contracts 0.7.0 are tagged ([report](AUDIT_0.7.0.md)) found no Critical or High issue, one Medium finding, five Low, and seven informational ones. None comes from the OpenZeppelin or soroban-sdk move itself; most are in code 0.6.1 already runs.
+
+| Severity | Fixed in the code | Documented as accepted |
+| --- | --- | --- |
+| Medium | NQG-01 (a rejected NQG round could be copied straight back; pull request 210) | None. Adapters from before 0.7.0 cannot be upgraded ([KI-26](KNOWN_ISSUES.md#ki-26-a-bad-nqg-epoch-must-be-stopped-before-it-activates)) |
+| Low | GOV-01 (threshold proposals blocked at `execute`), MKT-01 (unbounded sweep of empty pool pages); pull request 212 | MGR-01 ([KI-11](KNOWN_ISSUES.md#ki-11-manager-admin-trust), [KI-25](KNOWN_ISSUES.md#ki-25-revoking-code-a-drive-frozen-dao-runs-ends-the-drive-in-refunds)), NQG-02 ([KI-27](KNOWN_ISSUES.md#ki-27-nqg-membership-is-checked-at-staging-and-at-read-time-not-continuously)), SDK-01 ([KI-32](KNOWN_ISSUES.md#ki-32-executable-references-look-like-wasm-code)) |
+| Informational | GOV-02 (`HasVoted` TTL), TOK-01 (transfer agents at handoff), SDK-02 (testnet script); pull request 212 | TRS-01 and MGR-02 ([KI-33](KNOWN_ISSUES.md#ki-33-contract-arguments-ignore-unknown-fields)), COM-01 ([SECURITY_MODEL](../SECURITY_MODEL.md#known-limitations)), NQG-03 ([KI-27](KNOWN_ISSUES.md#ki-27-nqg-membership-is-checked-at-staging-and-at-read-time-not-continuously), [INV-02](INVARIANTS.md#inv-02-system-holders-never-vote)) |
+
 ## OpenZeppelin
 
-The OpenZeppelin modules are out of scope: the pin is frozen at `fbfde38`, and the project relies on OpenZeppelin's published audits. [`docs/OPENZEPPELIN_PIN.md`](../OPENZEPPELIN_PIN.md) records the decision and the changes those audits do not name.
+The OpenZeppelin modules are out of scope as a library: the contracts use the tagged, audited `v0.8.0` from 0.7.0, the external audit's target, and the project relies on OpenZeppelin's published audits. How the contracts use the modules and soroban-sdk 28 is in scope. [`docs/OPENZEPPELIN_PIN.md`](../OPENZEPPELIN_PIN.md) records the decision and the changes those audits do not name.

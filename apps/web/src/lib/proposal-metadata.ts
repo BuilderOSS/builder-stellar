@@ -21,7 +21,7 @@ type ProposalMetadataKey = keyof ProposalMetadata;
 
 function normalizeTitle(value: unknown) {
   const title = typeof value === 'string' ? value.trim() : '';
-  return title || 'No Title';
+  return title || 'Untitled proposal';
 }
 
 function normalizeDescription(value: unknown) {
@@ -267,7 +267,7 @@ export function decodeProposalMetadata(stored: string): ProposalMetadata | null 
 export function parseProposalMetadata(value: string): ProposalMetadata {
   return (
     decodeProposalMetadata(value) ?? {
-      title: 'No Title',
+      title: 'Untitled proposal',
       description: splitProposerSuffix(value).body,
       url: ''
     }

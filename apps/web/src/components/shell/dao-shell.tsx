@@ -22,17 +22,23 @@ import { DaoContractList } from '@/components/dao-contract-list';
 import { Disclosure, ListRow, Sheet } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useSite } from '@/contexts/site-context';
+import { useChainMembership } from '@/hooks/use-chain-membership';
 import { useCloseOnNavigate } from '@/hooks/use-close-on-navigate';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { useAuthSession } from '@/lib/auth/client';
 import { activeNavKey, type DaoNavItem, type DaoNavKey, membersOnlyNav, resolveDaoNav } from '@/lib/dao-nav';
 import { canonicalDaoUrl, daoRoute } from '@/lib/dao-routes';
 import { docsHref } from '@/lib/site';
-import { siteAccess, siteHidesPath } from '@/lib/site-config/access';
+import { chainCheckNeeded, siteAccess, siteHidesPath } from '@/lib/site-config/access';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
 import { DaoSwitcher, SiteMark } from './dao-switcher';
-import { MembersOnlyChecking, MembersOnlyLanding, SiteSectionNotFound } from './members-only-landing';
+import {
+  MembersOnlyChecking,
+  MembersOnlyLanding,
+  MembersOnlyUnavailable,
+  SiteSectionNotFound
+} from './members-only-landing';
 import { GUIDES_NAV_ITEM, NavRail, type ShellNavItem, TabBar } from './nav';
 import { ShellFrame } from './shell-frame';
 import { ThemeMenu } from './theme-menu';
@@ -100,8 +106,9 @@ export function DaoShell({ children }: { children: ReactNode }) {
     [daoConfig, routeId, membership.canManage, site]
   );
   // Members-only sites: visitors without a membership see a landing page, with claims left open so an
-  // invitation still works. This hides pages, not data (see lib/site-config/access.ts).
-  const access = siteAccess({
+  // invitation still works. This hides pages, not data (see lib/site-config/access.ts). When the index
+  // doesn't count the wallet, the token balance is read on chain before the landing page shows.
+  const accessInput = {
     access: site?.access,
     pathname: canonicalPath,
     sessionLoading: authSession.isLoading,
@@ -109,9 +116,24 @@ export function DaoShell({ children }: { children: ReactNode }) {
     membershipLoading: membership.isLoading,
     isMember: membership.isMember,
     canManage: membership.canManage
-  });
+  };
+  // The menu follows who you are, not which page you're on: a visitor on the open claims page keeps
+  // the visitor's menu, so it asks the question the tribe's home page would.
+  const memberInput = { ...accessInput, pathname: '/' };
+  const chainMembership = useChainMembership(daoConfig, accessInput.address, chainCheckNeeded(memberInput));
+  const chain = {
+    holdsToken: chainMembership.holdsToken,
+    loading: chainMembership.isLoading,
+    error: Boolean(chainMembership.error)
+  };
+  const access = siteAccess({ ...accessInput, chain });
+  const memberAccess = siteAccess({ ...memberInput, chain });
+  const retryMembership = () => {
+    void membership.refresh();
+    void chainMembership.refresh();
+  };
   // The menu shrinks only for a confirmed visitor, never while sign-in or membership loads.
-  const gated = access === 'landing';
+  const gated = memberAccess === 'landing';
   const nav = useMemo(() => (gated ? membersOnlyNav(fullNav) : fullNav), [fullNav, gated]);
   // A section the site turns off is not just out of the menu: its pages are "Page not found", even when
   // the activity feed or a card links there.
@@ -212,6 +234,8 @@ export function DaoShell({ children }: { children: ReactNode }) {
         children
       ) : access === 'checking' ? (
         <MembersOnlyChecking />
+      ) : access === 'unavailable' ? (
+        <MembersOnlyUnavailable onRetry={retryMembership} />
       ) : (
         <MembersOnlyLanding
           name={name}

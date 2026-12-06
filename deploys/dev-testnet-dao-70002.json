@@ -1,0 +1,136 @@
+{
+  "status": "operational",
+  "network": "testnet",
+  "label": "dev",
+  "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+  "nonce": 70002,
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "versions": {
+    "manager": "0.4.0",
+    "token": "0.4.0",
+    "metadata": "0.4.0",
+    "auction": "0.4.0",
+    "governor": "0.4.0",
+    "treasury": "0.4.0",
+    "marketplace": "0.4.0",
+    "minter": "0.4.0"
+  },
+  "sourceCommit": "185983e793894833a0acdd84b62014bfbd54fcd7",
+  "addresses": {
+    "token": "CDJWDH3HTFG5RXWRVOJPB7BZGP6FVDXCFAT35GQ35M4GT7UXBLQ6IUX2",
+    "metadata": "CBSPLUWNVVMRM7AQV5TMDPZ2XPYIAZTLRFP66D477PTP2QU4DBZDATOJ",
+    "governor": "CCBASHUAJH2WNLPGSG7KAXJCXKAMV7QRJRWOHDHQBMNVVMM6M5SJJ2PR",
+    "treasury": "CBDHNOXP2YOBKTSRVQFO4N27C3TMQISGNM536D6PQWCGO2W4PE2LXAFE",
+    "auction": null,
+    "marketplace": null,
+    "claims": null,
+    "voteAdapter": "CBZOQA2YE4W6N74K66DSUSU3BXNVVYPNWOSFPK2Y5L46HICDLPJDGXSG"
+  },
+  "config": {
+    "$comment": "Phase 6 proof for contracts 0.7.0 on dev.tribes.build: an NQG tribe on NqgVotes 0.6.1, voting with the NQG demo contract's scores (scripts/nqg-demo.mjs) and its members. Created by testnet-dev; it launches once its scores count, at least a day after the keeper copies them.",
+    "deployer": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+    "nonce": 70002,
+    "launchAdmin": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+    "slug": "release-070-nqg",
+    "token": {
+      "name": "Release 0.7.0 NQG",
+      "symbol": "R70N"
+    },
+    "metadata": {
+      "profile": {
+        "description": "NQG proof tribe for contracts 0.6.1 on dev.tribes.build (testnet). Votes are Neural Quorum Governance scores. Safe to ignore.",
+        "links": [
+          {
+            "label": "Website",
+            "url": "https://tribes.build"
+          }
+        ],
+        "image": "https://tribes.build/images/dao-logo.png"
+      },
+      "rendererBase": "https://tribes.build/api/render",
+      "artwork": {
+        "ipfs": {
+          "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+          "extension": ".png"
+        },
+        "properties": [
+          {
+            "name": "0-backgrounds",
+            "items": [
+              "bg-cool",
+              "bg-warm"
+            ]
+          }
+        ]
+      }
+    },
+    "governance": {
+      "queueDelay": 300,
+      "votingDelay": 300,
+      "votingPeriod": 300,
+      "quorumBps": 1000,
+      "proposalThreshold": 1000000000,
+      "nqg": {
+        "source": "CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z",
+        "decimals": 9,
+        "activationDelay": 87300
+      }
+    },
+    "founders": [
+      {
+        "address": "GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU",
+        "amount": 1
+      },
+      {
+        "address": "GBCHDAHPSQH6OLWFTV5HEEDKATZ3ITBBJXICJSSDFGXIRI6HJXH7RASI",
+        "amount": 1
+      },
+      {
+        "address": "GAKUJEE2UPAGQDT6AFFVRJH2FBAECGXXUMCGNPMIZFCTQAIWOWJMOAEP",
+        "amount": 1
+      },
+      {
+        "address": "GAHWJXPUYKTNUKMKK5AY2DTAGFXGULXEY7VXW7MB677MLD7Q62MUZ5PU",
+        "amount": 1
+      }
+    ],
+    "launch": {
+      "launchAuction": false,
+      "launchMarketplace": false
+    },
+    "tokenSettings": {
+      "transfersLocked": true,
+      "membersOnlyDelegation": true,
+      "daoRecovery": false
+    }
+  },
+  "updatedAt": "2026-12-06T04:23:47.402Z",
+  "transactions": {
+    "createDao": {
+      "txHash": "80736d5fd32ec0cc3b280f75ccff66adaa956be1975affc039894248fcdb51d1",
+      "ledger": 6082966
+    },
+    "artworkBatches": [
+      {
+        "txHash": "be4ecf0678af3b6768da2c992f2c4b385e456d89289c8eb935e1b3ab7ce59443",
+        "batch": 1,
+        "items": 2,
+        "ledger": 6082968
+      }
+    ],
+    "founderMintBatches": [
+      {
+        "txHash": "f19ca5ad6b32387555e2577b8cb36051c24766f10b4e73fa897cc2f7c3f470ea",
+        "batch": 1,
+        "tokens": 4,
+        "ledger": 6082970
+      }
+    ],
+    "regenerated": [],
+    "launchDao": {
+      "txHash": "bd31785b8c5c2acd936af1917ba67bc85fad5a312b533dde51de86af56652db8",
+      "ledger": 6101475
+    }
+  },
+  "deploymentLedger": 6082966
+}

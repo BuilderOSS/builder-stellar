@@ -1,7 +1,8 @@
 # Release plan: promote `dev` to `main` (release 2)
 
-Status: **in progress since 2026-12-04.** Phases 1 to 5 are done (records below); phase 6 waits for the `dev` →
-`main` PR. Contracts 0.6.1 are proven on dev.tribes.build
+Status: **live on tribes.build since 2026-12-04** (#185, the web app at 16:04 UTC; the factory reopened at
+16:08 UTC). Phases 1 to 6 are done; `builder-auctions` runs
+0.6.1 (records below). Contracts 0.6.1 are proven on dev.tribes.build
 (`docs/plans/release-dev-contracts-0.6.1.md`, phases 1 to 6; the dev NQG tribe's launch follows on 2026-12-05 and
 doesn't block this release). Phase 2's checks are in `deploys/release-2/phase-2-checks.md`. Production goes from its 0.5.0 Manager straight to contracts 0.6.1, which include the security audit's
 fixes (#168, `docs/audit/README.md` "Audit 0.6.0 fixes"); 0.6.0 is never registered there. Every step marked
@@ -152,51 +153,27 @@ them. The factory stays paused until phase 6, step 3.
    Governor's new proposal check applies from its upgrade on (`docs/CONTRACT_UPGRADES.md`, "Treasury before
    Governor").
 
-## Phase 7: NQG showcase site (after the release; doesn't block it)
+### Phase 6 record (2026-12-04)
 
-The fourth showcase site, `nqg.showcase.tribes.build`, on a production tribe that votes with NQG scores
-(`TODOS.md`, NQG showcase site). It needs NqgVotes 0.6.1 on the production Manager (phase 5, step 5).
-The NQG tribe of phase 6 of the 0.6.1 dev plan rehearses steps 2 to 4 on the dev Manager with the same NQG
-source (as the 0.6.1 release session reports; its phase 6 record names the tribe and adapter). Check that it
-launched before starting. Step 1, scoring new founders in a new round, has no rehearsal. Founder 1,
-`testnet-admin`, is also `NQG_ADMIN`, so the account that uploads the scores is a member: the user chose
-this for the testnet showcase (2026-12-04), unlike `scripts/nqg-demo.mjs`, which keeps them apart.
+| Step | Result |
+|---|---|
+| Promotion | #184 (this release's record and changelog) merged into `dev` at 15:59 UTC, then #185 (`dev` → `main`) at 16:00 |
+| Build | `builder-stellar-web` production deploy Ready at 16:04, aliased to www.tribes.build. Its log: "Web deployment set to manager:CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD (builder-testnet-manager.json)". `/api/health` healthy |
+| Smoke test | No console errors anywhere. Home lists the tribes. Contract upgrades on `builder-auctions` shows six upgrades to 0.6.1 with both release notes (Governor and Metadata from 0.5.0), and on `test` six from 0.4.0. The proposal list and a proposal page, `builder-market`'s Market, and the create flow load. Tribe links by name work (`/dao/builder-auctions`). market, auctions, and club.showcase.tribes.build each show their tribe in their own theme (club its members-only page), and the activity feed shows "Manager upgraded to version 0.6.1 (was 0.5.0)". Sign-in and voting need a wallet: step 4 |
+| Unpause | `unpause_factory` at 16:08 UTC, [`b943a77c…`](https://stellar.expert/explorer/testnet/tx/b943a77c5af5b61f5d28d234d24e6d3efcfe5d6c5e0dc50d59386660701e8370); `FactoryPaused` reads `false` |
+| `create_dao` | Simulated, not sent, with the 0.6.1 dev plan's configs (`configs/release-0.6.1-token-dao.json`, `configs/release-0.6.1-nqg-dao.json`, deployer `testnet-dev`): both succeed. The token-weighted one deploys and registers its modules. The NQG one emits `NqgVotesDeployed` (adapter `CAEMCACR…`) and `DaoCreated`. Neither tribe exists on chain afterwards |
+| Freighter check | Done: the user confirmed Freighter works on a real device (2026-12-05) |
+| `builder-auctions` | Upgraded by two proposals, with the user's go-ahead, `testnet-admin` proposing and voting (10 of 31 votes; threshold 1, quorum 10%). Treasury alone, proposal `5efc196a…`: propose [`24d8a413…`](https://stellar.expert/explorer/testnet/tx/24d8a413a56ad28c1ef673ba67e5a3403e8f76bf60113c479452ce50b599775f) at 16:13 UTC, vote [`4714f8b9…`](https://stellar.expert/explorer/testnet/tx/4714f8b9ca40608e170f9bc67681d6b41e613ec1641784b1c4deb315e5c1da0f), queue [`503e86fb…`](https://stellar.expert/explorer/testnet/tx/503e86fb5cc534c43797173a566ea66ed4a8f40df2253f4d2d1ab7eb88393ea4), execute [`439dad08…`](https://stellar.expert/explorer/testnet/tx/439dad08adf108d17cabe7567984c4ca6f8e66015264e3dc408a167b33704c52) at 16:28. Then Token, Metadata, Auction, Governor, and Marketplace, proposal `76c3e371…`: propose [`4a371db3…`](https://stellar.expert/explorer/testnet/tx/4a371db36ce09ca23bf16b9994551970fc9ac7bc02d6e2af3eee3281a681ec72) at 16:29, vote [`42362bcc…`](https://stellar.expert/explorer/testnet/tx/42362bcceb1d44b1fd583d637950dd1d2e75b816594109aaf8905d16ee7ac335), queue [`9f696959…`](https://stellar.expert/explorer/testnet/tx/9f696959d6bec0cc3b6a114138aed2f17cd65d9dc0c0ff1a04dfe75b3b74a8e6), execute [`8647db4a…`](https://stellar.expert/explorer/testnet/tx/8647db4afa116cd7dc3397166a60db4604aa0369e932b12c5767743f34189554) at 16:44. All six modules now report `version` 0.6.1 and storage version 1. It has no ClaimMinter |
 
-1. A new round on SCF's NQG contract `CBRY35HK…ATH2Z` (`docs/qa/NQG_DEMO.md`) that scores the three
-   showcase founders (`presets/nqg/dao.json`) **(approval)**. The contract is shared with other testnet
-   tribes, so the round must keep every member the current round scores and add the founders: a round
-   without them drops their votes, or leaves their next copy empty, when those tribes sync. `NQG_ADMIN`
-   uploads the neuron results and runs `calculate_voting_powers`. `scripts/nqg-demo.mjs` does this only
-   for its own demo accounts, so scoring these addresses needs its own invocations. First run
-   `nqg-keeper.mjs status` on each adapter that reads this contract (the NQG demo's `CAMK4RW4…4UQAQ` in
-   `docs/qa/NQG_DEMO.md`, and the dev rehearsal tribe's), so none is mid-copy: a new round makes a copy in
-   progress start again. Check:
-   `get_voting_powers` still lists every account the previous round scored, and gives each founder a score
-   of at least 1.0, the preset's proposal threshold (`proposalThreshold` 10^9 at 9 decimals); validation
-   doesn't check this for an NQG tribe, and below it nobody can propose. Every later round must likewise
-   keep scoring the founders.
-2. Copy `presets/nqg/dao.json` to `configs/testnet-builder-nqg-dao.json` (check the deployer's next nonce
-   and that the slug `builder-nqg` is free), then create the tribe **(approval)**:
-   `node scripts/deploy-dao.mjs create_dao configs/testnet-builder-nqg-dao.json configs/testnet-manager.json`.
-   Then run `admin_checklist` with the same arguments: it adds the artwork and mints the founders, which
-   must happen before the first copy in step 3.
-3. Bring in the scores **(approval)**: `node scripts/nqg-keeper.mjs sync --adapter <addresses.voteAdapter>
-   --source testnet-admin --no-wait` opens and stages the round. The keeper stages only members scored in
-   NQG's current round, so without step 1 (or step 2's mint) the epoch has no voting power: `activate`
-   fails with `EmptyEpoch` (7915), the keeper abandons it, and the tribe can't launch. Run `sync` again
-   after the activation delay (87,300 seconds, about a day) to make it count.
-4. Launch the tribe **(approval)**: `node scripts/deploy-dao.mjs launch_dao …`, once the scores count.
-5. Add the site: copy `presets/nqg/site/` to `sites/nqg/`, set `id` `nqg`, `name`, `hosts`
-   `nqg.showcase.tribes.build`, `devHosts` `nqg.localhost`, and `daoId`, add `nqg` to the showcase list in
-   `apps/web/src/lib/site-config/theme.test.ts`, and add walkthrough W21 like W18 to W20. One pull request
-   into `dev`, then the next release promotion.
-6. Add `nqg.showcase.tribes.build` to the Vercel project and WalletConnect, as for the other showcase sites
-   (the user).
-7. Keep the scores alive: the tribe's renewal sweep (`renew-dao.mjs`, or Manage → Storage renewal) renews
-   members' stored scores, and the scheduled `nqg-keeper.mjs all` brings in each new NQG round
-   ([monitoring](../MONITORING.md#maintenance-and-investigation)). Until that cron is installed (`TODOS.md`,
-   NQG: proposals to the adapter, and the keeper's cron), run `nqg-keeper.mjs sync --adapter <addresses.voteAdapter>`
-   for each new round by hand.
+`deploy-dao.mjs` has no simulate mode. The simulation ran it with a `stellar` wrapper first on `PATH` that adds
+`--send no` to every `contract invoke`, so its `create_dao` step stops after the simulation: the pending tribe it
+then reads doesn't exist.
+
+## Phase 7: NQG showcase site (moved to release 3)
+
+Not done in release 2. The user decided on 2026-12-05 that the NQG showcase tribe waits for NqgVotes 0.7.0 on
+the production Manager: the internal 0.7.0 audit's NQG-01 fix reaches only adapters created on 0.7.0, and
+adapters can't be upgraded. The steps are now phase 7 of [`release-main-3.md`](release-main-3.md).
 
 ## Rollback
 

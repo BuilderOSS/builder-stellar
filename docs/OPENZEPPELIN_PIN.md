@@ -1,12 +1,15 @@
 # OpenZeppelin Stellar Contracts pin
 
 The contracts use OpenZeppelin's [`stellar-contracts`](https://github.com/OpenZeppelin/stellar-contracts)
-at git commit `fbfde388e1b72afa93d6b1c922067879b20e81db` (`rev = "fbfde38"` in
-[`Cargo.toml`](../Cargo.toml); `Cargo.lock` records the full commit). That commit is on
-OpenZeppelin's `main` branch and is not a tagged release. This page records what the contracts use
-from it, how it differs from the nearest tags, why it stays pinned for now, which OpenZeppelin
-audits cover it, and why it is outside the audit scope. Checked on 25 November 2026 by reading the
-diffs between `fbfde38` and each tag.
+at the tagged release `v0.8.0`, commit `ddc327eb92d63709436da3a8455f641c2d5476c5` (`tag = "v0.8.0"` in
+[`Cargo.toml`](../Cargo.toml); `Cargo.lock` records the full commit), with soroban-sdk 28.0.0, which
+`v0.8.0` requires. Contracts 0.7.0 are the first built with it
+([dev release plan](plans/release-dev-contracts-0.7.0.md)). Contracts up to 0.6.1, which both networks
+ran on 4 December 2026, were built at the untagged commit `fbfde38` with soroban-sdk 27.0.6.
+
+This page records what the contracts use, how `v0.8.0` differs from `fbfde38`, which OpenZeppelin audits
+cover it, and why it is outside the audit scope. The comparison of `fbfde38` with the earlier tags was
+checked on 25 November 2026, and the move to `v0.8.0` on 4 December 2026, by reading the diffs.
 
 ## What the contracts use
 
@@ -14,15 +17,15 @@ diffs between `fbfde38` and each tag.
 | --- | --- | --- | --- |
 | `stellar-governance` | `governor` | Governor | `ProposalState`, `GovernorError` codes, `MAX_DESCRIPTION_LENGTH`, `GovernorStorageKey::ProposalVote`, and the module's storage functions |
 | `stellar-governance` | `votes` | Token | `delegate`, `transfer_voting_units`, `get_delegate`, `emit_delegate_changed`, the `Votes` trait, `VotesStorageKey`, and the checkpoint functions (`get_voting_units` only in tests) |
-| `stellar-tokens` | `non_fungible` | Token | `Base::name`, `Base::symbol`, `Base::sequential_mint`, `Base::approve_for_all`, `NFTStorageKey::Owner`, `MAX_NAME_LEN`, `NonFungibleTokenError::NonExistentToken` |
+| `stellar-tokens` | `non_fungible` | Token | `Base::name`, `Base::symbol`, `Base::mint` (`Base::sequential_mint` before `v0.8.0`), `Base::approve_for_all`, `NFTStorageKey::Owner`, `MAX_NAME_LEN`, `NonFungibleTokenError::NonExistentToken` |
 | `stellar-contract-utils` | `pausable` | Auction | `Pausable` |
 | `stellar-macros` | `when_paused`, `when_not_paused` | Auction | the two attribute macros |
 | `stellar-access` | none | none | Declared in `contracts/manager/Cargo.toml` but not used by its source |
 
-## Where `fbfde38` sits
+## Where `fbfde38` sat
 
 `fbfde38` ("fix error doc links (#831)", 14 August 2026) has workspace version 0.7.1 and requires
-soroban-sdk 27.0.2 with `experimental_spec_shaking_v2`. The workspace here uses soroban-sdk 27.0.6.
+soroban-sdk 27.0.2 with `experimental_spec_shaking_v2`. Contracts up to 0.6.1 used soroban-sdk 27.0.6.
 
 | Tag | Commit | soroban-sdk | Relation to `fbfde38` | Modules the contracts use, compared with `fbfde38` |
 | --- | --- | --- | --- | --- |
@@ -49,18 +52,32 @@ Other differences are in modules the contracts do not use: `access` (tests and c
 The crates are on crates.io at 0.7.1 (soroban-sdk ^25.3.0), 0.7.2 and 0.7.3 (^26.1.0), and 0.8.0
 (^28.0.0). No release requires soroban-sdk 27, and no release candidate is published.
 
-## Decision: keep `fbfde38` for the audit
+## Decision: move to `v0.8.0` (contracts 0.7.0)
 
-No tag both works with soroban-sdk 27 and matches `fbfde38` in the modules used.
+Until 0.6.1 the pin stayed at `fbfde38`: no tag both worked with soroban-sdk 27 and matched `fbfde38` in
+the modules used. `v0.8.0` is the first tag that contains `fbfde38`, so moving to it drops nothing the
+contracts relied on, and it is tagged and audited. It needs soroban-sdk 28, so contracts 0.7.0 move both
+together. What changed for the contracts:
 
-- `v0.7.1` to `v0.7.3` and `v0.8.0-rc.3` require an older soroban-sdk major version, and lack the
-  voting-period check; the `v0.7.x` tags also lack the `approve_for_all` fix.
-- `v0.8.0` requires soroban-sdk 28. It renames the mint call the Token makes and renumbers the
-  Governor's error codes, which the Governor tests, the generated bindings, and the code ranges in
-  `contracts/common/src/error.rs` rely on.
+- **Token:** mints with `Base::mint` (the renamed `Base::sequential_mint`; same storage, events and
+  errors). `get_approved` now panics for a missing token itself; the Token already checked the owner first.
+- **Governor:** the library's `GovernorError` codes are 4200–4223, not 5000–5023. The Governor tests, the
+  generated bindings, the code ranges in `contracts/common/src/error.rs`, and the error tables follow. The
+  web shows the same message for either code, because a tribe keeps the old numbering until it upgrades
+  its Governor. Codes 5000–5006 are now OpenZeppelin's `fee-abstraction` module, which the contracts do not
+  use.
+- **soroban-sdk 28:** spec shaking is always on (the `experimental_spec_shaking_v2` feature is gone);
+  `deploy_contract` and `update_current_contract` replace `deploy_v2` and `update_current_contract_wasm`;
+  an event field that is `None` is left out of the event's data, so `AuctionSettled` and `ListOpened` opt
+  out with `sparse = false`, and OpenZeppelin's `DelegateChanged` leaves out `from_delegate` on a first
+  delegation; a `contracttype` struct tolerates missing `Option` fields and extra fields when read; and
+  each natively registered test contract has its own code hash.
+- **Storage keys:** unchanged in every module the contracts use (`NFTStorageKey`,
+  `NFTSequentialStorageKey`, `VotesStorageKey`, `GovernorStorageKey`, and the pausable key), so a 0.6.1
+  module upgrades in place with no migration. `contracts/e2e/src/release_0_7_0.rs` replays the upgrade.
 
-Either move changes every contract hash and needs its own release. The pin therefore stays at
-`fbfde38`, and the move to `v0.8.0` is planned together with the soroban-sdk 28 upgrade.
+The move changes every contract hash, so it ships as contract release 0.7.0 with new
+`releases/hashes.json`.
 
 ## Audit coverage
 
@@ -97,10 +114,37 @@ source changes in those modules are change A and change B above. Both make the m
 inputs. `votes`, `pausable`, and the macros have no code change in that range. The `non_fungible`
 extensions that changed (burnable, consecutive, royalties) are not used.
 
+### From `fbfde38` to `v0.8.0`
+
+The v0.8.0 report's ranges end at `a5bd8cb` and `2128f11`. After them, the modules the contracts use change
+in `5ffda91` (#911, the mint rename) and `256943c` (#944, `get_approved`), which the report names as fixes
+for its findings; in `d88d5ed` (#938), which `9cfddbb` (#948) reverts; in `6127315` (#932, documentation,
+also named); and in `d075db5` (#928), which renumbers the error codes across packages and which the report
+does not name. #928 changes only the numbers. The internal audit of contracts 0.7.0 diffed the modules the contracts use between `fbfde38` and `ddc327e` again and found the same ([report](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
+
 ## Decision: the OpenZeppelin modules are out of the audit scope
 
-The OpenZeppelin modules are outside the scope of the external audit. The pin stays frozen at
-`fbfde38`, and the project relies on OpenZeppelin's published audits for the modules' own code. The
-contracts' use of those modules stays in scope, because that is this repository's code: how the
-Governor, Token, and Auction call them, and the checks they add around them, such as the Governor's
-own voting-period check. The changes listed above are the ones the published reports do not name.
+The audit package in [`docs/audit/`](audit/README.md), which the project would hand an audit firm, targets
+contracts 0.7.0, not `contracts-0.6.0` (decided 5 December 2026), but only once every fix from the internal
+audit of 0.7.0 is merged into `dev` and `releases/hashes.json` and `docs/audit/SCOPE.md` are rebuilt after
+them. No firm is engaged yet. OpenZeppelin `v0.8.0` and soroban-sdk 28 stay outside the scope as libraries:
+`v0.8.0` is OpenZeppelin's own tagged and audited release, and the project relies on OpenZeppelin's
+published audits for the modules' own code. What is in scope is this repository's contracts at 0.7.0,
+including how they use those modules and the SDK: how the Governor, Token, and Auction call the modules and
+the checks they add around them, such as the Governor's own voting-period check, and how the contracts
+handle the soroban-sdk 28 behaviour changes (struct unpacking, event packing, the `deploy_contract` and
+`update_current_contract` calls, and protocol 28's executable references;
+[internal audit 0.7.0](audit/AUDIT_0.7.0.md#checks-after-the-dependency-move)).
+
+Freeze blockers: every finding the [internal audit 0.7.0](audit/AUDIT_0.7.0.md) marks to be fixed in the
+code, until its fix is merged into `dev`:
+
+- NQG-01 (Medium), [pull request 210](https://github.com/BuilderOSS/builder-stellar/pull/210);
+- GOV-01 and MKT-01 (Low), GOV-02, TOK-01 and SDK-02 (Informational),
+  [pull request 212](https://github.com/BuilderOSS/builder-stellar/pull/212);
+- any follow-up those pull requests' reviews raise.
+
+The other findings are accepted and documented, so they block nothing.
+
+The freeze itself (`audit-<n>-freeze`) is tagged only when a firm is engaged, at the commit current then
+([audit package](audit/README.md#for-the-project-team)). The changes listed above are the ones the published reports do not name.

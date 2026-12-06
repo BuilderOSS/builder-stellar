@@ -16,6 +16,7 @@ import type {
 } from '@/lib/proposal-actions/types';
 import { encodeSupportedCall, type ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { describeAuthNodes } from '@/lib/treasury-authorize';
+import { typedProposalCallArgs } from '@/lib/xdr-json-scval';
 
 export type ProposalCallArg = string | number | boolean | null | ProposalCallArg[] | { [key: string]: ProposalCallArg };
 
@@ -31,6 +32,8 @@ export type ProposalCallVectors = {
   args: ProposalCallArgs;
 };
 
+// The fallback before migration 0019 (encodeIndexedProposalCallArgs): reads tagged indexed values.
+// Delete with that fallback once 0019 is applied on every environment.
 function unwrapScValLike(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => unwrapScValLike(item));
@@ -117,6 +120,25 @@ export function encodeProposalCallArgs(
   if (!targets.length || targets.length !== functions.length || targets.length !== normalized.length)
     throw new Error('Invalid proposal call vector lengths.');
   return normalized.map((callArgs, i) => encodeSupportedCall(targets[i]!, functions[i]!, callArgs, config));
+}
+
+/**
+ * An indexed proposal's calls as the chain hashed them. With the typed arguments (migration 0019)
+ * every call is rebuilt exactly from them, whatever its callee. Without them (a database not yet
+ * migrated) the previous path runs unchanged: the indexer's untyped values, untagged by
+ * normalizeProposalCallArgs and typed from the callees' signatures (typeAuthNodes,
+ * authorizedCallTypes in proposal-supported-calls.ts). That fallback, the untagging and the type
+ * recovery can be deleted once 0019 is applied on every environment.
+ */
+export function encodeIndexedProposalCallArgs(
+  detail: { targets: string[]; functions: string[]; args: ProposalCallArgs | unknown; argsTyped?: unknown },
+  config: ProposalEncodingContext
+): EncodedProposalCallArgs {
+  if (detail.argsTyped === null || detail.argsTyped === undefined)
+    return encodeProposalCallArgs(detail.targets, detail.functions, detail.args, config);
+  if (!detail.targets.length || detail.targets.length !== detail.functions.length)
+    throw new Error('Invalid proposal call vector lengths.');
+  return typedProposalCallArgs(detail.argsTyped, detail.targets.length);
 }
 
 /** stellar_governance::governor::hash_proposal: three XDR values then raw description hash. */
@@ -261,6 +283,10 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Register ${moduleNoun(action.kind)} (${action.address}) with the membership token${action.nonVoting === false ? '' : '; it holds memberships without votes'}`;
   if (action.type === 'unregister-module')
     return `Remove ${moduleNoun(action.kind)} (${action.address}) from the tribe. Its mint allowance is cleared with it.`;
+  if (action.type === 'return-listing')
+    return `Return listed membership #${action.tokenId} to its seller, ending the listing (market ${action.address})`;
+  if (action.type === 'recover-token')
+    return `Send membership #${action.tokenId}, which ${moduleNoun(action.kind)} (${action.address}) holds but no sale records, to the treasury`;
   if (action.type === 'open-module')
     return action.kind === 'auction'
       ? `Start the first auction of ${action.address}`
@@ -320,6 +346,15 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     const name = /^\d+$/.test(id) ? `claim list ${Number(id) + 1} (list ID ${id})` : `claim list ${id}`;
     return `Close ${name} now: claims on it stop, and its unclaimed tokens can no longer be minted from it`;
   }
+  if (action.type === 'restage-nqg-round')
+    return 'Copy NQG’s current round again, dropping any copy in progress. It counts once it is brought in and its wait has passed';
+  if (action.type === 'set-nqg-source')
+    return `Copy later NQG rounds from ${shortId(action.source)}, dropping any copy in progress`;
+  if (action.type === 'set-nqg-activation-delay')
+    return `Make new NQG scores count ${seconds(action.value || action.amount)} after they are copied`;
+  if (action.type === 'abandon-nqg-round') return `Drop copy ${action.epoch} of NQG scores before it counts`;
+  if (action.type === 'reinstate-nqg-round')
+    return `Make copy ${action.epoch} of NQG scores count again, for proposals made from then on`;
   if (action.type === 'sweep-pool') return `Move pool #${action.poolId}’s unsold tokens to the treasury`;
   if (action.type === 'batch-mint-governance-token') {
     if (Array.isArray(action.allocations) && action.allocations.length) {

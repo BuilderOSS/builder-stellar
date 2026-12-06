@@ -47,4 +47,48 @@ describe('retireCreatedDraft', () => {
     expect(useLocalPreferencesStore.getState().launches[key]).toMatchObject({ auction: true, marketplace: false });
     expect(useCreateDaoStore.getState().drafts.find((d) => d.id === id)).toBeUndefined();
   });
+
+  it('keeps a signed launch saved on this browser and still removes the draft', () => {
+    const store = useCreateDaoStore.getState();
+    const id = store.newDraft(scope);
+    store.resumeDraft(id);
+    store.updateAuction({ enabled: true });
+    store.recordDeployment(id, {
+      nonce: '1',
+      deployer: 'wallet-A',
+      status: 'confirmed',
+      addresses: { token } as never
+    });
+    const draft = useCreateDaoStore.getState().drafts.find((d) => d.id === id)!;
+    const key = `${preferenceScopeKey({ network: 'testnet', deployment: 'manager-A', wallet: 'wallet-A' })}:${token}`;
+    // A launch signed on the launch page: its receipt is in storage, but the store in memory hasn't loaded it.
+    const receipt = { auction: false, marketplace: true, hash: 'signed-hash', status: 'submitted' };
+    data.set(`dao.local-preferences.v1.receipt:${key}`, JSON.stringify(receipt));
+    useLocalPreferencesStore.setState({ launches: {} });
+
+    expect(() => retireCreatedDraft(draft)).not.toThrow();
+
+    expect(JSON.parse(data.get(`dao.local-preferences.v1.receipt:${key}`)!)).toEqual(receipt);
+    expect(useCreateDaoStore.getState().drafts.find((d) => d.id === id)).toBeUndefined();
+  });
+
+  it('keeps the draft when the launch choices cannot be saved', () => {
+    const store = useCreateDaoStore.getState();
+    const id = store.newDraft(scope);
+    store.resumeDraft(id);
+    store.recordDeployment(id, {
+      nonce: '1',
+      deployer: 'wallet-A',
+      status: 'confirmed',
+      addresses: { token } as never
+    });
+    const draft = useCreateDaoStore.getState().drafts.find((d) => d.id === id)!;
+    const setLaunch = vi.spyOn(useLocalPreferencesStore.getState(), 'setLaunch').mockImplementation(() => {
+      throw new Error('quota');
+    });
+
+    expect(() => retireCreatedDraft(draft)).not.toThrow();
+    expect(useCreateDaoStore.getState().drafts.find((d) => d.id === id)).toBeDefined();
+    setLaunch.mockRestore();
+  });
 });

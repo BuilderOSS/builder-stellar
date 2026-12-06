@@ -27,7 +27,7 @@ import { useNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
-import { LaunchCard, LaunchDriveCard } from './launch-card';
+import { LaunchCard, LaunchDriveCard, LaunchedCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
 import { NqgScoresAction } from './nqg-scores-action';
 import { SetupGates } from './setup-gates';
@@ -100,6 +100,9 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
   // launch admin or not, sees the same thing: claim, launch or refund.
   if (readiness.data?.assurance && !readiness.data.live)
     return <LaunchDriveCard assurance={readiness.data.assurance} name={name} />;
+
+  // Live on chain before the directory says so: the checklist is finished, not empty.
+  if (plan.live) return <LaunchedCard name={config.tokenName} />;
 
   if (!isAdmin)
     return (

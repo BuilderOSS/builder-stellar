@@ -68,7 +68,7 @@ Each account's voting units equal its token balance, and are zero for the Treasu
 
 ### INV-02: System holders never vote
 
-The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 5002), even with votes delegated to it. A non-voting module's tokens carry no votes.
+The Treasury and non-voting modules are never auto-delegated, and a system holder that delegates moves no votes. Nobody can delegate to DAO custody (the Treasury or a non-voting module), whatever the membership switches (`DelegateNotMember`, 7221). The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), even with votes delegated to it. A non-voting module's tokens carry no votes. This holds for the Token as vote source: the NQG adapter gates by the Token's raw balance, so a scored Treasury or module would get power ([KI-27](KNOWN_ISSUES.md#ki-27-nqg-membership-is-checked-at-staging-and-at-read-time-not-continuously), audit 0.7.0 NQG-03).
 
 One delegation is kept on purpose: a delegation made to an address before it was registered as a non-voting module stays until the holder changes it. Those votes belong to a voting holder, so they stay in the supply, and the module could cast them if its code calls the Governor ([KI-14](KNOWN_ISSUES.md#ki-14-modules-can-be-delegates)). Once the holder moves the delegation away, it cannot come back.
 
@@ -93,7 +93,7 @@ An account votes once per proposal, with a known vote type (OpenZeppelin `count_
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `a_second_vote_fails_already_voted`, `an_unknown_vote_type_fails_invalid_vote_type`, `only_the_proposer_can_cancel` (another account, with its own authorisation, cannot cancel; the proposer then can).
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `cancel_is_refused_once_a_vote_is_cast`, `a_proposer_suffix_binds_the_proposal_to_its_proposer`, `a_recovery_proposal_can_be_cancelled_while_a_migration_is_due`.
 - [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `protocol_runs_on_chain_state_only` has the proposer cancel a pending proposal.
-- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 5009, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
+- [`contracts/e2e/src/audit_invariants.rs`](../../contracts/e2e/src/audit_invariants.rs) `a_proposal_past_active_cannot_be_cancelled_even_by_its_proposer`: the proposer cancels a `Pending` and an `Active` proposal, and is refused (`ProposalNotCancellable`, 4209, the state unchanged) for `Succeeded`, `Defeated`, `Queued`, `Executed`, `Expired`, and `Canceled` ones.
 
 **Covered.**
 
@@ -189,7 +189,7 @@ Before launch these fail with `NotLive` (7001): auction `unpause`; Marketplace `
 
 ### INV-12: Handoff freezes Setup
 
-After `open_assurance` hands every admin to the Treasury, nothing in Setup can change until launch: settings, artwork, mints, allowances, claim lists, registrations, and upgrades. Mints hold because the Treasury cannot act before launch, and the ClaimMinter refuses claims on every list without assurance terms (`ListsFrozen`, 7834), so only the drive's own list mints. The Token refuses `register_module` and `unregister_module` from anyone (`Frozen`, 7225). The only code change is the Manager's recovery of a failed drive ([INV-26](#inv-26-recovery-upgrades-of-a-failed-drive)).
+After `open_assurance` hands every admin to the Treasury, nothing in Setup can change until launch: settings, artwork, mints, allowances, claim lists, registrations, and upgrades. Mints hold because the Treasury cannot act before launch, and the ClaimMinter refuses claims on every list without assurance terms (`ListsFrozen`, 7834), so only the drive's own list mints. The Token refuses `register_module`, `unregister_module`, and `set_transfer_agent` from anyone (`Frozen`, 7225; `set_transfer_agent` from contracts 0.7.0, audit 0.7.0 TOK-01). The only code change is the Manager's recovery of a failed drive ([INV-26](#inv-26-recovery-upgrades-of-a-failed-drive)).
 
 - [`contracts/manager/src/test.rs`](../../contracts/manager/src/test.rs) `a_met_drive_launches_with_the_stored_config_and_releases_the_escrow`.
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `handoff_is_the_managers_freezes_settings_and_stays_in_setup`.
@@ -248,10 +248,10 @@ A proposal can call the Treasury itself only for `authorize`, `upgrade`, and `mi
 
 ### INV-17: The proposal threshold
 
-The threshold is nonzero, and not above the voting supply at the previous ledger (the supply `propose` reads) when it is set. `propose` caps it at the voting supply at the snapshot and never below 1, and `votes_needed_to_propose()` returns that requirement.
+The threshold is nonzero and, when set in Setup, not above the voting supply at the previous ledger (the supply `propose` reads). Once Live it is not compared with the supply, so moving tokens into custody cannot block a threshold proposal at `execute` (audit 0.7.0, GOV-01). `propose` caps it at the voting supply at the snapshot and never below 1, and `votes_needed_to_propose()` returns that requirement.
 
-- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `set_proposal_threshold_zero_fails`, `threshold_above_the_voting_supply_is_capped_at_the_supply`, `threshold_below_the_voting_supply_is_unchanged`.
-- [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `test_governor_proposal_threshold_exceeds_supply`.
+- [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `set_proposal_threshold_zero_fails`, `threshold_above_the_voting_supply_is_capped_at_the_supply`, `threshold_below_the_voting_supply_is_unchanged`, `proposal_threshold_is_checked_against_the_adapter_supply_in_setup`, `a_threshold_change_is_not_blocked_by_shrinking_the_supply`.
+- [`contracts/e2e/src/test.rs`](../../contracts/e2e/src/test.rs) `test_governor_proposal_threshold_above_supply_is_capped_once_live`.
 
 **Covered.**
 
@@ -407,7 +407,7 @@ The fee is at most 25% and recorded in the listing; a listing fails on a worse f
 
 A pool enforces its per-buyer and per-period caps, reserves its own share of the Marketplace's allowance, refuses sales once closed or expired, and returns unsold stock to the Treasury through `close_pool` and `sweep_pool`. The admin closes at any time; anyone closes after expiry.
 
-- [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `a_buyer_picks_an_id_pays_the_treasury_and_hits_the_caps`, `pools_reserve_their_own_share_of_the_allowance`, `closing_stops_sales_and_sweeping_returns_unsold_stock`, `anyone_closes_an_expired_pool_and_restock_stops_at_expiry`.
+- [`contracts/marketplace/src/test.rs`](../../contracts/marketplace/src/test.rs) `a_buyer_picks_an_id_pays_the_treasury_and_hits_the_caps`, `pools_reserve_their_own_share_of_the_allowance`, `closing_stops_sales_and_sweeping_returns_unsold_stock`, `anyone_closes_an_expired_pool_and_restock_stops_at_expiry`, `a_sweep_visits_a_bounded_number_of_pages` (a sweep call visits at most 25 stock pages, empty or not, so a large sold-out pool still sweeps; audit 0.7.0, MKT-01).
 - [`contracts/e2e/src/membership.rs`](../../contracts/e2e/src/membership.rs): a 100-token pool on the built WASM.
 
 **Covered.**
@@ -453,7 +453,7 @@ The Manager's upgrade notice (`upgrade_delay()`) is at most `MAX_UPGRADE_DELAY` 
 
 ### INV-42: A vote record outlives the vote
 
-`cast_vote` gives the voter's OpenZeppelin `HasVoted(proposal_id, voter)` record `HAS_VOTED_TTL` (31 days of ledgers), longer than the longest voting period (30 days), and gives the proposal's vote tally the proposal's own TTL. Neither archives while the proposal takes votes, so `has_voted` reads the record without a restore. A record that did archive would be restored, never read as absent, so a second vote is still refused ([KI-17](KNOWN_ISSUES.md#ki-17-archival-assumptions)).
+`cast_vote` gives the voter's OpenZeppelin `HasVoted(proposal_id, voter)` record `HAS_VOTED_TTL` (38 days of 5-second ledgers), longer than the longest voting period (30 days) even if ledgers close every 4 seconds, and gives the proposal's vote tally the proposal's own TTL. Neither archives while the proposal takes votes, so `has_voted` reads the record without a restore. A record that did archive would be restored, never read as absent, so a second vote is still refused ([KI-17](KNOWN_ISSUES.md#ki-17-archival-assumptions)).
 
 - [`contracts/governor/src/test.rs`](../../contracts/governor/src/test.rs) `has_voted_outlives_the_longest_voting_period`.
 

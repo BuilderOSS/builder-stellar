@@ -55,6 +55,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Circle, a savings-and-loan module (design, draft)](designs/savings-circle.md): dues, stamps, loans, periods, and share-out inside a Circle; not built
 - [Saccos as tribes (design, draft)](designs/sacco-tribes.md): a no-money Sacco Ledger tribe first, then the Circle with M-Pesa ramps, then a Sacco module
 - [Fundraisers in tribes (design, draft)](designs/fundraiser.md): a Fundraiser template on the general tribe, indexed gifts, M-Pesa giving without a wallet, and closing a tribe
+- [Tansu compared, and secret ballots (research)](research/tansu-secret-ballots.md): Tansu and Tribe Builder side by side, how Tansu's DAOs are used, how its anonymous votes work, and whether they could give tribes secret ballots
 - [Agent workflow and acceptance checks](AGENT_WORKFLOW.md)
 - Contracts: [Manager](../contracts/manager/README.md), [Token](../contracts/token/README.md), [Metadata](../contracts/metadata/README.md), [Auction](../contracts/auction/README.md), [Governor](../contracts/governor/README.md), [Treasury](../contracts/treasury/README.md), [Marketplace](../contracts/marketplace/README.md), [ClaimMinter](../contracts/minter/README.md)
 - Support: [common](../contracts/common/README.md), [in-memory integration tests](../contracts/e2e/README.md), [mock vote adapter](../contracts/vote-adapter-mock/README.md) (tests and testnet only), [NQG vote adapter](../contracts/nqg-votes/README.md)
@@ -67,6 +68,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Dev contracts 0.6.0 plan](plans/release-dev-contracts-0.6.0.md): contracts 0.6.0, NQG and private sales on dev.tribes.build, with the cut-over for the Manager's argument change
 - [Dev contracts 0.6.1 plan](plans/release-dev-contracts-0.6.1.md): contracts 0.6.1, with the security audit's fixes, on dev.tribes.build; release 2 waits for it
 - [Release 2 plan](plans/release-main-2.md): the second `dev` to `main` promotion, contracts 0.6.1 (with the security audit's fixes) on the production Manager
+- [Release 3 plan](plans/release-main-3.md): the third `dev` to `main` promotion, contracts 0.7.0 (OpenZeppelin v0.8.0, soroban-sdk 28, and the internal 0.7.0 audit's fixes) on the production Manager, then the NQG showcase site.
 - [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the design record for the real-app walkthrough suite, docs.tribes.build, and both themes
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them

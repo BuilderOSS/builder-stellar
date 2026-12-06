@@ -20,7 +20,7 @@ describe('the NQG re-sync notice on membership proposals', () => {
     const { description } = nqgResyncCopy('now', ProposalState.Pending)!;
     expect(description).toContain('only from the next copy of NQG scores');
     expect(description).toContain('from Voting rules');
-    expect(description).toContain('takes its own proposal');
+    expect(description).toContain('copying the current round again takes its own proposal');
   });
 
   it('says nothing for a proposal that never runs, or one that changes no membership', () => {

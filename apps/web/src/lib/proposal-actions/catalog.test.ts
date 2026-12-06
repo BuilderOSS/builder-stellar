@@ -7,6 +7,7 @@ import {
   ACTION_CATALOG,
   actionAvailability,
   getActionMeta,
+  isOffered,
   isPickable,
   pickerEntries,
   settingForm,
@@ -44,7 +45,14 @@ const values: SettingValues = {
     settings: { transfersLocked: false, membersOnlyDelegation: true, daoRecovery: false },
     modules: []
   },
-  marketplace: { paymentAsset: config.tokenContractId, feeBps: 250, paused: false } as SettingValues['marketplace']
+  marketplace: { paymentAsset: config.tokenContractId, feeBps: 250, paused: false } as SettingValues['marketplace'],
+  nqg: {
+    address: config.nqgAdapterContractId!,
+    source: config.claimsContractId,
+    activationDelay: 432_000,
+    activeEpoch: 3,
+    epochs: { active: { id: 3, round: 41, copiedAt: 1 }, pending: { id: 4, round: 42, activatesAt: null } }
+  }
 };
 const context = { config, session: { address: null, kit: null } };
 const call = (type: ProposalActionType, draft: unknown) =>
@@ -88,6 +96,18 @@ describe('action catalog', () => {
     expect(actionAvailability('pause-auction', config, values)).toEqual({ available: true });
   });
 
+  it('asks for a market upgrade before a pool or market gate when the market has no sale gates', () => {
+    for (const type of ['open-pool', 'set-pool-gate', 'set-resale-gate'] as const) {
+      expect(actionAvailability(type, config, { marketHasSaleGates: false })).toMatchObject({
+        available: false,
+        fixHref: 'admin/upgrades'
+      });
+      expect(actionAvailability(type, config, { marketHasSaleGates: true })).toEqual({ available: true });
+      expect(actionAvailability(type, config, {})).toEqual({ available: true });
+    }
+    expect(actionAvailability('close-pool', config, { marketHasSaleGates: false })).toEqual({ available: true });
+  });
+
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {
     const recoveryOn = valuesAfterDraft(values, [{ type: 'set-dao-recovery', enabled: true }]);
     expect(actionAvailability('dao-transfer', config, recoveryOn)).toEqual({ available: true });
@@ -103,6 +123,38 @@ describe('action catalog', () => {
     expect(actionAvailability('dao-transfer', config, onThenOff)).toMatchObject({ available: false });
     expect(values.membership?.settings.daoRecovery).toBe(false);
     expect(valuesAfterDraft(values, [])).toBe(values);
+  });
+
+  it('offers the NQG vote source actions only to tribes that vote with NQG scores', () => {
+    const nqgTypes: ProposalActionType[] = [
+      'restage-nqg-round',
+      'set-nqg-source',
+      'set-nqg-activation-delay',
+      'abandon-nqg-round',
+      'reinstate-nqg-round'
+    ];
+    for (const type of nqgTypes) {
+      expect(isOffered(type, values), type).toBe(true);
+      expect(isOffered(type, { ...values, nqg: null }), type).toBe(false);
+      // Unknown while the vote source is read: not listed yet.
+      expect(isOffered(type, { ...values, nqg: undefined }), type).toBe(false);
+      expect(actionAvailability(type, config, { ...values, nqg: null })).toMatchObject({ available: false });
+      expect(actionAvailability(type, config, values), type).toEqual({ available: true });
+    }
+    expect(isOffered('set-quorum-bps', { nqg: null })).toBe(true);
+    const idle = { ...values, nqg: { ...values.nqg!, epochs: { active: values.nqg!.epochs!.active, pending: null } } };
+    expect(actionAvailability('abandon-nqg-round', config, idle)).toEqual({
+      available: false,
+      reason: 'No copy of NQG scores is in progress.'
+    });
+    const first = {
+      ...values,
+      nqg: { ...values.nqg!, epochs: { active: { id: 1, round: 41, copiedAt: 1 }, pending: null } }
+    };
+    expect(actionAvailability('reinstate-nqg-round', config, first)).toMatchObject({ available: false });
+    // The drop starts from the copy in progress.
+    expect(getActionMeta('abandon-nqg-round').currentValue!(values)?.draft).toEqual({ epoch: '4' });
+    expect(getActionMeta('set-nqg-activation-delay').currentValue!(values)?.text).toBe('5 days');
   });
 
   it('names a known market asset by its code, not its contract id (BUG-W09-1)', () => {

@@ -62,7 +62,7 @@ Minting is capped per module, not granted as a yes/no authority (docs/designs/me
 - **A contract wallet can be registered as non-voting custody.** `register_module` refuses account (`G...`) wallets, Stellar Asset Contracts, and addresses with nothing deployed (`NotAContract`, 7210), but a smart-contract wallet is a deployed Wasm contract, and registration does not ask the module to agree. A proposal can therefore register a member's contract wallet with `non_voting` set. Its tokens then carry no votes: the votes leave the wallet's delegate and the voting supply at once. The wallet becomes DAO custody: under the transfer lock it may still move its tokens out and approve anyone for them, `dao_transfer` cannot touch them (`ModuleCustody`), nobody can delegate to it (a delegation made before the registration stays until its holder changes it), and it receives tokens only by pulling them itself (`ModuleCustodyClosed`, below). The member gets the votes back by moving the tokens to an address that is not a module, which custody may do even under the lock; once the wallet holds no tokens, a proposal can unregister it. Voters should check what each address a registration proposal names is.
 - `non_voting` modules (Auction, Marketplace) are custody: tokens they hold carry no votes, and nobody can delegate to them. A voting module (the ClaimMinter, a custom vault) holds voting units like any member, can be delegated to, and can vote if its code calls the Governor; Manage → Membership shows the votes each module holds.
 - **Only a non-voting module brings tokens into its own custody.** A `transfer`, `transfer_from`, `agent_transfer`, `mint` or `batch_mint` to a registered non-voting module fails `ModuleCustodyClosed` (7224) unless the module is the call's minter, spender or transfer agent, or already owns the token. The Auction mints each lot to itself, and the Marketplace pulls listed tokens with `transfer_from` and mints pool stock to itself, so both pass; a token anyone else sends them, the Treasury included, is refused. One exception: the built-in Auction or Marketplace (a registered non-voting module of kind `auction` or `marketplace`) may `transfer` a token straight into another non-voting module, so an auction settles, and a listing is cancelled, expires, or is returned, when the winner or seller became a custody module after bidding or listing. The token stays in DAO custody and no vote moves; `transfer_from`, `agent_transfer`, `mint` and `batch_mint` keep the rule, and a custom non-voting module gets no exception, so it cannot push a token into the Auction, the Marketplace, or another module. Such a module gains tokens only through its own entry points or from the Auction or Marketplace, so nobody can keep it registered by sending it a token, and nobody can take a vote out of the supply by parking one there. The Treasury is not a module and takes tokens from anyone, and a voting module takes them like any member.
-- `unregister_module` drops the module's allowance and any transfer-agent right. A `non_voting` module must hold no tokens (`ModuleHoldsTokens`, 7222): once unregistered it is no longer custody, so in a locked DAO the tokens it held for others (escrowed listings, the auctioned token, and pool stock) could never move out. Empty it first, in the same proposal if you like: for the Auction, `pause` then `cancel_auction` (or `settle_auction` once it has ended); for the Marketplace, `pause`, then `return_listing` for each listing (back to its seller), `close_pool` and enough `sweep_pool` calls for each pool (25 tokens each). On either, `recover_token` sends the Treasury a token sent to the module directly before the custody rule above. `return_listing` skips a listing that is gone, so a seller who cancels one during the vote cannot make the removal fail. A listing made before the proposal's `pause` runs still does, so for a market members may still list on, pause it in an earlier proposal. A voting module's tokens already count as votes, for its delegate, and still do after it leaves, so it may be unregistered while holding them.
+- `unregister_module` drops the module's allowance and any transfer-agent right. A `non_voting` module must hold no tokens (`ModuleHoldsTokens`, 7222): once unregistered it is no longer custody, so in a locked DAO the tokens it held for others (escrowed listings, the auctioned token, and pool stock) could never move out. Empty it first, in the same proposal if you like: for the Auction, `pause` then `cancel_auction` (or `settle_auction` once it has ended); for the Marketplace, `pause`, then `return_listing` for each listing (back to its seller), `close_pool` and enough `sweep_pool` calls for each pool (25 tokens and 25 stock pages each). On either, `recover_token` sends the Treasury a token sent to the module directly before the custody rule above. `return_listing` skips a listing that is gone, so a seller who cancels one during the vote cannot make the removal fail. A listing made before the proposal's `pause` runs still does, so for a market members may still list on, pause it in an earlier proposal. A voting module's tokens already count as votes, for its delegate, and still do after it leaves, so it may be unregistered while holding them.
 
 Each ClaimMinter, Marketplace and Auction is per DAO. A bug in one is fixed by that DAO's own upgrade proposal to a Manager-approved hash, and cannot touch another DAO's escrow or mints.
 
@@ -103,7 +103,7 @@ A launch admin can open the DAO's launch as an assurance drive: `manager.open_as
 Tokens held by the DAO's Treasury and its non-voting modules (Auction, Marketplace) carry no votes. The token reads custody from its registry (`non_voting`) and maps them to "no holder" in OpenZeppelin's `transfer_voting_units`: moving a token into one of them burns its voting unit and removes it from the `TotalSupply` checkpoint; moving it out mints the unit again for the receiver's delegate. Consequences:
 
 - The Governor's quorum (`ceil(voting_supply_at_snapshot * quorum_bps / 10_000)`) and the proposal-threshold check use the voting-capable supply. `propose` caps the threshold at that supply (never below 1), so a supply below the threshold never blocks proposals: the proposer then needs every vote. `votes_needed_to_propose()` returns that requirement; a Governor without the view (0.5.0 and earlier) has no cap. Unsold auction tokens piling up in the Treasury, the token on auction and escrowed listings never raise the quorum, so governance cannot drift into a permanent quorum lock. The quorum is at most 5,000 basis points (`common::MAX_QUORUM_BPS`, 50%): only For and Abstain votes count toward it, so at a higher quorum members who never vote could block every proposal, including one that lowers it. A higher quorum stored by an earlier release is kept until changed.
-- System holders are never auto-delegated. The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 5002), and a non-voting module's own tokens carry no votes. A system holder calling `delegate` moves no votes, because it holds no voting units.
+- System holders are never auto-delegated. The Governor refuses the Treasury as a voter (`ZeroVotingWeight`, 7512) and as a proposer (`InsufficientProposerVotes`, 4202), and a non-voting module's own tokens carry no votes. A system holder calling `delegate` moves no votes, because it holds no voting units.
 - A holder whose token is escrowed in the Marketplace loses that vote until the token returns (cancel/expire) or is bought (the buyer's delegate gains it). The holder's delegation itself is unchanged.
 - Nobody can delegate *to* DAO custody (the Treasury or a non-voting module): `delegate` fails `DelegateNotMember` (7221), whatever the membership switches. Votes delegated there would count toward quorum but could be cast only by proposal, or never. A delegation made before its delegatee became custody stays until the holder changes it; those units belong to a voting-capable holder and stay in the voting supply.
 - Votes are read at the ledger before `propose`, and the quorum is fixed when the proposal is created from the voting supply and rate at that moment (stored on the proposal; [STORAGE_DIET.md](STORAGE_DIET.md), D33), so later transfers, listings, mints or rate changes never change a proposal's weights or quorum. Votes, the quorum supply and the threshold cap are all read at the previous ledger, so tokens minted in the proposing ledger count toward none of them.
@@ -112,7 +112,7 @@ These behaviours are covered by `contracts/token` (`delegation_security`, `nobod
 
 ## Governance execution path
 
-1. Proposal functions (`propose`, `cast_vote`, `queue`) run on the Governor. `propose` emits OpenZeppelin `ProposalCreated` and `ProposalScheduled { vote_start, vote_end, snapshot_ledger, quorum_votes }`. It refuses a proposal from the Treasury, an action aimed at the Governor's own `consume` (`CannotConsume`, 7516), and mints that could not all execute together (`MintsTooLarge`, 7517; see [Batch minting](#batch-minting)). It then calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` without running anything (the order of `authorize` actions, each tree, the self-call allowlist and argument shapes, no `consume`), and fails with the Treasury's own error, so a proposal the Treasury would always refuse never reaches a vote. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519); the web app adds the suffix to every proposal. The proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 5009).
+1. Proposal functions (`propose`, `cast_vote`, `queue`) run on the Governor. `propose` emits OpenZeppelin `ProposalCreated` and `ProposalScheduled { vote_start, vote_end, snapshot_ledger, quorum_votes }`. It refuses a proposal from the Treasury, an action aimed at the Governor's own `consume` (`CannotConsume`, 7516), and mints that could not all execute together (`MintsTooLarge`, 7517; see [Batch minting](#batch-minting)). It then calls the Treasury's read-only `check_actions`, which applies the structural rules of `treasury.execute` without running anything (the order of `authorize` actions, each tree, the self-call allowlist and argument shapes, no `consume`), and fails with the Treasury's own error, so a proposal the Treasury would always refuse never reaches a vote. A Treasury released before `check_actions` answers with a host error, and the Governor skips the check. A description that ends with `#proposer=<address>` can be proposed only by that address (`ProposerMismatch`, 7519); the web app adds the suffix to every proposal. The proposer can cancel only while the proposal is Pending or Active and nobody has voted on it (`ProposalNotCancellable`, 4209).
 2. Anyone calls `treasury.execute(targets, functions, args, description_hash)`. Authority comes from the proposal.
 3. The Treasury calls `governor.consume(...)`, which requires the Treasury's auth, checks the proposal is Queued, past its ETA (`ProposalNotReady`, 7513) and unexpired, marks it Executed and emits `ProposalExecuted`.
 4. The Treasury dispatches each action in order and emits one `Execute` event per action:
@@ -220,12 +220,12 @@ Text that reaches on-chain token JSON or a wallet must be safe text (`common::is
 
 ## NQG vote source
 
-A DAO created with `VoteSource::Nqg` votes with scores copied from SCF's NQG contract by its own NQG adapter (`nqg-votes`), which cannot be upgraded. NQG's operator decides the scores, so the adapter's defences are about time and membership:
+A DAO created with `VoteSource::Nqg` votes with scores copied from an NQG contract, normally SCF's, by its own NQG adapter (`nqg-votes`), which cannot be upgraded. `create_dao` accepts any `nqg.source` that answers `get_current_round`, so whoever administers that contract, possibly the creator, is the trust root; members should check which contract a tribe copies from. That operator decides the scores, so the adapter's defences are about time and membership:
 
-- **Activation delay.** A staged epoch activates only after its recorded `activates_at`, staging end plus `activation_delay`. The delay is 1 to 30 days (`InvalidActivationDelay`, 7903), and at `create_dao` the Manager requires it to cover the Governor's voting delay, voting period and queue delay plus one day (`InvalidNqgConfig`, 7151), so a proposal to `abandon_epoch` can pass and run first. A later `set_activation_delay` applies to epochs staged from then on. The timing check runs only at creation: a later change of either side is not checked against the other.
+- **Activation delay.** A staged epoch activates only after its recorded `activates_at`, staging end plus `activation_delay`. The delay is 1 to 30 days (`InvalidActivationDelay`, 7903), and at `create_dao` the Manager requires it to cover the Governor's voting delay, voting period and queue delay plus one day (`InvalidNqgConfig`, 7151), so a proposal to `abandon_epoch` can pass and run first. The admin's abandon rejects the epoch's round: without a restage, which needs the admin once the Token is Live, `open_epoch` refuses that round until NQG publishes a newer one (adapters from contracts 0.7.0; [KI-26](audit/KNOWN_ISSUES.md#ki-26-a-bad-nqg-epoch-must-be-stopped-before-it-activates) covers older ones). A later `set_activation_delay` applies to epochs staged from then on. The timing check runs only at creation: a later change of either side is not checked against the other.
 - **Membership.** Staging gives power only to holders of the membership token, and the epoch's total counts only them. Vote reads give 0 to an account that holds no membership token now, at any ledger. Staging checks each batch separately, so `prune` (anyone, while the epoch is staged) removes accounts that no longer hold a token and lowers the total; keepers run it during the activation delay. Staging, activation and reinstating refuse while the Token's transfers are unlocked (`MembershipUnlocked`). The lock does not stop primary sales: an account that gains a membership just before a sync gets its score.
 - **Restaging.** `open_epoch(restage)` copies the same round again and abandons any pending epoch. It needs the admin (the Treasury) once the Token is Live or when it would abandon a pending epoch; before launch, with nothing pending, anyone may restage, so a founder can pick up members minted after the last copy.
-- **Switching source.** `set_source` (admin) abandons any pending epoch itself and forgets the last activated round, so nobody can block the switch by opening an epoch from the old source.
+- **Switching source.** `set_source` (admin) abandons any pending epoch itself and forgets the last activated round and any rejected round, so nobody can block the switch by opening an epoch from the old source.
 - **Reinstating.** `reinstate_epoch` of an earlier epoch makes it active again for later proposals. Proposals created while a bad epoch was active keep its weights until they close, and their proposers can cancel them only before anyone votes, so the defence is to reject a bad epoch before it activates.
 
 ## Contract limits
@@ -263,7 +263,7 @@ Every project error code is unique across contracts. Each crate owns a block of 
 | 7200 | token |
 | 7300 | metadata |
 | 7400 | auction |
-| 7500 | governor (custom; OpenZeppelin governor lifecycle errors keep their 5000s codes) |
+| 7500 | governor (custom; OpenZeppelin governor lifecycle errors keep their own codes: 4200s from 0.7.0, 5000s before) |
 | 7600 | treasury |
 | 7700 | marketplace |
 | 7800 | minter |
@@ -275,7 +275,7 @@ Each crate's full list is its error enum (`contracts/<crate>/src/error.rs`; the 
 
 ## TTL and archival
 
-See [TTL_ECONOMICS.md](./TTL_ECONOMICS.md) for the policy. In short: instances are extended to ~170 days when fewer than 60 days remain; long-lived persistent entries (registry, slugs, delegations, mint allowances, artwork, refunds, claim lists and records) to the network cap when fewer than 30 days remain; proposals to 120 days, at `propose` and again at `queue`, and on any other touch when fewer than 30 remain (the longest lifecycle is 118 days: up to 74 days before `queue`, up to 44 after, so each stage fits one TTL even if ledgers close every 4 seconds rather than 5); a voter's `HasVoted` record to 31 days at `cast_vote`, longer than the longest voting period; listings to 30 days when fewer than 7 remain. `batch_mint` gives a voting recipient's new `Owner` entry OpenZeppelin's own owner TTL (renewed below 29 days, to 30 days) and a custody recipient's the long policy; `mint` gives a token minted into custody (an auction lot, pool stock, a Treasury mint) the long policy. Every module entry point extends the module's own instance. Contracts bump shared code only to 4 days (when under 2), so a caller never pays more than a few days of code rent; the platform prepays code. Everything else a DAO owns is renewed by a permissionless sweep: the core contracts' keys from chain reads, and each registered module's from its own `renewal_keys` pages; the payer is whoever signs. The Marketplace's pages list every listing slot without reading it, so an expired listing is renewed until anyone calls `expire`, which deletes it; the ClaimMinter's leave out expired or closed lists other than the assurance list, so the DAO stops paying for them, and such a list is restored on demand if it archives. An archived record is restored by the transaction that reads it, never read as absent, which the double-claim, double-refund and double-vote checks rely on. A module without `renewal_keys` (one registered from outside the Manager) has only its instance renewed, and the web says so.
+See [TTL_ECONOMICS.md](./TTL_ECONOMICS.md) for the policy. In short: instances are extended to ~170 days when fewer than 60 days remain; long-lived persistent entries (registry, slugs, delegations, mint allowances, artwork, refunds, claim lists and records) to the network cap when fewer than 30 days remain; proposals to 120 days, at `propose` and again at `queue`, and on any other touch when fewer than 30 remain (the longest lifecycle is 118 days: up to 74 days before `queue`, up to 44 after, so each stage fits one TTL even if ledgers close every 4 seconds rather than 5); a voter's `HasVoted` record to 38 days at `cast_vote`, longer than the longest voting period even at 4-second ledgers; listings to 30 days when fewer than 7 remain. `batch_mint` gives a voting recipient's new `Owner` entry OpenZeppelin's own owner TTL (renewed below 29 days, to 30 days) and a custody recipient's the long policy; `mint` gives a token minted into custody (an auction lot, pool stock, a Treasury mint) the long policy. Every module entry point extends the module's own instance. Contracts bump shared code only to 4 days (when under 2), so a caller never pays more than a few days of code rent; the platform prepays code. Everything else a DAO owns is renewed by a permissionless sweep: the core contracts' keys from chain reads, and each registered module's from its own `renewal_keys` pages; the payer is whoever signs. The Marketplace's pages list every listing slot without reading it, so an expired listing is renewed until anyone calls `expire`, which deletes it; the ClaimMinter's leave out expired or closed lists other than the assurance list, so the DAO stops paying for them, and such a list is restored on demand if it archives. An archived record is restored by the transaction that reads it, never read as absent, which the double-claim, double-refund and double-vote checks rely on. A module without `renewal_keys` (one registered from outside the Manager) has only its instance renewed, and the web says so.
 
 ## Known limitations
 
@@ -293,7 +293,7 @@ These are behaviours of the current contracts, not planned fixes.
 - Payment assets must be plain, non-regulated Stellar Asset Contracts. The Manager (at `create_dao`, `create_module`, and `open_assurance`, `InvalidPaymentAsset`), the Auction, the Marketplace, and the ClaimMinter for a list with a price opened after launch (`NotStellarAsset`) refuse anything that is not a Stellar Asset Contract, but cannot tell which issuer flags an asset has: AUTH_REQUIRED, clawback, fee-on-transfer, or rebasing assets can freeze or misprice settlement.
 - A non-voting module that will not release its tokens stays registered. The Token refuses to unregister a non-voting module while it holds tokens, and `dao_transfer` cannot move tokens out of a module. An outside module whose code holds tokens and offers no way to release them, or a member's contract wallet registered as non-voting custody that keeps its tokens, can then never be unregistered: it stays custody (it may move its tokens out to anyone but another module, and approve anyone for them under the lock), keeps its kind, and stays in the indexer's allowlist. The DAO can still cut its allowance to 0 and revoke it as a transfer agent, and the operator can remove it from the indexer's allowlist (see "Indexer allowlisting" below).
 - A listing made during the vote can delay removing the Marketplace in an unlocked DAO. The DAO can empty it by proposal (see [Mint allowances and modules](#mint-allowances-and-modules)), but `return_listing` names the listings known when the proposal is drafted. Nobody but the other of the two can send a token directly to the Auction or the Marketplace (`ModuleCustodyClosed`), and `return_listing` skips a listing its seller cancelled meanwhile, but while transfers are unlocked a member can list a token before the proposal's `pause` runs; the removal then fails and the proposal reverts. Pausing the market in an earlier proposal closes this, because no listing can be made once it is paused.
-- Manager admin trust. The admin selects the hashes future DAOs deploy, can revoke implementations and upgrade approvals, and pause the factory. After launch it has no power over a DAO: every module is the DAO's own, mints within an allowance the DAO sets, and upgrades only by the DAO's proposal (docs/designs/membership-models.md supersedes the shared Minter and STORAGE_DIET D41). Before launch a pending DAO trusts the Manager's code. The ClaimMinter checks a recovery (failed drive, seven-day refund window) and the escrow release at its launch (Met drive) itself, and the Token freezes its registry during a drive, but the Token's `launch` is Manager-only: new Manager code could launch a pending DAO's Token with mint allowance grants to modules already registered. The bounded notice is the protection for that. **The Manager's own upgrade is visible for the full notice (D42):** it applies only `upgrade_delay()` ledgers after the approval and only to the hash the registry announces as latest (`latest_pointer(name)`), counting from the later of the approval and that announcement; re-announcing or re-approving never restarts the clock, and a reduction of the delay waits out the notice in force. The notice is at most 30 days of ledgers and, on the public network, at least 7. Manage shows the pending upgrade with the ledger it can apply from. DAO contracts keep per-path approvals (a migration can pass through v2 on the way to v3) and need no latest-only rule, except a recovery upgrade (see [Assurance launch](#assurance-launch)). Creators should verify `DaoCreated.wasm_hashes` before launch. The admin is a single address with a two-step handover and no timelock; `PendingAdmin` has no expiry (withdraw with `cancel_pending_admin`). The admin can also end an assurance drive in refunds, and, with the launch admin of a failed drive, replace that drive's ClaimMinter code once the upgrade notice has passed (see [Assurance launch](#assurance-launch)).
+- Manager admin trust. The admin selects the hashes future DAOs deploy, can revoke implementations and upgrade approvals, and pause the factory. After launch it has no power over a DAO: every module is the DAO's own, mints within an allowance the DAO sets, and upgrades only by the DAO's proposal (docs/designs/membership-models.md supersedes the shared Minter and STORAGE_DIET D41). Before launch a pending DAO trusts the Manager's code. The ClaimMinter checks a recovery (failed drive, seven-day refund window) and the escrow release at its launch (Met drive) itself, and the Token freezes its registry during a drive, but the Token's `launch` is Manager-only: new Manager code could launch a pending DAO's Token with mint allowance grants to modules already registered. The bounded notice is the protection for that. **The Manager's own upgrade is visible for the full notice (D42):** it applies only `upgrade_delay()` ledgers after the approval and only to the hash the registry announces as latest (`latest_pointer(name)`), counting from the later of the approval and that announcement; re-announcing or re-approving never restarts the clock, and a reduction of the delay waits out the notice in force. The notice an upgrade must wait is the one in force when it is applied, so an approval made while a reduction is pending gets the shorter notice once the reduction takes effect; the reduction itself was public for the whole notice before it (audit 0.7.0, COM-01). The notice is at most 30 days of ledgers and, on the public network, at least 7. Manage shows the pending upgrade with the ledger it can apply from. DAO contracts keep per-path approvals (a migration can pass through v2 on the way to v3) and need no latest-only rule, except a recovery upgrade (see [Assurance launch](#assurance-launch)). Creators should verify `DaoCreated.wasm_hashes` before launch. The admin is a single address with a two-step handover and no timelock; `PendingAdmin` has no expiry (withdraw with `cancel_pending_admin`). The admin can also end an assurance drive in refunds (by pausing the factory, revoking code the DAO runs, withdrawing the vote source it uses, or revoking the `NqgVotes` code its adapter runs; audit 0.7.0, MGR-01), and, with the launch admin of a failed drive, replace that drive's ClaimMinter code once the upgrade notice has passed (see [Assurance launch](#assurance-launch)).
 - Assurance proves a launch, not a community. A drive shows that enough listed addresses claimed before the deadline. The launch admin wrote the list, so the addresses may all be theirs; the threshold counts addresses, not people.
 - A drive holds its slug until its deadline. `open_assurance` reserves the slug when the drive opens, and `release_slug` frees it only once the drive has failed. A drive nobody intends to meet can therefore keep a slug from other DAOs for up to 90 days (`MAX_ASSURANCE_WINDOW`).
 - Sale gates guard the DAO's own sales, not the Token ([private sales](designs/private-sales.md)). A gate on the Auction or the Marketplace decides who may bid and buy there; on an unlocked DAO an admitted member can still transfer a token to anyone, so a private DAO locks transfers. An allowlist root is not bound to a contract or network, like a claim root, and the published list is public. The gate is checked only on the way in, so a gate change never blocks a refund, settlement, cancellation, expiry, or sweep, and a leading bidder keeps their place. A Treasury purchase (`treasury-buy-listing`) carries the Treasury's own proof, found when the purchase is prepared; the web refuses to prepare one the resale gate would refuse. Making the Marketplace a transfer agent lets it move a locked token into escrow on the seller's own signature, only behind a resale gate.
@@ -312,6 +312,8 @@ These are behaviours of the current contracts, not planned fixes.
 - An outbidder pays the rent for a parked refund when the previous leader's refund cannot be pushed.
 - The mock vote adapter (`vote-adapter-mock`) is for tests and testnet. Nothing on-chain stops a Manager admin from approving it on the public network; keeping it off is an operational rule.
 - Older Treasuries skip the Governor's action check. A Treasury released before `check_actions` cannot check a proposal at `propose`, so a proposal it would always refuse can pass the vote and fail at `execute`. Upgrade the Treasury before the Governor.
+- Executable references look like Wasm code. From protocol 28 (CAP-85) a contract can run code read, on every call, from an executable reference entry another contract owns and can point at new code at any time, and `Address::executable()` reports it as `Wasm(hash)` like any other contract. The Manager pins code only on contracts it deployed itself with plain Wasm, which upgrade only to plain Wasm, so a reference cannot get in there. A vote source the Manager admin approves (`approve_vote_source`) is the exception: before approving one, read its ledger instance entry and require `ContractExecutable::Wasm`. The app's drive check reads the instance entry the same way. Applies to every release once the network runs protocol 28 (audit 0.7.0, SDK-01).
+- Contract arguments ignore unknown fields. Under soroban-sdk 28 a `contracttype` struct argument may carry map keys the struct does not define; they are dropped when the contract decodes it. No struct the contracts take has an optional field, so a missing field still fails. An extra field changes nothing on chain, but it is part of a proposal's arguments and its id, so voters see it, and a client that sends a field an older contract does not know gets no error. Front ends decode arguments, authorisation trees included, against the contract's spec and flag unknown keys (audit 0.7.0, TRS-01 and MGR-02).
 
 ## Application trust boundaries
 
@@ -341,9 +343,14 @@ local development over HTTP. Both are `HttpOnly` and `SameSite=Lax`. A session e
 (`GET /api/auth/session`) re-issues it, at most every 15 minutes, so a session in use
 continues, but every session ends 3 days after sign-in. Only that route re-issues the
 cookie, because a response to a request sent before a logout could otherwise restore
-the session. The server keeps no list of sessions, so one session can't be revoked on
-its own: logout clears the cookie in that browser, and a copy taken earlier stays valid
-until one of those limits. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
+the session. Each sign-in puts a random session id in the cookie, and the server checks
+a list of revoked sessions on every request that reads the session. Logout revokes its
+session before it clears the cookie, and an operator can revoke one session id, or every
+session an account signed in before then (`pnpm sessions`). With the shared store
+([the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)),
+a revoked session stops working on every server instance; with the memory store, only on
+the instance that revoked it, so elsewhere a copy of the cookie taken earlier stays valid
+until one of those limits. If the list can't be read, the session counts as not revoked. `IRON_PASSWORD` may be a JSON map of numbered secrets, such
 as `{"2":"<new>","1":"<old>"}`. New cookies are sealed with the highest number and
 cookies sealed with any listed number still open, so adding a higher number rotates the
 secret without signing anyone out. Removing a number ends every session sealed with it,
@@ -379,14 +386,20 @@ come from the same server response, and time bounds are left to the server, so a
 browser with a wrong clock can still sign in. Every transaction the wallet signs
 passes the fee guard, which also refuses a transaction whose fee it can't read.
 
-Challenge replay bookkeeping and the sign-in rate limits are kept in each server
-instance's memory. There is no shared store: another instance doesn't see a used
-challenge or a client's count, so the limits slow a client down rather than cap the
-deployment. Every in-process store is bounded: the rate limits and upload counts at about
+Challenge replay bookkeeping and the sign-in rate limits are kept in a store with two
+implementations: each server instance's memory, the default, and the appdata database,
+which every instance shares once `APP_WRITER_DATABASE_URL` is set and appdata migration
+0002 and its grants are applied. In memory, another instance doesn't see a used challenge
+or a client's count, so the limits slow a client down rather than cap the deployment;
+shared, a used challenge is known everywhere and a limit holds for the deployment. When
+the shared store can't be reached, the rate limits count in memory, sign-in refuses with
+503 rather than check a challenge it can't record, and uploads refuse with 503. Every
+in-process store is bounded: the rate limits and upload counts at about
 10,000 entries, the read cache at 2,000 entries and an estimated 128 MB, and challenge
 replay by the challenge's 5-minute expiry (see
 [the threat model](audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)). Sign-in deletes the challenge from the cookie it returns, so a replay needs
-the older cookie, within the challenge's 5 minutes, on another instance. The limits
+the older cookie, within the challenge's 5 minutes, on another instance (with the memory
+store). The limits
 count per client address, read from one trusted header: `x-vercel-forwarded-for` on
 Vercel, or the header named in `TRUSTED_CLIENT_IP_HEADER` behind another proxy. The
 app reads the last address in that header, the one the nearest proxy added, so name a
@@ -409,6 +422,10 @@ governance or price change before confirmation makes the call fail (7714, 7712,
 Proposal submission uses target-specific generated specs and explicit registered
 SAC transfer encoding. Unsupported external ABIs, scalar batch-mint shapes, unsafe
 integers, proposal-ID mismatch, or unavailable live state disable submission.
+Voting on, queueing, and executing an indexed proposal re-encode its calls from the
+typed arguments the chain emitted (`app.proposal_detail.args_typed`), whatever the
+callee, and the Governor's `get_proposal_id` must return the proposal's ID before
+anything is signed; a value that can't be read, or a mismatch, disables submission.
 Execution receipt checks bind Treasury, Governor, proposal and ordered calls; a
 missing indexed receipt is not evidence of failed execution.
 
@@ -453,7 +470,9 @@ timed-out lookup refuses, it never passes; an unfunded result is remembered for 
 minute). A key costs nothing; a funded account holds the base reserve on mainnet, but
 on testnet Friendbot funds accounts for free, so there the funded check costs an
 abuser one Friendbot call per key and the limits are per account. There is no
-deployment-wide upload budget, and the checks and counts are per server instance.
+deployment-wide upload budget unless `UPLOAD_BUDGET_PER_HOUR` is set (then
+`generate-jwt` and `pinata-url` together start at most that many uploads an hour), and the
+counts are per server instance until the shared store is set up.
 Upload tokens name the account they were issued to and only that account completes
 them, until they expire (they are not single-use). `complete` and `pin-cid` only read:
 the CID must be a file already in the operator's account (Pinata's file list), and
@@ -494,7 +513,11 @@ each response. Scripts run only with that nonce (`'strict-dynamic'` lets them lo
 chunks), so markup injected into a page can't run script. The policy also lists the hosts the
 app and its wallets use for images, connections, and frames: the IPFS gateways, this site, the
 production site (tribes.build and its `www` host), the old host, Stellar RPC and Horizon, Pinata
-uploads, the wallet icons, WalletConnect, and Albedo. It covers the wallets
+uploads, the wallet icons, WalletConnect, and Albedo. It also lists the origins white-label sites
+add, which codegen derives from `sites/*/site.json`: each site's custom domain and `imageOrigins`
+for images, and its `connectOrigins` for connections ([white-label sites](WHITE_LABEL_SITES.md),
+"Custom domains and origins"). Today every site is on `*.showcase.tribes.build`, so none are
+added. It covers the wallets
 `apps/web/src/lib/wallet-kit.ts` registers: the kit's default modules and WalletConnect. Trezor,
 HOT, and Ledger are not offered, so their hosts are not listed; adding one of them means adding
 the hosts it loads. Albedo signs in a popup, which the page policy does not govern. Reading the
@@ -537,8 +560,8 @@ their messages. `/api/health` returns how many Goldsky pipeline errors there are
 (`pipeline.error_count`), not their text. This applies to every API route except sign-in
 (`/api/auth/*`) and uploads (`/api/pinata/*`, `/api/uploads/*`).
 
-These routes are limited per client address, per server instance, with the same bookkeeping as
-sign-in (`apps/web/src/lib/api-rate-limit.ts`):
+These routes are limited per client address, per server instance until the shared store is set
+up and then for the deployment, with the same bookkeeping as sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 
 | Routes | Limit |
 | --- | --- |
@@ -546,7 +569,7 @@ sign-in (`apps/web/src/lib/api-rate-limit.ts`):
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
-| Name lookups and name ownership (`/api/names`, `/api/names/owner`) | 60 a minute, shared |
+| Name lookups and the connected account's name (`/api/names`, `/api/names/owner`, `/api/names/chosen`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 
 Sending a flag (`POST /api/feedback`) is limited per account instead: 30 an hour, counted from the
@@ -589,6 +612,28 @@ writes, and go to the `appdata` schema as `app_writer`, a role with no access to
 - Every tester change and every triage writes a row to `appdata.audit`, which `app_writer` can
   add to but not change or delete.
 
+### Scheduled jobs and the keeper's key
+
+The app server holds one Stellar signing key besides the SEP-10 server key: `KEEPER_SECRET_KEY`, the
+renewal payer ([key custody](KEY_CUSTODY.md#renewal-payer)). It signs only the NQG keeper's calls from
+`/api/cron/nqg-keeper` (`open_epoch(false)`, `stage`, `prune`, `activate`, and `abandon_epoch` where anyone
+may call it), which are permissionless: anyone may send the same calls, so the key adds no authority to any
+tribe. It has no admin rights on the Manager, a Governor, a Treasury, or an adapter, and cannot restage a
+launched tribe's scores. What a holder of the key can do is spend its balance on fees, so it is kept low
+(10,000 testnet XLM) and is set for Vercel's Production environment only.
+
+- **Who can start a run.** The `/api/cron/*` routes answer only `Authorization: Bearer <CRON_SECRET>`,
+  compared in constant time; anyone else gets 401, and the routes answer 503 while a variable is unset.
+  Someone with `CRON_SECRET` can only start a run early. A run repeats nothing: every step re-reads the
+  adapter and sends only what is still to do.
+- **Where the key can be read.** Only in `apps/web/src/lib/server/keeper-signer.ts`, which imports
+  `server-only` (a client build that imports it fails) and sits in `src/lib/server`, which an ESLint rule
+  keeps out of components, hooks, contexts, stores, and pages. The key is never logged or returned: logs and
+  the response carry the payer's public address, and error text is scrubbed of anything shaped like a secret.
+- **Limits.** The keeper refuses mainnet until the NQG adapter has been audited, as the CLI keeper does. It
+  never waits for an activation delay, starts no tribe after 180 seconds and signs nothing after 240, inside
+  the function's 300-second limit.
+
 ### Server-side fetches
 
 The server fetches remote content in three places: artwork layers (`/api/render` and share
@@ -621,12 +666,44 @@ pointed elsewhere after the draft cannot change where a proposal sends anything.
   exchange's shared account would not reach the person.
 
 Results are cached per server instance for 2 minutes; failures are not cached and answer
-`unavailable`. There is no reverse lookup: the app never shows a name in place of an address.
+`unavailable`.
 
-`GET /api/names/owner?address=` reads the name NFT's `balance` (`nameNft` in `config/names.ts`)
-and says only whether the address owns a name, never which one. The You sheet uses it to show
-its "Get a .xlm name" link only to addresses that own none; the link stays hidden while the
-check loads or if it fails. The answer is cached for 10 minutes.
+**Your own name, in place of your address.** `GET /api/names/owner?address=[&token=]` returns
+the `.xlm` name the top bar and the You sheet show for the connected account
+(`apps/web/src/lib/names/owned-names.ts`). The registry has no usable reverse lookup: its
+reverse registrar still reads the retired V1 registry. So the lookup goes through the name NFT
+(`nameNft` in `config/names.ts`), which stores each token's node, and the registry record at that
+node, which holds the name. A name shows for an address only when the address **owns its NFT**
+and the name **points to the address**, has not expired, and its record names that token.
+Pointing alone proves nothing, since anyone can point a name they own at someone else's address.
+
+- The first lookup for an address reads its NFT balance; if it is above zero, the owner of every
+  token is read (a few hundred keys, in batches of 200) and the oldest qualifying name is chosen.
+  The owners are cached for an hour, and read again sooner when an address's live balance
+  disagrees with them (it bought, sold or burned a name), at most every 30 seconds.
+- The browser remembers the name it was shown and sends its token as `token` next time. The
+  server checks only that token (owner, then record) and keeps the name while it still holds;
+  otherwise it falls back to the first lookup. The hint is never trusted: a token the address does
+  not own is ignored.
+- An account that owns several names can choose which one shows (`/api/names/chosen`, below).
+  The choice is tried first, then the browser's hint, then the oldest name, and each only while it
+  still holds.
+- Off mainnet, a contract address (C…) never has a name, as with forward lookups.
+- Answers are cached per server instance for 2 minutes. A failed read returns 503 and is not
+  cached; the app then shows the short address.
+
+The You sheet shows its "Get a .xlm name" link only once the lookup has answered with no name; it
+stays hidden while the lookup loads or if it fails.
+
+**Choosing which name shows.** `GET /api/names/chosen` lists the signed-in account's names and
+the one shown; `POST /api/names/chosen { tokenId }` saves a choice. Both take the address from the
+session, never the request, and need app data (`APP_WRITER_DATABASE_URL`; otherwise 503 and no
+picker). A POST is refused from another site, and only a token in the account's own list (owned,
+pointing to it, unexpired) is saved, in `appdata.chosen_names` as the account and the token alone.
+The name is always read from chain, so a stored choice cannot show a name the account no longer
+holds. Saving drops that instance's cached name for the account; other instances may show the
+earlier name for up to 2 minutes, though the browser shows the new one at once. A choice that
+can't be read (the database is down) is skipped, and the name still shows.
 
 `.xlm` always means Soroban Domains. XLM Domains (xlm.domains) keeps a separate list of `.xlm`
 names, some of which point elsewhere, and serves them by federation as `name*xlm.domains`, so

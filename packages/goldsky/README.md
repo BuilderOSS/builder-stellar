@@ -230,6 +230,11 @@ feed through the `NqgVotesDeployed` that created the adapter. Manager `ClaimsRec
 `NqgVotesDeployed` reach the tribe's feed by their `token_address` topic (`app.activity_feed`, migration
 0018).
 
+The decoder keeps values without their types (an `i128` and a `u32` both read as digits). Where the
+exact type matters, a view reads the event's XDR-JSON from `chain.raw_events.data` instead: a
+proposal's call arguments are `app.proposal_detail.args_typed` (migration 0019), so no decoder
+change or replay was needed.
+
 `pnpm validate` (and `test/contract-alignment.test.mjs`) parse
 `contracts/*/src/events.rs` and fail if the decoder's `topicNames` differ from the
 real topic order, or if the decoder lists an event nothing emits.

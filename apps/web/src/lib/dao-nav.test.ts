@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeNavKey, canSellOnMarket, membersOnlyNav, resolveDaoNav, resolveSlot3 } from './dao-nav';
+import {
+  activeNavKey,
+  canSellOnMarket,
+  membersOnlyNav,
+  pendingTribeDescription,
+  resolveDaoNav,
+  resolveSlot3
+} from './dao-nav';
 
 const base = {
   auctionContractId: '',
@@ -189,5 +196,47 @@ describe('membersOnlyNav', () => {
     expect(nav.more).toEqual([]);
     expect(nav.railFooter).toEqual([]);
     expect(nav.rail.find((item) => item.key === 'claims')).toMatchObject({ label: 'Join', href: '/claims' });
+  });
+});
+
+describe('pendingTribeDescription', () => {
+  // A module the tribe doesn't have is an empty contract id, as `dao-config` builds it.
+  const base = {
+    auctionContractId: '',
+    auctionEnabled: null,
+    marketplaceContractId: '',
+    marketplaceEnabled: null,
+    claimsContractId: ''
+  };
+
+  it('never mentions bidding for a tribe without an auction', () => {
+    const text = pendingTribeDescription({ ...base, claimsContractId: 'CLAIMS' });
+    expect(text).not.toMatch(/bid/);
+    expect(text).toBe(
+      'Its founder is finishing setup. Once it launches you can claim a membership with an invitation here, and members vote on what it does.'
+    );
+  });
+
+  it('lists every way to join the tribe has, with the Oxford comma', () => {
+    expect(
+      pendingTribeDescription({ ...base, auctionContractId: 'A', marketplaceContractId: 'M', claimsContractId: 'C' })
+    ).toBe(
+      'Its founder is finishing setup. Once it launches you can bid in its auction, buy a membership on its market, and claim a membership with an invitation here, and members vote on what it does.'
+    );
+    expect(pendingTribeDescription({ ...base, auctionContractId: 'A', marketplaceContractId: 'M' })).toContain(
+      'bid in its auction and buy a membership on its market here'
+    );
+  });
+
+  it('leaves out an auction or market the tribe turned off', () => {
+    expect(
+      pendingTribeDescription({ ...base, auctionContractId: 'A', auctionEnabled: false, marketplaceContractId: 'M' })
+    ).not.toMatch(/bid/);
+  });
+
+  it('says only that members vote when there is no way to join yet', () => {
+    expect(pendingTribeDescription(base)).toBe(
+      'Its founder is finishing setup. Once it launches, its members vote on what it does here.'
+    );
   });
 });

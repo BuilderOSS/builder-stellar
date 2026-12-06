@@ -54,6 +54,12 @@ export type DaoNetworkConfig = {
   marketplaceContractId: string;
   /** The DAO's ClaimMinter (registry kind `claims`); empty when the DAO has none. */
   claimsContractId: string;
+  /**
+   * The tribe's NQG vote source (an `nqg-votes` adapter), read from chain in the browser
+   * (`useWithNqgAdapter`); never set by the server. Undefined for other vote sources and until read.
+   * Proposals may call it only when it is set.
+   */
+  nqgAdapterContractId?: string;
   /** The membership switches in force (docs/designs/locked-tokens.md); all off is an open DAO. */
   tokenSettings: TokenSettings;
   /** An assurance drive's outcome; null when the DAO never opened one. */

@@ -6,7 +6,7 @@ import { Client as MarketplaceClient } from '@builder-stellar/marketplace-bindin
 import { Client as MetadataClient } from '@builder-stellar/metadata-bindings';
 import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import { Client as TreasuryClient } from '@builder-stellar/treasury-bindings';
-import { Asset, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Asset, nativeToScVal, StrKey, xdr } from '@stellar/stellar-sdk';
 import { Spec } from '@stellar/stellar-sdk/contract';
 import { Buffer } from 'buffer';
 
@@ -36,6 +36,7 @@ export type ProposalEncodingContext = Pick<
   | 'marketplaceContractId'
   | 'metadataContractId'
   | 'claimsContractId'
+  | 'nqgAdapterContractId'
 > & {
   /**
    * Modules an earlier action of the same proposal creates (`Manager.create_module`), by their
@@ -82,6 +83,8 @@ const supported = {
     'set_payment_token',
     'set_min_bid_increment',
     'cancel_auction',
+    // Empties the auction before it is removed (Manage → Membership → Remove); needs the pause.
+    'recover_token',
     // Who may bid (docs/designs/private-sales.md); needs the auction paused, like every setter.
     'set_gate',
     'upgrade',
@@ -96,6 +99,9 @@ const supported = {
     'open_pool',
     'close_pool',
     'sweep_pool',
+    // Empty the market before it is removed (Manage → Membership → Remove); both need the pause.
+    'return_listing',
+    'recover_token',
     // The Treasury buys an escrowed listing; it follows a Treasury `authorize` action.
     'buy',
     'set_payment_asset',
@@ -114,6 +120,35 @@ const supported = {
 } as const;
 
 type ContractRole = keyof typeof supported;
+
+/**
+ * The tribe's NQG vote source (`nqg-votes`): the admin calls a proposal makes, with their argument
+ * types (contracts/nqg-votes/src/contract.rs). The adapter has no bindings package here, so these
+ * are typed by hand; contract-spec.test.ts pins them.
+ */
+const NQG_CALLS: Record<string, readonly ('bool' | 'address' | 'u32' | 'u64')[]> = {
+  open_epoch: ['bool'],
+  set_source: ['address'],
+  set_activation_delay: ['u64'],
+  abandon_epoch: ['u32'],
+  reinstate_epoch: ['u32']
+};
+
+function nqgArg(value: unknown, type: 'bool' | 'address' | 'u32' | 'u64'): xdr.ScVal {
+  if (type === 'bool') {
+    if (typeof value !== 'boolean') throw new Error('Expected a boolean proposal argument.');
+    return nativeToScVal(value, { type: 'bool' });
+  }
+  if (type === 'address') {
+    if (typeof value !== 'string' || !StrKey.isValidContract(value))
+      throw new Error('Expected a contract address proposal argument.');
+    return nativeToScVal(value, { type: 'address' });
+  }
+  const number = BigInt(integer(value));
+  const max = type === 'u32' ? 0xffffffffn : 0xffffffffffffffffn;
+  if (number < 0n || number > max) throw new Error(`Integer out of range for ${type}.`);
+  return type === 'u32' ? xdr.ScVal.scvU32(Number(number)) : nativeToScVal(number, { type: 'u64' });
+}
 
 const CLIENTS = {
   token: TokenClient,
@@ -163,6 +198,12 @@ const AUTH_ARG_TYPES: Partial<Record<string, AuthArgType>> = {
   scSpecTypeString: 'string',
   scSpecTypeBool: 'bool'
 };
+
+/*
+ * typeAuthNodes and authorizedCallTypes serve only the proposal page's fallback before migration
+ * 0019 (encodeIndexedProposalCallArgs in proposal-call.ts), when the indexer has no typed
+ * arguments. Delete them once 0019 is applied on every environment.
+ */
 
 /**
  * The argument types of the call an AuthNode authorizes, from that callee's own signature: a
@@ -341,6 +382,13 @@ export function encodeSupportedCall(
     if (typeof args[1] !== 'string') throw new Error('Expected a string proposal argument.');
     return spec.funcArgsToScVals(fn, { token_address: args[0], new_slug: args[1] });
   }
+  // The tribe's NQG vote source, once the browser has read it from the Governor and the adapter.
+  if (target && target === config.nqgAdapterContractId) {
+    const types = Object.hasOwn(NQG_CALLS, fn) ? NQG_CALLS[fn] : undefined;
+    if (!types) throw new Error(`Unsupported NQG vote source call ${fn}; submission is disabled.`);
+    if (args.length !== types.length) throw new Error(`Unsupported argument count for nqg.${fn}.`);
+    return types.map((type, i) => nqgArg(args[i], type));
+  }
   const role = contractRole(target, config);
   if (role && (supported[role] as readonly string[]).includes(fn)) {
     const spec = roleSpec(role, target, config);
@@ -363,6 +411,8 @@ export function encodeSupportedCall(
       nativeToScVal(BigInt(integer(args[2])), { type: 'i128' })
     ];
   }
+  // The composer's allowlist, and the fallback before migration 0019. With typed arguments the
+  // proposal page re-encodes any call without this (encodeIndexedProposalCallArgs).
   throw new Error(
     `Unsupported external call ${target}.${fn}. Its original ABI/XDR is unavailable; submission is disabled.`
   );

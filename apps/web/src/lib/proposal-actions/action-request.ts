@@ -136,6 +136,13 @@ export function defaultSourceKey(type: ProposalActionType): ActionSourceKey {
     case 'open-claim-list':
     case 'close-claim-list':
       return 'claims';
+    // Prepared only in the composer: Voting rules shows the NQG vote source but has no form for these.
+    case 'restage-nqg-round':
+    case 'set-nqg-source':
+    case 'set-nqg-activation-delay':
+    case 'abandon-nqg-round':
+    case 'reinstate-nqg-round':
+      return 'composer';
     default:
       return 'membership';
   }

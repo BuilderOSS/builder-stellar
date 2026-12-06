@@ -33,6 +33,13 @@ export function middleware(request: NextRequest) {
 
   let rewriteTo: URL | null = null;
   const site = siteForHost(requestHost(request));
+  // The operator page is /platform; /admin is where people look for it first. Not on a site, where
+  // /admin is the tribe's own Manage page.
+  if (!site && request.nextUrl.pathname === '/admin') {
+    const to = request.nextUrl.clone();
+    to.pathname = '/platform';
+    return NextResponse.redirect(to, 307);
+  }
   if (site) {
     requestHeaders.set(SITE_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
     const route = routeSitePath(request.nextUrl.pathname, site.daoId);

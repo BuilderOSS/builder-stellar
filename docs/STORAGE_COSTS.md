@@ -149,7 +149,7 @@ auction refund and claim markers are kept for up to 180 days and extended again 
 XLM), waits for it, and then continues. Your tokens keep rendering in the meantime: `token_uri` does not depend on
 your ownership entry.
 
-**Voting.** A vote writes your `HasVoted` record (~150 B, kept for 31 days, longer than the longest voting
+**Voting.** A vote writes your `HasVoted` record (~150 B, kept for 38 days, longer than the longest voting
 period) and, for the first voter on a proposal, the tally (~200 B): about 0.005 XLM. Vote weight comes from the snapshot ledger, so archived history never changes a result.
 
 ## Proposers and executors

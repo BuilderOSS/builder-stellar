@@ -15,6 +15,11 @@ describe('isClaimRefreshKey', () => {
     expect(isClaimRefreshKey(`/api/dao/${TOKEN}/members?address=GALICE`, 'dep', TOKEN)).toBe(true);
   });
 
+  it("refreshes the wallet's on-chain membership check for this tribe only", () => {
+    expect(isClaimRefreshKey(['chain-membership', TOKEN, 'rpc', 'net', 'GALICE'], 'dep', TOKEN)).toBe(true);
+    expect(isClaimRefreshKey(['chain-membership', OTHER, 'rpc', 'net', 'GALICE'], 'dep', TOKEN)).toBe(false);
+  });
+
   it('leaves other tribes, deployments and reads alone', () => {
     expect(isClaimRefreshKey(['minter', 'dep', OTHER], 'dep', TOKEN)).toBe(false);
     expect(isClaimRefreshKey(['minter', 'other', TOKEN], 'dep', TOKEN)).toBe(false);

@@ -2,6 +2,7 @@ import { Asset } from '@stellar/stellar-sdk';
 import { TriangleAlert } from 'lucide-react';
 import { css, sva } from 'styled-system/css';
 
+import { DownloadInviteLinks } from '@/components/minter/download-invite-links';
 import { Address, Chip, Section, shortenId } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { getTreasuryAssets } from '@/lib/assets-config';
@@ -13,13 +14,22 @@ import { inspectProposalAdminCall, type ProposalCallInspection } from '@/lib/pro
 import { normalizeProposalCallArgs, type ProposalCallArg, type ProposalCallArgs } from '@/lib/proposal-call';
 import { ProposalState } from '@/lib/proposal-state';
 import { encodeSupportedCall } from '@/lib/proposal-supported-calls';
+import { useWithNqgAdapter } from '@/lib/vote-source';
 
 import { UpgradeActionDetail } from './upgrade-action-detail';
+
+/** A proposal that never ran: its claim list never opens, so it has no invitation links. */
+const ENDED = new Set<ProposalState>([ProposalState.Defeated, ProposalState.Canceled, ProposalState.Expired]);
 
 type ProposalActionPreviewProps = {
   targets: string[];
   functions: string[];
   args: ProposalCallArgs;
+  /**
+   * The page has each call's typed arguments (migration 0019), so it can check and run calls this
+   * app can't describe. Without them, such calls can't be queued or run from here.
+   */
+  typedArgs?: boolean;
   tokenContractId?: string;
   /** Chain state, so the heading can say whether these actions will run, ran, or never will. */
   state?: ProposalState;
@@ -210,10 +220,13 @@ export function ProposalActionPreview({
   targets,
   functions,
   args,
+  typedArgs = false,
   tokenContractId,
   state
 }: ProposalActionPreviewProps) {
-  const { daoConfig: indexedConfig } = useDaoContext();
+  const { daoConfig: tribeConfig } = useDaoContext();
+  // A call to the tribe's NQG vote source is recognised once the browser has read that address.
+  const indexedConfig = useWithNqgAdapter(tribeConfig);
   const pending = usePendingModules(indexedConfig, targets, functions, args);
   // A module the proposal adds is called before it exists: its address is the Manager's prediction.
   const daoConfig = { ...indexedConfig, pendingModules: pending.pendingModules };
@@ -292,6 +305,9 @@ export function ProposalActionPreview({
                         </div>
                       ))}
                     </dl>
+                    {inspection.claimList && state !== undefined && !ENDED.has(state) ? (
+                      <DownloadInviteLinks {...inspection.claimList} />
+                    ) : null}
                   </>
                 ) : null}
                 {description?.recipients.map((recipient) => (
@@ -308,8 +324,9 @@ export function ProposalActionPreview({
                 )}
                 {!supported ? (
                   <p className={classes.note}>
-                    This app can't read this call, so it's shown exactly as indexed. Queueing and running it from here
-                    are turned off.
+                    {typedArgs
+                      ? "This app can't describe this call, so it's shown exactly as indexed. Check the contract and its arguments before you vote."
+                      : "This app can't read this call, so it's shown exactly as indexed. Queueing and running it from here are turned off."}
                   </p>
                 ) : null}
               </li>
