@@ -29,6 +29,7 @@ import { getActionMeta } from '@/lib/proposal-actions/catalog';
 import { isRegisteredActionType } from '@/lib/proposal-actions/registry';
 import type { ProposalActionType } from '@/lib/proposal-actions/types';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
+import { useVoteSource } from '@/lib/vote-source';
 
 import { ProposalStateBadge } from './proposal-state-badge';
 import type { ProposalListResponse } from './types';
@@ -129,10 +130,14 @@ function TreasuryPanel({ config }: { config: Parameters<typeof useTreasuryBalanc
   );
 }
 
-function MemberPanel({ daoTokenAddress }: { daoTokenAddress: string }) {
-  const { daoConfig: config } = useDaoContext();
+/** The Members tab: find a recipient, and see each member's tokens or votes. Exported for its tests. */
+export function MemberPanel({ daoTokenAddress }: { daoTokenAddress: string }) {
+  const { daoConfig: config, routeId } = useDaoContext();
   const [query, setQuery] = useState('');
   const { data, error, isLoading, mutate } = useGoldskyMemberList(daoTokenAddress, 100);
+  // A tribe voting through another source (NQG): the index's token votes don't apply, so each row
+  // shows tokens and links to the profile, which reads the member's votes from the source.
+  const custom = useVoteSource(config).data?.isToken === false;
   const normalizedQuery = query.trim().toLowerCase();
   const rows = useMemo(
     () =>
@@ -143,7 +148,11 @@ function MemberPanel({ daoTokenAddress }: { daoTokenAddress: string }) {
   );
   return (
     <div className={panel}>
-      <p className={intro}>Find a recipient or check someone&apos;s voting power.</p>
+      <p className={intro}>
+        {custom
+          ? 'Find a recipient. Votes come from the tribe’s vote source: open a member to see theirs.'
+          : 'Find a recipient or check someone’s voting power.'}
+      </p>
       <SearchInput label="Search members" placeholder="Search by address" value={query} onValueChange={setQuery} />
       <div className={css({ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '2' })}>
         <span className={intro}>{data ? `${data.total} members` : 'Members'}</span>
@@ -167,19 +176,24 @@ function MemberPanel({ daoTokenAddress }: { daoTokenAddress: string }) {
                       {system ? `${system} (tribe contract)` : shortAddress(member.address)}
                     </span>
                   }
+                  href={custom && !system ? daoRoute(routeId, `members/${member.address}`) : undefined}
                   meta={
-                    <>
-                      {formatNumber(member.voting_power)} {String(member.voting_power) === '1' ? 'vote' : 'votes'}
-                      {member.voting_power === '0' ? (
-                        <HelpTip label="Voting power">
-                          {system
-                            ? 'Tokens held by the treasury, auction, and marketplace contracts do not carry votes.'
-                            : member.delegated_to && member.delegated_to !== member.address
-                              ? 'This member delegated their votes to another address.'
-                              : 'No voting power is recorded for this address.'}
-                        </HelpTip>
-                      ) : null}
-                    </>
+                    custom ? (
+                      `${formatNumber(member.owned_token_count)} ${member.owned_token_count === '1' ? 'token' : 'tokens'}`
+                    ) : (
+                      <>
+                        {formatNumber(member.voting_power)} {String(member.voting_power) === '1' ? 'vote' : 'votes'}
+                        {member.voting_power === '0' ? (
+                          <HelpTip label="Voting power">
+                            {system
+                              ? 'Tokens held by the treasury, auction, and marketplace contracts do not carry votes.'
+                              : member.delegated_to && member.delegated_to !== member.address
+                                ? 'This member delegated their votes to another address.'
+                                : 'No voting power is recorded for this address.'}
+                          </HelpTip>
+                        ) : null}
+                      </>
+                    )
                   }
                 />
               );
