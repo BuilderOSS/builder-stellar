@@ -31,6 +31,8 @@ export type ProposalDetail = {
   executionReceiptStatus: 'available' | 'pending' | 'unavailable' | 'not-applicable';
   label: string;
   quorumVotes: string | null;
+  /** The vetoer's address when the Governor's vetoer cancelled it (indexed ProposalVetoed); null otherwise. */
+  vetoedBy?: string | null;
 };
 
 export type ProposalVoteItem = {

@@ -32,6 +32,7 @@ The app shows each state in plain words. The contract's own name for the state i
 A proposal can also end in two other ways:
 
 - **Cancelled** (Canceled). The proposer withdrew it. This is possible only while it is in Voting soon or Voting, and only before anyone has voted on it.
+- **Vetoed** (Canceled). The tribe's [vetoer](#veto) stopped it before it ran. The contract stores it as cancelled; the app shows who vetoed it.
 - **Expired**. It passed but nobody queued it within 14 days of voting closing, or it was queued but nobody executed it within 14 days of the safety delay ending.
 
 ## How a proposal passes
@@ -55,7 +56,18 @@ Each tribe sets three waits: before voting opens, how long voting stays open, an
 
 Queueing and executing are open to any wallet, member or not. The wallet that submits pays the network fee. Execution runs every action in one transaction, in order. If any action fails, nothing changes: the proposal stays Queued and can be tried again until it expires.
 
-Once a proposal is queued, there is no veto. Only expiry stops it. Read the actions before you vote.
+Once a proposal is queued, only a vetoer, if the tribe has one, or expiry stops it. Read the actions before you vote.
+
+## Veto
+
+A tribe can choose one [vetoer](/reference/glossary#vetoer): an address that can stop any proposal before it runs, in Voting soon, Voting, Passed, or Queued. It is a safety check, for example on a large spend that passed with few votes. Most tribes have none, and Tribe Builder never names one for you.
+
+- **One address, possibly a group.** The vetoer is one Stellar address. For a group, use an account with several signers, or a contract account, so that the vetoer acts only when enough of its signers agree.
+- **Named by vote, accepted by the vetoer.** A proposal names the vetoer and an end date. During setup, the launch admin can name one directly. The named address becomes the vetoer only when it accepts the role in Manage → Voting rules, so a wrong address never gets the power.
+- **The end date is the limit.** The vetoer can also veto a proposal that would remove it. What ends its power for certain is its end date, so choose one, and keep it short. The vetoer can give the role up at any time.
+- **Everyone can see it.** Manage → Voting rules shows the vetoer and its end date. A proposal the vetoer can still stop says so, and a vetoed proposal shows **Vetoed** with the vetoer's address.
+
+See [Name or remove the vetoer](/guides/manage/governance#name-or-remove-the-vetoer).
 
 ## Related
 

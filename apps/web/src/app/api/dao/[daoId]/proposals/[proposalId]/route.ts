@@ -8,7 +8,7 @@ import { getGoldskyProposalDetail, GoldskyProposalNotFoundError } from '@/lib/go
 import { PROPOSAL_EXPIRATION_SECONDS, readProposalChainState } from '@/lib/proposal-chain-state';
 import { getIndexedExecutionReceipt } from '@/lib/proposal-execution-receipt-service';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
-import { ProposalState, proposalStateFromLabel, proposalStateLabel } from '@/lib/proposal-state';
+import { proposalDisplayLabel, ProposalState, proposalStateFromLabel } from '@/lib/proposal-state';
 
 export async function GET(_request: Request, context: { params: Promise<{ daoId: string; proposalId: string }> }) {
   try {
@@ -68,7 +68,7 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
               : null,
         state,
         stateSource: live?.stateSource ?? 'indexed',
-        label: proposalStateLabel(state),
+        label: proposalDisplayLabel(state, state === ProposalState.Canceled ? proposal.vetoed_by : null),
         quorumVotes: live?.quorumVotes ?? proposal.quorum_votes ?? null,
         quorumSource:
           live?.quorumVotes !== undefined && live?.quorumVotes !== null
@@ -88,7 +88,9 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
         args: proposal.actions.map((action: any) => action.args),
         // The same arguments with their types (XDR-JSON ScVals), so the page re-encodes any call
         // exactly. Null before migration 0019, and the page falls back to the calls it knows.
-        argsTyped: proposal.args_typed
+        argsTyped: proposal.args_typed,
+        // Who vetoed it, when the Governor's vetoer cancelled it (indexed ProposalVetoed).
+        vetoedBy: state === ProposalState.Canceled ? proposal.vetoed_by : null
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

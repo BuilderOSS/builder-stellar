@@ -3692,3 +3692,436 @@ mod audit_fixes {
         assert_eq!(governor.proposal_state(&id), ProposalState::Canceled);
     }
 }
+
+/// The optional vetoer: `set_vetoer` / `accept_vetoer` / `renounce_vetoer`
+/// and `veto`.
+mod vetoer {
+    use super::*;
+    use soroban_sdk::Symbol;
+
+    struct Proposal {
+        targets: Vec<Address>,
+        functions: Vec<Symbol>,
+        args: Vec<Vec<Val>>,
+        desc_hash: BytesN<32>,
+        id: BytesN<32>,
+        proposer: Address,
+    }
+
+    /// A proposal made at t=2_000: Pending until 2_300, Active until 2_600.
+    fn propose(
+        e: &Env,
+        token: &DaoTokenContractClient,
+        governor: &DaoGovernorContractClient,
+        target: &TargetContractClient,
+        owner: &Address,
+    ) -> Proposal {
+        let proposer = Address::generate(e);
+        token.mint(owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        let targets = vec![e, target.address.clone()];
+        let functions = vec![e, symbol_short!("set_value")];
+        let args = proposal_args(e);
+        let description = String::from_str(e, "Vetoable proposal");
+        let desc_hash = description_hash(e, &description);
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        Proposal {
+            targets,
+            functions,
+            args,
+            desc_hash,
+            id,
+            proposer,
+        }
+    }
+
+    fn vote_for(e: &Env, governor: &DaoGovernorContractClient, p: &Proposal) {
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&p.id, &1, &String::from_str(e, "yes"), &p.proposer);
+    }
+
+    fn queue(e: &Env, governor: &DaoGovernorContractClient, p: &Proposal) {
+        vote_for(e, governor, p);
+        e.ledger().set_timestamp(2_601);
+        governor.queue(
+            &p.targets,
+            &p.functions,
+            &p.args,
+            &p.desc_hash,
+            &0_u32,
+            &p.proposer,
+        );
+    }
+
+    /// Names `vetoer` with `until` and has it accept.
+    fn install(governor: &DaoGovernorContractClient, vetoer: &Address, until: Option<u64>) {
+        governor.set_vetoer(&Some(vetoer.clone()), &until);
+        governor.accept_vetoer();
+    }
+
+    #[test]
+    fn no_vetoer_by_default() {
+        let (_e, _token, _treasury, governor, _target, _owner) = setup();
+        assert_eq!(governor.vetoer(), None);
+        assert_eq!(governor.vetoer_until(), None);
+        assert_eq!(governor.pending_vetoer(), None);
+    }
+
+    #[test]
+    fn handover_is_two_step() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let first = Address::generate(&e);
+        install(&governor, &first, Some(10_000));
+        assert_eq!(governor.vetoer(), Some(first.clone()));
+        assert_eq!(governor.vetoer_until(), Some(10_000));
+
+        // Naming a successor changes nothing until it accepts.
+        let second = Address::generate(&e);
+        governor.set_vetoer(&Some(second.clone()), &None);
+        assert_eq!(governor.vetoer(), Some(first.clone()));
+        assert_eq!(governor.vetoer_until(), Some(10_000));
+        assert_eq!(
+            governor.pending_vetoer(),
+            Some(crate::PendingVetoer {
+                vetoer: second.clone(),
+                until: None
+            })
+        );
+
+        // Only the pending address can accept.
+        e.mock_auths(&[MockAuth {
+            address: &first,
+            invoke: &MockAuthInvoke {
+                contract: &governor.address,
+                fn_name: "accept_vetoer",
+                args: ().into_val(&e),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(governor.try_accept_vetoer().is_err());
+
+        e.mock_all_auths();
+        governor.accept_vetoer();
+        assert_eq!(governor.vetoer(), Some(second));
+        assert_eq!(governor.vetoer_until(), None);
+        assert_eq!(governor.pending_vetoer(), None);
+        assert_eq!(
+            governor.try_accept_vetoer(),
+            Err(Ok(CustomGovernorError::NoPendingVetoer.into()))
+        );
+    }
+
+    #[test]
+    fn accept_needs_the_pending_vetoers_auth() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let pending = Address::generate(&e);
+        governor.set_vetoer(&Some(pending.clone()), &None);
+        e.set_auths(&[]);
+        assert!(governor.try_accept_vetoer().is_err());
+        assert_eq!(governor.vetoer(), None);
+    }
+
+    #[test]
+    fn set_vetoer_is_admin_only() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let outsider = Address::generate(&e);
+        let candidate = Some(outsider.clone());
+        let until: Option<u64> = None;
+        e.mock_auths(&[MockAuth {
+            address: &outsider,
+            invoke: &MockAuthInvoke {
+                contract: &governor.address,
+                fn_name: "set_vetoer",
+                args: (&candidate, &until).into_val(&e),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(governor.try_set_vetoer(&candidate, &until).is_err());
+        assert_eq!(governor.pending_vetoer(), None);
+    }
+
+    #[test]
+    fn sunset_must_be_in_the_future() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let vetoer = Address::generate(&e);
+        let now = e.ledger().timestamp();
+        assert_eq!(
+            governor.try_set_vetoer(&Some(vetoer.clone()), &Some(now)),
+            Err(Ok(CustomGovernorError::InvalidVetoerSunset.into()))
+        );
+
+        // A sunset that passes before acceptance cannot be accepted.
+        governor.set_vetoer(&Some(vetoer), &Some(now + 10));
+        e.ledger().set_timestamp(now + 10);
+        assert_eq!(
+            governor.try_accept_vetoer(),
+            Err(Ok(CustomGovernorError::InvalidVetoerSunset.into()))
+        );
+    }
+
+    #[test]
+    fn admin_removes_the_vetoer_at_once() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        install(&governor, &Address::generate(&e), Some(10_000));
+        governor.set_vetoer(&Some(Address::generate(&e)), &None);
+        governor.set_vetoer(&None, &Some(99_999));
+        assert_eq!(governor.vetoer(), None);
+        assert_eq!(governor.vetoer_until(), None);
+        assert_eq!(governor.pending_vetoer(), None);
+    }
+
+    #[test]
+    fn vetoer_can_renounce() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        let vetoer = Address::generate(&e);
+        install(&governor, &vetoer, None);
+        governor.renounce_vetoer();
+        assert_eq!(governor.vetoer(), None);
+        assert_eq!(
+            governor.try_renounce_vetoer(),
+            Err(Ok(CustomGovernorError::NoVetoer.into()))
+        );
+        let p = propose(&e, &token, &governor, &target, &owner);
+        assert_eq!(
+            governor.try_veto(&p.id),
+            Err(Ok(CustomGovernorError::NoVetoer.into()))
+        );
+    }
+
+    #[test]
+    fn renounce_needs_the_vetoers_auth() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let vetoer = Address::generate(&e);
+        install(&governor, &vetoer, None);
+        e.set_auths(&[]);
+        assert!(governor.try_renounce_vetoer().is_err());
+        assert_eq!(governor.vetoer(), Some(vetoer));
+    }
+
+    #[test]
+    fn veto_pending_proposal() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Pending);
+        governor.veto(&p.id);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Canceled);
+        // Voting on it is refused afterwards.
+        e.ledger().set_timestamp(2_301);
+        assert!(governor
+            .try_cast_vote(&p.id, &1, &String::from_str(&e, "yes"), &p.proposer)
+            .is_err());
+    }
+
+    #[test]
+    fn veto_active_proposal_with_votes() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        vote_for(&e, &governor, &p);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Active);
+        governor.veto(&p.id);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Canceled);
+    }
+
+    #[test]
+    fn veto_succeeded_proposal_cannot_be_queued() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        vote_for(&e, &governor, &p);
+        e.ledger().set_timestamp(2_601);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Succeeded);
+        governor.veto(&p.id);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Canceled);
+        assert!(governor
+            .try_queue(
+                &p.targets,
+                &p.functions,
+                &p.args,
+                &p.desc_hash,
+                &0_u32,
+                &p.proposer
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn vetoed_queued_proposal_cannot_execute() {
+        let (e, token, treasury, governor, target, owner) = setup();
+        let vetoer = Address::generate(&e);
+        install(&governor, &vetoer, Some(1_000_000));
+        let p = propose(&e, &token, &governor, &target, &owner);
+        queue(&e, &governor, &p);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Queued);
+
+        governor.veto(&p.id);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Canceled);
+
+        // Past the ETA, the Treasury refuses to run it: `consume` sees a
+        // Canceled proposal (ProposalNotQueued).
+        e.ledger().set_timestamp(2_901);
+        assert_eq!(
+            treasury.try_execute(&p.targets, &p.functions, &p.args, &p.desc_hash),
+            Err(Ok(
+                stellar_governance::governor::GovernorError::ProposalNotQueued.into()
+            ))
+        );
+        assert_eq!(target.get_value(), 0);
+    }
+
+    #[test]
+    fn veto_emits_proposal_vetoed() {
+        use soroban_sdk::{testutils::Events as _, Event as _};
+        let (e, token, _treasury, governor, target, owner) = setup();
+        let vetoer = Address::generate(&e);
+        install(&governor, &vetoer, None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        governor.veto(&p.id);
+        let expected = crate::events::ProposalVetoed {
+            proposal_id: p.id.clone(),
+            vetoer: vetoer.clone(),
+        };
+        let events = e.events().all();
+        let last = events.events().last().unwrap().clone();
+        assert_eq!(last, expected.to_xdr(&e, &governor.address));
+    }
+
+    #[test]
+    fn veto_refused_after_execution() {
+        let (e, token, treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        queue(&e, &governor, &p);
+        e.ledger().set_timestamp(2_901);
+        treasury.execute(&p.targets, &p.functions, &p.args, &p.desc_hash);
+        assert_eq!(
+            governor.try_veto(&p.id),
+            Err(Ok(CustomGovernorError::ProposalNotVetoable.into()))
+        );
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Executed);
+    }
+
+    #[test]
+    fn veto_refused_for_defeated_and_canceled() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        governor.veto(&p.id);
+        assert_eq!(
+            governor.try_veto(&p.id),
+            Err(Ok(CustomGovernorError::ProposalNotVetoable.into()))
+        );
+
+        // No votes: Defeated once voting ends.
+        let description = String::from_str(&e, "Defeated");
+        let defeated =
+            governor.propose(&p.targets, &p.functions, &p.args, &description, &p.proposer);
+        e.ledger().set_timestamp(2_601);
+        assert_eq!(governor.proposal_state(&defeated), ProposalState::Defeated);
+        assert_eq!(
+            governor.try_veto(&defeated),
+            Err(Ok(CustomGovernorError::ProposalNotVetoable.into()))
+        );
+    }
+
+    #[test]
+    fn veto_refused_after_sunset() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), Some(2_500));
+        let p = propose(&e, &token, &governor, &target, &owner);
+        e.ledger().set_timestamp(2_500);
+        assert_eq!(
+            governor.try_veto(&p.id),
+            Err(Ok(CustomGovernorError::VetoerExpired.into()))
+        );
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Active);
+    }
+
+    #[test]
+    fn veto_allowed_just_before_sunset() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), Some(2_500));
+        let p = propose(&e, &token, &governor, &target, &owner);
+        e.ledger().set_timestamp(2_499);
+        governor.veto(&p.id);
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Canceled);
+    }
+
+    #[test]
+    fn veto_refused_for_non_vetoer() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let p = propose(&e, &token, &governor, &target, &owner);
+        let outsider = Address::generate(&e);
+        e.mock_auths(&[MockAuth {
+            address: &outsider,
+            invoke: &MockAuthInvoke {
+                contract: &governor.address,
+                fn_name: "veto",
+                args: (&p.id,).into_val(&e),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(governor.try_veto(&p.id).is_err());
+        e.mock_all_auths();
+        assert_eq!(governor.proposal_state(&p.id), ProposalState::Pending);
+    }
+
+    #[test]
+    fn removal_proposal_can_be_vetoed() {
+        // The sunset, not removal, bounds the vetoer: a proposal that would
+        // remove it is vetoable like any other.
+        let (e, token, treasury, governor, _target, owner) = setup();
+        let vetoer = Address::generate(&e);
+        install(&governor, &vetoer, None);
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        let none: Option<Address> = None;
+        let until: Option<u64> = None;
+        let targets = vec![&e, governor.address.clone()];
+        let functions = vec![&e, Symbol::new(&e, "set_vetoer")];
+        let args: Vec<Vec<Val>> = vec![&e, vec![&e, none.into_val(&e), until.into_val(&e)]];
+        let description = String::from_str(&e, "Remove the vetoer");
+        let desc_hash = description_hash(&e, &description);
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&id, &1, &String::from_str(&e, "yes"), &proposer);
+        e.ledger().set_timestamp(2_601);
+        governor.queue(&targets, &functions, &args, &desc_hash, &0_u32, &proposer);
+        governor.veto(&id);
+        e.ledger().set_timestamp(2_901);
+        assert!(treasury
+            .try_execute(&targets, &functions, &args, &desc_hash)
+            .is_err());
+        assert_eq!(governor.vetoer(), Some(vetoer));
+    }
+
+    #[test]
+    fn removal_by_proposal_runs_when_not_vetoed() {
+        let (e, token, treasury, governor, _target, owner) = setup();
+        install(&governor, &Address::generate(&e), None);
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        let none: Option<Address> = None;
+        let until: Option<u64> = None;
+        let targets = vec![&e, governor.address.clone()];
+        let functions = vec![&e, Symbol::new(&e, "set_vetoer")];
+        let args: Vec<Vec<Val>> = vec![&e, vec![&e, none.into_val(&e), until.into_val(&e)]];
+        let description = String::from_str(&e, "Remove the vetoer");
+        let desc_hash = description_hash(&e, &description);
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&id, &1, &String::from_str(&e, "yes"), &proposer);
+        e.ledger().set_timestamp(2_601);
+        governor.queue(&targets, &functions, &args, &desc_hash, &0_u32, &proposer);
+        e.ledger().set_timestamp(2_901);
+        treasury.execute(&targets, &functions, &args, &desc_hash);
+        assert_eq!(governor.vetoer(), None);
+    }
+}

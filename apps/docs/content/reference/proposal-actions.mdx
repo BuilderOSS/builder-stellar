@@ -62,13 +62,14 @@ Where an action asks for an address, you can also type a .xlm name or a federati
 
 ## Voting rules
 
-| Action                              | What it does                                                                             | Limits               |
-| ----------------------------------- | ---------------------------------------------------------------------------------------- | -------------------- |
-| Change the wait before voting opens | Sets how long after a proposal is made before members can vote (voting delay).           | 5 minutes to 30 days |
-| Change how long voting stays open   | Sets how long members have to vote (voting period).                                      | 5 minutes to 30 days |
-| Change the safety delay             | Sets how long a passed proposal waits after it's queued before it can run (queue delay). | 5 minutes to 30 days |
-| Change the votes needed to propose  | Sets how many votes someone needs to make a proposal (proposal threshold).               | At least 1 vote      |
-| Change the quorum                   | Sets the share of all votes that must be For or Abstain for a proposal to pass.          | 0.01% to 50%         |
+| Action                              | What it does                                                                                                                                                                       | Limits                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Change the wait before voting opens | Sets how long after a proposal is made before members can vote (voting delay).                                                                                                     | 5 minutes to 30 days   |
+| Change how long voting stays open   | Sets how long members have to vote (voting period).                                                                                                                                | 5 minutes to 30 days   |
+| Change the safety delay             | Sets how long a passed proposal waits after it's queued before it can run (queue delay).                                                                                           | 5 minutes to 30 days   |
+| Change the votes needed to propose  | Sets how many votes someone needs to make a proposal (proposal threshold).                                                                                                         | At least 1 vote        |
+| Change the quorum                   | Sets the share of all votes that must be For or Abstain for a proposal to pass.                                                                                                    | 0.01% to 50%           |
+| Name or remove the vetoer           | Names one address that can stop any proposal before it runs, until an end date, or removes the vetoer. A named vetoer must accept the role. The vetoer can veto this proposal too. | End date in the future |
 
 The wait before voting, the voting period, and the quorum are fixed when each proposal is made. The safety delay in force when a proposal is queued is the one it waits for. See [Manage: governance](/guides/manage/governance).
 

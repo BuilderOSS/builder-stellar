@@ -171,6 +171,26 @@ pub enum GovernorKey {
     /// Treasury). `cast_vote` accepts votes on these alone until the layout
     /// is current again.
     RecoveryProposal(BytesN<32>),
+    /// Instance: the vetoer, who may cancel any proposal that has not run
+    /// (`veto`). Absent: no vetoer.
+    Vetoer,
+    /// Instance: unix seconds from which the vetoer can no longer veto (the
+    /// sunset). Absent: no sunset.
+    VetoerUntil,
+    /// Instance: a vetoer the admin named with `set_vetoer` that has not yet
+    /// accepted (`accept_vetoer`).
+    PendingVetoer,
+}
+
+/// A vetoer named by the admin and waiting to accept (`pending_vetoer`).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingVetoer {
+    /// The address that must call `accept_vetoer`.
+    pub vetoer: Address,
+    /// The sunset it takes on when it accepts, in unix seconds; `None` for
+    /// no sunset.
+    pub until: Option<u64>,
 }
 
 /// Most ids `proposal_ids` returns per call (each is one persistent read).
@@ -256,7 +276,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 7;
+    pub const VARIANTS: usize = 10;
 
     pub fn index(key: &GovernorKey) -> usize {
         match key {
@@ -267,6 +287,9 @@ pub(crate) mod key_samples {
             GovernorKey::ProposalCount => 4,
             GovernorKey::ProposalId(_) => 5,
             GovernorKey::RecoveryProposal(_) => 6,
+            GovernorKey::Vetoer => 7,
+            GovernorKey::VetoerUntil => 8,
+            GovernorKey::PendingVetoer => 9,
         }
     }
 
@@ -283,6 +306,9 @@ pub(crate) mod key_samples {
             GovernorKey::ProposalCount,
             GovernorKey::ProposalId(0),
             GovernorKey::RecoveryProposal(id.clone()),
+            GovernorKey::Vetoer,
+            GovernorKey::VetoerUntil,
+            GovernorKey::PendingVetoer,
         ];
         common::testutils::assert_every_variant_sampled(
             "GovernorKey",

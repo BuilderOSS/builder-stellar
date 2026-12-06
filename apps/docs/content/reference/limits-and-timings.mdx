@@ -29,6 +29,7 @@ Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_D
 | Time to execute a queued proposal | 14 days after its safety delay ends, then it expires                                                                                                                          |
 | When voting power is counted      | At the ledger before the proposal is made                                                                                                                                     |
 | Who can cancel                    | Only the person who made it, before voting ends and before anyone has voted                                                                                                   |
+| Who can veto                      | The tribe's vetoer, if it has one, until the vetoer's end date. Any proposal that hasn't run, failed, or ended                                                                |
 | Proposer tag                      | The app ends each description with `#proposer=` and your 56-character address (66 bytes, counted in the 4,096). The Governor then accepts the proposal only from that address |
 | Minting in one proposal           | Limited by event data. For example, one 43-token action with up to two other actions, two actions of 21 tokens, ten single mints, or five mints among 20 actions              |
 

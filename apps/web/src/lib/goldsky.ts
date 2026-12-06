@@ -78,7 +78,10 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
   });
 }
 
-function mapProposalList(row: AppProposalList) {
+/** A list row; before migration 0020 it has no `vetoedBy`. */
+type ProposalListRow = Omit<AppProposalList, 'vetoedBy'> & Partial<Pick<AppProposalList, 'vetoedBy'>>;
+
+function mapProposalList(row: ProposalListRow) {
   return {
     proposal_id: row.proposalId,
     proposal_number: row.proposalNumber,
@@ -98,12 +101,16 @@ function mapProposalList(row: AppProposalList) {
     created_timestamp: row.createdAt?.getTime() ? Math.floor(row.createdAt.getTime() / 1000) : null,
     created_ledger: Number(row.createdLedger),
     updated_ledger: row.updatedLedger === null ? null : Number(row.updatedLedger),
-    updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null
+    updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null,
+    // The vetoer's address when the Governor's vetoer cancelled it (state is then 'canceled');
+    // null otherwise and before migration 0020.
+    vetoed_by: row.vetoedBy ?? null
   };
 }
 
-/** The detail row; before migration 0019 it has no `argsTyped`. */
-type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped'> & Partial<Pick<AppProposalDetail, 'argsTyped'>>;
+/** The detail row; before migration 0019 it has no `argsTyped`, before 0020 no `vetoedBy`. */
+type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | 'vetoedBy'> &
+  Partial<Pick<AppProposalDetail, 'argsTyped' | 'vetoedBy'>>;
 
 function mapProposalDetail(row: ProposalDetailRow) {
   const actions = Array.isArray(row.actions) ? row.actions : [];
@@ -271,13 +278,13 @@ export async function getGoldskyProposalList(
   const deploymentId = getDeploymentId();
   const daoIdFromUrl = await getDaoIdFromUrl(daoId);
   const where = { deploymentId, daoId: daoIdFromUrl, ...(status ? { state: status } : {}) };
+  const page = { where, orderBy: { proposalNumber: 'desc' as const }, take: limit, skip: offset };
   const [rows, total] = await Promise.all([
-    prisma.appProposalList.findMany({
-      where,
-      orderBy: { proposalNumber: 'desc' },
-      take: limit,
-      skip: offset
-    }),
+    // Before migration 0020 the view has no vetoed_by.
+    beforeMigration<ProposalListRow[]>(
+      () => prisma.appProposalList.findMany(page),
+      () => prisma.appProposalList.findMany({ ...page, omit: { vetoedBy: true } })
+    ),
     prisma.appProposalList.count({ where })
   ]);
 
@@ -313,10 +320,14 @@ export async function getGoldskyProposalDetail(daoId: string, proposalId: string
     ]
   };
   // Before migration 0019 the view has no args_typed: read without it, and the page re-encodes
-  // the calls it knows from their signatures instead.
+  // the calls it knows from their signatures instead. Before 0020 it has no vetoed_by either.
   const row: ProposalDetailRow | null = await beforeMigration(
     () => prisma.appProposalDetail.findFirst({ where }),
-    () => prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true } })
+    () =>
+      beforeMigration<ProposalDetailRow | null>(
+        () => prisma.appProposalDetail.findFirst({ where, omit: { vetoedBy: true } }),
+        () => prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true, vetoedBy: true } })
+      )
   );
 
   if (!row) {

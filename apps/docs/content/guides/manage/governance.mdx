@@ -48,6 +48,16 @@ Voting rules decide how proposals are timed and how they pass. This guide shows 
      alt="The proposal draft bar at the top of the Manage page with the Review proposal button"
    />
 
+### Name or remove the vetoer
+
+A tribe can have one [vetoer](/concepts/proposals#veto), who can stop any proposal before it runs. The **Vetoer** card shows whether the tribe has one, its address, and its end date, and any address the tribe has named that has not yet accepted.
+
+1. **Name a vetoer.** In the **Change the vetoer** card, choose **Name a vetoer**, enter the address, and choose **Can veto until**. During setup, choose **Apply now**. After launch, choose **Add to proposal** and submit the proposal. Leaving the end date empty means the vetoer keeps the power until it gives it up, because it can veto its own removal.
+2. **Accept the role.** The named address connects its wallet, opens Manage → Voting rules, and chooses **Accept the vetoer role** on the **Vetoer** card. It becomes the vetoer only then.
+3. **Veto a proposal.** The vetoer opens the proposal and chooses **Veto proposal**. The proposal stops for good and shows **Vetoed**.
+4. **Give up the role.** The vetoer chooses **Give up the vetoer role** on the **Vetoer** card. It takes effect at once.
+5. **Remove the vetoer.** Choose **Remove the vetoer** in the **Change the vetoer** card and add it to a proposal. The vetoer can veto that proposal until its end date.
+
 ### When a change takes effect
 
 A change applies from the moment it is executed, and only to what happens next:
@@ -58,7 +68,7 @@ A change applies from the moment it is executed, and only to what happens next:
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">
-  Each rule is a setting on the tribe's Governor contract: `set_voting_delay`, `set_voting_period`, `set_proposal_threshold`, `set_quorum_bps`, and `set_queue_delay`. During setup, only the launch admin can call them. At launch, control passes to the tribe's Treasury, so after launch a change runs only as part of a proposal that passes and is executed.
+  Each rule is a setting on the tribe's Governor contract: `set_voting_delay`, `set_voting_period`, `set_proposal_threshold`, `set_quorum_bps`, and `set_queue_delay`. The vetoer is `set_vetoer`; the named address calls `accept_vetoer`, and the vetoer calls `veto` and `renounce_vetoer`. During setup, only the launch admin can call them. At launch, control passes to the tribe's Treasury, so after launch a change runs only as part of a proposal that passes and is executed.
 
 The Governor rejects values outside its limits. The three timings must be between 300 seconds (5 minutes) and 2,592,000 seconds (30 days). The quorum is stored in basis points, from 1 (0.01%) to 5,000 (50%). A higher quorum would let members who never vote, or one lost key, block every proposal, including the one that would lower the quorum. A tribe created with a higher quorum keeps it until a proposal changes it. It is worked out from the voting supply, which leaves out tokens held by the tribe's Treasury, Auction, and Marketplace.
 
@@ -71,6 +81,7 @@ Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee.
 - **"Connect a wallet to change voting rules."** No wallet is connected. The current rules are still shown.
 - **A card shows an error for the value.** The value is outside the rule's limits. Check the range above.
 - **"The safety delay can't be read from the contract yet, so enter the delay you want."** The app couldn't read the current safety delay. Enter the value you want.
+- **"This tribe's Governor release has no vetoer."** The tribe's Governor is from a release before the vetoer. Upgrade it in Manage → Contract upgrades first.
 - **"Voting rules didn't load."** Choose **Refresh**, or reload the page.
 - **The change was signed but the value didn't update.** Check the transaction in the notification, then choose **Refresh**.
 - **A proposal with a rule change failed when it ran.** A value outside the limits, for example a threshold above the voting supply at that moment, makes the whole proposal fail. See [Queue and execute](/guides/proposals/queue-and-execute/).

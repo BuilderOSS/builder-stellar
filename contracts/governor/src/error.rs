@@ -53,4 +53,15 @@ pub enum CustomGovernorError {
     /// The description ends with `#proposer=<address>` naming an address
     /// other than the proposer
     ProposerMismatch = 7519,
+    /// `veto` or `renounce_vetoer` with no vetoer set
+    NoVetoer = 7520,
+    /// `veto` at or after the vetoer's sunset (`vetoer_until`)
+    VetoerExpired = 7521,
+    /// `veto` of a proposal that is Defeated, Expired, Executed or
+    /// already Canceled
+    ProposalNotVetoable = 7522,
+    /// `set_vetoer` or `accept_vetoer` with a sunset that is not after now
+    InvalidVetoerSunset = 7523,
+    /// `accept_vetoer` with no vetoer waiting to accept
+    NoPendingVetoer = 7524,
 }

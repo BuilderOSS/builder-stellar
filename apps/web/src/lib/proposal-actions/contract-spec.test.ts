@@ -277,6 +277,20 @@ const FIXTURES: Fixture[] = [
     expected: { queue_delay: 172800 }
   },
   {
+    type: 'set-vetoer',
+    draft: { mode: 'name', vetoer: alice, until: '1893456000' },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: alice, until: 1893456000n }
+  },
+  {
+    type: 'set-vetoer',
+    draft: { mode: 'remove', vetoer: '', until: '' },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: null, until: null }
+  },
+  {
     type: 'set-proposal-threshold',
     draft: { value: '5' },
     target: 'governor',
@@ -996,6 +1010,9 @@ describe('validators refuse what each contract rejects', () => {
     // NQG vote source: a wait of 1..=30 days (InvalidActivationDelay), copies from 1 in u32, a contract source.
     ['set-nqg-activation-delay', { value: '86399' }, 'under a day'],
     ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
+    ['set-vetoer', { mode: 'name', vetoer: 'not-an-address', until: '' }, 'a vetoer that is not an address'],
+    ['set-vetoer', { mode: 'name', vetoer: alice, until: '1000' }, 'an end date in the past'],
+    ['set-vetoer', { mode: 'name', vetoer: config.treasuryContractId, until: '' }, 'the tribe’s own treasury'],
     ['set-nqg-source', { source: alice }, 'a wallet, not a contract'],
     ['set-nqg-source', { source: NQG_ADAPTER }, 'the vote source itself'],
     ['abandon-nqg-round', { epoch: '0' }, 'copy 0'],

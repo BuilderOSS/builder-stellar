@@ -14,8 +14,9 @@ use stellar_governance::governor::{
 use crate::error::CustomGovernorError;
 use crate::events::{
     emit_governor_initialized, emit_launched, emit_proposal_commented, emit_proposal_queued,
-    emit_proposal_scheduled, emit_proposal_threshold_changed, emit_queue_delay_changed,
-    emit_quorum_bps_changed, emit_voting_delay_changed, emit_voting_period_changed,
+    emit_proposal_scheduled, emit_proposal_threshold_changed, emit_proposal_vetoed,
+    emit_queue_delay_changed, emit_quorum_bps_changed, emit_vetoer_changed, emit_vetoer_nominated,
+    emit_voting_delay_changed, emit_voting_period_changed,
 };
 use crate::storage::*;
 
@@ -355,6 +356,156 @@ impl DaoGovernorContract {
         governor::set_quorum(e, quorum_bps as u128);
 
         emit_quorum_bps_changed(e, &admin, old_value, quorum_bps);
+    }
+
+    /// Names a vetoer or removes the current one. Admin only: the launch
+    /// admin during setup, a passed proposal once live.
+    ///
+    /// - `Some(vetoer)`: records it as pending, with sunset `until` (unix
+    ///   seconds; `None` for no sunset). Nothing changes until `vetoer` calls
+    ///   `accept_vetoer`, so a mistyped address never becomes the vetoer. A
+    ///   later call replaces the pending one. Emits `VetoerNominated`.
+    /// - `None`: removes the vetoer, its sunset and any pending vetoer at
+    ///   once (`until` is ignored). Emits `VetoerChanged`.
+    ///
+    /// A sunset at or before now fails `InvalidVetoerSunset`. A proposal that
+    /// calls this can itself be vetoed while the vetoer is active: the sunset,
+    /// not removal, is what bounds the role (see `docs/SECURITY_MODEL.md`).
+    pub fn set_vetoer(e: &Env, vetoer: Option<Address>, until: Option<u64>) {
+        Self::require_current_layout(e);
+        let admin = common::admin::require_admin(e);
+        common::ttl::extend_instance(e);
+        let instance = e.storage().instance();
+        match vetoer {
+            Some(vetoer) => {
+                Self::check_vetoer_sunset(e, until);
+                let pending = PendingVetoer { vetoer, until };
+                instance.set(&common::ns(e, GovernorKey::PendingVetoer), &pending);
+                emit_vetoer_nominated(e, &admin, &pending);
+            }
+            None => {
+                instance.remove(&common::ns(e, GovernorKey::PendingVetoer));
+                let old = Self::vetoer(e);
+                Self::clear_vetoer(e);
+                emit_vetoer_changed(e, old, None, None);
+            }
+        }
+    }
+
+    /// The pending vetoer named by `set_vetoer` takes the role, with the
+    /// sunset named with it, replacing any current vetoer. Needs the pending
+    /// vetoer's auth (`NoPendingVetoer` if none). Fails `InvalidVetoerSunset`
+    /// if that sunset has passed in the meantime. Emits `VetoerChanged`.
+    pub fn accept_vetoer(e: &Env) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let instance = e.storage().instance();
+        let key = common::ns(e, GovernorKey::PendingVetoer);
+        let pending: PendingVetoer = instance
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(e, CustomGovernorError::NoPendingVetoer));
+        pending.vetoer.require_auth();
+        Self::check_vetoer_sunset(e, pending.until);
+
+        let old = Self::vetoer(e);
+        instance.remove(&key);
+        instance.set(&common::ns(e, GovernorKey::Vetoer), &pending.vetoer);
+        match pending.until {
+            Some(until) => instance.set(&common::ns(e, GovernorKey::VetoerUntil), &until),
+            None => instance.remove(&common::ns(e, GovernorKey::VetoerUntil)),
+        }
+        emit_vetoer_changed(e, old, Some(pending.vetoer), pending.until);
+    }
+
+    /// The vetoer gives up the role at once. Needs the vetoer's auth
+    /// (`NoVetoer` if none). A pending vetoer, if any, is kept and may still
+    /// accept. Emits `VetoerChanged`.
+    pub fn renounce_vetoer(e: &Env) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let vetoer = Self::require_vetoer(e);
+        vetoer.require_auth();
+        Self::clear_vetoer(e);
+        emit_vetoer_changed(e, Some(vetoer), None, None);
+    }
+
+    /// Cancels a proposal that has not run, and returns nothing. Needs the
+    /// vetoer's auth (`NoVetoer` if there is none) and, when a sunset is
+    /// set, a time before it (`VetoerExpired`). The proposal must be
+    /// Pending, Active, Succeeded or Queued (`ProposalNotVetoable`
+    /// otherwise; `ProposalNotFound` for an unknown id).
+    ///
+    /// The stored state becomes `Canceled`, so `queue` and `consume` refuse
+    /// it and `treasury.execute` cannot run it. Emits OpenZeppelin
+    /// `ProposalCancelled` and then `ProposalVetoed`.
+    ///
+    /// Not behind the storage-layout gate: while a migration is due, only
+    /// recovery proposals can advance, and the vetoer may still stop one.
+    pub fn veto(e: &Env, proposal_id: BytesN<32>) {
+        common::ttl::extend_instance(e);
+        let vetoer = Self::require_vetoer(e);
+        vetoer.require_auth();
+        if let Some(until) = Self::vetoer_until(e) {
+            if e.ledger().timestamp() >= until {
+                panic_with_error!(e, CustomGovernorError::VetoerExpired);
+            }
+        }
+
+        let mut proposal = Self::get_proposal(e, &proposal_id);
+        match Self::proposal_state_internal(e, &proposal_id, &proposal) {
+            ProposalState::Pending
+            | ProposalState::Active
+            | ProposalState::Succeeded
+            | ProposalState::Queued => {}
+            _ => panic_with_error!(e, CustomGovernorError::ProposalNotVetoable),
+        }
+
+        proposal.state = ProposalState::Canceled;
+        Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_THRESHOLD);
+        emit_proposal_cancelled(e, &proposal_id);
+        emit_proposal_vetoed(e, &proposal_id, &vetoer);
+    }
+
+    /// The vetoer, or `None`. A vetoer past its sunset (`vetoer_until`) is
+    /// still returned but can no longer veto.
+    pub fn vetoer(e: &Env) -> Option<Address> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::Vetoer))
+    }
+
+    /// The vetoer's sunset in unix seconds: `veto` works only before it.
+    /// `None` when there is no sunset (or no vetoer).
+    pub fn vetoer_until(e: &Env) -> Option<u64> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::VetoerUntil))
+    }
+
+    /// The vetoer named by `set_vetoer` that has not yet accepted, if any.
+    pub fn pending_vetoer(e: &Env) -> Option<PendingVetoer> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::PendingVetoer))
+    }
+
+    fn require_vetoer(e: &Env) -> Address {
+        Self::vetoer(e).unwrap_or_else(|| panic_with_error!(e, CustomGovernorError::NoVetoer))
+    }
+
+    fn clear_vetoer(e: &Env) {
+        let instance = e.storage().instance();
+        instance.remove(&common::ns(e, GovernorKey::Vetoer));
+        instance.remove(&common::ns(e, GovernorKey::VetoerUntil));
+    }
+
+    /// A sunset, when given, must be after now.
+    fn check_vetoer_sunset(e: &Env, until: Option<u64>) {
+        if let Some(until) = until {
+            if until <= e.ledger().timestamp() {
+                panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+            }
+        }
     }
 
     /// Marks a Queued proposal Executed and returns its id. Only callable by

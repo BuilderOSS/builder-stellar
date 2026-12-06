@@ -362,6 +362,10 @@ function buildScenario() {
   emit('governor', d1.governor, 'vote_cast', { topics: [addr('GCAROL'), bytes('p7')], data: { vote_type: u32(2), weight: u128(2), reason: str('') }, ledger: 156, evt: 2 });
   // Voting has not started -> pending.
   created('p8', 157, { voteStart: 2000000000, voteEnd: 2000000300 });
+  // Vetoed: the Governor's veto emits ProposalCancelled, then ProposalVetoed in the same call.
+  created('p9', 158, { voteStart: 2000000000, voteEnd: 2000000300 });
+  emit('governor', d1.governor, 'proposal_cancelled', { topics: [bytes('p9')], ledger: 159 });
+  emit('governor', d1.governor, 'proposal_vetoed', { topics: [bytes('p9')], data: { vetoer: addr('GVETO') }, ledger: 159, evt: 1 });
 
   // --- auction -----------------------------------------------------------------
   const auctionCreated = (id, ledger) => emit('auction', d1.auction, 'auction_created', {
@@ -766,8 +770,15 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
   const proposals = rows(`SELECT proposal_number, proposal_id, proposer, state, eta_seconds, snapshot_ledger, vote_start_seconds, vote_end_seconds, quorum_votes, action_count, for_votes, against_votes, abstain_votes, updated_ledger FROM app.proposal_list WHERE dao_id = 'CTOK1' ORDER BY proposal_number`);
   assert.deepEqual(proposals.map((p) => [p.proposal_number, p.proposal_id, p.state]), [
     [1, 'p1', 'executed'], [2, 'p2', 'active'], [3, 'p3', 'canceled'], [4, 'p4', 'expired'],
-    [5, 'p5', 'expired'], [6, 'p6', 'defeated'], [7, 'p7', 'succeeded'], [8, 'p8', 'pending']
+    [5, 'p5', 'expired'], [6, 'p6', 'defeated'], [7, 'p7', 'succeeded'], [8, 'p8', 'pending'],
+    [9, 'p9', 'canceled']
   ]);
+  // A veto keeps the Governor's own state and names the vetoer; a proposer's cancel names no one.
+  assert.deepEqual(
+    rows(`SELECT proposal_id, vetoed_by FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p3', 'p9') ORDER BY proposal_id`),
+    [{ proposal_id: 'p3', vetoed_by: null }, { proposal_id: 'p9', vetoed_by: 'GVETO' }]
+  );
+  assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_vetoed'`).kind, 'governance.proposal_vetoed');
   assert.equal(proposals[5].quorum_votes, 100);
   assert.equal(proposals[7].vote_start_seconds, 2000000000);
   const [p1] = proposals;
@@ -799,7 +810,7 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
     0,
     'every proposal has its typed arguments'
   );
-  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 8);
+  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 9);
   assert.deepEqual(
     rows(`SELECT voter, support, weight FROM governance.proposal_votes WHERE proposal_id = 'p1' ORDER BY event_ledger, event_index`).map((v) => [v.voter, v.support, Number(v.weight)]),
     [['GALICE', 1, 5], ['GBOB', 0, 1], ['GCAROL', 2, 2]]
@@ -1036,7 +1047,7 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
   const renamed = rows(`SELECT dao_id, visibility, summary FROM app.activity_feed WHERE event_name = 'slug_changed' ORDER BY event_index`);
   assert.deepEqual(renamed.map((r) => [r.dao_id, r.visibility]), [['CTOK1', 'public'], ['CTOK1', 'public']]);
   assert.equal(renamed[1].summary, 'Link changed to /dao/alpha-club (was /dao/dao-uno)');
-  assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_cancelled'`).kind, 'governance.proposal_cancelled');
+  assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_cancelled' AND proposal_id = 'p3'`).kind, 'governance.proposal_cancelled');
   assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'listing_purchased'`).kind, 'marketplace.listing_purchased');
   assert.deepEqual(
     rows(`SELECT kind, visibility FROM app.activity_feed WHERE contract_role = 'marketplace' AND kind LIKE 'marketplace.pool_%' ORDER BY ledger_sequence, event_index`).map((r) => [r.kind, r.visibility]),

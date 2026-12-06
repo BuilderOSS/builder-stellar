@@ -42,6 +42,8 @@ quorum(ledger); quorum_bps(); has_voted(id, account); vote_source(); votes_neede
 set_voting_delay(v); set_voting_period(v); set_queue_delay(v)
 set_proposal_threshold(v); set_quorum_bps(v)
 admin(); treasury(); launch(treasury); handoff(treasury)
+set_vetoer(Option<vetoer>, Option<until>); accept_vetoer(); renounce_vetoer(); veto(proposal_id)
+vetoer(); vetoer_until(); pending_vetoer()
 upgrade(from_hash, to_hash); migrate(); version(); wasm_hash(); storage_version()
 ```
 
@@ -49,13 +51,17 @@ upgrade(from_hash, to_hash); migrate(); version(); wasm_hash(); storage_version(
 
 Queue is permissionless: the inherited `eta` and `operator` arguments are ignored and ETA is now + queue delay. Only the proposer can `cancel`, while the proposal is Pending or Active and no vote (For, Against, or Abstain) has been cast; otherwise `cancel` fails `ProposalNotCancellable` (4209). `consume` is only authorisable by the stored Treasury; it fails with `ProposalNotReady` (7513) before the ETA. `execute(..., executor)` always rejects with `UseTreasuryExecute` (7507). A vote with zero weight at the snapshot fails with `ZeroVotingWeight` (7512); the Treasury, Auction, and Marketplace can never vote. `comment` is open to anyone and event-only (`ProposalCommented`); a comment body and a vote reason are each at most 8,192 bytes (`CommentTooLong`, 7515). `cast_vote` gives the vote tally the proposal's TTL and the voter's OpenZeppelin `HasVoted` record `HAS_VOTED_TTL` (31 days of ledgers, longer than the 30-day maximum voting period), so `has_voted` reads it without a restore while the vote is open.
 
+## Vetoer
+
+An optional vetoer may cancel any Pending, Active, Succeeded or Queued proposal with `veto(proposal_id)`, until its sunset `vetoer_until` (unix seconds; `VetoerExpired`, 7521). The proposal is stored as `Canceled`, so `queue` and `consume` refuse it; `veto` emits OpenZeppelin's `ProposalCancelled` and then `ProposalVetoed { proposal_id, vetoer }`. Any other state fails `ProposalNotVetoable` (7522), and no vetoer fails `NoVetoer` (7520). The admin names a vetoer with `set_vetoer(Some(address), until)`, which records it as pending (`VetoerNominated`); the address takes the role only when it calls `accept_vetoer` (`NoPendingVetoer`, 7524). A sunset must be after now when set and when accepted (`InvalidVetoerSunset`, 7523). `set_vetoer(None, _)` removes the vetoer at once, and `renounce_vetoer` lets the vetoer give the role up; both emit `VetoerChanged`. The vetoer is stored in three instance keys (`Vetoer`, `VetoerUntil`, `PendingVetoer`); an absent key means none, so a Governor upgraded to this release has no vetoer until it names one. The proposal record and `STORAGE_VERSION` are unchanged. A proposal that removes the vetoer can itself be vetoed; the sunset bounds the role (docs/SECURITY_MODEL.md, "Vetoer").
+
 ## Events that differ from OpenZeppelin
 
 - `queue` emits this crate's `ProposalQueued { proposal_id, eta }` with the same name as OpenZeppelin's event, but `eta` is a `u64` Unix timestamp in seconds, not OpenZeppelin's `u32` ledger number. Decode it with this contract's spec.
 - `set_quorum_bps` emits `QuorumBpsChanged { changed_by, old_value, new_value }` (basis points, `u32`), and OpenZeppelin's `set_quorum` also emits `QuorumChanged { old_quorum, new_quorum }` with the same values as `u128`. One change produces both events; indexers should read one of them.
 - OpenZeppelin's `ProposalCreated` carries the deadline in Unix seconds in its `vote_end` field; read the window from `ProposalScheduled`.
 
-Setters are admin-only: the launch admin in setup, the Treasury (a passed proposal) after launch. Setter events carry the admin as the `changed_by` topic. Manager-only `launch(treasury)` hands the admin to the Treasury and marks the Governor Live; proposals can be made only after it. Manager-only `handoff(treasury)` (from `open_assurance`) hands the admin over early and stays in Setup, which freezes the settings until launch. Both fail `TreasuryMismatch` (7506) unless `treasury` is the one wired at construction. There is no ownership transfer, no renounce, and no mutable Treasury or vote-source wiring.
+Setters are admin-only: the launch admin in setup, the Treasury (a passed proposal) after launch. Setter events carry the admin as the `changed_by` topic. Manager-only `launch(treasury)` hands the admin to the Treasury and marks the Governor Live; proposals can be made only after it. Manager-only `handoff(treasury)` (from `open_assurance`) hands the admin over early and stays in Setup, which freezes the settings until launch. Both fail `TreasuryMismatch` (7506) unless `treasury` is the one wired at construction. There is no ownership transfer, no admin renounce, and no mutable Treasury or vote-source wiring.
 
 Proposals can be listed from chain state alone. `propose` writes `ProposalId(seq) -> id` (about 60 bytes, proposer-paid) and bumps an instance counter; the entry renews with the proposal core on every lifecycle call. `proposal_ids` returns at most 50 ids per call (`MAX_PROPOSAL_IDS_PAGE`). `proposal(id)` returns the stored window, eta, and sequence number with the state computed now. The payload is never stored: the proposer and indexer keep the preimage (docs/STORAGE_DIET.md D10). `name()` is a constant and `version()` is read from the Manager registry, so OpenZeppelin's `Name` and `Version` entries are never written.
 

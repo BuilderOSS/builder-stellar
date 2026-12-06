@@ -198,6 +198,11 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     }),
     keywords: 'queue timelock'
   },
+  'set-vetoer': {
+    section: 'setting',
+    part: 'Rules',
+    keywords: 'veto vetoer stop block cancel council safety'
+  },
   'set-proposal-threshold': {
     section: 'setting',
     part: 'Rules',

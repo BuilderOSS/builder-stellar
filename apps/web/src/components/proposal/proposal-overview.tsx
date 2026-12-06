@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { css } from 'styled-system/css';
 
 import { Address, Countdown, Disclosure, Markdown, Section } from '@/components/ui';
+import { shortAddress } from '@/lib/activity-feed';
 import type { DaoNetworkName } from '@/lib/dao-config';
 import { getExplorerLedgerUrl } from '@/lib/explorer-links';
 import { ProposalState } from '@/lib/proposal-state';
@@ -104,7 +105,13 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
         subline: hasValidTimestamp(detail.vote_end) ? `Voting closed ${formatDateTime(detail.vote_end)}` : 'Closed.'
       };
     case ProposalState.Canceled:
-      return { label: 'Closed', headline: 'Cancelled', subline: 'The proposer withdrew this proposal.' };
+      return detail.vetoedBy
+        ? {
+            label: 'Closed',
+            headline: 'Vetoed',
+            subline: `The tribe’s vetoer (${shortAddress(detail.vetoedBy)}) stopped this proposal. Nothing ran.`
+          }
+        : { label: 'Closed', headline: 'Cancelled', subline: 'The proposer withdrew this proposal.' };
     case ProposalState.Expired:
       // The Governor expires a proposal in two ways: passed but never queued (14 days after voting
       // closed), or queued but never executed (14 days after its execution time). A queued one has an ETA.

@@ -1,0 +1,163 @@
+'use client';
+
+import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
+import { type SignTransaction } from '@stellar/stellar-sdk/contract';
+import { useState } from 'react';
+import { css } from 'styled-system/css';
+import { Stack } from 'styled-system/jsx';
+
+import { Address, Badge, Button, Card, ConfirmAction, Heading, Text } from '@/components/ui';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { restoreArchivedState } from '@/lib/restore-archived-client';
+import { waitForConfirmation } from '@/lib/transaction-confirmation';
+import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { useVetoer, vetoerExpired } from '@/lib/vetoer';
+import { signWithWallet } from '@/lib/wallet-sign';
+
+const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap' });
+
+function formatDate(seconds: number) {
+  try {
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+      new Date(seconds * 1000)
+    );
+  } catch {
+    return String(seconds);
+  }
+}
+
+/**
+ * The tribe's vetoer (docs/SECURITY_MODEL.md, "Vetoer"): who can stop a proposal before it runs,
+ * until when, and any vetoer the tribe named that has not accepted yet. The named address accepts
+ * here; the vetoer can also give the role up here. Naming or removing one is a separate setting.
+ */
+export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewer: string }) {
+  const { data: state, error, mutate } = useVetoer(config, viewer);
+  const tx = useTransactionFeedback(config.name);
+  const [busy, setBusy] = useState<'' | 'accept' | 'renounce'>('');
+  // Read once per render of the page; the badge is refreshed with the vetoer itself.
+  const [now] = useState(() => Date.now());
+
+  if (state === null) {
+    return (
+      <Card p="5">
+        <Stack gap="2">
+          <Heading size="heading">Vetoer</Heading>
+          <Text size="sm">This tribe’s Governor release has no vetoer. Upgrade the Governor to name one.</Text>
+        </Stack>
+      </Card>
+    );
+  }
+  if (!state) {
+    return error ? (
+      <Card p="5">
+        <Stack gap="2">
+          <Heading size="heading">Vetoer</Heading>
+          <Text size="sm">The vetoer couldn’t be read right now. Try again in a moment.</Text>
+        </Stack>
+      </Card>
+    ) : null;
+  }
+
+  async function send(kind: 'accept' | 'renounce') {
+    if (!viewer || !config.governorContractId) return;
+    setBusy(kind);
+    const label = kind === 'accept' ? 'Accepting the vetoer role' : 'Giving up the vetoer role';
+    tx.start(label);
+    try {
+      const governor = new GovernorClient({
+        contractId: config.governorContractId,
+        rpcUrl: config.rpcUrl,
+        networkPassphrase: config.passphrase,
+        publicKey: viewer,
+        ...restoreArchivedState,
+        signTransaction: (async (xdr: string, opts?: { networkPassphrase?: string; address?: string }) =>
+          signWithWallet(xdr, {
+            networkPassphrase: opts?.networkPassphrase ?? config.passphrase,
+            address: opts?.address ?? viewer
+          })) as SignTransaction
+      });
+      const assembled = kind === 'accept' ? await governor.accept_vetoer() : await governor.renounce_vetoer();
+      const sent = await assembled.signAndSend();
+      const hash = sent.sendTransactionResponse?.hash ?? '';
+      tx.submitted(label, hash);
+      await waitForConfirmation(hash, config.rpcUrl);
+      await mutate();
+      tx.success(kind === 'accept' ? 'You are now the vetoer' : 'You are no longer the vetoer', hash);
+    } catch (err) {
+      tx.fail(err, kind === 'accept' ? 'Accepting failed' : 'Giving up the role failed', 'governor');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const expired = state.vetoer ? vetoerExpired(state, now) : false;
+  const isVetoer = Boolean(viewer && state.vetoer === viewer);
+  const isPending = Boolean(viewer && state.pending?.vetoer === viewer);
+
+  return (
+    <Card p="5">
+      <Stack gap="3">
+        <div>
+          <Badge tone={state.vetoer && !expired ? 'warning' : 'outline'}>
+            {state.vetoer ? (expired ? 'Ended' : 'Active') : 'None'}
+          </Badge>
+        </div>
+        <Heading size="heading">Vetoer</Heading>
+        {state.vetoer ? (
+          <>
+            <Text size="sm">
+              {expired
+                ? 'The vetoer’s end date has passed, so it can no longer stop proposals.'
+                : 'The vetoer can stop any proposal before it runs, including one that would remove the vetoer.'}{' '}
+              {state.until
+                ? `${expired ? 'It ended' : 'It can veto until'} ${formatDate(state.until)}.`
+                : 'It has no end date.'}
+            </Text>
+            <Address value={state.vetoer} label="Vetoer" />
+          </>
+        ) : (
+          <Text size="sm">No one can stop a proposal that has passed. A vote can name a vetoer.</Text>
+        )}
+        {state.pending ? (
+          <>
+            <Text size="sm">
+              Named by the tribe and waiting to accept
+              {state.pending.until ? `, to veto until ${formatDate(state.pending.until)}` : ', with no end date'}. It
+              becomes the vetoer only once it accepts.
+            </Text>
+            <Address value={state.pending.vetoer} label="Waiting to accept" />
+          </>
+        ) : null}
+        {isPending || isVetoer ? (
+          <div className={actions}>
+            {isPending ? (
+              <Button
+                size="sm"
+                loading={busy === 'accept'}
+                disabled={Boolean(busy)}
+                onClick={() => void send('accept')}
+              >
+                Accept the vetoer role
+              </Button>
+            ) : null}
+            {isVetoer ? (
+              <ConfirmAction
+                trigger={
+                  <Button size="sm" variant="secondary" disabled={Boolean(busy)}>
+                    Give up the vetoer role
+                  </Button>
+                }
+                title="Give up the vetoer role?"
+                description="You can no longer stop proposals. Only a vote can name a vetoer again."
+                confirmLabel="Give up the role"
+                busy={busy === 'renounce'}
+                onConfirm={() => send('renounce')}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </Stack>
+    </Card>
+  );
+}

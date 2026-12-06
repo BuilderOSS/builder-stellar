@@ -301,6 +301,11 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Replace the tribe profile (revision ${action.expectedSeq}) with: ${profileSummary(String(action.profile ?? ''))}`;
   if (action.type === 'set-voting-delay' || action.type === 'set-voting-period' || action.type === 'set-queue-delay')
     return `${getProposalActionLabel(action.type)} to ${seconds(action.value || action.amount)}`;
+  if (action.type === 'set-vetoer') {
+    if (action.mode === 'remove') return 'Remove the vetoer';
+    const until = utcDateTime(action.until);
+    return `Name ${action.vetoer || action.recipient} as the vetoer, ${until ? `able to veto until ${until}` : 'with no end date'}. It must accept the role`;
+  }
   if (action.type === 'set-proposal-threshold') {
     const votes = String(action.value || action.amount);
     return `Require ${votes} ${votes === '1' ? 'vote' : 'votes'} to make a proposal`;
