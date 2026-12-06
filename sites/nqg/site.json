@@ -1,0 +1,12 @@
+{
+  "id": "nqg",
+  "name": "Builder NQG",
+  "network": "testnet",
+  "daoId": "CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ",
+  "hosts": ["nqg.showcase.tribes.build"],
+  "devHosts": ["nqg.localhost"],
+  "sections": {
+    "enabled": ["vote", "claims", "treasury", "members"],
+    "labels": { "claims": "Join" }
+  }
+}
