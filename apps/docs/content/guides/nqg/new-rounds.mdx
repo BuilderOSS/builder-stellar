@@ -10,7 +10,7 @@ A short note says which NQG round counts now and how long ago it was copied in, 
 
 - in **Manage → Voting rules**, in the **How votes are counted** card;
 - on each member's profile, under their voting power;
-- on the tribe's home page, in the membership card, once a wallet is connected. Without a wallet, the card asks you to connect and doesn't show the note;
+- on the tribe's home page, in the membership card, with or without a wallet connected;
 - in the launch checklist's **Bring in voting power** step, before launch.
 
 <Shot
@@ -98,6 +98,7 @@ Every step of bringing in scores is open to anyone, so anyone can run a keeper. 
 ## If something goes wrong
 
 - **"Up to date: NQG’s latest round already counts."** There is no newer round. To give new members voting power before NQG's next round, the tribe copies the current round again by a proposal.
+- **"NQG round … was dropped by a vote, so it won’t be copied again."** In a tribe created on contracts 0.7.0 or later, the tribe dropped NQG's current round by a proposal. Voting rules names that round instead of saying the tribe is up to date. The next round can be brought in once NQG publishes it.
 - **"None of your members has a score in NQG’s current round"**. The new round would give no member voting power, so the app doesn't copy it.
 - **The round note hasn't changed after the wait.** A copy counts only once someone selects **Finish bringing in scores**, or the keeper's next run makes it count.
 - **"Memberships can be sold freely, so scores can’t be copied."** Lock memberships again by a vote first.

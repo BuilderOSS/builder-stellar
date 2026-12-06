@@ -33,7 +33,7 @@ The vote source itself can't change: it is fixed when the tribe is created. See 
    - **Switch the NQG contract** asks for the new contract's address. Under the field, the app shows its current round and how many accounts have a score, as the create flow does. If you enter the contract the tribe uses now, the form says that switching to it again drops any copy in progress and lets its current round be copied again.
    - **Change the wait before new NQG scores count** starts from the current wait and takes 1 day to 30 days. If the new wait is shorter than the wait before voting opens, the voting period, and the safety delay together, plus 1 day, the form warns that a proposal to drop a bad round may not run before the round counts.
    - **Drop a copied NQG round** names the copy in progress, for example "The copy of NQG round 4 in progress, which can count from …". It can't be chosen when no copy is in progress. If that copy has counted or been dropped by the time the proposal runs, the action fails and the proposal doesn't run.
-   - **Restore an earlier NQG round** lists the earlier rounds that counted in this tribe, with the date each was copied, for example "NQG round 2, copied 5 Dec 2026, 09:32 (copy 1)". If no earlier round has counted, the form says "No earlier NQG round has counted in this tribe."
+   - **Restore an earlier NQG round** lists the earlier rounds that counted in this tribe, with the date each was copied, for example "NQG round 2, copied 5 Dec 2026, 09:32 (copy 1)". If no earlier round has counted, the row in the list says "No earlier NQG round has counted in this tribe." and can't be chosen.
 
    <Shot
      id="nqg/settings/02"
@@ -81,7 +81,7 @@ A copy that anyone may drop is different: a copy where NQG changed its scores du
 
 ## Keep the wait longer than a vote
 
-The tribe checks the wait against its voting rules only when it is created. If the tribe later lengthens the wait before voting opens, the voting period, or the safety delay, lengthen the wait before new scores count too, in the same proposal or the one before. Otherwise a proposal to drop a round may not run in time.
+The tribe checks the wait against its voting rules only when it is created. If the tribe later lengthens the wait before voting opens, the voting period, or the safety delay, lengthen the wait before new scores count too, in the same proposal or the one before. Otherwise a proposal to drop a round may not run in time. Only the form for the wait before new scores count warns about this. The forms for the wait before voting opens, the voting period, and the safety delay don't check the NQG wait, so check it yourself when you change them.
 
 ## What happens on chain
 

@@ -53,7 +53,7 @@ To see a tribe that votes with NQG scores, visit Builder NQG on its own site, [n
 
 The platform's keeper doesn't bring in scores for a tribe that is still in setup. The founder, or anyone else with a wallet, does it from the checklist.
 
-If you mint more founder tokens after the scores count, select **Copy scores again** in the same step, so those members get voting power. The step says "Minted founder tokens since the scores were copied? Copy them again so those members get voting power." Before launch, anyone can do this while no copy is in progress. It waits the same time before it counts.
+If you mint more founder tokens after the scores count, select **Copy scores again** in the same step, so those members get voting power. The step says "Minted founder tokens since the scores were copied? Copy them again so those members get voting power." Before launch, anyone can do this while no copy is in progress, in a tribe whose vote source is from contracts 0.6.1 or later. An older vote source doesn't allow it, so the button isn't shown there. It waits the same time before it counts.
 
 ### Launch
 
@@ -63,7 +63,7 @@ If you open a [launch drive](/guides/setup/assurance-drives) before any scores c
 
 ### Vote with scores
 
-9. **Check your voting power.** With a wallet connected, the **Your membership** card on the tribe's home page shows your tokens and your **Votes**, which is your NQG score. Votes can have decimal places, for example 126.2. Under them, a line says which NQG round counts and how long ago it was copied in, for example "Voting power comes from NQG round 2, copied in 1 day ago." Without a wallet connected, the card asks you to connect, and the line isn't shown.
+9. **Check your voting power.** With a wallet connected, the **Your membership** card on the tribe's home page shows your tokens and your **Votes**, which is your NQG score. Votes can have decimal places, for example 126.2. Under them, a line says which NQG round counts and how long ago it was copied in, for example "Voting power comes from NQG round 2, copied in 1 day ago." Without a wallet connected, the card asks you to connect and still shows the line.
 10. **Vote on proposals.** Voting works as in any tribe: see [Vote](/guides/proposals/vote). Your vote weighs as much as your score in the round that counted when the proposal was made. A new round never changes a vote in progress.
 
 Votes can't be delegated in a tribe that votes with NQG scores, so the app hides delegation. Each member votes with their own score.
@@ -103,6 +103,7 @@ The vote source can't be upgraded. A tribe created before contracts 0.6.1 keeps 
 - **"Memberships can be sold freely, so scores can’t be copied."** Lock memberships again by a vote first.
 - **"Connect a wallet on this tribe's network to do this."** Connect a wallet, and check that it is on the same network as the tribe (testnet).
 - **"The drive would end before the NQG scores could take effect."** Make the launch drive more than a day longer than the wait before new scores count, or bring in the first scores before you open the drive.
+- **"NQG round … was dropped by a vote, so it won’t be copied again."** The tribe dropped that round by a proposal. The next round can be brought in once NQG publishes it. See [A dropped round stays dropped](/guides/nqg/settings#a-dropped-round-stays-dropped).
 - **"Bring in voting power first."** The tribe has no scores that count yet, so it can't launch.
 
 Other codes are listed under [NQG vote source](/reference/error-messages#nqg-vote-source) in Error messages.
