@@ -374,7 +374,7 @@ function VetoSettings() {
     <div className={styles.stack}>
       <ChoiceGroup
         variant="card"
-        label="Can anyone stop a passed proposal?"
+        label="Who can stop a proposal before it runs?"
         value={enabled ? 'on' : 'off'}
         onValueChange={(value) => {
           update({ vetoerEnabled: value === 'on' });
@@ -383,8 +383,8 @@ function VetoSettings() {
         options={[
           {
             value: 'off',
-            label: 'Veto: off',
-            description: 'No one person can stop a proposal. Members can still stop one by passing another proposal.',
+            label: 'No vetoer',
+            description: 'Members can always veto a proposal by vote. No single address can stop one on its own.',
             icon: <CircleOff aria-hidden="true" strokeWidth={1.75} />,
             badge: 'Default'
           },
@@ -392,7 +392,7 @@ function VetoSettings() {
             value: 'on',
             label: 'Name a vetoer',
             description:
-              'One address, such as a council account with several signers, can stop any proposal before it runs, until an end date.',
+              'One address, such as a council account with several signers, can also stop any proposal before it runs, until an end date. Members can still veto by vote.',
             icon: <ShieldX aria-hidden="true" strokeWidth={1.75} />
           }
         ]}

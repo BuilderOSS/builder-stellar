@@ -206,9 +206,11 @@ describe('the veto on the launch checklist', () => {
   const ADMIN = 'GADMIN00000000000000000000000000000000000000000000000000';
   const none = { vetoer: null, until: null, pending: null };
 
-  it('treats off as complete, never a missing value', () => {
+  it('treats no vetoer as complete, and says members can still veto by vote', () => {
     expect(vetoSetupOf(none, null, ADMIN, 0)).toMatchObject({ status: 'done', next: null });
-    expect(vetoSetupOf(none, null, ADMIN, 0).detail).toMatch(/^Off\./);
+    expect(vetoSetupOf(none, null, ADMIN, 0).detail).toMatch(
+      /^No vetoer\. Members can still veto a proposal by vote\./
+    );
     expect(vetoSetupOf(null, null, ADMIN, 0)).toMatchObject({ status: 'done' });
     expect(vetoSetupOf(undefined, null, ADMIN, 0)).toMatchObject({ status: 'loading' });
   });
@@ -226,10 +228,10 @@ describe('the veto on the launch checklist', () => {
     expect(vetoSetupOf(chain, null, ADMIN, 0).detail).toMatch(/Waiting for .* to accept/);
   });
 
-  it('shows an accepted vetoer as on, and as off once its end date passes', () => {
+  it('shows an accepted vetoer, and no vetoer once its end date passes', () => {
     const chain = { vetoer: VETOER, until: 2_000, pending: null };
-    expect(vetoSetupOf(chain, null, ADMIN, 1_000_000).detail).toMatch(/^On:/);
-    expect(vetoSetupOf(chain, null, ADMIN, 2_000_000).detail).toMatch(/^Off:/);
+    expect(vetoSetupOf(chain, null, ADMIN, 1_000_000).detail).toMatch(/^Vetoer:/);
+    expect(vetoSetupOf(chain, null, ADMIN, 2_000_000).detail).toMatch(/^No vetoer:.*veto a proposal by vote/);
   });
 
   it('never blocks launch', () => {

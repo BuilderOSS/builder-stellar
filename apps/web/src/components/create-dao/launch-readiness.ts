@@ -198,7 +198,8 @@ const utcDate = (seconds: number) =>
   `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(seconds * 1000))} UTC`;
 
 /**
- * The veto row of the launch checklist. "Off" is a complete answer and nothing here blocks launch:
+ * The veto row of the launch checklist. "No vetoer" is a complete answer (members can always veto by
+ * vote) and nothing here blocks launch:
  * a named vetoer that has not accepted shows as waiting, and the tribe launches without a vetoer
  * until it does. `chain` is `useVetoer`'s read: undefined while loading, null for a Governor release
  * without the vetoer.
@@ -214,14 +215,18 @@ export function vetoSetupOf(
 ): VetoSetup {
   if (chain === undefined) return { status: 'loading', detail: 'Checking…', next: null };
   if (chain === null)
-    return { status: 'done', detail: 'Off. This tribe’s Governor release has no vetoer.', next: null };
+    return {
+      status: 'done',
+      detail: 'This tribe’s Governor release has no veto, by a vetoer or by vote. Upgrade the Governor to add it.',
+      next: null
+    };
   if (chain.vetoer) {
     const ended = chain.until !== null && nowMs >= chain.until * 1000;
     return {
       status: 'done',
       detail: ended
-        ? `Off: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}.`
-        : `On: ${shortId(chain.vetoer)} can stop any proposal before it runs${chain.until ? `, until ${utcDate(chain.until)}` : ', with no end date'}.`,
+        ? `No vetoer: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}. Members can still veto a proposal by vote.`
+        : `Vetoer: ${shortId(chain.vetoer)} can stop any proposal before it runs${chain.until ? `, until ${utcDate(chain.until)}` : ', with no end date'}.`,
       next: null
     };
   }
@@ -234,13 +239,12 @@ export function vetoSetupOf(
   if (intent)
     return {
       status: 'todo',
-      detail: `You chose ${shortId(intent.vetoer)} as vetoer${intent.until ? `, until ${utcDate(intent.until)}` : ''}. Name it now; it then accepts the role. Or leave the veto off.`,
+      detail: `You chose ${shortId(intent.vetoer)} as vetoer${intent.until ? `, until ${utcDate(intent.until)}` : ''}. Name it now; it then accepts the role. Or keep no vetoer: members can still veto by vote.`,
       next: 'name'
     };
   return {
     status: 'done',
-    detail:
-      'Off. Members can still stop a proposal by passing another one. You can name a vetoer now, or later by vote.',
+    detail: 'No vetoer. Members can still veto a proposal by vote. You can name a vetoer now, or later by vote.',
     next: null
   };
 }

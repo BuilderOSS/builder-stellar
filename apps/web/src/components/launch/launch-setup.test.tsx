@@ -164,11 +164,11 @@ describe('LaunchSetup', () => {
     );
   });
 
-  it('shows the veto as off, a complete answer that doesn’t block launch', () => {
+  it('shows no vetoer as a complete answer that doesn’t block launch', () => {
     state.readiness = readiness({ supply: 3n });
     state.artwork = artwork(2);
     const html = render().replace(/<!-- -->/g, '');
-    expect(html).toContain('Off. Members can still stop a proposal by passing another one.');
+    expect(html).toContain('No vetoer. Members can still veto a proposal by vote.');
     expect(html).toContain('Ready to launch.');
   });
 

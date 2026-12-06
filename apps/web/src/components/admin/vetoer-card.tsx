@@ -43,7 +43,9 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
       <Card p="5">
         <Stack gap="2">
           <Heading size="heading">Vetoer</Heading>
-          <Text size="sm">This tribe’s Governor release has no vetoer. Upgrade the Governor to name one.</Text>
+          <Text size="sm">
+            This tribe’s Governor release has no veto, by a vetoer or by vote. Upgrade the Governor to add it.
+          </Text>
         </Stack>
       </Card>
     );
@@ -100,7 +102,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
       <Stack gap="3">
         <div>
           <Badge tone={state.vetoer && !expired ? 'warning' : 'outline'}>
-            {state.vetoer && !expired ? 'Veto: on' : 'Veto: off'}
+            {state.vetoer && !expired ? 'Vetoer active' : 'No vetoer'}
           </Badge>
         </div>
         <Heading size="heading">Vetoer</Heading>
@@ -118,7 +120,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
           </>
         ) : (
           <Text size="sm">
-            No one person can stop a proposal. A vote can name a vetoer, or turn it off again later.
+            No single address can stop a proposal. A vote can name a vetoer, and remove it again later.
           </Text>
         )}
         {state.pending ? (
@@ -131,7 +133,10 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
             <Address value={state.pending.vetoer} label="Waiting to accept" />
           </>
         ) : null}
-        <Text size="sm">Members can always stop a proposal that hasn’t run by passing a proposal that vetoes it.</Text>
+        <Text size="sm">
+          Members can always veto a proposal that hasn’t run, by passing a proposal that vetoes it. This can’t be turned
+          off.
+        </Text>
         {isPending || isVetoer ? (
           <div className={actions}>
             {isPending ? (

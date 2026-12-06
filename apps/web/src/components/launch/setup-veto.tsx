@@ -16,7 +16,8 @@ import { useCreateDaoStore } from '@/stores/create-dao-store';
 import { LaunchStepRow } from './launch-step-row';
 
 /**
- * Setup: the tribe's vetoer (docs/SECURITY_MODEL.md, "Vetoer"). Off is a complete answer and never
+ * Setup: the tribe's vetoer (docs/SECURITY_MODEL.md, "Vetoer"). No vetoer is a complete answer (members
+ * can always veto by vote) and never
  * blocks launch. A vetoer chosen in the create flow is named here with `set_vetoer`; the named
  * address accepts with `accept_vetoer` (here, when it is the connected wallet, or in Manage).
  */
@@ -65,7 +66,7 @@ export function SetupVeto({ config, address }: { config: DaoNetworkConfig; addre
           </Button>
         ) : vetoer.data !== null ? (
           <ButtonLink href={daoAdminRoute(routeId, '/governance')} variant="ghost" size="sm">
-            {step.status === 'done' && step.detail.startsWith('Off') ? 'Name a vetoer' : 'Edit'}
+            {step.status === 'done' && step.detail.startsWith('No vetoer') ? 'Name a vetoer' : 'Edit'}
           </ButtonLink>
         ) : null
       }

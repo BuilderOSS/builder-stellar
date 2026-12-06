@@ -191,7 +191,7 @@ const governanceObject = z.object({
    * named address accepts the role. Drafts saved before this existed have it off.
    */
   vetoerEnabled: z.boolean().default(false),
-  /** The vetoer: an account (G…) or a contract account (C…). Kept while the veto is off. */
+  /** The vetoer: an account (G…) or a contract account (C…). Kept while no vetoer is chosen. */
   vetoer: z.string().trim().default(''),
   /** Unix seconds from which the vetoer can no longer veto; null for no end date. */
   vetoerUntil: z.number().int().positive().nullable().default(null)
@@ -207,7 +207,7 @@ const governanceSchema = governanceObject.superRefine((governance, ctx) => {
       ctx.addIssue({
         code: 'custom',
         path: ['vetoer'],
-        message: 'Enter a Stellar address (G… or C…), or turn the veto off.'
+        message: 'Enter a Stellar address (G… or C…), or choose No vetoer.'
       });
     if (governance.vetoerUntil !== null && governance.vetoerUntil * 1000 <= Date.now())
       ctx.addIssue({ code: 'custom', path: ['vetoerUntil'], message: 'Choose an end date in the future.' });

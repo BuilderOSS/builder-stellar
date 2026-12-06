@@ -165,12 +165,12 @@ describe('one current creation configuration', () => {
     config.governance.nqgEnabled = false;
     expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source.tag).toBe('Token');
   });
-  it('leaves the veto off by default, and checks a vetoer only once turned on', () => {
+  it('has no vetoer by default, and checks a vetoer only once chosen', () => {
     const config = valid();
     expect(config.governance.vetoerEnabled ?? false).toBe(false);
     expect(createDaoSchema.safeParse(config).success).toBe(true);
     const issue = () => createDaoSchema.safeParse(config).error?.issues[0];
-    // A stray address while the veto is off is ignored.
+    // A stray address while no vetoer is chosen is ignored.
     config.governance = { ...config.governance, vetoer: 'not-an-address' };
     expect(createDaoSchema.safeParse(config).success).toBe(true);
     config.governance = { ...config.governance, vetoerEnabled: true };

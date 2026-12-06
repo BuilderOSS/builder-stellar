@@ -70,8 +70,8 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
     [
       'Veto',
       governance.vetoerEnabled && governance.vetoer
-        ? `${short(governance.vetoer)} can stop any proposal before it runs${governance.vetoerUntil ? `, until ${new Date(governance.vetoerUntil * 1000).toLocaleString()}` : ', with no end date'}. You name it from the launch checklist in Setup, and it accepts there.`
-        : 'Off. Members can still stop a proposal by passing another one. A vote can name a vetoer later.'
+        ? `${short(governance.vetoer)} can stop any proposal before it runs${governance.vetoerUntil ? `, until ${new Date(governance.vetoerUntil * 1000).toLocaleString()}` : ', with no end date'}. You name it from the launch checklist in Setup, and it accepts there. Members can also veto by vote.`
+        : 'No vetoer. Members can still veto a proposal by vote. A vote can name a vetoer later.'
     ],
     [
       'Auctions',
