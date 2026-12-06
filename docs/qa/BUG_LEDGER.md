@@ -841,3 +841,36 @@ apart from two that were fixed or closed elsewhere:
   that drew it had a layer no gateway could serve, and the renderer fell back.
 - **Fix:** `bg-gray` removed from the template and the 12 configs made from it. Fixture tribes already on
   chain keep their art as deployed.
+
+### BUG-NQG-1 · NQG votes showed in the vote source's raw units
+- **Flow:** dev.tribes.build, `release-061-nqg`: the proposals list, the home page's proposals, and a
+  proposal's tally, quorum line, and votes read "359,200,000,000" for a score total of 359.2. Voting rules
+  read "Votes needed to propose: 1000000000". Found by the NQG UI review on 2026-12-06.
+- **Severity:** P1.
+- **Root cause:** an NQG vote source counts in units with 9 decimal places. The profile, the membership
+  card, and the vote panel scaled them; the tallies, the quorum, the vote history, the threshold, and the
+  legal export did not.
+- **Fix:** `formatVoteCount` (`apps/web/src/lib/vote-format.ts`) shows votes in the tribe's units
+  everywhere they are counted, from `useVoteDecimals`.
+- **Regression test:** `apps/web/src/lib/vote-format.test.ts`,
+  `apps/web/src/components/proposal/proposal-vote-summary.test.tsx`, `lib/legal-export/bundle.test.ts`.
+
+### BUG-NQG-2 · "Votes needed to propose" took raw units after launch on an NQG tribe
+- **Flow:** the composer's **Change a setting · Votes needed to propose**, and Voting rules in Setup, on
+  a tribe that votes with NQG scores. Typing 2 set a threshold of 0.000000002 votes.
+- **Severity:** P1.
+- **Root cause:** the create flow scales the threshold by the vote source's decimals; the setting form
+  after it did not.
+- **Fix:** `ProposalThresholdSettingForm` edits whole votes and keeps the Governor's units in the draft,
+  with the decimals so its summary reads "Require 2 votes" (`components/proposal-actions/setting-forms.tsx`).
+- **Regression test:** `lib/proposal-actions/catalog.test.ts`, `lib/proposal-call.test.ts`.
+
+### BUG-NQG-3 · Voting rules called an NQG tribe token-weighted while it loaded
+- **Flow:** Manage → Voting rules on an NQG tribe: "Token-weighted" for a second, then "an approved vote
+  source", then the NQG card. The members list also offered a sort by token votes.
+- **Severity:** P2.
+- **Fix:** the card waits for the Governor and the adapter (`components/admin/vote-source-card.tsx`); the
+  members list has no vote sort on a tribe with a vote source; the home membership card shows the NQG
+  round note without a wallet.
+- **Regression test:** `components/admin/vote-source-card.test.tsx`,
+  `components/dao-home/membership-card.test.tsx`.

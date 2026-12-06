@@ -53,6 +53,8 @@ export function MembershipCard({ config }: { config: DaoNetworkConfig }) {
           Your membership
         </h2>
         <p className={classes.body}>Connect your wallet to see your tokens and votes here.</p>
+        {/* Which NQG round counts, for anyone: renders nothing for a token-weighted tribe. */}
+        <NqgEpochNote config={config} />
       </section>
     );
   }

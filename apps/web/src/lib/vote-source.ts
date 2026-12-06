@@ -89,6 +89,16 @@ export function formatVotes(units: bigint, decimals: number): string {
   return fraction ? `${units / scale}.${fraction}` : `${units / scale}`;
 }
 
+/**
+ * Decimal places of the tribe's votes: 0 for token votes, and while the Governor hasn't answered
+ * yet. Use it to show tallies and thresholds of a tribe that votes with NQG scores in score units.
+ */
+export function useVoteDecimals(
+  config: Pick<DaoNetworkConfig, 'governorContractId' | 'tokenContractId' | 'rpcUrl' | 'passphrase'>
+): number {
+  return useVoteSource(config).data?.decimals ?? 0;
+}
+
 /** Whether the Manager approves `source` for new tribes now (the chain's answer, not the index). */
 export async function isVoteSourceApproved(source: string): Promise<boolean> {
   const deployment = getDeploymentConfig();

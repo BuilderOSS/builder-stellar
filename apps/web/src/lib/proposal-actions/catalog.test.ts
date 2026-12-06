@@ -157,6 +157,14 @@ describe('action catalog', () => {
     expect(getActionMeta('set-nqg-activation-delay').currentValue!(values)?.text).toBe('5 days');
   });
 
+  it('shows the votes needed to propose in score units on an NQG tribe', () => {
+    const threshold = getActionMeta('set-proposal-threshold').currentValue!;
+    expect(threshold(values)).toEqual({ draft: { value: '2' }, text: '2 votes' });
+    const nqg = { ...values, governor: { ...values.governor!, proposalThreshold: 1_000_000_000n }, voteDecimals: 9 };
+    // The draft stays in units, as the Governor takes it; the decimals let its summary read in votes.
+    expect(threshold(nqg)).toEqual({ draft: { value: '1000000000', voteDecimals: 9 }, text: '1 vote' });
+  });
+
   it('names a known market asset by its code, not its contract id (BUG-W09-1)', () => {
     const market = { ...values.marketplace!, assetCode: 'XLM' };
     expect(getActionMeta('set-marketplace-payment-token').currentValue!({ marketplace: market })?.text).toBe('XLM');
