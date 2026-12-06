@@ -36,7 +36,7 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { useIsLaunchAdmin } from '@/hooks/useIsLaunchAdmin';
 import { paymentAssetCode } from '@/lib/assets-config';
-import { hasAuction, hasMarketplace } from '@/lib/dao-nav';
+import { hasAuction, hasMarketplace, pendingTribeDescription } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useGoldskyActivityFeed, useGoldskyHealth } from '@/lib/goldsky-queries';
 import { launchDriveState } from '@/lib/launch-drive';
@@ -161,10 +161,7 @@ export default function Page() {
           <h1 className={name}>{config.tokenName}</h1>
         </div>
         {launchDrive ?? (
-          <Callout
-            title="This tribe is still being set up"
-            description="Its founder is finishing setup. Once it launches you can bid, join and vote here."
-          />
+          <Callout title="This tribe is still being set up" description={pendingTribeDescription(config)} />
         )}
       </div>
     );
