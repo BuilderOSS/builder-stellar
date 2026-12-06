@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isMissingFunction } from './nqg-sync';
-import { canRestage, contractErrorCode, mapEntries, probeCall } from './nqg-sync-chain';
+import { canRestage, contractErrorCode, droppedRound, mapEntries, probeCall } from './nqg-sync-chain';
 
 // The SDK keeps a spec client's error cases by doc text; the code is mapped back from the spec.
 const client = {
@@ -61,5 +61,18 @@ describe('canRestage', () => {
     expect(canRestage({ open_epoch: fn, prune: fn, checkpoint_count: fn })).toBe(true);
     expect(canRestage({ open_epoch: fn, prune: fn })).toBe(false);
     expect(canRestage({ open_epoch: fn })).toBe(false);
+  });
+});
+
+describe('droppedRound', () => {
+  it('names a refused round that is newer than the one counting: a vote dropped it', () => {
+    expect(droppedRound(5, 4)).toBe(5);
+    // Before any round counted, a refused round was dropped too.
+    expect(droppedRound(1, null)).toBe(1);
+  });
+
+  it('is null when the round that counts is NQG’s latest, or a round can’t be read', () => {
+    expect(droppedRound(4, 4)).toBeNull();
+    expect(droppedRound(null, 4)).toBeNull();
   });
 });
