@@ -158,6 +158,8 @@ bash apps/e2e/scripts/capture-story.sh            # the story, in order
   (both need `stellar keys`), and the create flow with NQG chosen. It is read only: forms are filled
   and never sent, the wallet refuses every transaction, and the spec fails if one was signed. The tribe
   pages need the dev read model's `APP_DATABASE_URL` in `apps/e2e/.env.local`; the create flow doesn't.
+  Without it, `E2E_BASE_URL=https://dev.tribes.build` takes the tribe pages as a visitor and skips the
+  shots that need a wallet.
   Run it with `E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e capture capture/15-nqg.capture.ts`.
 - **The server.** Run `pnpm --dir apps/e2e serve:app` with `E2E_CAPTURE=1 E2E_APP_PORT=4545` in its own
   terminal for a long run; otherwise the spec that started it stops it when it ends.
@@ -179,3 +181,4 @@ state can be made:
 | The NQG launch checklist step (Bring in voting power) | Both dev NQG tribes have launched. It needs an NQG tribe in setup, which takes a create transaction. |
 | The NQG note on a membership proposal | Neither dev NQG tribe has a proposal that changes who holds a membership. Making one takes a proposal transaction. |
 | An NQG action on a proposal page | It needs a submitted proposal with an NQG action. |
+| The Restore an earlier NQG round form with rounds to choose | Neither dev NQG tribe has had an earlier round count. It needs a second round to count. |

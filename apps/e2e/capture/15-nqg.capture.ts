@@ -14,12 +14,23 @@ import { waitForUi, waitForVisible } from '../src/waits.ts';
  * transaction), forms are filled and never sent, and the wallet refuses every transaction.
  *
  *   E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e capture capture/15-nqg.capture.ts
+ *
+ * The tribe pages read the dev read model. Without it locally, run them against the deployed dev site,
+ * which has no test wallet, so they are taken as a visitor and the shots that need a wallet are skipped:
+ *
+ *   E2E_BASE_URL=https://dev.tribes.build E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e capture capture/15-nqg.capture.ts
  */
+const EXTERNAL = Boolean(process.env.E2E_BASE_URL?.trim());
 const NQG_061 = 'release-061-nqg';
 const NQG_070 = 'release-070-nqg';
 /** The NQG demo contract both tribes copy their scores from (configs/release-0.7.0-nqg-dao.json). */
 const NQG_SOURCE = 'CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z';
 const MEMBERS = ['alice', 'testnet-dev'] as const;
+
+/** Signs in as a member on the local capture build; on the deployed site, stays a visitor. */
+async function signIn(page: Page, wallet: Parameters<typeof signInAs>[1], name: string) {
+  if (!EXTERNAL) await signInAs(page, wallet, name);
+}
 
 const test = base.extend({
   identities: async ({}, use) => {
@@ -42,6 +53,7 @@ test.describe('NQG tribes: read only', () => {
   });
 
   test('the create flow with NQG chosen', async ({ page, wallet }) => {
+    test.skip(EXTERNAL, 'needs the test wallet');
     await page.goto('/drafts');
     await signInAs(page, wallet, 'e2e-founder');
     await page.goto('/create');
@@ -82,7 +94,7 @@ test.describe('NQG tribes: read only', () => {
 
   test('Voting rules: how votes are counted', async ({ page, wallet }) => {
     await page.goto(`/dao/${NQG_070}/admin/governance`);
-    await signInAs(page, wallet, 'alice');
+    await signIn(page, wallet, 'alice');
     const card = page
       .locator('div')
       .filter({ has: page.getByRole('heading', { name: 'How votes are counted' }) })
@@ -102,8 +114,9 @@ test.describe('NQG tribes: read only', () => {
   });
 
   test('the membership card on the home page', async ({ page, wallet }) => {
+    test.skip(EXTERNAL, 'the round note shows only with a wallet connected');
     await page.goto(`/dao/${NQG_070}`);
-    await signInAs(page, wallet, 'alice');
+    await signIn(page, wallet, 'alice');
     const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Your membership' }) });
     const note = card.getByText(/^Voting power comes from NQG round \d+/);
     await waitForUi('the round note on the card', (timeout) => expect(note).toBeVisible({ timeout }), {
@@ -120,7 +133,7 @@ test.describe('NQG tribes: read only', () => {
 
   test('a member profile', async ({ page, wallet, identities }) => {
     await page.goto(`/dao/${NQG_061}/members/${identities.alice.address}`);
-    await signInAs(page, wallet, 'testnet-dev');
+    await signIn(page, wallet, 'testnet-dev');
     const note = page.getByText(/^Voting power comes from NQG round \d+/);
     await waitForUi('the round note on the profile', (timeout) => expect(note).toBeVisible({ timeout }), {
       governingS: 60
@@ -130,7 +143,7 @@ test.describe('NQG tribes: read only', () => {
 
   test('Storage renewal lists members’ scores', async ({ page, wallet }) => {
     await page.goto(`/dao/${NQG_070}/admin/renewal`);
-    await signInAs(page, wallet, 'alice');
+    await signIn(page, wallet, 'alice');
     const row = page.getByText('Voting power', { exact: true }).first();
     await waitForUi('the Voting power row', (timeout) => expect(row).toBeVisible({ timeout }), { governingS: 120 });
     await snap(page, 'nqg/rounds/04', { markers: [{ label: 'the Voting power row', locator: row }] });
@@ -138,7 +151,7 @@ test.describe('NQG tribes: read only', () => {
 
   test('the NQG actions in the composer', async ({ page, wallet }) => {
     await page.goto(`/dao/${NQG_070}/proposals/create`);
-    await signInAs(page, wallet, 'testnet-dev');
+    await signIn(page, wallet, 'testnet-dev');
     await page.getByRole('button', { name: 'Add an action' }).click();
     const picker = page.getByRole('dialog', { name: 'Add an action' });
     await waitForVisible(picker, 'action picker');
@@ -150,7 +163,7 @@ test.describe('NQG tribes: read only', () => {
     });
 
     await openAction(page, /^Switch the NQG contract/);
-    const source = page.getByLabel('NQG contract');
+    const source = page.getByRole('textbox', { name: 'NQG contract' });
     await source.fill(NQG_SOURCE);
     const same = page.getByText(/^This is the NQG contract the tribe uses now\./);
     await waitForUi('the contract is read', (timeout) => expect(same).toBeVisible({ timeout }));
@@ -162,14 +175,16 @@ test.describe('NQG tribes: read only', () => {
     const wait = page.getByRole('group', { name: 'Wait before new scores count' });
     await wait.getByRole('spinbutton', { name: 'Days' }).fill('1');
     await wait.getByRole('spinbutton', { name: 'Hours' }).fill('0');
+    await wait.getByRole('spinbutton', { name: 'Minutes' }).fill('0');
     await waitForUi('the shorter-wait warning', (timeout) => expect(short).toBeVisible({ timeout }));
     await snap(page, 'nqg/settings/03', { markers: [{ label: 'the warning about a short wait', locator: short }] });
     await discard(page);
 
-    await openAction(page, /^Restore an earlier NQG round/);
-    const round = page.getByLabel('Round to restore');
-    await waitForVisible(round, 'the round list');
-    await snap(page, 'nqg/settings/04', { markers: [{ label: 'the round to restore', locator: round }] });
+    // Restoring needs an earlier round that counted; neither tribe has one yet, so the row is off.
+    await openAction(page, /^Drop a copied NQG round/);
+    const copy = page.getByText(/^The copy of NQG round \d+ in progress/);
+    await waitForVisible(copy, 'the copy in progress');
+    await snap(page, 'nqg/settings/04', { markers: [{ label: 'the copy the proposal drops', locator: copy }] });
     await discard(page);
   });
 });
@@ -183,4 +198,5 @@ async function openAction(page: Page, entry: RegExp) {
 
 async function discard(page: Page) {
   await page.getByRole('button', { name: 'Discard' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Add an action' })).toBeHidden();
 }

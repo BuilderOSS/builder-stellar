@@ -1,0 +1,44 @@
+{
+  "id": "nqg/settings/03",
+  "appCommit": "6a32a088",
+  "ledger": 6103242,
+  "capturedAt": "2026-12-06T06:51:03.717Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the warning about a short wait",
+      "box": {
+        "desktop": {
+          "x": 0.7556,
+          "y": 0.4682,
+          "w": 0.2194,
+          "h": 0.0225
+        },
+        "mobile": {
+          "x": 0.1813,
+          "y": 0.7263,
+          "w": 0.7227,
+          "h": 0.0249
+        }
+      }
+    }
+  ]
+}

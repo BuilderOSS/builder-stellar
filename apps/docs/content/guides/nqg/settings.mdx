@@ -21,6 +21,12 @@ The vote source itself can't change: it is fixed when the tribe is created. See 
 
 1. **Open the composer.** Go to **Proposals** and start a new proposal. See [Write a proposal](/guides/proposals/write).
 2. **Find the NQG actions.** Choose **Add an action**, then look under **Change a setting · Rules**, or type "NQG" in **Find an action**. Each row shows the current value where there is one.
+
+   <Shot
+     id="nqg/settings/01"
+     alt="The Add an action panel listing the NQG actions among the rules, with the current wait and NQG contract shown"
+   />
+
 3. **Fill in the action.**
 
    - **Copy the current NQG round again** needs no values. Once the proposal runs, the keeper or anyone else finishes bringing the copy in from **Voting rules**, and it counts after the wait.
@@ -28,6 +34,16 @@ The vote source itself can't change: it is fixed when the tribe is created. See 
    - **Change the wait before new NQG scores count** starts from the current wait and takes 1 day to 30 days. If the new wait is shorter than the wait before voting opens, the voting period, and the safety delay together, plus 1 day, the form warns that a proposal to drop a bad round may not run before the round counts.
    - **Drop a copied NQG round** names the copy in progress, for example "The copy of NQG round 4 in progress, which can count from …". It can't be chosen when no copy is in progress. If that copy has counted or been dropped by the time the proposal runs, the action fails and the proposal doesn't run.
    - **Restore an earlier NQG round** lists the earlier rounds that counted in this tribe, with the date each was copied, for example "NQG round 2, copied 5 Dec 2026, 09:32 (copy 1)". If no earlier round has counted, the form says "No earlier NQG round has counted in this tribe."
+
+   <Shot
+     id="nqg/settings/02"
+     alt="The Switch the NQG contract form with the tribe's current contract entered and the note that switching to it again drops any copy in progress"
+   />
+
+   <Shot
+     id="nqg/settings/03"
+     alt="The Change the wait form set to 1 day, with the warning that it is shorter than 1 day 15 minutes"
+   />
 
 4. **Confirm the high-risk ones.** Switching the NQG contract and restoring a round are high-risk, so the app asks you to confirm them before they are added.
 5. **Submit the proposal.** On the proposal page, each action reads as its label, for example "Switch the NQG contract". Members vote, and once it passes, the proposal is queued and executed as usual. See [Queue and execute](/guides/proposals/queue-and-execute).
@@ -43,6 +59,12 @@ The vote source itself can't change: it is fixed when the tribe is created. See 
 The wait before new scores count is how members reject a bad round. While a copied round waits, members can check the scores. If a round looks wrong:
 
 1. **Propose to drop it.** Add **Drop a copied NQG round**, which names the copy in progress. The proposal has to pass and run before the wait ends: once the round counts, it can't be dropped.
+
+   <Shot
+     id="nqg/settings/04"
+     alt="The Drop a copied NQG round form naming the copy of NQG round 3 in progress and when it can count"
+   />
+
 2. **If it counted anyway, restore the earlier round.** Add **Restore an earlier NQG round** and choose the round that counted before. It counts for proposals made after the restore runs.
 
 Restoring protects only later proposals. Proposals made while the bad round counted keep its voting power until they close. Only the person who made each one can cancel it, and only before anyone has voted on it.

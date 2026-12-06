@@ -1,0 +1,44 @@
+{
+  "id": "nqg/settings/04",
+  "appCommit": "6a32a088",
+  "ledger": 6103243,
+  "capturedAt": "2026-12-06T06:51:06.025Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the copy the proposal drops",
+      "box": {
+        "desktop": {
+          "x": 0.7222,
+          "y": 0.232,
+          "w": 0.2639,
+          "h": 0.0404
+        },
+        "mobile": {
+          "x": 0.0533,
+          "y": 0.7523,
+          "w": 0.8933,
+          "h": 0.0448
+        }
+      }
+    }
+  ]
+}

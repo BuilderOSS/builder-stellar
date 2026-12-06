@@ -1,0 +1,44 @@
+{
+  "id": "nqg/settings/02",
+  "appCommit": "6a32a088",
+  "ledger": 6103242,
+  "capturedAt": "2026-12-06T06:51:01.335Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the NQG contract field",
+      "box": {
+        "desktop": {
+          "x": 0.7222,
+          "y": 0.2603,
+          "w": 0.2639,
+          "h": 0.0494
+        },
+        "mobile": {
+          "x": 0.0533,
+          "y": 0.4682,
+          "w": 0.8933,
+          "h": 0.0548
+        }
+      }
+    }
+  ]
+}

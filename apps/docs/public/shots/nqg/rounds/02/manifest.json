@@ -1,0 +1,62 @@
+{
+  "id": "nqg/rounds/02",
+  "appCommit": "6a32a088",
+  "ledger": 6103178,
+  "capturedAt": "2026-12-06T06:45:40.503Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "your votes, which are your NQG score",
+      "box": {
+        "desktop": {
+          "x": 0.7806,
+          "y": 0.4035,
+          "w": 0.0833,
+          "h": 0.0202
+        },
+        "mobile": {
+          "x": 0.548,
+          "y": 0.3932,
+          "w": 0.324,
+          "h": 0.0224
+        }
+      }
+    },
+    {
+      "n": 2,
+      "label": "which NQG round counts",
+      "box": {
+        "desktop": {
+          "x": 0.6639,
+          "y": 0.4548,
+          "w": 0.2083,
+          "h": 0.0404
+        },
+        "mobile": {
+          "x": 0.096,
+          "y": 0.4501,
+          "w": 0.808,
+          "h": 0.0448
+        }
+      }
+    }
+  ]
+}
