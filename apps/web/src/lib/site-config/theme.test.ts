@@ -145,8 +145,8 @@ describe('showcase sites', () => {
   // Warm Ink or share a palette.
   const sites = registeredSites().filter((site) => site.hosts.some((host) => host.endsWith('.showcase.tribes.build')));
 
-  it('are the three built showcases', () => {
-    expect(sites.map((site) => site.id).sort()).toEqual(['auctions', 'club', 'market']);
+  it('are the four built showcases', () => {
+    expect(sites.map((site) => site.id).sort()).toEqual(['auctions', 'club', 'market', 'nqg']);
   });
   it.each(['light', 'dark'] as const)('each has its own canvas and primary in %s, not Warm Ink', (mode) => {
     const warmInk = semanticColorDefaults(mode);
