@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "module": "metadata",
+  "target": "CDXPYNPL4PLSN7TEYSXSV5J2R7422HO4JBZU34RVIFYLDFCUJUDQOPIY",
+  "sourceCommit": "08a505b13346c15caf58db17c3ab9416686213f2",
+  "releaseTag": "contracts-0.7.0",
+  "fromHash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb",
+  "toHash": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117",
+  "version": "0.7.0",
+  "managerApproval": "submitted",
+  "governor": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+  "treasury": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+  "proposal": {
+    "targets": [
+      "CDXPYNPL4PLSN7TEYSXSV5J2R7422HO4JBZU34RVIFYLDFCUJUDQOPIY"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        {
+          "bytes": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117"
+        }
+      ]
+    ],
+    "description": "Upgrade metadata to 0.7.0 (48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117)",
+    "description_hash": "555a857e7c07754b04f4d41d1a3a4a5daf233177e4d7b3c7e29a509f522a6f0d"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "$comment": "Preset 4, NQG: votes are Neural Quorum Governance scores, copied from an NQG contract into an adapter the Manager deploys; memberships are claimed by invitation and stay locked (NQG needs locked transfers). Copy this folder, then change deployer, launchAdmin, nonce, slug, token, metadata, founders, payment asset, and governance.nqg.source before running pnpm deploy:dao. The founders must have scores in the NQG contract's current round before the first copy.",
+  "deployer": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+  "nonce": 4,
+  "launchAdmin": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+  "slug": "builder-nqg",
+  "token": {
+    "name": "Builder NQG",
+    "symbol": "BNQG"
+  },
+  "metadata": {
+    "profile": {
+      "description": "A tribe that votes with Neural Quorum Governance scores: members join by invitation, and each member's vote is their NQG score.",
+      "links": [
+        {
+          "label": "Website",
+          "url": "https://tribes.build"
+        }
+      ],
+      "image": "https://tribes.build/images/dao-logo.png"
+    },
+    "rendererBase": "https://tribes.build/api/render",
+    "artwork": {
+      "ipfs": {
+        "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+        "extension": ".png"
+      },
+      "properties": [
+        {
+          "name": "0-backgrounds",
+          "items": [
+            "bg-cool",
+            "bg-warm"
+          ]
+        },
+        {
+          "name": "1-bodies",
+          "items": [
+            "body-rust",
+            "body-blue-sky",
+            "body-darkbrown"
+          ]
+        },
+        {
+          "name": "2-accessories",
+          "items": [
+            "accessory-txt-cc2",
+            "accessory-txt-ico",
+            "accessory-flash"
+          ]
+        },
+        {
+          "name": "3-heads",
+          "items": [
+            "head-hotdog",
+            "head-ufo",
+            "head-goldcoin"
+          ]
+        },
+        {
+          "name": "4-glasses",
+          "items": [
+            "glasses-square-teal",
+            "glasses-square-guava",
+            "glasses-square-black-rgb"
+          ]
+        }
+      ]
+    }
+  },
+  "claims": {
+    "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+  },
+  "governance": {
+    "queueDelay": 300,
+    "votingDelay": 300,
+    "votingPeriod": 300,
+    "quorumBps": 1000,
+    "proposalThreshold": 1000000000,
+    "nqg": {
+      "source": "CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z",
+      "decimals": 9,
+      "activationDelay": 87300
+    }
+  },
+  "founders": [
+    {
+      "address": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+      "amount": 1
+    },
+    {
+      "address": "GD3V5DONBL34B4P7ZCJNVLPJI77THOSV4Y7SJBCT7IIFAIK7TFADLSOA",
+      "amount": 1
+    },
+    {
+      "address": "GCUQPLGNO62DQNS56WJDR2G5FQKSWUDYGWQ7BTYE6YQTZUE326ZVXCTQ",
+      "amount": 1
+    }
+  ],
+  "launch": {
+    "launchAuction": false,
+    "launchMarketplace": false
+  },
+  "tokenSettings": {
+    "transfersLocked": true,
+    "membersOnlyDelegation": true,
+    "daoRecovery": false
+  }
+}
