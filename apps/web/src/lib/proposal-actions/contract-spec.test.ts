@@ -291,6 +291,13 @@ const FIXTURES: Fixture[] = [
     expected: { vetoer: null, until: null }
   },
   {
+    type: 'veto-proposal',
+    draft: { proposalId: hash('cd'), title: 'Proposal 3: Drain' },
+    target: 'governor',
+    fn: 'veto',
+    expected: { proposal_id: Buffer.from(hash('cd'), 'hex'), caller: config.treasuryContractId }
+  },
+  {
     type: 'set-proposal-threshold',
     draft: { value: '5' },
     target: 'governor',
@@ -1011,6 +1018,7 @@ describe('validators refuse what each contract rejects', () => {
     ['set-nqg-activation-delay', { value: '86399' }, 'under a day'],
     ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
     ['set-vetoer', { mode: 'name', vetoer: 'not-an-address', until: '' }, 'a vetoer that is not an address'],
+    ['veto-proposal', { proposalId: '', title: '' }, 'no proposal chosen'],
     ['set-vetoer', { mode: 'name', vetoer: alice, until: '1000' }, 'an end date in the past'],
     ['set-vetoer', { mode: 'name', vetoer: config.treasuryContractId, until: '' }, 'the tribe’s own treasury'],
     ['set-nqg-source', { source: alice }, 'a wallet, not a contract'],

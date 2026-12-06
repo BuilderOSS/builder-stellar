@@ -109,7 +109,9 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
         ? {
             label: 'Closed',
             headline: 'Vetoed',
-            subline: `The tribe’s vetoer (${shortAddress(detail.vetoedBy)}) stopped this proposal. Nothing ran.`
+            subline: detail.vetoedByTribe
+              ? 'Members stopped this proposal by vote. Nothing ran.'
+              : `The tribe’s vetoer (${shortAddress(detail.vetoedBy)}) stopped this proposal. Nothing ran.`
           }
         : { label: 'Closed', headline: 'Cancelled', subline: 'The proposer withdrew this proposal.' };
     case ProposalState.Expired:

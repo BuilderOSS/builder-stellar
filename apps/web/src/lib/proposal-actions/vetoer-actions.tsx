@@ -2,9 +2,22 @@
 
 import { StrKey } from '@stellar/stellar-sdk';
 import { Stack } from 'styled-system/jsx';
+import useSWR from 'swr';
 
-import { AddressInput, Callout, FieldHelperText, FieldLabel, Input, SegmentedControl } from '@/components/ui';
+import type { ProposalListResponse } from '@/components/proposal/types';
+import {
+  AddressInput,
+  Callout,
+  FieldHelperText,
+  FieldLabel,
+  Input,
+  SegmentedControl,
+  Select,
+  Text
+} from '@/components/ui';
+import { useOptionalDaoContext } from '@/contexts/dao-context';
 import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
+import { ProposalState, proposalStateDisplay } from '@/lib/proposal-state';
 
 import type { ActionFormProps, ActionHandler, ValidationResult } from './types';
 
@@ -140,4 +153,111 @@ export const setVetoerHandler: ActionHandler<VetoerDraft> = {
       args: [remove ? null : data.vetoer.trim(), until === null ? null : String(until)]
     };
   }
+};
+
+/**
+ * Veto another proposal by vote (`governor.veto(proposal_id, treasury)`). When this proposal runs,
+ * the Treasury is the caller, so it works whether or not the tribe has a vetoer, and the vetoer's
+ * end date does not apply. Until the supermajority fast track lands, a simple majority can pass it.
+ * On the normal timings it usually runs too late to stop a proposal that is already queued.
+ */
+export type VetoProposalDraft = {
+  /** The proposal to veto: its 64-character hex id. */
+  proposalId: string;
+  /** Its number and title, for the summary members read. */
+  title: string;
+};
+
+/** States the Governor's `veto` accepts. */
+const VETOABLE = new Set<number>([
+  ProposalState.Pending,
+  ProposalState.Active,
+  ProposalState.Succeeded,
+  ProposalState.Queued
+]);
+
+const PROPOSAL_ID = /^[0-9a-f]{64}$/i;
+
+async function fetchVetoable(url: string) {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) throw new Error('Proposals did not load.');
+  const list = (await response.json()) as ProposalListResponse;
+  return list.items.filter((item) => item.state !== null && VETOABLE.has(item.state));
+}
+
+function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
+  const { value, onChange, disabled } = props;
+  const dao = useOptionalDaoContext();
+  const { data, error, isLoading } = useSWR(
+    dao ? `/api/dao/${encodeURIComponent(dao.daoId)}/proposals?limit=100` : null,
+    fetchVetoable
+  );
+  const fieldErrorText = fieldError(props, 'proposalId');
+  const items = data ?? [];
+  const missing = value.proposalId && !items.some((item) => item.proposalId === value.proposalId);
+  return (
+    <Stack gap="2">
+      <FieldLabel htmlFor="veto-proposal">Proposal to veto</FieldLabel>
+      <Select
+        id="veto-proposal"
+        value={value.proposalId}
+        disabled={disabled || isLoading}
+        aria-invalid={Boolean(fieldErrorText) || undefined}
+        onChange={(event) => {
+          const item = items.find((entry) => entry.proposalId === event.target.value);
+          onChange({
+            proposalId: event.target.value,
+            title: item ? `Proposal ${item.proposalNumber}: ${item.metadata.title || 'Untitled'}` : ''
+          });
+        }}
+      >
+        <option value="">Choose a proposal</option>
+        {missing ? <option value={value.proposalId}>{value.title || value.proposalId}</option> : null}
+        {items.map((item) => (
+          <option key={item.proposalId} value={item.proposalId}>
+            Proposal {item.proposalNumber}: {item.metadata.title || 'Untitled'} ({proposalStateDisplay(item.stateLabel)}
+            )
+          </option>
+        ))}
+      </Select>
+      {fieldErrorText ? <FieldHelperText tone="error">{fieldErrorText}</FieldHelperText> : null}
+      {error ? (
+        <Callout variant="warning" title="Proposals didn’t load" description="Reload the page to try again." />
+      ) : !isLoading && data && !items.length ? (
+        <Text size="sm">No proposal is waiting, voting, passed, or queued right now.</Text>
+      ) : null}
+      <FieldHelperText>
+        When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
+        usual timings this proposal often runs too late to stop one that is already queued.
+      </FieldHelperText>
+    </Stack>
+  );
+}
+
+export const vetoProposalHandler: ActionHandler<VetoProposalDraft> = {
+  type: 'veto-proposal',
+  label: 'Veto a proposal',
+  description: 'Stop another proposal before it runs, by vote',
+  group: 'Rules',
+  FormComponent: VetoProposalForm,
+  getDefaultValues: () => ({ proposalId: '', title: '' }),
+  validate: (data) =>
+    PROPOSAL_ID.test((data.proposalId ?? '').trim())
+      ? { valid: true }
+      : invalid('Choose the proposal to veto.', 'proposalId'),
+  serialize: (data) => ({
+    id: crypto.randomUUID(),
+    type: 'veto-proposal',
+    recipient: '',
+    amount: '',
+    proposalId: data.proposalId.trim().toLowerCase(),
+    title: data.title
+  }),
+  deserialize: (action) => ({ proposalId: String(action.proposalId ?? ''), title: String(action.title ?? '') }),
+  buildCallVector: (data, context) => ({
+    target: context.governorContractId,
+    function: 'veto',
+    // The Treasury runs the proposal, so it is the caller (the members' veto).
+    args: [data.proposalId.trim().toLowerCase(), context.treasuryAddress]
+  })
 };

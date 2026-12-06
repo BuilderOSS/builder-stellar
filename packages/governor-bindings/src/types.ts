@@ -91,7 +91,7 @@ export const CustomGovernorError = {
    */
   7519 : { message: "ProposerMismatch" },
   /**
-   * `veto` or `renounce_vetoer` with no vetoer set
+   * `veto` by the vetoer path, or `renounce_vetoer`, with no vetoer set
    */
   7520 : { message: "NoVetoer" },
   /**
@@ -110,7 +110,11 @@ export const CustomGovernorError = {
   /**
    * `accept_vetoer` with no vetoer waiting to accept
    */
-  7524 : { message: "NoPendingVetoer" }
+  7524 : { message: "NoPendingVetoer" },
+  /**
+   * `veto` by an address that is neither the vetoer nor the Treasury
+   */
+  7525 : { message: "NotVetoer" }
 }
 
 /**
@@ -149,12 +153,15 @@ export interface ProposalQueuedEvent {
  * Emitted by `veto`, after OpenZeppelin's `ProposalCancelled` for the same
  * proposal. The stored state is `Canceled` (OpenZeppelin's state enum has no
  * `Vetoed`); indexers use this event to show the proposal as vetoed.
+ * `vetoed_by` is the vetoer, or the Treasury when a passed proposal vetoed
+ * it (`by_tribe`).
  */
 export interface ProposalVetoedEvent {
   name: "ProposalVetoed";
   data: {
     proposal_id: Uint8Array;
-    vetoer?: string;
+    vetoed_by?: string;
+    by_tribe?: boolean;
   };
 }
 

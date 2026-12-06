@@ -365,7 +365,7 @@ function buildScenario() {
   // Vetoed: the Governor's veto emits ProposalCancelled, then ProposalVetoed in the same call.
   created('p9', 158, { voteStart: 2000000000, voteEnd: 2000000300 });
   emit('governor', d1.governor, 'proposal_cancelled', { topics: [bytes('p9')], ledger: 159 });
-  emit('governor', d1.governor, 'proposal_vetoed', { topics: [bytes('p9')], data: { vetoer: addr('GVETO') }, ledger: 159, evt: 1 });
+  emit('governor', d1.governor, 'proposal_vetoed', { topics: [bytes('p9')], data: { vetoed_by: addr('GVETO'), by_tribe: bool(false) }, ledger: 159, evt: 1 });
 
   // --- auction -----------------------------------------------------------------
   const auctionCreated = (id, ledger) => emit('auction', d1.auction, 'auction_created', {
@@ -775,8 +775,8 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
   ]);
   // A veto keeps the Governor's own state and names the vetoer; a proposer's cancel names no one.
   assert.deepEqual(
-    rows(`SELECT proposal_id, vetoed_by FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p3', 'p9') ORDER BY proposal_id`),
-    [{ proposal_id: 'p3', vetoed_by: null }, { proposal_id: 'p9', vetoed_by: 'GVETO' }]
+    rows(`SELECT proposal_id, vetoed_by, vetoed_by_tribe FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p3', 'p9') ORDER BY proposal_id`),
+    [{ proposal_id: 'p3', vetoed_by: null, vetoed_by_tribe: null }, { proposal_id: 'p9', vetoed_by: 'GVETO', vetoed_by_tribe: false }]
   );
   assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_vetoed'`).kind, 'governance.proposal_vetoed');
   assert.equal(proposals[5].quorum_votes, 100);

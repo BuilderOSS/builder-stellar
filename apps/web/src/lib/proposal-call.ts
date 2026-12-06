@@ -301,6 +301,8 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Replace the tribe profile (revision ${action.expectedSeq}) with: ${profileSummary(String(action.profile ?? ''))}`;
   if (action.type === 'set-voting-delay' || action.type === 'set-voting-period' || action.type === 'set-queue-delay')
     return `${getProposalActionLabel(action.type)} to ${seconds(action.value || action.amount)}`;
+  if (action.type === 'veto-proposal')
+    return `Veto ${action.title || `proposal ${shortId(action.proposalId)}`} (ID ${action.proposalId}), so it never runs`;
   if (action.type === 'set-vetoer') {
     if (action.mode === 'remove') return 'Remove the vetoer';
     const until = utcDateTime(action.until);

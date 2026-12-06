@@ -541,7 +541,10 @@ function invoke(data) {
         (callIndex !== '' ? ' (call ' + (Number(callIndex) + 1) + (proposalId ? ' of proposal ' + proposalId : '') + ')' : '');
     },
     ProposalExecuted: function() { return 'Proposal ' + (proposalId || '') + ' executed'; },
-    ProposalVetoed: function() { return 'Proposal ' + (proposalId || '') + ' vetoed'; },
+    ProposalVetoed: function() {
+      var byTribe = String(pick(data, ['by_tribe'])) === 'true';
+      return 'Proposal ' + (proposalId || '') + (byTribe ? ' vetoed by the tribe' : ' vetoed by the vetoer');
+    },
     VetoerChanged: function() {
       var next = pick(data, ['new_vetoer']);
       return next ? 'Vetoer is now ' + next : 'Vetoer removed';

@@ -72,6 +72,7 @@ const supported = {
     'set_quorum_bps',
     'set_queue_delay',
     'set_vetoer',
+    'veto',
     'upgrade',
     'migrate'
   ],

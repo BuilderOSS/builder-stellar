@@ -429,25 +429,47 @@ impl DaoGovernorContract {
         emit_vetoer_changed(e, Some(vetoer), None, None);
     }
 
-    /// Cancels a proposal that has not run, and returns nothing. Needs the
-    /// vetoer's auth (`NoVetoer` if there is none) and, when a sunset is
-    /// set, a time before it (`VetoerExpired`). The proposal must be
-    /// Pending, Active, Succeeded or Queued (`ProposalNotVetoable`
-    /// otherwise; `ProposalNotFound` for an unknown id).
+    /// Cancels a proposal that has not run, and returns nothing. `caller`
+    /// is either:
+    ///
+    /// - the vetoer, with its auth, before its sunset when one is set
+    ///   (`NoVetoer` if there is none, `NotVetoer` for another address,
+    ///   `VetoerExpired` at or after the sunset); or
+    /// - the Treasury, with its auth: a passed proposal whose action is
+    ///   `veto` (the members cancel another proposal by vote). This works
+    ///   whether or not a vetoer is set, and the sunset does not apply.
+    ///
+    /// The proposal must be Pending, Active, Succeeded or Queued
+    /// (`ProposalNotVetoable` otherwise; `ProposalNotFound` for an unknown
+    /// id). A proposal cannot veto itself: its id commits to its own
+    /// arguments, and `consume` marks it Executed before its actions run.
     ///
     /// The stored state becomes `Canceled`, so `queue` and `consume` refuse
     /// it and `treasury.execute` cannot run it. Emits OpenZeppelin
-    /// `ProposalCancelled` and then `ProposalVetoed`.
+    /// `ProposalCancelled` and then `ProposalVetoed { vetoed_by, by_tribe }`.
     ///
     /// Not behind the storage-layout gate: while a migration is due, only
     /// recovery proposals can advance, and the vetoer may still stop one.
-    pub fn veto(e: &Env, proposal_id: BytesN<32>) {
+    pub fn veto(e: &Env, proposal_id: BytesN<32>, caller: Address) {
         common::ttl::extend_instance(e);
-        let vetoer = Self::require_vetoer(e);
-        vetoer.require_auth();
-        if let Some(until) = Self::vetoer_until(e) {
-            if e.ledger().timestamp() >= until {
-                panic_with_error!(e, CustomGovernorError::VetoerExpired);
+        let by_tribe = caller == Self::treasury(e);
+        if by_tribe {
+            // TODO(fast-track): once the supermajority fast track lands
+            // (docs/research/veto-and-fast-track.md §7.4), accept the
+            // Treasury only when the proposal now executing reached the
+            // supermajority, so a simple majority cannot overturn a
+            // passed proposal. Until then any passed proposal may veto.
+            caller.require_auth();
+        } else {
+            let vetoer = Self::require_vetoer(e);
+            if caller != vetoer {
+                panic_with_error!(e, CustomGovernorError::NotVetoer);
+            }
+            caller.require_auth();
+            if let Some(until) = Self::vetoer_until(e) {
+                if e.ledger().timestamp() >= until {
+                    panic_with_error!(e, CustomGovernorError::VetoerExpired);
+                }
             }
         }
 
@@ -463,7 +485,7 @@ impl DaoGovernorContract {
         proposal.state = ProposalState::Canceled;
         Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_THRESHOLD);
         emit_proposal_cancelled(e, &proposal_id);
-        emit_proposal_vetoed(e, &proposal_id, &vetoer);
+        emit_proposal_vetoed(e, &proposal_id, &caller, by_tribe);
     }
 
     /// The vetoer, or `None`. A vetoer past its sunset (`vetoer_until`) is

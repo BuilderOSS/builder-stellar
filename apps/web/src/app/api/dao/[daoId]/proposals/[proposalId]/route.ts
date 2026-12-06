@@ -90,7 +90,9 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
         // exactly. Null before migration 0019, and the page falls back to the calls it knows.
         argsTyped: proposal.args_typed,
         // Who vetoed it, when the Governor's vetoer cancelled it (indexed ProposalVetoed).
-        vetoedBy: state === ProposalState.Canceled ? proposal.vetoed_by : null
+        vetoedBy: state === ProposalState.Canceled ? proposal.vetoed_by : null,
+        // True when the members vetoed it by vote (a passed proposal called `veto`).
+        vetoedByTribe: state === ProposalState.Canceled && proposal.vetoed_by_tribe === true
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

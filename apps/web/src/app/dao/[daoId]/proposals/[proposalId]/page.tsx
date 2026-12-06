@@ -625,7 +625,9 @@ export default function ProposalDetailPage() {
     let sentAction: SentAction | null = null;
     try {
       const governor = await requireCurrentState(VETOABLE);
-      const sent = await (await governor.veto({ proposal_id: proposalIdToBuffer(detail.proposalId) })).signAndSend();
+      const sent = await (
+        await governor.veto({ proposal_id: proposalIdToBuffer(detail.proposalId), caller: session.address })
+      ).signAndSend();
       const hash = sent.sendTransactionResponse?.hash ?? '';
       tx.submitted('Vetoing proposal', hash);
       sentAction = {

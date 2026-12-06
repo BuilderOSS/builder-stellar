@@ -42,7 +42,7 @@ quorum(ledger); quorum_bps(); has_voted(id, account); vote_source(); votes_neede
 set_voting_delay(v); set_voting_period(v); set_queue_delay(v)
 set_proposal_threshold(v); set_quorum_bps(v)
 admin(); treasury(); launch(treasury); handoff(treasury)
-set_vetoer(Option<vetoer>, Option<until>); accept_vetoer(); renounce_vetoer(); veto(proposal_id)
+set_vetoer(Option<vetoer>, Option<until>); accept_vetoer(); renounce_vetoer(); veto(proposal_id, caller)
 vetoer(); vetoer_until(); pending_vetoer()
 upgrade(from_hash, to_hash); migrate(); version(); wasm_hash(); storage_version()
 ```
@@ -53,7 +53,7 @@ Queue is permissionless: the inherited `eta` and `operator` arguments are ignore
 
 ## Vetoer
 
-An optional vetoer may cancel any Pending, Active, Succeeded or Queued proposal with `veto(proposal_id)`, until its sunset `vetoer_until` (unix seconds; `VetoerExpired`, 7521). The proposal is stored as `Canceled`, so `queue` and `consume` refuse it; `veto` emits OpenZeppelin's `ProposalCancelled` and then `ProposalVetoed { proposal_id, vetoer }`. Any other state fails `ProposalNotVetoable` (7522), and no vetoer fails `NoVetoer` (7520). The admin names a vetoer with `set_vetoer(Some(address), until)`, which records it as pending (`VetoerNominated`); the address takes the role only when it calls `accept_vetoer` (`NoPendingVetoer`, 7524). A sunset must be after now when set and when accepted (`InvalidVetoerSunset`, 7523). `set_vetoer(None, _)` removes the vetoer at once, and `renounce_vetoer` lets the vetoer give the role up; both emit `VetoerChanged`. The vetoer is stored in three instance keys (`Vetoer`, `VetoerUntil`, `PendingVetoer`); an absent key means none, so a Governor upgraded to this release has no vetoer until it names one. The proposal record and `STORAGE_VERSION` are unchanged. A proposal that removes the vetoer can itself be vetoed; the sunset bounds the role (docs/SECURITY_MODEL.md, "Vetoer").
+An optional vetoer may cancel any Pending, Active, Succeeded or Queued proposal with `veto(proposal_id, vetoer)`, until its sunset `vetoer_until` (unix seconds; `VetoerExpired`, 7521). The Treasury may also call `veto(proposal_id, treasury)`, so a passed proposal can veto another one; that path needs no vetoer and ignores the sunset. Until the supermajority fast track lands, a simple majority can do this (a TODO marks the check). The proposal is stored as `Canceled`, so `queue` and `consume` refuse it; `veto` emits OpenZeppelin's `ProposalCancelled` and then `ProposalVetoed { proposal_id, vetoed_by, by_tribe }`. Any other state fails `ProposalNotVetoable` (7522), no vetoer fails `NoVetoer` (7520), and any other caller fails `NotVetoer` (7525). The admin names a vetoer with `set_vetoer(Some(address), until)`, which records it as pending (`VetoerNominated`); the address takes the role only when it calls `accept_vetoer` (`NoPendingVetoer`, 7524). A sunset must be after now when set and when accepted (`InvalidVetoerSunset`, 7523). `set_vetoer(None, _)` removes the vetoer at once, and `renounce_vetoer` lets the vetoer give the role up; both emit `VetoerChanged`. The vetoer is stored in three instance keys (`Vetoer`, `VetoerUntil`, `PendingVetoer`); an absent key means none, so a Governor upgraded to this release has no vetoer until it names one. The proposal record and `STORAGE_VERSION` are unchanged. A proposal that removes the vetoer can itself be vetoed; the sunset bounds the role (docs/SECURITY_MODEL.md, "Vetoer").
 
 ## Events that differ from OpenZeppelin
 

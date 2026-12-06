@@ -29,7 +29,8 @@ const ROLE_CALLS: Record<ContractRole, Record<string, string>> = {
     set_queue_delay: 'Change the safety delay',
     set_proposal_threshold: 'Change the votes needed to propose',
     set_quorum_bps: 'Change the quorum',
-    set_vetoer: 'Name or remove the vetoer'
+    set_vetoer: 'Name or remove the vetoer',
+    veto: 'Veto a proposal'
   },
   treasury: { authorize: 'Authorise the next action (Treasury)' },
   auction: {

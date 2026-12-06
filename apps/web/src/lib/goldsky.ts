@@ -79,7 +79,8 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
 }
 
 /** A list row; before migration 0020 it has no `vetoedBy`. */
-type ProposalListRow = Omit<AppProposalList, 'vetoedBy'> & Partial<Pick<AppProposalList, 'vetoedBy'>>;
+type ProposalListRow = Omit<AppProposalList, 'vetoedBy' | 'vetoedByTribe'> &
+  Partial<Pick<AppProposalList, 'vetoedBy' | 'vetoedByTribe'>>;
 
 function mapProposalList(row: ProposalListRow) {
   return {
@@ -104,13 +105,15 @@ function mapProposalList(row: ProposalListRow) {
     updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null,
     // The vetoer's address when the Governor's vetoer cancelled it (state is then 'canceled');
     // null otherwise and before migration 0020.
-    vetoed_by: row.vetoedBy ?? null
+    vetoed_by: row.vetoedBy ?? null,
+    // True when the members vetoed it by vote (the Treasury called `veto`).
+    vetoed_by_tribe: row.vetoedByTribe ?? false
   };
 }
 
 /** The detail row; before migration 0019 it has no `argsTyped`, before 0020 no `vetoedBy`. */
-type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | 'vetoedBy'> &
-  Partial<Pick<AppProposalDetail, 'argsTyped' | 'vetoedBy'>>;
+type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | 'vetoedBy' | 'vetoedByTribe'> &
+  Partial<Pick<AppProposalDetail, 'argsTyped' | 'vetoedBy' | 'vetoedByTribe'>>;
 
 function mapProposalDetail(row: ProposalDetailRow) {
   const actions = Array.isArray(row.actions) ? row.actions : [];
@@ -283,7 +286,7 @@ export async function getGoldskyProposalList(
     // Before migration 0020 the view has no vetoed_by.
     beforeMigration<ProposalListRow[]>(
       () => prisma.appProposalList.findMany(page),
-      () => prisma.appProposalList.findMany({ ...page, omit: { vetoedBy: true } })
+      () => prisma.appProposalList.findMany({ ...page, omit: { vetoedBy: true, vetoedByTribe: true } })
     ),
     prisma.appProposalList.count({ where })
   ]);
@@ -325,8 +328,9 @@ export async function getGoldskyProposalDetail(daoId: string, proposalId: string
     () => prisma.appProposalDetail.findFirst({ where }),
     () =>
       beforeMigration<ProposalDetailRow | null>(
-        () => prisma.appProposalDetail.findFirst({ where, omit: { vetoedBy: true } }),
-        () => prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true, vetoedBy: true } })
+        () => prisma.appProposalDetail.findFirst({ where, omit: { vetoedBy: true, vetoedByTribe: true } }),
+        () =>
+          prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true, vetoedBy: true, vetoedByTribe: true } })
       )
   );
 

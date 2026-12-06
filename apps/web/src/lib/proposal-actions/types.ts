@@ -26,6 +26,7 @@ export type ProposalActionType =
   | 'set-proposal-threshold'
   | 'set-quorum-bps'
   | 'set-vetoer'
+  | 'veto-proposal'
   | 'pause-auction'
   | 'unpause-auction'
   | 'set-auction-duration'

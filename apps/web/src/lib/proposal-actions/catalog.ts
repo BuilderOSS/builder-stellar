@@ -203,6 +203,11 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     part: 'Rules',
     keywords: 'veto vetoer stop block cancel council safety'
   },
+  'veto-proposal': {
+    section: 'advanced',
+    part: 'Rules',
+    keywords: 'veto stop cancel block malicious proposal emergency'
+  },
   'set-proposal-threshold': {
     section: 'setting',
     part: 'Rules',

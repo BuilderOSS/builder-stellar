@@ -4,15 +4,18 @@
 -- The Governor's optional vetoer (docs/SECURITY_MODEL.md) cancels a proposal
 -- with `veto`: the stored state is Canceled, and the Governor emits
 -- OpenZeppelin's ProposalCancelled and then its own ProposalVetoed
--- (topic proposal_id, data vetoer). The decoder already keeps the new event
+-- (topic proposal_id, data vetoed_by and by_tribe). The vetoer vetoes on its
+-- own; the members veto by vote, when a passed proposal calls `veto` and the
+-- Treasury is the caller (by_tribe). The decoder keeps the new event
 -- (packages/goldsky/src/decoded-events.script.js); no replay is needed.
 --
---   governance.proposals   adds vetoed_by: the vetoer's address when the
---                          proposal was vetoed, else NULL. `state` is still
---                          'canceled', so readers that only know the
---                          Governor's states are unchanged.
---   app.proposal_list      adds vetoed_by at the end (p.*).
---   app.proposal_detail    adds vetoed_by after args_typed. Its columns are
+--   governance.proposals   adds vetoed_by (the vetoer's or the Treasury's
+--                          address when the proposal was vetoed, else NULL)
+--                          and vetoed_by_tribe (true for a veto by vote).
+--                          `state` is still 'canceled', so readers that only
+--                          know the Governor's states are unchanged.
+--   app.proposal_list      adds both at the end (p.*).
+--   app.proposal_detail    adds both after args_typed. Its columns are
 --                          listed by name so that 0019's order is kept.
 --
 -- Every view keeps its earlier columns, in order and with their types, so
@@ -68,7 +71,8 @@ SELECT
   COALESCE(t.for_votes, 0)::numeric(78, 0) AS for_votes,
   COALESCE(t.against_votes, 0)::numeric(78, 0) AS against_votes,
   COALESCE(t.abstain_votes, 0)::numeric(78, 0) AS abstain_votes,
-  vt.vetoer AS vetoed_by
+  vt.vetoed_by,
+  vt.by_tribe AS vetoed_by_tribe
 FROM created c
 -- Both laterals key on the indexed topic columns of the proposal's own events
 -- (proposal_id is topic_0 of the lifecycle events and topic_1 of vote_cast),
@@ -95,10 +99,10 @@ LEFT JOIN LATERAL (
   WHERE v.deployment_id = c.deployment_id AND v.contract_id = c.contract_id
     AND v.event_name = 'vote_cast' AND v.topic_1 = c.proposal_id
 ) t ON true
--- The vetoer's ProposalVetoed follows ProposalCancelled in the same call, so
+-- The veto's ProposalVetoed follows ProposalCancelled in the same call, so
 -- the state stays 'canceled' (the Governor's own state); this names who vetoed.
 LEFT JOIN LATERAL (
-  SELECT v.a ->> 'vetoer' AS vetoer
+  SELECT v.a ->> 'vetoed_by' AS vetoed_by, (v.a ->> 'by_tribe')::boolean AS by_tribe
   FROM chain.events v
   WHERE v.deployment_id = c.deployment_id AND v.contract_id = c.contract_id
     AND v.event_name = 'proposal_vetoed' AND v.topic_0 = c.proposal_id
@@ -144,6 +148,7 @@ SELECT
       AND r.contract_id = p.contract_id
       AND m.entry -> 'key' ->> 'symbol' = 'args'
   ) AS args_typed,
-  p.vetoed_by
+  p.vetoed_by,
+  p.vetoed_by_tribe
 FROM app.proposal_list p
 JOIN chain.events c ON c.event_id = p.created_event_id;

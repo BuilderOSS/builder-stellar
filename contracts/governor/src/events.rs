@@ -269,12 +269,15 @@ pub fn emit_launched(e: &Env, treasury: &Address) {
 /// Emitted by `veto`, after OpenZeppelin's `ProposalCancelled` for the same
 /// proposal. The stored state is `Canceled` (OpenZeppelin's state enum has no
 /// `Vetoed`); indexers use this event to show the proposal as vetoed.
+/// `vetoed_by` is the vetoer, or the Treasury when a passed proposal vetoed
+/// it (`by_tribe`).
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProposalVetoed {
     #[topic]
     pub proposal_id: BytesN<32>,
-    pub vetoer: Address,
+    pub vetoed_by: Address,
+    pub by_tribe: bool,
 }
 
 /// Emitted by `set_vetoer` when it names a vetoer, who must then call
@@ -300,10 +303,16 @@ pub struct VetoerChanged {
 }
 
 /// Publishes `ProposalVetoed` from `veto`.
-pub fn emit_proposal_vetoed(e: &Env, proposal_id: &BytesN<32>, vetoer: &Address) {
+pub fn emit_proposal_vetoed(
+    e: &Env,
+    proposal_id: &BytesN<32>,
+    vetoed_by: &Address,
+    by_tribe: bool,
+) {
     ProposalVetoed {
         proposal_id: proposal_id.clone(),
-        vetoer: vetoer.clone(),
+        vetoed_by: vetoed_by.clone(),
+        by_tribe,
     }
     .publish(e);
 }

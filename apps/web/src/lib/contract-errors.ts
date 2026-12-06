@@ -213,6 +213,7 @@ const ERRORS: Record<number, string> = {
   7522: 'Only a proposal that has not run, failed, or ended can be vetoed (ProposalNotVetoable).',
   7523: "The vetoer's end date must be in the future (InvalidVetoerSunset).",
   7524: 'No vetoer is waiting to accept the role (NoPendingVetoer).',
+  7525: 'Only the vetoer, or the tribe by vote, can veto a proposal (NotVetoer).',
   // treasury
   7601: 'Treasury mismatch.',
   7602: 'Proposals may only call upgrade or migrate on the Treasury itself (UnknownSelfCall).',

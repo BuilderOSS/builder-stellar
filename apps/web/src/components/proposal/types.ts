@@ -33,6 +33,8 @@ export type ProposalDetail = {
   quorumVotes: string | null;
   /** The vetoer's address when the Governor's vetoer cancelled it (indexed ProposalVetoed); null otherwise. */
   vetoedBy?: string | null;
+  /** True when the members vetoed it by vote (the Treasury called `veto`). */
+  vetoedByTribe?: boolean;
 };
 
 export type ProposalVoteItem = {
