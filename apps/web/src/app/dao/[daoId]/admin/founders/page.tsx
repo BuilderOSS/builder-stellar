@@ -141,7 +141,8 @@ export default function FoundersAdminPage() {
   // Founders are wallets (G…), so every token minted here is a vote. Through another vote source,
   // token supply says nothing about who can propose, so there is no warning.
   const governance = useGovernorSettings(config, session.address || undefined);
-  const tokenVotes = useVoteSource(config).voteSource?.isToken === true;
+  // The Governor's answer, not the token default held while it loads: no warning flashes on an NQG tribe.
+  const tokenVotes = useVoteSource(config).data?.isToken === true;
   const thresholdWarning = tokenVotes
     ? proposalThresholdWarning({
         supply: token.data?.supply,

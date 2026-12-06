@@ -1,7 +1,8 @@
 'use client';
+import { css } from 'styled-system/css';
 import { Stack } from 'styled-system/jsx';
 
-import { Address, Badge, Button, Card, Heading, Text } from '@/components/ui';
+import { Address, Badge, Button, Card, Heading, Skeleton, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatDuration } from '@/lib/duration';
 import { nqgWaitPhrase } from '@/lib/nqg';
@@ -15,9 +16,25 @@ import { NqgEpochNote } from './nqg-epoch-note';
  * Governor; fixed when the tribe was created. An NQG tribe can bring in each new NQG round here.
  */
 export function VoteSourceCard({ config }: { config: DaoNetworkConfig }) {
-  const { voteSource, error } = useVoteSource(config);
+  // The Governor's answer, not the token default `voteSource` holds until then: an NQG tribe is never
+  // described as token-weighted while it loads.
+  const { data: voteSource, error } = useVoteSource(config);
   const adapter = useNqgAdapter(config, voteSource && !voteSource.isToken ? voteSource.address : null);
   const nqg = adapter.data ?? null;
+  // Still finding out whether the source is an NQG adapter: don't describe it as another kind yet.
+  const loading = !voteSource || (!voteSource.isToken && adapter.data === undefined && !adapter.error);
+  if (loading && !error) {
+    return (
+      <Card p="5" role="status" aria-busy="true">
+        <Stack gap="2">
+          <span className="sr-only">Loading how votes are counted</span>
+          <Heading size="heading">How votes are counted</Heading>
+          <Skeleton className={css({ height: '4', maxW: '28rem' })} />
+          <Skeleton className={css({ height: '4', maxW: '20rem' })} />
+        </Stack>
+      </Card>
+    );
+  }
   if (!voteSource) {
     return error ? (
       <Card p="5">

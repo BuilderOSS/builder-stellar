@@ -18,6 +18,7 @@
  */
 
 import { formatDuration } from '@/lib/duration';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
 
 export const LEGAL_EXPORT_SCHEMA = 'https://tribes.build/schemas/legal-export/v3';
 
@@ -372,7 +373,8 @@ export type ChainFacts = {
     daoRecovery: boolean;
   };
   /** Where voting power comes from (docs/designs/governance-adapter.md); null when unread. */
-  voteSource: { address: string; isToken: boolean } | null;
+  /** `decimals` of the source's votes: the proposal threshold is in its units (9 for NQG scores). */
+  voteSource: { address: string; isToken: boolean; decimals?: number } | null;
   launchModes: { auction: boolean; claims: boolean; marketplace: boolean };
   contracts: Array<{ type: ContractType; role: string; address: string; explorerUrl: string }>;
   governance: {
@@ -413,12 +415,20 @@ function votingModel(facts: ChainFacts) {
   return `Weighted by an approved vote source (${facts.voteSource.address}); membership is still the token`;
 }
 
+/** Who can propose. The threshold is in the vote source's units: 9 decimal places for NQG scores. */
+function proposeLine(threshold: string | null, decimals: number) {
+  if (threshold === null || !/^\d+$/.test(threshold))
+    return `A member with at least ${threshold ?? 'an unknown number of'} votes can propose.`;
+  const votes = formatVoteCount(BigInt(threshold), decimals);
+  return `A member with at least ${votes} ${votesWord(votes)} can propose.`;
+}
+
 /** The voting rules in one paragraph, for a member-managed agreement or a governance exhibit. */
 function votingProcess(facts: ChainFacts) {
   const g = facts.governance;
   if (!g) return 'The voting rules could not be read when this was generated.';
   return [
-    `A member with at least ${g.proposalThreshold ?? 'an unknown number of'} votes can propose.`,
+    proposeLine(g.proposalThreshold, facts.voteSource?.decimals ?? 0),
     `Voting opens after ${duration(g.votingDelaySeconds)} and lasts ${duration(g.votingPeriodSeconds)}.`,
     `A proposal passes with more votes for than against and a quorum of ${percent(g.quorumBps)} of the tokens with votes.`,
     `A passed proposal waits a safety delay of ${duration(g.safetyDelaySeconds)}, then the Treasury contract runs its actions.`

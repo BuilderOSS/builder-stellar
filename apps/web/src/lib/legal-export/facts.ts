@@ -71,7 +71,15 @@ export function useLegalFacts(config: DaoNetworkConfig, daoId: string) {
   const governor = useGovernorSettings(config, config.launchAdmin, true);
   const treasury = useTreasuryBalances(config);
 
-  const loading = members.isLoading || owners.isLoading || supply.isLoading || governor.isLoading || treasury.isLoading;
+  // The vote source counts as loading until the Governor answers: `voteSource.voteSource` is the
+  // token until then, which would describe an NQG tribe as one token, one vote.
+  const loading =
+    members.isLoading ||
+    owners.isLoading ||
+    supply.isLoading ||
+    governor.isLoading ||
+    treasury.isLoading ||
+    (!voteSource.data && !voteSource.error);
   // Null unless both rankings loaded: one ranking alone can miss an owner (or a 25% delegate).
   const holders = useMemo(
     () => (owners.data && members.data ? mergeHolders(owners.data.items, members.data.items) : null),
@@ -107,8 +115,12 @@ export function useLegalFacts(config: DaoNetworkConfig, daoId: string) {
         votingSupply: supply.data?.votingSupply ?? null,
         ...config.tokenSettings
       },
-      voteSource: voteSource.voteSource
-        ? { address: voteSource.voteSource.address, isToken: voteSource.voteSource.isToken }
+      voteSource: voteSource.data
+        ? {
+            address: voteSource.data.address,
+            isToken: voteSource.data.isToken,
+            decimals: voteSource.data.decimals
+          }
         : null,
       launchModes: {
         auction: Boolean(config.auctionContractId) && config.auctionEnabled !== false,
