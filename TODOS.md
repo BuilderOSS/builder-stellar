@@ -113,7 +113,7 @@
 
 ### NQG showcase site
 
-**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores. Done: the tribe on the production Manager (Builder NQG, `CAAWHM43…APDJ`, NqgVotes 0.7.0), `sites/nqg`, and walkthrough W21. Left: the tribe's launch once its first copied round counts (2026-12-07 06:01 UTC), and the public host in the Vercel project and WalletConnect. The steps are phase 7 of `docs/plans/release-main-3.md`.
+**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores. Done: the tribe on the production Manager (Builder NQG, `CAAWHM43…APDJ`, NqgVotes 0.7.0), `sites/nqg`, and walkthrough W21. The public host is in the Vercel project and WalletConnect (2026-12-06). Left: the tribe's launch once its first copied round counts (2026-12-07 06:01 UTC). The steps are phase 7 of `docs/plans/release-main-3.md`.
 
 **Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site must name a real tribe on the production Manager, which can create NQG tribes since release 2 (`docs/plans/release-main-2.md`).
 
