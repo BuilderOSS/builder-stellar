@@ -1,8 +1,8 @@
 {
   "id": "nqg/settings/01",
-  "appCommit": "6a32a088",
-  "ledger": 6103241,
-  "capturedAt": "2026-12-06T06:50:57.597Z",
+  "appCommit": "d34e1965",
+  "ledger": 6103619,
+  "capturedAt": "2026-12-06T07:22:27.572Z",
   "variants": {
     "desktop": {
       "width": 2880,
@@ -28,7 +28,7 @@
       "box": {
         "desktop": {
           "x": 0.7167,
-          "y": 0.5059,
+          "y": 0.517,
           "w": 0.2639,
           "h": 0.0697
         },
