@@ -1,0 +1,44 @@
+{
+  "id": "nqg/rounds/04",
+  "appCommit": "6a32a088",
+  "ledger": 6103254,
+  "capturedAt": "2026-12-06T06:52:01.079Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the Voting power row",
+      "box": {
+        "desktop": {
+          "x": 0.3333,
+          "y": 0.6508,
+          "w": 0.4981,
+          "h": 0.025
+        },
+        "mobile": {
+          "x": 0.0533,
+          "y": 0.4856,
+          "w": 0.694,
+          "h": 0.0277
+        }
+      }
+    }
+  ]
+}

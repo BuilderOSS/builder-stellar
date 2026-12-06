@@ -85,7 +85,7 @@ Source: `contracts/common/src/lib.rs` (`MAX_BATCH_MINT`, `MAX_BATCH_RECIPIENTS`,
 
 ## NQG scores
 
-These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/vote-sources).
+These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/vote-sources) and [NQG: new rounds](/guides/nqg/new-rounds).
 
 | Limit                                                              | Value                                                                                                                         |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -97,8 +97,10 @@ These apply to a tribe that votes with NQG scores. See [Vote sources](/concepts/
 | Decimal places of one vote                                         | 9 in tribes the app creates (the contracts accept up to 18)                                                                   |
 | Rounds that start to count in one ledger                           | 1                                                                                                                             |
 | Launch drive while no scores count yet                             | Must end more than 1 day after the wait before new scores count                                                               |
+| Tribe Builder's keeper on testnet                                  | Runs every 6 hours. A new round counts on its first run after the wait                                                        |
+| Earlier rounds the composer offers to restore                      | The last 12 that counted                                                                                                      |
 
-A member's score counts only while they hold a membership. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again. A copied round keeps the time it can count from, even if the wait changes later.
+A member's score counts only while they hold a membership. A new member gets voting power only from the next round that is copied in and counts. The tribe checks its timings against the wait only at creation, so a later change to either is not checked again. A copied round keeps the time it can count from, even if the wait changes later.
 
 Source: `contracts/common/src/lib.rs` (`MIN_NQG_ACTIVATION_DELAY`, `MAX_NQG_ACTIVATION_DELAY`, `NQG_DECIMALS`), `contracts/nqg-votes/src/contract.rs` (`MAX_STAGE_BATCH`, `MAX_PRUNE_BATCH`, `MAX_EXTEND_BATCH`), `contracts/manager/src/contract.rs` (`require_nqg_drive_time`), and `apps/web/src/lib/nqg.ts` (`NQG_VOTE_DECIMALS`).
 

@@ -1,0 +1,62 @@
+{
+  "id": "nqg/rounds/01",
+  "appCommit": "6a32a088",
+  "ledger": 6103249,
+  "capturedAt": "2026-12-06T06:51:38.722Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "which NQG round counts, and when it was copied in",
+      "box": {
+        "desktop": {
+          "x": 0.3444,
+          "y": 0.4199,
+          "w": 0.5278,
+          "h": 0.0202
+        },
+        "mobile": {
+          "x": 0.096,
+          "y": 0.3363,
+          "w": 0.808,
+          "h": 0.0448
+        }
+      }
+    },
+    {
+      "n": 2,
+      "label": "the Bring in new scores button",
+      "box": {
+        "desktop": {
+          "x": 0.3444,
+          "y": 0.6824,
+          "w": 0.1243,
+          "h": 0.04
+        },
+        "mobile": {
+          "x": 0.096,
+          "y": 0.8436,
+          "w": 0.4774,
+          "h": 0.0443
+        }
+      }
+    }
+  ]
+}
