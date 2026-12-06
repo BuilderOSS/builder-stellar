@@ -117,23 +117,24 @@ See [presets/README.md](../presets/README.md).
 
 ## Showcase sites
 
-Three sites in `sites/` show the presets on testnet, each on one tribe of the builder testnet Manager:
+Four sites in `sites/` show the presets on testnet, each on one tribe of the builder testnet Manager:
 
 | Site | Tribe | Preset | Public host | Dev host |
 | --- | --- | --- | --- | --- |
 | `market` | Builder Market, with a green theme that opens in light, and its own logo and icons | `market-public` | `market.showcase.tribes.build` | `market.localhost` |
 | `auctions` | Builder Auctions, with a copper theme that opens in dark, and its own logo and icons | `auctions-public` | `auctions.showcase.tribes.build` | `auctions.localhost` |
 | `club` | Builder Claims, with a plum theme that follows the device's setting, and its own logo and icons | `invite-only` | `club.showcase.tribes.build` | `club.localhost` |
+| `nqg` | Builder NQG, which votes with NQG scores, with an indigo theme that opens in dark, and its own logo and icons | `nqg` | `nqg.showcase.tribes.build` | `nqg.localhost` |
 
-Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. A fourth showcase, for a tribe that votes with NQG scores, follows release 2 from the `nqg` preset (`docs/plans/release-main-2.md`, phase 7).
+Each showcase site looks like itself: its own canvas and primary colours (different from Warm Ink's and from each other's), its own logo and icons, and between them every default appearance. `src/lib/site-config/theme.test.ts` keeps it that way. The NQG tribe was created on 0.7.0 contracts in release 3 (`docs/plans/release-main-3.md`, phase 7), so its vote adapter has the NQG-01 fix.
 
 The public hosts need DNS records and Vercel domains on the shared deployment before they answer. A testnet reset removes the tribes; recreate them as in [After a testnet reset](#after-a-testnet-reset). The local read model has these tribes only when it indexes the builder Manager: `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json pnpm --dir apps/web codegen`.
 
-The walkthroughs W18 to W20 open each site by its dev host ([docs/qa/WALKTHROUGHS.md](qa/WALKTHROUGHS.md)).
+The walkthroughs W18 to W21 open each site by its dev host ([docs/qa/WALKTHROUGHS.md](qa/WALKTHROUGHS.md)).
 
 ### After a testnet reset
 
-A testnet reset removes every contract, so the showcase sites would name Token addresses that no longer exist. `pnpm deploy:showcase` (`scripts/recreate-showcase.mjs`) recreates the three tribes and points the sites at them:
+A testnet reset removes every contract, so the showcase sites would name Token addresses that no longer exist. `pnpm deploy:showcase` (`scripts/recreate-showcase.mjs`) recreates the market, auctions, and club tribes and points the sites at them. The NQG tribe is recreated by hand, because its founders first need scores in a new NQG round: follow phase 7 of `docs/plans/release-main-3.md`.
 
 1. If the reset removed the builder Manager, redeploy it first ([Manager deployment](MANAGER_DEPLOYMENT.md)). The script never deploys a Manager; it uses the one that the network config names (`--network-config`, default `configs/testnet-manager.json`, so `deploys/builder-testnet-manager.json`).
 2. Check the plan without sending anything:
