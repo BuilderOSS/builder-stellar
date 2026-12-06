@@ -2,6 +2,17 @@ Changes that people using Tribe Builder can see, newest first. Changes reach [de
 
 ## December 2026
 
+### Release 3.1 (6 December 2026)
+
+- **Release 3.1 on tribes.build: NQG fixes.** Everything in this section reaches tribes.build with release 3.1, the same day as release 3. No contract changes.
+- **NQG votes in whole votes.** In a tribe that votes with NQG scores, proposal lists, tallies, the quorum line, each vote, Voting rules, and the legal entity export show votes as scores, such as 359.2, instead of raw units. "Votes needed to propose" is entered in whole votes too, in the proposal composer and during setup.
+- **Voting rules while it loads.** An NQG tribe's Voting rules no longer calls it token-weighted while it loads, and the members list no longer offers a sort by votes the tribe doesn't use.
+- **The NQG round for everyone.** The home page's membership card shows which NQG round counts to visitors without a wallet connected too.
+- **A dropped round is named.** After a proposal drops a copied round, Voting rules says which round was dropped, instead of "Up to date".
+- **Setup stays safe when a read fails.** If the app can't read an NQG tribe's vote source during setup, it no longer treats the tribe as token-weighted, so **Bring in voting power** stays and Launch stays off until the scores count.
+- **Creating an NQG tribe.** Changing the voting pace now updates the minimum wait before new scores count, and a failed read no longer says the address isn't an NQG contract.
+- **Members in the proposal composer.** For reference → Members shows each member's tokens in a tribe that votes with NQG scores, and links to their profile for their votes, instead of "1 vote" for everyone.
+
 ### Release 3 (6 December 2026)
 
 - **Release 3 on tribes.build (contracts 0.7.0).** Everything in this section reaches tribes.build with release 3, on 6 December 2026. The Manager was upgraded in place to 0.7.0, so every tribe keeps its address, history, and link, and new tribes, including tribes that vote with NQG scores, start on 0.7.0. Existing tribes keep working as they are, and can upgrade from Manage → Contract upgrades, which shows the notes of every release in between. See [Contract addresses](/reference/contract-addresses).
