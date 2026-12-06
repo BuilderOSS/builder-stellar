@@ -1,6 +1,6 @@
 # Release plan: promote `dev` to `main` (release 3)
 
-Status: **draft, waits for contracts 0.7.0 on dev.tribes.build** (`docs/plans/release-dev-contracts-0.7.0.md`,
+Status: **in progress since 2026-12-06: phases 1 to 5 done, and phase 7's first three steps (the NQG showcase tribe is created and its scores staged). Phase 6, the promotion, is next.** (`docs/plans/release-dev-contracts-0.7.0.md`,
 phases 1 to 6). Production goes from contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
 OpenZeppelin `stellar-contracts` v0.8.0, soroban-sdk 28, and the fixes from the internal 0.7.0 audit
 (`docs/audit/AUDIT_0.7.0.md`). Then the NQG showcase site follows on a 0.7.0 vote adapter (phase 7). Every step
@@ -111,6 +111,26 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
    (not sent). Record `deploys/release-3/post-release-state.json`.
 6. Phase 7, steps 1 to 3, now (decision 3), each with the user's go-ahead. Send the tribe's token address to
    the template session as soon as `create_dao` confirms, so its `sites/nqg` PR merges into `dev` before phase 6.
+
+### Phases 2 to 5 record (2026-12-06)
+
+| Step | Result |
+|---|---|
+| Phase 2 | The production Manager ran 0.6.1 `13fa94e6…`, its `current_implementations` matched `deploys/release-2/post-release-state.json`, the factory was open, migrations were at 0018 and appdata 0001, `/api/health` healthy with 9 tribes. The pipeline is unchanged since release 2 |
+| Phase 3 | Snapshot `snapshot-release-3-2026-12-06` (`br-odd-bread-b5262v8t`); `deploys/release-3/pre-release-state.json`: `builder-auctions` on 0.6.1, the other eight tribes on 0.4.0 (Governor `41ad48e8…`, Metadata `44a0c4b6…`) |
+| Phase 4 | 0019 and appdata 0002 and 0003 applied with grants; `/api/health` stayed healthy |
+| Manager | First run approved at ledger 6101695 (04:42 UTC), notice to 6102416. Second run at 05:42: `version` `0.7.0`, `wasm_hash` `71213cf3…`, storage version 1; tribes resolve by slug. `LEGACY_MANAGER_VERSION=0.6.1` on both runs |
+| Module paths | 14 approved during the notice: Token, Metadata, Auction, Governor, Treasury, and Marketplace from 0.6.1 through `builder-auctions`; the ClaimMinter from 0.6.1 by a direct `approve_upgrade` (no production tribe has a 0.6.1 ClaimMinter); all seven from 0.4.0 through `audit-market`'s modules, the hashes every 0.4.0 tribe runs. Payloads in `deploys/release-3/` |
+| Pointers and NqgVotes | The seven 0.7.0 hashes are latest and current; NqgVotes 0.7.0 `60a0c929…` registered and current. `deploys/release-3/post-release-state.json` |
+
+### Phase 7 record so far (2026-12-06)
+
+| Step | Result |
+|---|---|
+| 1. NQG round 3 | No adapter reading the contract was mid-copy (the NQG demo's, `release-061-nqg`'s and `release-070-nqg`'s). As `testnet-admin`: `set_current_round` 3 [`35a66e24…`](https://stellar.expert/explorer/testnet/tx/35a66e240d8551f5d55fd717e56452703197dfcde766ed893303dc183f88918d); Neuron1 set to each account's score and Neuron2 and Neuron3 to 0 [`c13f1f85…`](https://stellar.expert/explorer/testnet/tx/c13f1f85ae948eedca65c021852c42ee684384441a8a2e9df9e7c6a9fb847c7a), [`aa0c80e6…`](https://stellar.expert/explorer/testnet/tx/aa0c80e6b68761462be22afb574022335e992357260502aabd09a39a3ee19537), [`ef84264d…`](https://stellar.expert/explorer/testnet/tx/ef84264ddf8cbb31244ca2d2869b6e0cd19c52c6c47adaedd62a66680f724ac2); `calculate_voting_powers` [`558acec9…`](https://stellar.expert/explorer/testnet/tx/558acec99cf45bf2e21b405169f85f9a21a0f712e24100be61cabb3befc7924d). The contract's score is the sum of its layers, so the five accounts round 2 scored keep exactly 233.0, 152.5, 126.2, 81.5, and 40.5, and the three showcase founders score 100.0 each. (Round 2's neuron results can't be read back: `get_neuron_result_round` answers `NeuronResultNotSet`.) |
+| 2. Create | `configs/testnet-builder-nqg-dao.json` (the preset, nonce 4, unused); `builder-nqg` requested; token `CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ`, adapter `CDP7SEGH…` whose code hashes to NqgVotes 0.7.0; checklist done, one membership per founder. `deploys/builder-testnet-dao-4.json` |
+| 3. Scores | Epoch 1 (round 3) opened [`d7b15dd0…`](https://stellar.expert/explorer/testnet/tx/d7b15dd01a4c6843f419b798f1ef9e4067d3f953663c3f380e180158f62db262) and staged [`de32d72d…`](https://stellar.expert/explorer/testnet/tx/de32d72dc27676d83db5df5638a92515ab5ac0688f797b9475e8ef414471afa7); it counts from 2026-12-07 06:01 UTC, then launch (approval) |
+| 5. Site | The tribe's address went to the template session for `sites/nqg` |
 
 ## Phase 6: promote the web app
 

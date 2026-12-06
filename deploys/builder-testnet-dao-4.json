@@ -1,0 +1,163 @@
+{
+  "status": "checklist_complete",
+  "network": "testnet",
+  "label": "builder",
+  "deployer": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+  "nonce": 4,
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "versions": {
+    "manager": "0.4.0",
+    "token": "0.4.0",
+    "metadata": "0.4.0",
+    "auction": "0.4.0",
+    "governor": "0.4.0",
+    "treasury": "0.4.0",
+    "marketplace": "0.4.0",
+    "minter": "0.4.0"
+  },
+  "sourceCommit": "c20c822aaa4647a7892ee7a63009d5a438fece29",
+  "addresses": {
+    "token": "CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ",
+    "metadata": "CB3ZGJS4BPEQPPZN6AH3SKF7V3E5OMS7KCGHIM3XWHWVKB46XFQ66GDQ",
+    "governor": "CABTX2AN2WNSUPXGQU2I2ZYHYTYX4Z6YA6BRDE3CBJF2WYM4ETGJGPM6",
+    "treasury": "CA4A3XUXLCVSO7QDPJSBQI3Q6KUWS4LIMBJNTZX67CQLP57SBYNSAGBP",
+    "auction": null,
+    "marketplace": null,
+    "claims": "CDMIKOVAWGZEXKA6W3RTOJ6QTFSYCHOVPRMNQNNF7SKIAQC7XWOEYFZE",
+    "voteAdapter": "CDP7SEGH4GBM45XL4EBRQG7EUON6GZNKUNAHY6RBSTR4OLTXHWNF2WIX"
+  },
+  "config": {
+    "$comment": "Preset 4, NQG: votes are Neural Quorum Governance scores, copied from an NQG contract into an adapter the Manager deploys; memberships are claimed by invitation and stay locked (NQG needs locked transfers). Copy this folder, then change deployer, launchAdmin, nonce, slug, token, metadata, founders, payment asset, and governance.nqg.source before running pnpm deploy:dao. The founders must have scores in the NQG contract's current round before the first copy.",
+    "deployer": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+    "nonce": 4,
+    "launchAdmin": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+    "slug": "builder-nqg",
+    "token": {
+      "name": "Builder NQG",
+      "symbol": "BNQG"
+    },
+    "metadata": {
+      "profile": {
+        "description": "A tribe that votes with Neural Quorum Governance scores: members join by invitation, and each member's vote is their NQG score.",
+        "links": [
+          {
+            "label": "Website",
+            "url": "https://tribes.build"
+          }
+        ],
+        "image": "https://tribes.build/images/dao-logo.png"
+      },
+      "rendererBase": "https://tribes.build/api/render",
+      "artwork": {
+        "ipfs": {
+          "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+          "extension": ".png"
+        },
+        "properties": [
+          {
+            "name": "0-backgrounds",
+            "items": [
+              "bg-cool",
+              "bg-warm"
+            ]
+          },
+          {
+            "name": "1-bodies",
+            "items": [
+              "body-rust",
+              "body-blue-sky",
+              "body-darkbrown"
+            ]
+          },
+          {
+            "name": "2-accessories",
+            "items": [
+              "accessory-txt-cc2",
+              "accessory-txt-ico",
+              "accessory-flash"
+            ]
+          },
+          {
+            "name": "3-heads",
+            "items": [
+              "head-hotdog",
+              "head-ufo",
+              "head-goldcoin"
+            ]
+          },
+          {
+            "name": "4-glasses",
+            "items": [
+              "glasses-square-teal",
+              "glasses-square-guava",
+              "glasses-square-black-rgb"
+            ]
+          }
+        ]
+      }
+    },
+    "claims": {
+      "paymentAsset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    },
+    "governance": {
+      "queueDelay": 300,
+      "votingDelay": 300,
+      "votingPeriod": 300,
+      "quorumBps": 1000,
+      "proposalThreshold": 1000000000,
+      "nqg": {
+        "source": "CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z",
+        "decimals": 9,
+        "activationDelay": 87300
+      }
+    },
+    "founders": [
+      {
+        "address": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
+        "amount": 1
+      },
+      {
+        "address": "GD3V5DONBL34B4P7ZCJNVLPJI77THOSV4Y7SJBCT7IIFAIK7TFADLSOA",
+        "amount": 1
+      },
+      {
+        "address": "GCUQPLGNO62DQNS56WJDR2G5FQKSWUDYGWQ7BTYE6YQTZUE326ZVXCTQ",
+        "amount": 1
+      }
+    ],
+    "launch": {
+      "launchAuction": false,
+      "launchMarketplace": false
+    },
+    "tokenSettings": {
+      "transfersLocked": true,
+      "membersOnlyDelegation": true,
+      "daoRecovery": false
+    }
+  },
+  "updatedAt": "2026-12-06T05:46:08.288Z",
+  "transactions": {
+    "createDao": {
+      "txHash": "38b2c523b8bd97b8da1fb7ca7b7cbb767771ddc535336680de4f22de7a171d0c",
+      "ledger": 6102459
+    },
+    "artworkBatches": [
+      {
+        "txHash": "9ed6bf6c54cdccc7f9b1e5d9f6e1614db747c1c4abae58519c4935c223dc2d68",
+        "batch": 1,
+        "items": 14,
+        "ledger": 6102461
+      }
+    ],
+    "founderMintBatches": [
+      {
+        "txHash": "68822bed9abbcf777609c1860a2af64b9cdfcbaf758fb8302d6771b320ad34f7",
+        "batch": 1,
+        "tokens": 3,
+        "ledger": 6102463
+      }
+    ],
+    "regenerated": []
+  },
+  "deploymentLedger": 6102459
+}
