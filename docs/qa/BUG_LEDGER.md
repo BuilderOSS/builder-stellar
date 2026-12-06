@@ -832,6 +832,16 @@ apart from two that were fixed or closed elsewhere:
   as on the Members page (`apps/web/src/components/proposal/proposal-context-rail.tsx`, through
   `systemHolderName`).
 
+### BUG-RUN-3a · The composer's member reference showed "1 vote" for every member of an NQG tribe
+- **Flow:** the composer's For reference → Members on a tribe that votes with NQG scores. Found on
+  2026-12-06 during the NQG UI review.
+- **Severity:** P2.
+- **Root cause:** the panel showed the index's token votes, which an NQG tribe doesn't use; each member's
+  votes are their NQG score, read from the vote source.
+- **Fix:** on a tribe with a vote source, each row shows tokens and links to the member's profile, which
+  shows their votes (`apps/web/src/components/proposal/proposal-context-rail.tsx`).
+- **Regression test:** `apps/web/src/components/proposal/proposal-context-rail.test.tsx`.
+
 ### BUG-RUN-4 · Some walkthrough tribes showed "Artwork unavailable"
 - **Flow:** dev.tribes.build, tokens of the script-deployed fixture tribes (e2e-w07, e2e-w09, e2e-w11-2, and
   others). Not the app: the starter collection that founders pick renders.
