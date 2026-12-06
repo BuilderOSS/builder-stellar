@@ -40,6 +40,27 @@ export function hasMarketplace(config: NavCapabilities) {
   return Boolean(config.marketplaceContractId) && config.marketplaceEnabled !== false;
 }
 
+/** "a", "a and b", "a, b, and c" (the Oxford comma, as the rest of the app's copy). */
+function joinWords(words: string[]): string {
+  if (words.length <= 2) return words.join(' and ');
+  return `${words.slice(0, -1).join(', ')}, and ${words[words.length - 1]}`;
+}
+
+/**
+ * What a visitor reads about a tribe still being set up: only the ways to join it that it has
+ * (an auction, a market, claim lists), so a tribe without an auction never mentions bidding.
+ */
+export function pendingTribeDescription(config: NavCapabilities): string {
+  const ways: string[] = [];
+  if (hasAuction(config)) ways.push('bid in its auction');
+  if (hasMarketplace(config)) ways.push('buy a membership on its market');
+  if (config.claimsContractId) ways.push('claim a membership with an invitation');
+  const when = 'Its founder is finishing setup.';
+  return ways.length
+    ? `${when} Once it launches you can ${joinWords(ways)} here, and members vote on what it does.`
+    : `${when} Once it launches, its members vote on what it does here.`;
+}
+
 /**
  * Whether members can sell a token on this tribe's market: it has a marketplace that is on, the
  * tribe has launched, and memberships aren't locked (a locked token refuses member listings) unless
