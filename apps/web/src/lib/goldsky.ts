@@ -9,9 +9,8 @@
  * - dao_id: Token contract address (primary multi-tenant key)
  */
 
-import type { AppProposalDetail, AppProposalList } from '@prisma/client';
-
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { AppProposalDetail, AppProposalList } from '@/generated/prisma/client';
 import { parseList } from '@/lib/api-pagination';
 import { getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { prisma } from '@/lib/prisma';

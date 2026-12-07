@@ -114,7 +114,7 @@ const config = [
     }
   },
   {
-    ignores: ['styled-system/**', '.next-e2e/**', '.next-capture/**', '.next-sites/**']
+    ignores: ['styled-system/**', 'src/generated/**', '.next-e2e/**', '.next-capture/**', '.next-sites/**']
   }
 ];
 

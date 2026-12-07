@@ -1,7 +1,7 @@
 import { Client as MarketplaceClient } from '@builder-stellar/marketplace-bindings';
-import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing, Prisma } from '@prisma/client';
 
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing, Prisma } from '@/generated/prisma/client';
 import { countBuyableOffers, getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { getDeploymentConfig } from '@/lib/deployment-config';

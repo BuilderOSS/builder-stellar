@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ActionSubmit } from '@/components/proposal-actions/action-submit';
 import { Callout, Field, FieldLabel, Input } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
-import { readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
 import { formatMarketplaceAmount, marketplaceFee } from '@/lib/marketplace/amount';
 import { treasuryBuyProof, type TreasuryResaleAdmission } from '@/lib/marketplace/treasury-gate';
 import { ACTION_SOURCES, type ActionRequest, planBundle } from '@/lib/proposal-actions/action-request';

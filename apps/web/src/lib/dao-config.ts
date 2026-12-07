@@ -17,6 +17,8 @@ import {
 import type { DaoProfile } from './dao-profile';
 import { cached } from './server-cache';
 
+// Client-safe helpers live in dao-accounts.ts: this module reaches the database (dao-db, Prisma).
+export { isDaoAdmin, readSource } from './dao-accounts';
 export type { TokenSettings } from './dao-db';
 
 export type DaoNetworkConfig = {
@@ -77,33 +79,6 @@ export type DaoNetworkConfig = {
 };
 
 export type DaoNetworkName = NetworkName;
-
-const ACCOUNT_RE = /^G[A-Z2-7]{55}$/;
-
-/**
- * Source account for read-only simulations: the first candidate that is a
- * classic account, else undefined (the SDK then simulates from its null
- * account). Contract addresses such as the post-launch Treasury admin cannot be
- * loaded as a source account.
- */
-export function readSource(...candidates: Array<string | null | undefined>): string | undefined {
-  return candidates.find((value): value is string => typeof value === 'string' && ACCOUNT_RE.test(value));
-}
-
-export function isDaoAdmin(config: DaoNetworkConfig, address: string | null | undefined): boolean {
-  // Launch hands every module's admin to the Treasury: only the pending launch
-  // admin administers the DAO directly.
-  if (!address || config.status !== 'pending') return false;
-
-  const normalizedAddress = address.trim().toLowerCase();
-  const configuredAdmin = config.adminAddress.trim().toLowerCase();
-  const pendingLaunchAdmin = config.launchAdmin.trim().toLowerCase();
-
-  return Boolean(
-    normalizedAddress &&
-    (normalizedAddress === configuredAdmin || (config.status === 'pending' && normalizedAddress === pendingLaunchAdmin))
-  );
-}
 
 /**
  * Get DAO configuration by ID (token contract address)

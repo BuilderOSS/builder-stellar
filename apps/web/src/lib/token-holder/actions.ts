@@ -4,7 +4,8 @@ import type { AssembledTransaction } from '@stellar/stellar-sdk/contract';
 import { z } from 'zod';
 
 import { shortAddress } from '@/lib/activity-feed';
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { directoryScope } from '@/lib/member-directory/query';
 import { holderTokenId, memberAddress } from '@/lib/member-directory/validation';

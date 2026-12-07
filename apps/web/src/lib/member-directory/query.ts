@@ -1,6 +1,5 @@
-import type { TokenMember } from '@prisma/client';
-
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { TokenMember } from '@/generated/prisma/client';
 import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { prisma } from '@/lib/prisma';
 

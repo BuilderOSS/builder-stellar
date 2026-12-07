@@ -4,7 +4,8 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import { Server } from '@stellar/stellar-sdk/rpc';
 import useSWR from 'swr';
 
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 
 export type GovernorSettings = {
   votingDelay: number;

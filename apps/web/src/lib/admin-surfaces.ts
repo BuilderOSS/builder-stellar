@@ -2,7 +2,8 @@ import { Client as MetadataClient } from '@builder-stellar/metadata-bindings';
 import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import useSWR from 'swr';
 
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 
 export function adminReadOptions(
   config: Pick<DaoNetworkConfig, 'rpcUrl' | 'passphrase' | 'launchAdmin'>,

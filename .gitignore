@@ -61,3 +61,6 @@ apps/e2e/reports/
 apps/e2e/test-results/
 apps/e2e/.state/
 apps/e2e/.env*.local
+
+# Prisma Client, written by `prisma generate` (scripts/generate-prisma.mjs)
+apps/web/src/generated/

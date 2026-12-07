@@ -1,11 +1,11 @@
 generator client {
-  provider        = "prisma-client-js"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
   previewFeatures = ["views"]
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("APP_DATABASE_URL")
   schemas  = ["app", "auction", "claims", "governance", "manager", "marketplace", "metadata", "token"]
 }
 
