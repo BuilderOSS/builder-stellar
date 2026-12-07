@@ -12,8 +12,6 @@ export default defineConfig({
       'server-only': fileURLToPath(new URL('./node_modules/server-only/empty.js', import.meta.url))
     }
   },
-  // tsconfig keeps `jsx: preserve` for Next; Vite 8 compiles test JSX with oxc, so set the runtime here.
-  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node'
   }

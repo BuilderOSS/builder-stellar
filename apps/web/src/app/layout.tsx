@@ -35,7 +35,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  // The Content-Security-Policy nonce (src/middleware.ts). Reading it renders every page per request.
+  // The Content-Security-Policy nonce (src/proxy.ts). Reading it renders every page per request.
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   // The white-label site this host serves, if any (docs/WHITE_LABEL_SITES.md).
   const site = await currentSite();

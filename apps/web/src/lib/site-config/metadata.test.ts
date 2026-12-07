@@ -58,7 +58,7 @@ describe('rootMetadata', () => {
     expect(metadata.title).toEqual({ default: 'Lantern Club', template: '%s · Lantern Club' });
     expect(metadata.applicationName).toBe('Lantern Club');
     expect(metadata.openGraph).toMatchObject({ siteName: 'Lantern Club', title: 'Lantern Club' });
-    expect(metadata.metadataBase?.href).toBe('https://lantern.example.org/');
+    expect(String(metadata.metadataBase)).toBe('https://lantern.example.org/');
     expect(JSON.stringify(metadata)).not.toContain('Tribe Builder');
   });
 

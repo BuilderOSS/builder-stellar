@@ -22,12 +22,12 @@ function isPrefetch(request: NextRequest) {
  * 2. Content-Security-Policy. Every page response gets a fresh script nonce and its policy. Next
  *    reads the nonce from the request's `content-security-policy` header and puts it on its own
  *    scripts; the root layout reads `x-nonce` for the theme boot script. The policy is enforced
- *    unless CSP_MODE=report-only. Pages get exactly one CSP header, this one: Next copies a
- *    middleware's response headers onto the request, so a second, nonce-free policy (here or in
+ *    unless CSP_MODE=report-only. Pages get exactly one CSP header, this one: Next copies the
+ *    proxy's response headers onto the request, so a second, nonce-free policy (here or in
  *    next.config.mjs) would hide the nonce from Next. Prefetches return no HTML of their own and get
  *    none. API routes and static files get their headers from next.config.mjs instead.
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(SITE_PATH_HEADER);
 

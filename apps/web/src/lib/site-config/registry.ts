@@ -4,7 +4,7 @@ import { LEGACY_SITE_ORIGIN, PRODUCTION_SITE_ORIGIN } from '@/lib/site';
 import { type NetworkName, parseSiteSources, type SiteConfig, type SiteSource } from './schema';
 import { parseSiteTheme } from './theme';
 
-/** Request header middleware sets to the path the visitor asked for, before any rewrite. */
+/** Request header the proxy sets to the path the visitor asked for, before any rewrite. */
 export const SITE_PATH_HEADER = 'x-site-path';
 
 /**

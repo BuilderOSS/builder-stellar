@@ -4,15 +4,15 @@ import { SITE_PATH_HEADER, siteForHost } from './registry';
 import type { SiteConfig } from './schema';
 
 /**
- * The site serving this request, worked out from its Host (or SITE_ID), the same way middleware
+ * The site serving this request, worked out from its Host (or SITE_ID), the same way the proxy
  * does. It never reads a header a visitor could send: some pages, such as a 404 under /images/,
- * render without the middleware running. Null on tribes.build.
+ * render without the proxy running. Null on tribes.build.
  */
 export async function currentSite(): Promise<SiteConfig | null> {
   return siteForHost((await headers()).get('host'));
 }
 
-/** The path and query the visitor asked for on a site host, before middleware rewrote it. */
+/** The path and query the visitor asked for on a site host, before the proxy rewrote it. */
 export async function requestedSitePath(): Promise<string | null> {
   return (await headers()).get(SITE_PATH_HEADER);
 }

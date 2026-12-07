@@ -61,7 +61,7 @@ export default async function DaoLayout({ children, params }: DaoLayoutProps) {
   }
 
   // On a white-label site only its own tribe exists, at clean paths (docs/WHITE_LABEL_SITES.md).
-  // Middleware rewrites clean paths here; a visitor who typed or followed a /dao/ link instead is
+  // The proxy rewrites clean paths here; a visitor who typed or followed a /dao/ link instead is
   // sent to the clean path, and any other tribe is a 404.
   const site = await currentSite();
   if (site) {

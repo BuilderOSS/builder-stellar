@@ -25,7 +25,7 @@ describe('currentSite', () => {
     expect((await currentSite())?.id).toBe('lantern');
   });
 
-  it('ignores a site header the visitor sent, even where middleware did not run', async () => {
+  it('ignores a site header the visitor sent, even where the proxy did not run', async () => {
     requestHeaders.value = new Headers({ host: 'tribes.build', 'x-site-id': 'lantern' });
     expect(await currentSite()).toBeNull();
   });

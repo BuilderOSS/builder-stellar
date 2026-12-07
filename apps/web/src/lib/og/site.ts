@@ -14,7 +14,7 @@ export const SITE_TRIBE_FALLBACK_SUBTITLE = 'A tribe on Stellar.';
 /**
  * The site a tribe's share image is drawn for, from the request's host: null on tribes.build, or
  * 'other-tribe' when a site host is asked for another tribe's image. Pages link a site's images by
- * its Token address (the route the middleware rewrites to), so anything else on a site host is
+ * its Token address (the route the proxy rewrites to), so anything else on a site host is
  * someone dressing another tribe in the site's name: the routes answer 404.
  */
 export async function shareCardSite(routeId: string): Promise<CardSite | null | 'other-tribe'> {

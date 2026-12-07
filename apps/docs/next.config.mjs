@@ -1,11 +1,8 @@
-import { fileURLToPath } from 'node:url';
-
 import createMDX from '@next/mdx';
 
 // docs.tribes.build: a fully static export (out/), indexed by Pagefind after the build.
 // The app's own ui primitives are reused from apps/web (package export ./ui/*), never
 // copied; they import `styled-system/*`, which resolves to this app's generated system.
-const styledSystem = fileURLToPath(new URL('./styled-system', import.meta.url));
 
 const withMDX = createMDX({
   options: {
@@ -21,9 +18,9 @@ const nextConfig = {
   images: { unoptimized: true },
   pageExtensions: ['ts', 'tsx', 'md', 'mdx'],
   transpilePackages: ['@builder-stellar/design-tokens', '@builder-stellar/glossary', '@builder-stellar/web'],
-  webpack(config) {
-    config.resolve.alias = { ...config.resolve.alias, 'styled-system': styledSystem };
-    return config;
+  // Next 16 builds with Turbopack, which ignores a webpack() hook. Paths are relative to this app.
+  turbopack: {
+    resolveAlias: { 'styled-system': './styled-system', 'styled-system/*': './styled-system/*' }
   }
 };
 

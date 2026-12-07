@@ -92,7 +92,7 @@ The root layout adds the overrides to every page as one `<style>` (with the requ
 On a site host:
 
 - Page titles read `<page> · <site name>`, and the site's name is the app name and the share `siteName`. Share links and images use the site's own origin: the host the visitor used when it is one of the site's hosts (with the scheme of `APP_URL`, and never a port from the request; dev hosts keep theirs), else `APP_URL`.
-- The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. Middleware serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because middleware doesn't run for it.
+- The tab icon, iOS icon and `/manifest.webmanifest` use the site's `assets/`; a kind the site doesn't supply keeps the platform's. Codegen copies them to `apps/web/public/site-assets/<id>/` (not committed) and adds a content version to each URL, so a new logo isn't served from a stale cache. It accepts only real files of at most 1 MB, never links. The proxy serves `/site-assets/` as it is, with a sandboxing Content-Security-Policy (`security-headers.mjs`), so an SVG opened on its own can't run script. The manifest is chosen by the Host header, because the proxy doesn't run for it.
 - Share images keep their `/dao/<id>/…opengraph-image` paths. Their header shows the site's name and host instead of Tribe Builder's mark, and their fallback card names the site. A site host serves only its own tribe's images: another tribe's (or a slug's) image path there is a 404, so no one can dress another tribe in the site's name.
 - The rail's home link shows the site's logo (else the tribe's art) and name; the logo shows as soon as the page arrives, not after its scripts load, and shell copy names the site instead of Tribe Builder. Wallets that connect through WalletConnect see the site's name and logo.
 
@@ -208,7 +208,7 @@ To add a custom domain:
 ## How a request is served
 
 ```text
-request ──▶ middleware.ts
+request ──▶ proxy.ts
              │  remove any x-site-path the visitor sent
              │  site = SITE_ID ? that site : the site listing this Host, else none
              │
@@ -224,7 +224,7 @@ request ──▶ middleware.ts
                                              exist: 404)
 ```
 
-An unknown path answers HTTP 404 with the app's "Page not found" (`app/not-found.tsx`), which on a site shows the site's logo and a link back to the tribe. It sits outside the tribe's header and menu on purpose: the tribe's loading screen starts the response early, and a page under it could only answer 200. `/admin` is the tribe's Manage page on a site; only on the platform does middleware send `/admin` to `/platform`. That redirect lives in middleware, not `next.config.mjs`, because config redirects run before middleware on every host.
+An unknown path answers HTTP 404 with the app's "Page not found" (`app/not-found.tsx`), which on a site shows the site's logo and a link back to the tribe. It sits outside the tribe's header and menu on purpose: the tribe's loading screen starts the response early, and a page under it could only answer 200. `/admin` is the tribe's Manage page on a site; only on the platform does the proxy send `/admin` to `/platform`. That redirect lives in the proxy, not `next.config.mjs`, because config redirects run before the proxy on every host.
 
 Platform pages are not part of a site. Where the shell offers one to the platform admin, it links to the platform's host (`siteHref()`): the You sheet's **Flag it inbox** opens `/platform/feedback` on tribes.build, where the admin signs in again because sessions are per host. A deployment serving only one site (`SITE_ID`) has no platform pages, so the row isn't shown there.
 

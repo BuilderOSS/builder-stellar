@@ -519,7 +519,7 @@ deployment; a production build that runs elsewhere sends the same value itself. 
 add `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. The rules are in
 `apps/web/security-headers.mjs`.
 
-Pages get a Content-Security-Policy from `apps/web/src/middleware.ts`, with a fresh nonce for
+Pages get a Content-Security-Policy from `apps/web/src/proxy.ts`, with a fresh nonce for
 each response. Scripts run only with that nonce (`'strict-dynamic'` lets them load the app's
 chunks), so markup injected into a page can't run script. The policy also lists the hosts the
 app and its wallets use for images, connections, and frames: the IPFS gateways, this site, the
@@ -537,7 +537,7 @@ another site's frame, including a wallet that opens apps in one.
 
 The page policy is enforced. Setting `CSP_MODE=report-only` and redeploying makes it report
 only, for checking a change; pages then enforce nothing beyond `X-Frame-Options: DENY`. Pages get
-exactly one policy, the middleware's: Next reads the script nonce from the request's policy
+exactly one policy, the proxy's: Next reads the script nonce from the request's policy
 header, and while `next.config.mjs` also sent a nonce-free page policy, dev.tribes.build served
 Next's own scripts without the nonce. Browsers send violations to `POST /api/csp-report`, which
 logs a trimmed summary as `[csp-report]` and stores nothing. In the browser, Zod runs in jitless

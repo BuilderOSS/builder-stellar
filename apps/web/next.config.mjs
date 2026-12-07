@@ -48,14 +48,14 @@ const nextConfig = {
     ]
   },
   // Baseline security headers on every response (security-headers.mjs); pages also get a
-  // per-request Content-Security-Policy from src/middleware.ts.
+  // per-request Content-Security-Policy from src/proxy.ts.
   async headers() {
     return securityHeaderRules();
   },
   async redirects() {
     return [
-      // /admin -> /platform is in src/middleware.ts: it must not apply on a tribe's own site, where
-      // /admin is the tribe's Manage page, and redirects here run before middleware for every host.
+      // /admin -> /platform is in src/proxy.ts: it must not apply on a tribe's own site, where
+      // /admin is the tribe's Manage page, and redirects here run before the proxy for every host.
       {
         source: `/:path((?!${LEGACY_KEPT_PATHS.map((path) => path.replace('/', '\\/')).join('|')}).*)`,
         has: [{ type: 'host', value: LEGACY_HOST }],

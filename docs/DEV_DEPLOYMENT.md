@@ -159,7 +159,7 @@ Sign-in secrets (both projects):
 change without blocking anything, set it to `report-only` and redeploy: violations then appear as
 `[csp-report]` lines in the function logs and nothing is blocked. If an enforced deployment shows
 pages that load but don't respond (Next's scripts blocked), `report-only` is also the quick way
-back while the cause is found. The middleware reads it on each request; change it only with a new
+back while the cause is found. The proxy (`apps/web/src/proxy.ts`) reads it on each request; change it only with a new
 deployment.
 
 `builder-stellar-web` sets `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` on
