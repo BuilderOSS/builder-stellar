@@ -40,13 +40,14 @@ Every minor and patch update outside the contracts in one pull request, then eac
 | `dotenv` (Goldsky) | 17.4.2 | 18.0.10 | Specifier. Goldsky uses only `parse`, which is unchanged |
 | `undici` (web, server-side fetches) | 6.29.2 | 8.14.1 | Specifier. Needs Node 22.19 or later. `safe-remote-fetch.ts` keeps its address-pinned `Agent` and manual redirects unchanged |
 | `vitest` (web, docs, and walkthrough tests), `vite-node` (web) | 4.1.12, 3.2.4 | 5.1.2, 6.0.0 | Specifiers. Vitest 5 runs on Vite 8, which compiles with oxc and follows Next's `jsx: preserve`, so `apps/web/vitest.config.ts` sets the automatic JSX runtime |
+| `iron-session` (web sign-in cookie) | 8.0.4 | 9.1.1 | Specifier. v9 opens v8 cookies and v8 opens v9 cookies, so a deploy or a rollback signs no one out. The session holds only strings and numbers, and nothing writes to it after `destroy()` |
 | `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, `@types/node` (within 24), `typescript` (within 5), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: Next 16 with `@next/mdx` 16 and `eslint-config-next`'s Next
-16 rules, ESLint 10, Panda CSS 2, TypeScript 7, `iron-session` 9,
+16 rules, ESLint 10, Panda CSS 2, TypeScript 7,
 `@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
