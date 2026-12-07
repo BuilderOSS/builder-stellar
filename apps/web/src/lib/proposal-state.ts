@@ -17,6 +17,17 @@ export function proposalStateLabel(state: ProposalState | null | undefined) {
   return Object.entries(ProposalState).find(([, value]) => value === state)?.[0] ?? 'Unknown';
 }
 
+/**
+ * The label a proposal is shown with: its chain state label, except that a Canceled proposal
+ * that was vetoed (by the vetoer, or by the members' vote) reads 'Vetoed'. The Governor stores a veto as Canceled
+ * (OpenZeppelin's states have no Vetoed); the indexer tells them apart by ProposalVetoed.
+ * 'Vetoed' is a display label only: `proposalStateFromLabel` does not map it back.
+ */
+export function proposalDisplayLabel(state: ProposalState | null | undefined, vetoedBy?: string | null) {
+  if (state === ProposalState.Canceled && vetoedBy) return 'Vetoed';
+  return proposalStateLabel(state);
+}
+
 export function proposalStateFromLabel(label: string | null | undefined): ProposalState | null {
   if (!label) {
     return null;
@@ -48,6 +59,7 @@ const STATE_DISPLAY: Record<string, string> = {
   Executed: 'Executed',
   Defeated: "Didn't pass",
   Canceled: 'Cancelled',
+  Vetoed: 'Vetoed',
   Expired: 'Expired'
 };
 
@@ -70,6 +82,7 @@ export function proposalStateTone(label: string): ProposalStateTone {
     case 'Queued':
       return 'warning';
     case 'Defeated':
+    case 'Vetoed':
       return 'danger';
     default:
       return 'neutral';

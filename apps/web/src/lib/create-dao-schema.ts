@@ -18,6 +18,7 @@ import { formatDuration } from './duration';
 import {
   MAX_AUCTION_TIME_BUFFER_SECONDS,
   MAX_MARKETPLACE_FEE_BPS,
+  MAX_VETOER_TERM_SECONDS,
   MIN_AUCTION_TIME_BUFFER_SECONDS,
   validateQueueDelay,
   validateVotingDelay,
@@ -184,7 +185,17 @@ const governanceObject = z.object({
     .int()
     .min(0)
     .max(MAX_NQG_ACTIVATION_DELAY, 'At most 30 days.')
-    .default(DEFAULT_NQG_ACTIVATION_DELAY)
+    .default(DEFAULT_NQG_ACTIVATION_DELAY),
+  /**
+   * An optional vetoer (docs/SECURITY_MODEL.md, "Vetoer"), off by default. It isn't part of
+   * `create_dao`: the launch checklist names it in Setup with the Governor's `set_vetoer`, and the
+   * named address accepts the role. Drafts saved before this existed have it off.
+   */
+  vetoerEnabled: z.boolean().default(false),
+  /** The vetoer: an account (G…) or a contract account (C…). Kept while no vetoer is chosen. */
+  vetoer: z.string().trim().default(''),
+  /** Unix seconds from which the vetoer can no longer veto; null for no end date. */
+  vetoerUntil: z.number().int().positive().nullable().default(null)
 });
 /**
  * With NQG on, the Manager refuses a wait shorter than the wait before voting opens, the voting
@@ -192,6 +203,17 @@ const governanceObject = z.object({
  * vote to drop a bad round before it counts.
  */
 const governanceSchema = governanceObject.superRefine((governance, ctx) => {
+  if (governance.vetoerEnabled) {
+    if (!StrKey.isValidEd25519PublicKey(governance.vetoer) && !StrKey.isValidContract(governance.vetoer))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vetoer'],
+        message: 'Enter a Stellar address (G… or C…), or choose No vetoer.'
+      });
+    // The end date depends on the clock, so it is checked by `vetoerTermIssues` when the Voting
+    // step is validated and before creating, never here: this schema also fingerprints frozen
+    // creation records, which must stay recoverable after the date passes.
+  }
   if (!governance.nqgEnabled) return;
   // The cycle plus a day is over the 30-day cap: no wait fits, so ask for shorter timings instead.
   if (nqgCycleTooLong(governance)) {
@@ -219,6 +241,27 @@ function refineVoteSource(config: Parameters<typeof voteSourceIssues>[0], ctx: z
   for (const issue of voteSourceIssues(config)) ctx.addIssue({ code: 'custom', ...issue });
 }
 export const draftConfigurationSchema = draftConfigurationObject.superRefine(refineVoteSource);
+export { MAX_VETOER_TERM_SECONDS };
+
+/**
+ * The vetoer's end date, when one is chosen: required, in the future, and at most a year ahead
+ * (`set_vetoer` refuses anything else, InvalidVetoerSunset 7523). It depends on the clock, so it
+ * is not part of the schema (see `governanceSchema`).
+ */
+export function vetoerTermIssues(
+  governance: { vetoerEnabled?: boolean; vetoerUntil?: number | null },
+  nowMs: number
+): Array<{ path: ['governance', 'vetoerUntil']; message: string }> {
+  if (!governance.vetoerEnabled) return [];
+  const until = governance.vetoerUntil ?? null;
+  const path: ['governance', 'vetoerUntil'] = ['governance', 'vetoerUntil'];
+  if (until === null) return [{ path, message: 'Choose when the vetoer’s power ends: at most a year from now.' }];
+  if (until * 1000 <= nowMs) return [{ path, message: 'Choose an end date in the future.' }];
+  if (until - Math.floor(nowMs / 1000) > MAX_VETOER_TERM_SECONDS)
+    return [{ path, message: 'Choose an end date at most a year from now. The tribe can renew it by vote.' }];
+  return [];
+}
+
 /** Why NQG can't be used with memberships that can be sold freely (the Manager refuses them, 7150). */
 export const NQG_NEEDS_LOCK =
   'NQG needs memberships that change hands only with the tribe’s approval. Lock them on the Membership step.';

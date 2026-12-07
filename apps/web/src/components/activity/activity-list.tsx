@@ -3,7 +3,7 @@ import type { Route } from 'next';
 import NextLink from 'next/link';
 import { css, sva } from 'styled-system/css';
 
-import { type ActivityCategory, formatActivity, relativeTime } from '@/lib/activity-feed';
+import { type ActivityCategory, formatActivity, relativeTime, withoutVetoedCancellations } from '@/lib/activity-feed';
 import type { DashboardFeedItem, GoldskyActivityItem } from '@/lib/goldsky-queries';
 
 const ICONS: Record<ActivityCategory, typeof Vote> = {
@@ -80,7 +80,7 @@ export function ActivityList({
 }) {
   return (
     <div>
-      {items.map((item) => {
+      {withoutVetoedCancellations(items).map((item) => {
         const daoId = daoIdFor(item);
         const formatted = formatActivity(item, daoId);
         const Icon = ICONS[formatted.category] ?? Landmark;

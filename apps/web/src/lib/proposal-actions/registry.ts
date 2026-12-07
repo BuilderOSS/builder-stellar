@@ -41,6 +41,7 @@ import { reviewFixHandlers } from './review-fix-actions';
 import { changeDaoSlugHandler } from './slug-actions';
 import { setTokenMetadataHandler, transferDaoTokenHandler } from './token-actions';
 import type { ActionHandler, ProposalActionType } from './types';
+import { setVetoerHandler, vetoProposalHandler } from './vetoer-actions';
 
 // The shared artwork helper can build destructive resets too. Only append is
 // registered, with an exact literal type so resets never enter composer options.
@@ -68,6 +69,8 @@ const REGISTERED_HANDLERS: ActionHandler[] = [
   setProposalThresholdHandler,
   setQuorumBpsHandler,
   setQueueDelayHandler,
+  setVetoerHandler,
+  vetoProposalHandler,
   pauseAuctionHandler,
   unpauseAuctionHandler,
   setAuctionReservePriceHandler,

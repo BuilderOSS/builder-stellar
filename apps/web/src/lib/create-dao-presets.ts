@@ -6,7 +6,14 @@ type TokenSettings = DraftConfiguration['tokenSettings'];
 /** The voting timings a pace sets; the vote source is chosen apart from the pace. */
 type Governance = Omit<
   DraftConfiguration['governance'],
-  'voteSource' | 'voteSourceDecimals' | 'nqgEnabled' | 'nqgSource' | 'nqgActivationDelay'
+  | 'voteSource'
+  | 'voteSourceDecimals'
+  | 'nqgEnabled'
+  | 'nqgSource'
+  | 'nqgActivationDelay'
+  | 'vetoerEnabled'
+  | 'vetoer'
+  | 'vetoerUntil'
 >;
 
 /**

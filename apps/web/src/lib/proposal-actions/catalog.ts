@@ -35,6 +35,8 @@ export type SettingValues = {
   claimsCanCloseLists?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); releases before private sales don't. */
   marketHasSaleGates?: boolean;
+  /** Whether the tribe's Governor has the veto (`vetoer`); false for an earlier release, undefined while read. */
+  governorHasVeto?: boolean;
   /** Decimal places of the tribe's votes: 9 for NQG scores, 0 for token votes; undefined while read. */
   voteDecimals?: number;
   /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
@@ -201,6 +203,16 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
       helper: 'How long a passed proposal waits after it’s queued before it can run. Between 5 minutes and 30 days.'
     }),
     keywords: 'queue timelock'
+  },
+  'set-vetoer': {
+    section: 'setting',
+    part: 'Rules',
+    keywords: 'veto vetoer stop block cancel council safety'
+  },
+  'veto-proposal': {
+    section: 'advanced',
+    part: 'Rules',
+    keywords: 'veto stop cancel block malicious proposal emergency'
   },
   'set-proposal-threshold': {
     section: 'setting',
@@ -490,6 +502,13 @@ export function actionAvailability(
     return {
       available: false,
       reason: 'This tribe’s claims module is an earlier release that cannot close lists. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
+  if ((type === 'set-vetoer' || type === 'veto-proposal') && values.governorHasVeto === false)
+    return {
+      available: false,
+      reason: 'This tribe’s Governor is an earlier release without the veto. Upgrade it first.',
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };

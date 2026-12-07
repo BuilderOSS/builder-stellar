@@ -12,6 +12,8 @@
 
 use soroban_sdk::{contractevent, Address, BytesN, Env, String};
 
+use crate::storage::PendingVetoer;
+
 /// Emitted once, by the constructor, with every setting the Governor starts
 /// with. `token_contract` is the vote source (the Token or an adapter).
 #[contractevent]
@@ -260,6 +262,99 @@ pub fn emit_proposal_queued(e: &Env, proposal_id: &BytesN<32>, eta: u64) {
 pub fn emit_launched(e: &Env, treasury: &Address) {
     GovernorLaunched {
         treasury: treasury.clone(),
+    }
+    .publish(e);
+}
+
+/// Emitted by `veto`, after OpenZeppelin's `ProposalCancelled` for the same
+/// proposal. The stored state is `Canceled` (OpenZeppelin's state enum has no
+/// `Vetoed`); indexers use this event to show the proposal as vetoed.
+/// `vetoed_by` is the vetoer, or the Treasury when a passed proposal vetoed
+/// it (`by_tribe`).
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProposalVetoed {
+    #[topic]
+    pub proposal_id: BytesN<32>,
+    pub vetoed_by: Address,
+    pub by_tribe: bool,
+}
+
+/// Emitted by `set_vetoer` when it names a vetoer, who must then call
+/// `accept_vetoer`. `until` is the sunset (unix seconds) it would take on.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VetoerNominated {
+    #[topic]
+    pub changed_by: Address,
+    pub pending: Address,
+    pub until: Option<u64>,
+}
+
+/// Emitted whenever the active vetoer or its sunset changes: by
+/// `accept_vetoer`, by `set_vetoer(None, ..)` (removal), and by
+/// `renounce_vetoer`. `None` is no vetoer, or no sunset.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VetoerChanged {
+    pub old_vetoer: Option<Address>,
+    pub new_vetoer: Option<Address>,
+    pub until: Option<u64>,
+}
+
+/// Emitted when a pending nomination is cleared without being accepted: by
+/// `launch` (a setup nomination lapses there) or by `set_vetoer(None)`.
+/// `vetoer` is the address that had been named.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VetoerNominationCleared {
+    pub vetoer: Address,
+}
+
+/// Publishes `VetoerNominationCleared`.
+pub fn emit_vetoer_nomination_cleared(e: &Env, vetoer: &Address) {
+    VetoerNominationCleared {
+        vetoer: vetoer.clone(),
+    }
+    .publish(e);
+}
+
+/// Publishes `ProposalVetoed` from `veto`.
+pub fn emit_proposal_vetoed(
+    e: &Env,
+    proposal_id: &BytesN<32>,
+    vetoed_by: &Address,
+    by_tribe: bool,
+) {
+    ProposalVetoed {
+        proposal_id: proposal_id.clone(),
+        vetoed_by: vetoed_by.clone(),
+        by_tribe,
+    }
+    .publish(e);
+}
+
+/// Publishes `VetoerNominated` from `set_vetoer`.
+pub fn emit_vetoer_nominated(e: &Env, changed_by: &Address, pending: &PendingVetoer) {
+    VetoerNominated {
+        changed_by: changed_by.clone(),
+        pending: pending.vetoer.clone(),
+        until: pending.until,
+    }
+    .publish(e);
+}
+
+/// Publishes `VetoerChanged`.
+pub fn emit_vetoer_changed(
+    e: &Env,
+    old_vetoer: Option<Address>,
+    new_vetoer: Option<Address>,
+    until: Option<u64>,
+) {
+    VetoerChanged {
+        old_vetoer,
+        new_vetoer,
+        until,
     }
     .publish(e);
 }

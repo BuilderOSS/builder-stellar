@@ -69,6 +69,19 @@ function amount(value: string | undefined, paymentAsset?: string | null) {
 
 const VOTES = ['Against', 'For', 'Abstain'];
 
+const eventOf = (item: LinkableItem) => (item.event_name ?? '').toLowerCase().replace(/_/g, '');
+const proposalOf = (item: LinkableItem) => firstValue(item.proposal_id, parseObject(item.topics).proposal_id);
+
+/**
+ * A veto emits OpenZeppelin's ProposalCancelled and then ProposalVetoed: one row tells it, so the
+ * cancellation row of a proposal that has a veto row in the same list is left out.
+ */
+export function withoutVetoedCancellations<T extends LinkableItem>(items: readonly T[]): T[] {
+  const vetoed = new Set(items.filter((item) => eventOf(item) === 'proposalvetoed').map(proposalOf));
+  if (!vetoed.size) return [...items];
+  return items.filter((item) => !(eventOf(item) === 'proposalcancelled' && vetoed.has(proposalOf(item))));
+}
+
 export function formatActivity(item: LinkableItem, daoId?: string): FormattedActivity {
   const topics = parseObject(item.topics);
   const args = parseObject(item.args);
@@ -115,6 +128,22 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
       return { category: 'Governance', title: 'Proposal executed', href: proposalHref };
     case 'proposalcancelled':
       return { category: 'Governance', title: 'Proposal cancelled', href: proposalHref };
+    case 'proposalvetoed':
+      return {
+        category: 'Governance',
+        title:
+          firstValue(args.by_tribe) === 'true'
+            ? 'Proposal vetoed by the tribe’s vote'
+            : `Proposal vetoed by ${shortAddress(firstValue(args.vetoed_by))}, the tribe’s vetoer`,
+        href: proposalHref
+      };
+    case 'vetoerchanged': {
+      const next = firstValue(args.new_vetoer);
+      return {
+        category: 'Governance',
+        title: next ? `${shortAddress(next)} is now the tribe’s vetoer` : 'The tribe has no vetoer now'
+      };
+    }
     case 'delegatechanged':
       return {
         category: 'Governance',

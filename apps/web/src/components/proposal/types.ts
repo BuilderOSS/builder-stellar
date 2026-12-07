@@ -31,6 +31,10 @@ export type ProposalDetail = {
   executionReceiptStatus: 'available' | 'pending' | 'unavailable' | 'not-applicable';
   label: string;
   quorumVotes: string | null;
+  /** Who vetoed it (indexed ProposalVetoed): the vetoer, or the Treasury when members vetoed it by vote (`vetoedByTribe`); null otherwise. */
+  vetoedBy?: string | null;
+  /** True when the members vetoed it by vote (the Treasury called `veto`). */
+  vetoedByTribe?: boolean;
 };
 
 export type ProposalVoteItem = {

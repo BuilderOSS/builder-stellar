@@ -24,7 +24,15 @@ export function normalizedCreationConfiguration(value: unknown): DraftConfigurat
 export function creationConfigurationFingerprint(value: unknown): string {
   // Schema parsing fixes field order, strips unrelated fields (including launchAdmin),
   // trims identity text and normalizes exact amounts. No floating-point conversion.
-  return JSON.stringify(normalizedCreationConfiguration(value));
+  // The vetoer is not part of create_dao (Setup names it), so it is left out: a frozen record
+  // keeps its fingerprint whatever the vetoer choice, and records from before it still match.
+  const {
+    vetoerEnabled: _enabled,
+    vetoer: _vetoer,
+    vetoerUntil: _until,
+    ...governance
+  } = normalizedCreationConfiguration(value).governance;
+  return JSON.stringify({ ...normalizedCreationConfiguration(value), governance });
 }
 export function preparedCreationXdr<T>(transaction: AssembledTransaction<T>): string {
   void transaction.simulationData;

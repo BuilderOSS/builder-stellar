@@ -9,6 +9,7 @@ import { isDaoNotFound } from '@/lib/dao-db';
 import { getGoldskyProposalList } from '@/lib/goldsky';
 import { parseProposalMetadata, type ProposalMetadata } from '@/lib/proposal-metadata';
 import {
+  proposalDisplayLabel,
   type ProposalState as ProposalStateValue,
   proposalStateFromLabel,
   proposalStateLabel
@@ -74,7 +75,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ daoI
         proposalNumber: Number(proposal.proposal_number),
         metadata,
         state,
-        stateLabel: state === null ? (proposal.state ?? 'Unknown') : proposalStateLabel(state),
+        stateLabel: state === null ? (proposal.state ?? 'Unknown') : proposalDisplayLabel(state, proposal.vetoed_by),
         ledger: Number(proposal.created_ledger ?? 0),
         timestamp: Number(proposal.created_timestamp ?? 0),
         txHash: '',

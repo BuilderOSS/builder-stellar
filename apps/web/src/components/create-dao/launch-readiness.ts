@@ -7,6 +7,7 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { MAX_VETOER_TERM_SECONDS } from '@/lib/governance-limits';
 import { readVoteSourceSupply } from '@/lib/nqg';
 import { isMissingFunction } from '@/lib/vote-source';
 
@@ -171,4 +172,125 @@ export function launchReadinessIssues(readiness: LaunchReadiness, launchAdmin: s
   if (!readiness.paymentAssetsMatch)
     issues.push('Restore the payment assets set at creation in every module before launch.');
   return issues;
+}
+
+/** The vetoer the creator chose in the create flow (kept with the creation record in their browser). */
+export type VetoIntent = { vetoer: string; until: number | null } | null;
+
+type VetoCreationRecord = {
+  deployment?: {
+    addresses?: { token?: string };
+    configuration?: { governance?: { vetoerEnabled?: boolean; vetoer?: string; vetoerUntil?: number | null } };
+  };
+};
+
+/** The creator's vetoer choice for the tribe whose Token is `daoId`, or null when the veto was left off. */
+export function vetoIntentOf(drafts: readonly VetoCreationRecord[], daoId: string): VetoIntent {
+  const governance = drafts.find((draft) => draft.deployment?.addresses?.token === daoId)?.deployment?.configuration
+    ?.governance;
+  if (!governance?.vetoerEnabled || !governance.vetoer) return null;
+  return { vetoer: governance.vetoer, until: governance.vetoerUntil ?? null };
+}
+
+/** What the launch checklist shows for the veto, and the one action it offers. */
+export type VetoSetup = {
+  status: 'done' | 'todo' | 'loading';
+  /** What the tribe has: no veto at all (older Governor), no vetoer, a pending one, or an active one. */
+  kind: 'loading' | 'unsupported' | 'none' | 'pending' | 'active';
+  detail: string;
+  /** `name`: sign `set_vetoer` with the chosen vetoer; `accept`: the pending vetoer accepts. */
+  next: 'name' | 'accept' | null;
+};
+
+const shortId = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+const utcDate = (seconds: number) =>
+  `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(seconds * 1000))} UTC`;
+
+/**
+ * The veto row of the launch checklist. "No vetoer" is a complete answer (members can always veto by
+ * vote), and nothing here blocks launch: a named vetoer that has not accepted shows as waiting, and
+ * launch clears its nomination if it still hasn't. `chain` is `useVetoer`'s read: undefined while
+ * loading, null for a Governor release without the vetoer. `readError` is a failed read.
+ */
+export function vetoSetupOf(
+  chain:
+    | { vetoer: string | null; until: number | null; pending: { vetoer: string; until: number | null } | null }
+    | null
+    | undefined,
+  intent: VetoIntent,
+  viewer: string | null | undefined,
+  nowMs: number,
+  readError = false
+): VetoSetup {
+  if (chain === undefined)
+    return readError
+      ? { status: 'todo', kind: 'loading', detail: 'The vetoer couldn’t be read. Try again.', next: null }
+      : { status: 'loading', kind: 'loading', detail: 'Checking…', next: null };
+  if (chain === null)
+    return {
+      status: 'done',
+      kind: 'unsupported',
+      detail: 'This tribe’s Governor release has no veto, by a vetoer or by vote. Upgrade the Governor to add it.',
+      next: null
+    };
+  const nowSeconds = Math.floor(nowMs / 1000);
+  // A nomination whose end date has passed can never be accepted (7523): it has lapsed.
+  const pending =
+    chain.pending && (chain.pending.until === null || chain.pending.until > nowSeconds) ? chain.pending : null;
+  const lapsed = chain.pending && !pending ? chain.pending : null;
+  const waiting = pending
+    ? ` ${shortId(pending.vetoer)} is named to take over and must accept before launch: launch clears a nomination that hasn’t been accepted.`
+    : '';
+  if (chain.vetoer) {
+    const ended = chain.until !== null && nowMs >= chain.until * 1000;
+    return {
+      status: pending ? 'todo' : 'done',
+      kind: ended ? 'none' : 'active',
+      detail:
+        (ended
+          ? `No vetoer: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}. Members can still veto a proposal by vote.`
+          : `Vetoer: ${shortId(chain.vetoer)} can stop any proposal before it runs${chain.until ? `, until ${utcDate(chain.until)}` : ''}.`) +
+        waiting,
+      next: pending && viewer === pending.vetoer ? 'accept' : null
+    };
+  }
+  if (pending)
+    return {
+      status: 'todo',
+      kind: 'pending',
+      detail: `Waiting for ${shortId(pending.vetoer)} to accept. It must accept before launch: launch clears a nomination that hasn’t been accepted, and launch doesn’t wait for it.`,
+      next: viewer && viewer === pending.vetoer ? 'accept' : null
+    };
+  if (lapsed)
+    return {
+      status: 'todo',
+      kind: 'none',
+      detail: `The nomination of ${shortId(lapsed.vetoer)} lapsed: its end date passed before it accepted. Name a vetoer again in Voting rules, or keep no vetoer: members can still veto by vote.`,
+      next: null
+    };
+  // The Governor needs an end date in the future and at most a year ahead. A creation record
+  // saved without one, or one that passed or drifted out of range before setup, can't be named as is.
+  if (
+    intent &&
+    (intent.until === null || intent.until <= nowSeconds || intent.until - nowSeconds > MAX_VETOER_TERM_SECONDS)
+  )
+    return {
+      status: 'todo',
+      kind: 'none',
+      detail: `You chose ${shortId(intent.vetoer)} as vetoer${intent.until ? ` until ${utcDate(intent.until)}` : ''}, but that end date can’t be used now: it must be in the future and at most a year away. Name it with a new end date in Voting rules, or keep no vetoer: members can still veto by vote.`,
+      next: null
+    };
+  if (intent)
+    return {
+      status: 'todo',
+      kind: 'none',
+      detail: `You chose ${shortId(intent.vetoer)} as vetoer, until ${utcDate(intent.until!)}. Name it now; it then accepts the role before launch. Or keep no vetoer: members can still veto by vote.`,
+      next: 'name'
+    };
+  return {
+    status: 'done',
+    kind: 'none',
+    detail: 'No vetoer. Members can still veto a proposal by vote. You can name a vetoer now, or later by vote.',
+    next: null
+  };
 }

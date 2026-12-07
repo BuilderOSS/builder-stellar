@@ -362,6 +362,19 @@ function buildScenario() {
   emit('governor', d1.governor, 'vote_cast', { topics: [addr('GCAROL'), bytes('p7')], data: { vote_type: u32(2), weight: u128(2), reason: str('') }, ledger: 156, evt: 2 });
   // Voting has not started -> pending.
   created('p8', 157, { voteStart: 2000000000, voteEnd: 2000000300 });
+  // Vetoed: the Governor's veto emits ProposalCancelled, then ProposalVetoed in the same call.
+  created('p9', 158, { voteStart: 2000000000, voteEnd: 2000000300 });
+  emit('governor', d1.governor, 'proposal_cancelled', { topics: [bytes('p9')], ledger: 159 });
+  emit('governor', d1.governor, 'proposal_vetoed', { topics: [bytes('p9')], data: { vetoed_by: addr('GVETO'), by_tribe: bool(false) }, ledger: 159, evt: 1 });
+  // Vetoed by the members' vote: a passed proposal's action, so the Treasury is the caller.
+  created('p10', 175, { voteStart: 2000000000, voteEnd: 2000000300 });
+  emit('governor', d1.governor, 'proposal_cancelled', { topics: [bytes('p10')], ledger: 176 });
+  emit('governor', d1.governor, 'proposal_vetoed', { topics: [bytes('p10')], data: { vetoed_by: addr(d1.treasury), by_tribe: bool(true) }, ledger: 176, evt: 1 });
+  // The vetoer's two-step handover: named by the admin, then accepted.
+  emit('governor', d1.governor, 'vetoer_nominated', { topics: [addr(d1.treasury)], data: { pending: addr('GVETO'), until: u64(2000000000) }, ledger: 177 });
+  emit('governor', d1.governor, 'vetoer_changed', { data: { old_vetoer: VOID, new_vetoer: addr('GVETO'), until: u64(2000000000) }, ledger: 178 });
+  // A nomination cleared without being accepted (launch, or the admin removing the vetoer).
+  emit('governor', d1.governor, 'vetoer_nomination_cleared', { data: { vetoer: addr('GOTHER') }, ledger: 179 });
 
   // --- auction -----------------------------------------------------------------
   const auctionCreated = (id, ledger) => emit('auction', d1.auction, 'auction_created', {
@@ -766,8 +779,37 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
   const proposals = rows(`SELECT proposal_number, proposal_id, proposer, state, eta_seconds, snapshot_ledger, vote_start_seconds, vote_end_seconds, quorum_votes, action_count, for_votes, against_votes, abstain_votes, updated_ledger FROM app.proposal_list WHERE dao_id = 'CTOK1' ORDER BY proposal_number`);
   assert.deepEqual(proposals.map((p) => [p.proposal_number, p.proposal_id, p.state]), [
     [1, 'p1', 'executed'], [2, 'p2', 'active'], [3, 'p3', 'canceled'], [4, 'p4', 'expired'],
-    [5, 'p5', 'expired'], [6, 'p6', 'defeated'], [7, 'p7', 'succeeded'], [8, 'p8', 'pending']
+    [5, 'p5', 'expired'], [6, 'p6', 'defeated'], [7, 'p7', 'succeeded'], [8, 'p8', 'pending'],
+    [9, 'p9', 'canceled'], [10, 'p10', 'canceled']
   ]);
+  // A veto keeps the Governor's own state and names the vetoer; a proposer's cancel names no one.
+  assert.deepEqual(
+    rows(`SELECT proposal_id, vetoed_by, vetoed_by_tribe FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p10', 'p3', 'p9') ORDER BY proposal_id`),
+    [
+      { proposal_id: 'p10', vetoed_by: 'CTRE1', vetoed_by_tribe: true },
+      { proposal_id: 'p3', vetoed_by: null, vetoed_by_tribe: null },
+      { proposal_id: 'p9', vetoed_by: 'GVETO', vetoed_by_tribe: false }
+    ]
+  );
+  assert.deepEqual(
+    rows(`SELECT proposal_id, kind, summary FROM app.activity_feed WHERE event_name = 'proposal_vetoed' ORDER BY proposal_id`).map((r) => [r.proposal_id, r.kind, r.summary]),
+    [
+      ['p10', 'governance.proposal_vetoed', 'Proposal p10 vetoed by the tribe'],
+      ['p9', 'governance.proposal_vetoed', 'Proposal p9 vetoed by the vetoer']
+    ]
+  );
+  assert.deepEqual(
+    one(`SELECT kind, summary, visibility FROM app.activity_feed WHERE event_name = 'vetoer_changed'`),
+    { kind: 'governance.vetoer_changed', summary: 'Vetoer is now GVETO', visibility: 'public' }
+  );
+  assert.deepEqual(
+    one(`SELECT kind, visibility FROM app.activity_feed WHERE event_name = 'vetoer_nominated'`),
+    { kind: 'governance.vetoer_nominated', visibility: 'admin' }
+  );
+  assert.deepEqual(
+    one(`SELECT kind, visibility FROM app.activity_feed WHERE event_name = 'vetoer_nomination_cleared'`),
+    { kind: 'governance.vetoer_nomination_cleared', visibility: 'admin' }
+  );
   assert.equal(proposals[5].quorum_votes, 100);
   assert.equal(proposals[7].vote_start_seconds, 2000000000);
   const [p1] = proposals;
@@ -799,7 +841,7 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
     0,
     'every proposal has its typed arguments'
   );
-  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 8);
+  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 10);
   assert.deepEqual(
     rows(`SELECT voter, support, weight FROM governance.proposal_votes WHERE proposal_id = 'p1' ORDER BY event_ledger, event_index`).map((v) => [v.voter, v.support, Number(v.weight)]),
     [['GALICE', 1, 5], ['GBOB', 0, 1], ['GCAROL', 2, 2]]
@@ -1036,7 +1078,7 @@ test('activity feed: tenant resolution, platform fan-out and kinds', { skip }, (
   const renamed = rows(`SELECT dao_id, visibility, summary FROM app.activity_feed WHERE event_name = 'slug_changed' ORDER BY event_index`);
   assert.deepEqual(renamed.map((r) => [r.dao_id, r.visibility]), [['CTOK1', 'public'], ['CTOK1', 'public']]);
   assert.equal(renamed[1].summary, 'Link changed to /dao/alpha-club (was /dao/dao-uno)');
-  assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_cancelled'`).kind, 'governance.proposal_cancelled');
+  assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'proposal_cancelled' AND proposal_id = 'p3'`).kind, 'governance.proposal_cancelled');
   assert.equal(one(`SELECT kind FROM app.activity_feed WHERE event_name = 'listing_purchased'`).kind, 'marketplace.listing_purchased');
   assert.deepEqual(
     rows(`SELECT kind, visibility FROM app.activity_feed WHERE contract_role = 'marketplace' AND kind LIKE 'marketplace.pool_%' ORDER BY ledger_sequence, event_index`).map((r) => [r.kind, r.visibility]),

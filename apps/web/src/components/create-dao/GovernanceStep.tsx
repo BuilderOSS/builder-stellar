@@ -1,11 +1,21 @@
 'use client';
-import { BrainCircuit, Coins, FastForward, Hourglass, Plug, Scale, Zap } from 'lucide-react';
+import { BrainCircuit, CircleOff, Coins, FastForward, Hourglass, Plug, Scale, ShieldX, Zap } from 'lucide-react';
 import { useState } from 'react';
 
-import { Callout, Chip, ChoiceGroup, Disclosure, DurationInput, Input, OptionSelect } from '@/components/ui';
+import {
+  AddressInput,
+  Callout,
+  Chip,
+  ChoiceGroup,
+  Disclosure,
+  DurationInput,
+  Input,
+  OptionSelect
+} from '@/components/ui';
 import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-presets';
 import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
+import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
 import {
   MAX_NQG_ACTIVATION_DELAY,
   minNqgActivationDelay,
@@ -163,6 +173,7 @@ export function GovernanceStep() {
             : 'Your own timings, set below. You can change them later by a vote.'}
         </span>
       </div>
+      <VetoSettings />
       <Disclosure title="Advanced settings" open={advancedOpen || hasErrors || !pace} onOpenChange={setAdvancedOpen}>
         <div className={styles.stack}>
           {(['votingDelay', 'votingPeriod', 'queueDelay'] as const).map((field) => (
@@ -360,6 +371,88 @@ function NqgSettings() {
         passed, and your tribe can launch after that. A proposal always counts votes with the scores that counted when
         it was made.
       </Callout>
+    </div>
+  );
+}
+
+/**
+ * An optional vetoer (docs/SECURITY_MODEL.md, "Vetoer"), off by default. `create_dao` doesn't take
+ * it: the launch checklist names it in Setup, and the named address accepts before it can veto.
+ */
+function VetoSettings() {
+  const governance = useCreateDaoStore((s) => s.governance);
+  const errors = useCreateDaoStore((s) => s.validationErrors);
+  const update = useCreateDaoStore((s) => s.updateGovernance);
+  const enabled = governance.vetoerEnabled ?? false;
+  const until = governance.vetoerUntil ?? null;
+  const clear = () => {
+    const store = useCreateDaoStore.getState();
+    store.clearValidationError('vetoer');
+    store.clearValidationError('vetoerUntil');
+  };
+  return (
+    <div className={styles.stack}>
+      <ChoiceGroup
+        variant="card"
+        label="Who can stop a proposal before it runs?"
+        value={enabled ? 'on' : 'off'}
+        onValueChange={(value) => {
+          update({ vetoerEnabled: value === 'on' });
+          clear();
+        }}
+        options={[
+          {
+            value: 'off',
+            label: 'No vetoer',
+            description: 'Members can always veto a proposal by vote. No single address can stop one on its own.',
+            icon: <CircleOff aria-hidden="true" strokeWidth={1.75} />,
+            badge: 'Default'
+          },
+          {
+            value: 'on',
+            label: 'Name a vetoer',
+            description:
+              'One address, such as a council account with several signers, can also stop any proposal before it runs, until an end date. Members can still veto by vote.',
+            icon: <ShieldX aria-hidden="true" strokeWidth={1.75} />
+          }
+        ]}
+      />
+      {enabled ? (
+        <div className={styles.columns}>
+          <CreationField
+            id="vetoer"
+            label="Vetoer"
+            hint="An account (G…) or a contract account (C…). It accepts the role from the launch checklist."
+          >
+            <AddressInput
+              id="vetoer"
+              value={governance.vetoer ?? ''}
+              placeholder="G… or C…"
+              {...fieldAccessibility('vetoer', errors)}
+              onChange={(vetoer) => {
+                update({ vetoer: vetoer.trim() });
+                useCreateDaoStore.getState().clearValidationError('vetoer');
+              }}
+            />
+          </CreationField>
+          <CreationField
+            id="vetoerUntil"
+            label="Can veto until"
+            hint="Required, at most a year away. The vetoer can stop its own removal, so this date is what ends its power. A vote can renew it."
+          >
+            <Input
+              id="vetoerUntil"
+              type="datetime-local"
+              value={until === null ? '' : expiryInputValue(String(until))}
+              {...fieldAccessibility('vetoerUntil', errors)}
+              onChange={(event) => {
+                update({ vetoerUntil: expiryToUnixSeconds(event.target.value) });
+                useCreateDaoStore.getState().clearValidationError('vetoerUntil');
+              }}
+            />
+          </CreationField>
+        </div>
+      ) : null}
     </div>
   );
 }

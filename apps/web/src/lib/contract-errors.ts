@@ -208,6 +208,12 @@ const ERRORS: Record<number, string> = {
   7517: 'The proposal mints more than one execution can record. Split the mints over several proposals (MintsTooLarge).',
   7518: 'The Governor code and its stored data are from different releases; a storage migration may be due (StorageVersionMismatch).',
   7519: "This proposal's description ends with #proposer= and another address. Only that address can submit it (ProposerMismatch).",
+  7520: 'This tribe has no vetoer (NoVetoer).',
+  7521: "The vetoer's end date has passed, so it can no longer veto (VetoerExpired).",
+  7522: 'Only a proposal that has not run, failed, or ended can be vetoed (ProposalNotVetoable).',
+  7523: "The vetoer's end date is required, must be in the future, and at most a year away (InvalidVetoerSunset).",
+  7524: 'No vetoer is waiting to accept the role (NoPendingVetoer).',
+  7525: 'Only the vetoer, or the tribe by vote, can veto a proposal (NotVetoer).',
   // treasury
   7601: 'Treasury mismatch.',
   7602: 'Proposals may only call upgrade or migrate on the Treasury itself (UnknownSelfCall).',

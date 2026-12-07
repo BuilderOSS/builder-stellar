@@ -48,6 +48,10 @@
 //! - The proposer cannot cancel once any vote is cast, and a description
 //!   ending `#proposer=<address>` can be proposed only by that address
 //!   (`ProposerMismatch`), so a copy made first cannot be cancelled late
+//! - An optional vetoer (`set_vetoer`, two-step with `accept_vetoer`) may
+//!   cancel any proposal that has not run (`veto`) until its sunset
+//!   (`vetoer_until`). Removing the vetoer is itself a proposal it can veto,
+//!   so the sunset is what bounds the role
 //! - The Treasury can neither propose nor vote; the quorum is at most
 //!   `common::MAX_QUORUM_BPS` (50%)
 //! - While the stored layout differs from the code's, only a recovery
@@ -66,10 +70,10 @@ mod storage;
 pub use contract::*;
 pub use error::CustomGovernorError;
 pub use storage::{
-    ProposalInfo, HAS_VOTED_TTL, MAX_PROPOSAL_ACTIONS, MAX_PROPOSAL_IDS_PAGE,
+    PendingVetoer, ProposalInfo, HAS_VOTED_TTL, MAX_PROPOSAL_ACTIONS, MAX_PROPOSAL_IDS_PAGE,
     MAX_PROPOSAL_LIFETIME, MAX_QUEUED_LIFETIME, MAX_QUEUE_DELAY, MAX_UNQUEUED_LIFETIME,
-    MAX_VOTING_DELAY, MAX_VOTING_PERIOD, PROPOSAL_TTL_EXTEND_TO, PROPOSER_SUFFIX_LEN,
-    PROPOSER_SUFFIX_MARKER, STORAGE_VERSION,
+    MAX_VETOER_TERM, MAX_VOTING_DELAY, MAX_VOTING_PERIOD, PROPOSAL_TTL_EXTEND_TO,
+    PROPOSER_SUFFIX_LEN, PROPOSER_SUFFIX_MARKER, STORAGE_VERSION,
 };
 
 #[cfg(test)]

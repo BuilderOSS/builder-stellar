@@ -43,6 +43,7 @@ import { isRecentProposal } from '@/lib/recent-proposal';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { isConfirmationUnknown, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { canVeto, useVetoer } from '@/lib/vetoer';
 import { formatVotes, useVoteDecimals, useWithNqgAdapter } from '@/lib/vote-source';
 import { useVotingPower } from '@/lib/voting-power';
 import { signWithWallet } from '@/lib/wallet-sign';
@@ -66,6 +67,9 @@ type SentAction = PendingConfirmation & {
   blocking: boolean;
   after: (confirmed: Confirmed) => Promise<unknown> | void;
 };
+
+/** The states the Governor's `veto` accepts. */
+const VETOABLE: number[] = [ProposalState.Pending, ProposalState.Active, ProposalState.Succeeded, ProposalState.Queued];
 
 const VOTE_FOR = 1;
 const VOTE_AGAINST = 0;
@@ -157,6 +161,7 @@ const side = css({
   lg: { gridArea: 'side', position: 'sticky', top: '20' }
 });
 const main = css({ display: 'grid', gap: '8', minW: '0', lg: { gridArea: 'main' } });
+const vetoNote = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const summaryCard = css({ p: '5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
 
 /** How often a just-submitted proposal is looked for while the indexer catches up. */
@@ -280,6 +285,10 @@ export default function ProposalDetailPage() {
   const availability = detail
     ? proposalActionAvailability(detail, now, session.address)
     : { vote: false, cancel: false, queue: false, execute: false };
+  const { data: vetoerState, mutate: refreshVetoer } = useVetoer(config);
+  const vetoable = detail?.state !== null && detail?.state !== undefined && VETOABLE.includes(detail.state);
+  const vetoerActive = Boolean(vetoerState?.vetoer && canVeto(vetoerState, vetoerState.vetoer, now));
+  const viewerCanVeto = vetoable && canVeto(vetoerState, session.address, now);
   const {
     data: votingPower,
     error: votingPowerError,
@@ -610,6 +619,36 @@ export default function ProposalDetailPage() {
     }
   }
 
+  // The Governor's vetoer may stop any proposal that has not run (docs/SECURITY_MODEL.md, "Vetoer").
+  async function vetoProposal() {
+    if (!detail) return;
+    setBusy(true);
+    tx.start('Vetoing proposal');
+    let sentAction: SentAction | null = null;
+    try {
+      const governor = await requireCurrentState(VETOABLE);
+      const sent = await (
+        await governor.veto({ proposal_id: proposalIdToBuffer(detail.proposalId), caller: session.address })
+      ).signAndSend();
+      const hash = sent.sendTransactionResponse?.hash ?? '';
+      tx.submitted('Vetoing proposal', hash);
+      sentAction = {
+        hash,
+        subject: 'Your veto',
+        success: 'Proposal vetoed',
+        failure: 'Veto failed',
+        contract: 'governor',
+        blocking: true,
+        after: () => Promise.all([mutate(), refreshVetoer()])
+      };
+      await settle(sentAction);
+    } catch (error) {
+      actionFailed(error, sentAction, 'Veto failed', 'governor');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function cancelProposal() {
     if (!detail || detail.proposer !== session.address) return;
     setBusy(true);
@@ -801,6 +840,31 @@ export default function ProposalDetailPage() {
                   confirmLabel="Cancel proposal"
                   busy={busy}
                   onConfirm={() => cancelProposal()}
+                />
+              ) : null}
+              {vetoable && vetoerActive && vetoerState?.vetoer ? (
+                <p className={vetoNote}>
+                  {viewerCanVeto ? 'You are' : `${shortAddress(vetoerState.vetoer)} is`} this tribe’s vetoer and can
+                  stop this proposal before it runs
+                  {vetoerState.until ? `, until ${formatTimestamp(vetoerState.until)}` : ''}.
+                </p>
+              ) : null}
+              {viewerCanVeto ? (
+                <ConfirmAction
+                  trigger={
+                    <Button
+                      variant="danger"
+                      block
+                      disabled={busy || !session.address || Boolean(unconfirmed?.blocking)}
+                    >
+                      Veto proposal
+                    </Button>
+                  }
+                  title="Veto this proposal?"
+                  description="It stops for good and nothing in it runs. Members would need to propose it again. Everyone can see that you vetoed it."
+                  confirmLabel="Veto proposal"
+                  busy={busy}
+                  onConfirm={() => vetoProposal()}
                 />
               ) : null}
             </aside>

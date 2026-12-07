@@ -10,6 +10,7 @@ import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
 import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
+import { useVetoer } from '@/lib/vetoer';
 import { useNqgAdapter, useNqgEpochs, useVoteSource } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -33,6 +34,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
   const nqgAdapter = useNqgAdapter(config, nqgAddress);
   const nqgEpochs = useNqgEpochs(config, nqgAdapter.data ? nqgAddress : null);
   const saleGates = useMarketHasSaleGates(config);
+  // null: a Governor from before the veto, so the vetoer actions would fail when they run.
+  const veto = useVetoer(config);
 
   const values = useMemo<SettingValues>(
     () => ({
@@ -55,7 +58,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
           : nqgAdapter.data && nqgAddress
             ? { ...nqgAdapter.data, address: nqgAddress, epochs: nqgEpochs.data ?? null }
             : undefined,
-      marketHasSaleGates: saleGates.data
+      marketHasSaleGates: saleGates.data,
+      governorHasVeto: veto.data === undefined ? undefined : veto.data !== null
     }),
     [
       governor.data,
@@ -70,7 +74,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       nqgAdapter.data,
       nqgAddress,
       nqgEpochs.data,
-      saleGates.data
+      saleGates.data,
+      veto.data
     ]
   );
   return { values, loading: governor.isLoading || auction.isLoading || membership.isLoading };

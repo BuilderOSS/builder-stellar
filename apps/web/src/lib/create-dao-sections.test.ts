@@ -37,11 +37,30 @@ describe('validateSection', () => {
     expect(validateSection('voting', state)).toEqual([]);
   });
 
+  it('checks the vetoer’s end date on the Voting step, against the clock', () => {
+    const state = defaultConfiguration('testnet');
+    const vetoer = 'GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO';
+    const governance = (vetoerUntil: number | null) => ({
+      ...state.governance,
+      vetoerEnabled: true,
+      vetoer,
+      vetoerUntil
+    });
+    expect(keys(validateSection('voting', { ...state, governance: governance(null) }))).toContain('vetoerUntil');
+    const inAMonth = Math.floor(Date.now() / 1000) + 30 * 86_400;
+    expect(keys(validateSection('voting', { ...state, governance: governance(inAMonth) }))).not.toContain(
+      'vetoerUntil'
+    );
+  });
+
   it('keys voting errors by field name', () => {
     const state = defaultConfiguration('testnet');
     state.governance.quorumBps = 0;
     expect(keys(validateSection('voting', state))).toEqual(['quorumBps']);
     expect(sectionOfKey('quorumBps')).toBe('voting');
+    // The veto fields' errors belong to Voting too, or the step would hide them.
+    expect(sectionOfKey('vetoer')).toBe('voting');
+    expect(sectionOfKey('vetoerUntil')).toBe('voting');
   });
 
   it('shows NQG’s need for locked memberships on the Voting step, under the NQG contract', () => {

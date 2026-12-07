@@ -52,6 +52,13 @@ export const GLOSSARY = {
     plain: 'The wait between a vote passing and the proposal running, so members can review what will happen.',
     dao: 'The Governor’s queue delay, a timelock.',
     slug: 'safety-delay'
+  },
+  vetoer: {
+    term: 'Vetoer',
+    plain:
+      'An address a tribe can choose that may stop any proposal before it runs, until an end date. Most tribes have none.',
+    dao: 'The Governor’s optional vetoer, with a sunset (`vetoer_until`).',
+    slug: 'vetoer'
   }
 } as const satisfies Record<string, GlossaryEntry>;
 

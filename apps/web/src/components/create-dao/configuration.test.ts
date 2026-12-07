@@ -1,8 +1,19 @@
 import { Asset, Keypair, StrKey } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
 
+import {
+  creationConfigurationFingerprint,
+  normalizedCreationConfiguration
+} from '@/components/create-dao/deployment-transaction';
 import { getNetworkConfig } from '@/config/networks';
-import { createDaoSchema, creationAssets, draftConfigurationSchema, sectionSchemas } from '@/lib/create-dao-schema';
+import {
+  createDaoSchema,
+  creationAssets,
+  draftConfigurationSchema,
+  MAX_VETOER_TERM_SECONDS,
+  sectionSchemas,
+  vetoerTermIssues
+} from '@/lib/create-dao-schema';
 import { formDataToCreationParams, generateNonce } from '@/lib/dao-creation-params';
 import { defaultConfiguration } from '@/stores/create-dao-store';
 
@@ -164,6 +175,47 @@ describe('one current creation configuration', () => {
     // Switched off, the address is kept for the draft but not used.
     config.governance.nqgEnabled = false;
     expect(formDataToCreationParams(config, wallet, 1n).initial_config.governance.vote_source.tag).toBe('Token');
+  });
+  it('has no vetoer by default, and checks a vetoer only once chosen', () => {
+    const config = valid();
+    expect(config.governance.vetoerEnabled ?? false).toBe(false);
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    const issue = () => createDaoSchema.safeParse(config).error?.issues[0];
+    // A stray address while no vetoer is chosen is ignored.
+    config.governance = { ...config.governance, vetoer: 'not-an-address' };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    config.governance = { ...config.governance, vetoerEnabled: true };
+    expect(issue()).toMatchObject({ path: ['governance', 'vetoer'] });
+    config.governance = { ...config.governance, vetoer: wallet, vetoerUntil: null };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    // create_dao never carries it: Setup names the vetoer.
+    expect(
+      JSON.stringify(formDataToCreationParams(config, wallet, 1n), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+    ).not.toContain('veto');
+  });
+  it('checks the vetoer end date against the clock outside the schema: required, future, a year at most', () => {
+    const now = Date.UTC(2027, 0, 1);
+    const seconds = now / 1000;
+    const on = { vetoerEnabled: true };
+    expect(vetoerTermIssues({ vetoerEnabled: false, vetoerUntil: null }, now)).toEqual([]);
+    expect(vetoerTermIssues({ ...on, vetoerUntil: null }, now)[0]?.message).toMatch(/at most a year/);
+    expect(vetoerTermIssues({ ...on, vetoerUntil: seconds }, now)[0]?.message).toMatch(/in the future/);
+    expect(vetoerTermIssues({ ...on, vetoerUntil: seconds + MAX_VETOER_TERM_SECONDS }, now)).toEqual([]);
+    expect(vetoerTermIssues({ ...on, vetoerUntil: seconds + MAX_VETOER_TERM_SECONDS + 1 }, now)).toHaveLength(1);
+  });
+  it('keeps a frozen creation record recoverable after its vetoer end date passes, and its fingerprint stable', () => {
+    const config = valid();
+    const before = creationConfigurationFingerprint(config);
+    // A record from before the vetoer existed has no vetoer fields at all.
+    const { vetoerEnabled: _e, vetoer: _v, vetoerUntil: _u, ...legacyGovernance } = config.governance;
+    expect(creationConfigurationFingerprint({ ...config, governance: legacyGovernance })).toBe(before);
+    // A vetoer chosen with an end date already past still parses and fingerprints like no vetoer.
+    const past = {
+      ...config,
+      governance: { ...config.governance, vetoerEnabled: true, vetoer: wallet, vetoerUntil: 1000 }
+    };
+    expect(() => normalizedCreationConfiguration(past)).not.toThrow();
+    expect(creationConfigurationFingerprint(past)).toBe(before);
   });
   it('refuses NQG without locked memberships, a valid contract, or alongside an approved source', () => {
     const config = valid();

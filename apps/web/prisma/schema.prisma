@@ -311,6 +311,10 @@ view AppProposalList {
   forVotes               Decimal   @map("for_votes")
   againstVotes           Decimal   @map("against_votes")
   abstainVotes           Decimal   @map("abstain_votes")
+  /// Who vetoed the proposal (migration 0020): the vetoer, or the Treasury for a veto by vote; its state is then canceled.
+  vetoedBy               String?   @map("vetoed_by")
+  /// True when the members vetoed it by vote (the Treasury called `veto`).
+  vetoedByTribe          Boolean?  @map("vetoed_by_tribe")
 
   @@map("proposal_list")
   @@schema("app")
@@ -346,6 +350,10 @@ view AppProposalDetail {
   actions                Json
   /** Each action's arguments as XDR-JSON ScVals, with their types (migration 0019); NULL if unreadable. */
   argsTyped              Json?     @map("args_typed")
+  /// Who vetoed the proposal (migration 0020): the vetoer, or the Treasury for a veto by vote.
+  vetoedBy               String?   @map("vetoed_by")
+  /// True when the members vetoed it by vote (the Treasury called `veto`).
+  vetoedByTribe          Boolean?  @map("vetoed_by_tribe")
 
   @@map("proposal_detail")
   @@schema("app")

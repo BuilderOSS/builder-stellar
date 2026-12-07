@@ -99,6 +99,8 @@ export function defaultSourceKey(type: ProposalActionType): ActionSourceKey {
     case 'set-queue-delay':
     case 'set-proposal-threshold':
     case 'set-quorum-bps':
+    case 'set-vetoer':
+    case 'veto-proposal':
       return 'governance';
     case 'pause-auction':
     case 'unpause-auction':

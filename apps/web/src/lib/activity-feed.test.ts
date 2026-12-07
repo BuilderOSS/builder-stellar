@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatActivity, relativeTime, shortAddress } from '@/lib/activity-feed';
+import { formatActivity, relativeTime, shortAddress, withoutVetoedCancellations } from '@/lib/activity-feed';
 import { SITE_ROUTE_ID } from '@/lib/dao-routes';
 
 const ALICE = 'GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO';
@@ -187,5 +187,22 @@ describe('activity feed rows', () => {
     expect(relativeTime(Math.floor(now / 1000) - 30, now)).toBe('just now');
     expect(relativeTime(Math.floor(now / 1000) - 720, now)).toBe('12m ago');
     expect(relativeTime(Math.floor(now / 1000) - 3 * 3600, now)).toBe('3h ago');
+  });
+});
+
+describe('vetoed proposals in the feed', () => {
+  it('tells a veto in one row, and names who vetoed', () => {
+    const cancelled = item({ event_name: 'proposal_cancelled', proposal_id: 'p1' });
+    const vetoed = item({
+      event_name: 'proposal_vetoed',
+      proposal_id: 'p1',
+      args: JSON.stringify({ vetoed_by: ALICE, by_tribe: false })
+    });
+    const other = item({ event_name: 'proposal_cancelled', proposal_id: 'p2' });
+    expect(withoutVetoedCancellations([vetoed, cancelled, other])).toEqual([vetoed, other]);
+    expect(formatActivity(vetoed).title).toContain('the tribe’s vetoer');
+    expect(
+      formatActivity(item({ event_name: 'proposal_vetoed', args: JSON.stringify({ by_tribe: true }) })).title
+    ).toBe('Proposal vetoed by the tribe’s vote');
   });
 });

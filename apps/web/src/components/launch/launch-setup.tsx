@@ -32,6 +32,7 @@ import { LaunchStepRow } from './launch-step-row';
 import { NqgScoresAction } from './nqg-scores-action';
 import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
+import { SetupVeto } from './setup-veto';
 
 const page = css({ display: 'grid', gap: '5' });
 const steps = css({ listStyle: 'none', m: '0', p: '0' });
@@ -275,6 +276,7 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               </ButtonLink>
             }
           />
+          {session.address ? <SetupVeto config={config} address={session.address} /> : null}
           {config.marketplaceContractId ? (
             <LaunchStepRow
               status="done"

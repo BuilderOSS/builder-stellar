@@ -566,6 +566,8 @@ transforms:
           ProposalQueued: ['proposal_id'], ProposalExecuted: ['proposal_id'], ProposalCancelled: ['proposal_id'],
           QueueDelayChanged: ['changed_by'], VotingDelayChanged: ['changed_by'], VotingPeriodChanged: ['changed_by'],
           ProposalThresholdChanged: ['changed_by'], QuorumBpsChanged: ['changed_by'], QuorumChanged: [],
+          // Governor vetoer (docs/SECURITY_MODEL.md): the veto, and the two-step handover.
+          ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [], VetoerNominationCleared: [],
           // Treasury
           TreasuryInitialized: ['admin'], Execute: ['governor', 'target', 'proposal_id'],
           // Auction
@@ -822,6 +824,8 @@ transforms:
         var userFacing = {
           DaoLaunched: true,
           ProposalCreated: true, ProposalQueued: true, ProposalExecuted: true, ProposalCancelled: true, VoteCast: true,
+          // A veto stops a proposal members voted on, and who holds the veto is who can stop the next one.
+          ProposalVetoed: true, VetoerChanged: true,
           // Event-only comments (governor/marketplace 0.2.0+).
           ProposalCommented: true, ListingCommented: true,
           DelegateChanged: true,
@@ -888,7 +892,11 @@ transforms:
           VoteCast: 'governance.vote_cast',
           ProposalCommented: 'governance.proposal_commented',
           ProposalCancelled: 'governance.proposal_cancelled',
+          ProposalVetoed: 'governance.proposal_vetoed',
           ProposalExecuted: 'governance.proposal_executed',
+          VetoerNominated: 'governance.vetoer_nominated',
+          VetoerChanged: 'governance.vetoer_changed',
+          VetoerNominationCleared: 'governance.vetoer_nomination_cleared',
           QueueDelayChanged: 'governance.queue_delay_changed',
           VotingDelayChanged: 'governance.voting_delay_changed',
           VotingPeriodChanged: 'governance.voting_period_changed',
@@ -1015,7 +1023,11 @@ transforms:
           VoteCast: 'Vote cast',
           ProposalCommented: 'Proposal comment',
           ProposalCancelled: 'Proposal cancelled',
+          ProposalVetoed: 'Proposal vetoed',
           ProposalExecuted: 'Proposal executed',
+          VetoerNominated: 'Vetoer named',
+          VetoerChanged: 'Vetoer changed',
+          VetoerNominationCleared: 'Vetoer nomination cleared',
           QueueDelayChanged: 'Queue delay updated',
           VotingDelayChanged: 'Voting delay updated',
           VotingPeriodChanged: 'Voting period updated',
@@ -1248,6 +1260,14 @@ transforms:
               (callIndex !== '' ? ' (call ' + (Number(callIndex) + 1) + (proposalId ? ' of proposal ' + proposalId : '') + ')' : '');
           },
           ProposalExecuted: function() { return 'Proposal ' + (proposalId || '') + ' executed'; },
+          ProposalVetoed: function() {
+            var byTribe = String(pick(data, ['by_tribe'])) === 'true';
+            return 'Proposal ' + (proposalId || '') + (byTribe ? ' vetoed by the tribe' : ' vetoed by the vetoer');
+          },
+          VetoerChanged: function() {
+            var next = pick(data, ['new_vetoer']);
+            return next ? 'Vetoer is now ' + next : 'Vetoer removed';
+          },
           BidRefunded: function() { return 'Bid of ' + (amount || 'unknown') + ' refunded for token ' + (tokenId || 'unknown'); },
           RefundDeferred: function() { return 'Refund of ' + (amount || 'unknown') + ' deferred for token ' + (tokenId || 'unknown') + '; claim it with withdraw_refund'; },
           RefundWithdrawn: function() { return 'Refund of ' + (amount || 'unknown') + ' withdrawn'; },

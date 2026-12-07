@@ -26,6 +26,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
    />
 
 2. Under **How fast should decisions happen?**, choose a pace. Each pace sets five rules: the wait before voting opens, how long voting stays open, the [safety delay](/reference/glossary#safety-delay), the [quorum](/reference/glossary#quorum), and the votes needed to propose.
+
    - **Super fast** (marked Testnet): votes open after 5 minutes and run 10 minutes, a 5-minute safety delay, 1% quorum, and 1 vote to propose. It also sets auctions to 5 minutes, with 1 minute added by a late bid. Use it to try the whole cycle on testnet.
    - **Fast**: votes open after 5 minutes and run 1 hour, a 10-minute safety delay, 5% quorum, and 1 vote to propose.
    - **Balanced** (Recommended): votes open after 1 day and run 3 days, a 1-hour safety delay, 10% quorum, and 1 vote to propose.
@@ -34,6 +35,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
    <Shot id="create/voting/02" alt="The four voting paces with Balanced selected and marked Recommended" />
 
 3. Open **Advanced settings** to see or change each rule. If you change one, the pace shows as **Custom**.
+
    - **Wait before voting opens**, **How long voting stays open**, and **Safety delay before a passed vote runs**: each from 5 minutes to 30 days.
    - **Quorum: share of votes that must take part**: from 0.01% to 50%. For and Abstain votes count toward it. A higher quorum would let members who never vote block every proposal.
    - **Votes needed to propose**: a number of tokens, not a percentage, or whole votes from NQG scores with NQG. It must be at least 1.
@@ -49,11 +51,13 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
      description="If you choose an approved vote source, that contract decides every member's voting power. It is fixed when the tribe is created and can't be changed, even by a vote. Memberships still come from your tribe's token."
    />
 
-4. Select **Continue to review**.
+4. Choose who can stop a proposal before it runs. Members can always veto a proposal by vote, whatever you choose here. **No vetoer** is the default, and most tribes keep it. **Name a vetoer** asks for one address, such as a council account with several signers, and **Can veto until**, the end date of its power: required, and at most a year away. The vetoer isn't set when the tribe is created: you name it from the launch checklist during setup, and it accepts the role there or in **Manage → Voting rules** before launch. See [Veto](/concepts/proposals#veto).
+
+5. Select **Continue to review**.
 
    <Shot id="create/voting/04" alt="The Review and create section opening below a completed Voting section" />
 
-Every rule except the vote source can change later. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
+Every rule except the vote source can change later, including the vetoer: a vote can name one, or remove it. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
 
 Check the votes needed to propose against your founder tokens. If the founders hold fewer votes than this number, no one can make a proposal until more tokens exist. See [Set up: founders](/guides/setup/founders).
 

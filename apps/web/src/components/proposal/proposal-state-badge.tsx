@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, CircleDot, Clock, Hourglass, XCircle } from 'lucide-react';
+import { Ban, CircleCheck, CircleDot, Clock, Hourglass, ShieldX, XCircle } from 'lucide-react';
 
 import { Chip } from '@/components/ui';
 import { proposalStateDisplay, proposalStateTone } from '@/lib/proposal-state';
@@ -11,6 +11,7 @@ const ICONS: Record<string, typeof Clock> = {
   Executed: CircleCheck,
   Defeated: XCircle,
   Canceled: Ban,
+  Vetoed: ShieldX,
   Expired: Clock
 };
 

@@ -121,7 +121,12 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
     case 'set-queue-delay':
     case 'set-proposal-threshold':
     case 'set-quorum-bps':
+    case 'set-vetoer':
       return action.type;
+    case 'veto-proposal':
+      return `governance:veto:${String(action.proposalId ?? '')
+        .trim()
+        .toLowerCase()}`;
     case 'pause-auction':
     case 'unpause-auction':
       return 'auction:pause-state';
@@ -197,6 +202,8 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'unregister-module' ||
     action.type === 'open-module' ||
     action.type === 'set-nqg-source' ||
+    action.type === 'set-vetoer' ||
+    action.type === 'veto-proposal' ||
     action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
@@ -210,6 +217,12 @@ function highRiskMessage(action: ProposalQueuedAction) {
     return 'Locks memberships: members can no longer sell their tokens, only give them back to the tribe or ask for a vote.';
   if (action.type === 'set-dao-recovery' && action.enabled === true)
     return 'Lets a vote move any member’s token without their signature.';
+  if (action.type === 'veto-proposal')
+    return 'Stops another proposal for good when this one runs, even if members passed it. Until the supermajority fast track exists, a simple majority can pass this.';
+  if (action.type === 'set-vetoer')
+    return action.mode === 'remove'
+      ? 'Removes the vetoer when it runs. Until then the vetoer can stop this proposal too.'
+      : 'Gives one address the power to stop any proposal before it runs, until the end date. Check the address and the date.';
   // BUG-W02-2: a payout read "can change who controls the tribe, how the treasury works, or token balances".
   if (action.type === 'transfer-sac-token')
     return 'Sends funds out of the treasury. Check the recipient and the amount: once the proposal runs, the payment cannot be undone.';

@@ -46,6 +46,8 @@ const NQG_SOURCE = contract(22);
 const alice = wallet(7);
 const bob = wallet(8);
 const FUTURE = 1_893_456_000; // 2030-01-01T00:00:00Z
+/** A year from now: `set-vetoer` refuses an end date that has passed, so this can't be fixed. */
+const VETOER_UNTIL = Math.floor(Date.now() / 1000) + 365 * 86_400;
 
 const config: DaoNetworkConfig = {
   name: 'testnet',
@@ -275,6 +277,27 @@ const FIXTURES: Fixture[] = [
     target: 'governor',
     fn: 'set_queue_delay',
     expected: { queue_delay: 172800 }
+  },
+  {
+    type: 'set-vetoer',
+    draft: { mode: 'name', vetoer: alice, until: String(VETOER_UNTIL) },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: alice, until: BigInt(VETOER_UNTIL) }
+  },
+  {
+    type: 'set-vetoer',
+    draft: { mode: 'remove', vetoer: '', until: '' },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: null, until: null }
+  },
+  {
+    type: 'veto-proposal',
+    draft: { proposalId: hash('cd'), title: 'Proposal 3: Drain' },
+    target: 'governor',
+    fn: 'veto',
+    expected: { proposal_id: Buffer.from(hash('cd'), 'hex'), caller: config.treasuryContractId }
   },
   {
     type: 'set-proposal-threshold',
@@ -996,6 +1019,17 @@ describe('validators refuse what each contract rejects', () => {
     // NQG vote source: a wait of 1..=30 days (InvalidActivationDelay), copies from 1 in u32, a contract source.
     ['set-nqg-activation-delay', { value: '86399' }, 'under a day'],
     ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
+    ['set-vetoer', { mode: 'name', vetoer: 'not-an-address', until: '' }, 'a vetoer that is not an address'],
+    ['veto-proposal', { proposalId: '', title: '' }, 'no proposal chosen'],
+    ['set-vetoer', { mode: 'name', vetoer: alice, until: '' }, 'no end date'],
+    [
+      'set-vetoer',
+      { mode: 'name', vetoer: alice, until: String(VETOER_UNTIL + 2 * 86_400) },
+      'an end date over a year ahead'
+    ],
+
+    ['set-vetoer', { mode: 'name', vetoer: alice, until: '1000' }, 'an end date in the past'],
+    ['set-vetoer', { mode: 'name', vetoer: config.treasuryContractId, until: '' }, 'the tribe’s own treasury'],
     ['set-nqg-source', { source: alice }, 'a wallet, not a contract'],
     ['set-nqg-source', { source: NQG_ADAPTER }, 'the vote source itself'],
     ['abandon-nqg-round', { epoch: '0' }, 'copy 0'],
@@ -1011,6 +1045,18 @@ describe('validators refuse what each contract rejects', () => {
       expect(getActionHandler(type).validate(draft, formContext({ config: change })).valid).toBe(false);
     }
   );
+});
+
+describe('the vetoer’s end date and when the proposal runs', () => {
+  it('refuses an end date before the proposal can run, and accepts one after', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const runDelay = 7 * 86_400;
+    const context = { ...formContext({}), proposalRunDelaySeconds: runDelay };
+    const draft = (until: number) => ({ mode: 'name', vetoer: alice, until: String(until) });
+    // Set when the proposal runs, a week from now at the earliest: three days ahead fails 7523 then.
+    expect(getActionHandler('set-vetoer').validate(draft(now + 3 * 86_400), context).valid).toBe(false);
+    expect(getActionHandler('set-vetoer').validate(draft(now + runDelay + 2 * 3_600), context).valid).toBe(true);
+  });
 });
 
 describe('calls to the tribe’s NQG vote source', () => {

@@ -61,6 +61,8 @@ const networkConfigPath = args[2];
 
 const phases = ['create_dao', 'admin_checklist', 'launch_dao'];
 const validateOnly = args[0] === '--validate-only';
+// The vetoer's end date is checked against the clock when it is about to be used, not on launch_dao.
+const CHECK_VETOER_CLOCK = validateOnly || phase === 'create_dao';
 
 if (validateOnly ? !args[1] : (!phases.includes(phase) || !daoConfigPath || !networkConfigPath)) {
   throw new Error(
@@ -90,6 +92,7 @@ const LIMITS = {
   minGovernanceDelay: 300,
   maxGovernanceDelay: 2_592_000,
   maxQuorumBps: 5_000, // common::MAX_QUORUM_BPS (50%)
+  maxVetoerTerm: 365 * 86_400, // governor::MAX_VETOER_TERM
   maxFeeBps: 2_500, // common::MAX_FEE_BPS (25%)
   minAuctionDuration: 300,
   minReservePrice: 1000n,
@@ -128,6 +131,14 @@ function paymentAssetOf(config, kind) {
   return kinds[kind] ? (config[kind].paymentAsset ?? fallback) : null;
 }
 const CONTRACT_RE = /^C[A-Z2-7]{55}$/;
+
+/** Why `until` can't be the vetoer's end date now (governor::check_vetoer_term), or null. */
+function vetoerTermProblem(until) {
+  const now = Math.floor(Date.now() / 1000);
+  return until <= now || until - now > LIMITS.maxVetoerTerm
+    ? `governance.vetoerUntil must be a unix time in seconds in the future, at most ${LIMITS.maxVetoerTerm} seconds (365 days) ahead (InvalidVetoerSunset, 7523)`
+    : null;
+}
 
 function validateDaoConfig(config) {
   const errors = [];
@@ -216,6 +227,24 @@ function validateDaoConfig(config) {
       err(`governance.nqg.activationDelay must be ${minDelay}..=${LIMITS.maxNqgActivationDelay} seconds (votingDelay + votingPeriod + queueDelay + 86400, up to 30 days)`);
     }
     if (config.tokenSettings?.transfersLocked !== true) err('governance.nqg needs tokenSettings.transfersLocked (VoteSourceNeedsLockedToken)');
+  }
+
+  // Optional: a vetoer (docs/SECURITY_MODEL.md, "Vetoer"). Omitted or null = no vetoer, the default.
+  // admin_checklist names it with governor.set_vetoer; the vetoer must then call accept_vetoer.
+  // The Governor needs an end date at most MAX_VETOER_TERM (365 days) ahead when the vetoer is named.
+  const hasVetoer = gov.vetoer !== undefined && gov.vetoer !== null;
+  if (hasVetoer) addr('governance.vetoer', gov.vetoer);
+  if (gov.vetoerUntil !== undefined && gov.vetoerUntil !== null) {
+    if (!hasVetoer) err('governance.vetoerUntil needs governance.vetoer');
+    if (!Number.isSafeInteger(gov.vetoerUntil)) err('governance.vetoerUntil must be a unix time in seconds');
+    // Checked against the clock only where the date is about to be used (validation, create_dao and
+    // admin_checklist before it names the vetoer), so a date that passes later never blocks launch_dao.
+    else if (CHECK_VETOER_CLOCK) {
+      const problem = vetoerTermProblem(gov.vetoerUntil);
+      if (problem) err(problem);
+    }
+  } else if (hasVetoer) {
+    err('governance.vetoer needs governance.vetoerUntil: the vetoer\'s end date, at most 365 days ahead (InvalidVetoerSunset, 7523)');
   }
 
   for (const kind of MODULE_KINDS) {
@@ -729,6 +758,46 @@ if (phase === 'admin_checklist') {
       console.log(`Founder traits verified for tokens 0..${cumulative - 1}`);
     }
 
+    // Vetoer (optional, off by default): the launch admin names it in setup with set_vetoer. It takes
+    // the role only once it calls accept_vetoer, which this script does when it is the launch admin.
+    const vetoer = daoConfig.governance.vetoer ?? null;
+    if (vetoer) {
+      const until = daoConfig.governance.vetoerUntil ?? null;
+      let current;
+      let pendingVetoer;
+      try {
+        current = invokeView(addresses.governor, 'vetoer');
+        pendingVetoer = invokeView(addresses.governor, 'pending_vetoer');
+      } catch (error) {
+        throw new Error(`governance.vetoer is set, but this Governor release has no vetoer (or it could not be read): ${error.message}`);
+      }
+      if (current === vetoer) {
+        const currentUntil = invokeView(addresses.governor, 'vetoer_until');
+        if (String(currentUntil ?? '') !== String(until ?? ''))
+          console.warn(`NOTE: ${vetoer} is already the vetoer, until ${currentUntil}; the config says ${until}. Not changed: name it again by set_vetoer to change the end date.`);
+      }
+      // Name it again when nothing matching is pending, or the pending end date differs from the config.
+      const pendingMatches = pendingVetoer?.vetoer === vetoer && String(pendingVetoer?.until ?? '') === String(until ?? '');
+      if (current !== vetoer && !pendingMatches) {
+        const problem = vetoerTermProblem(until);
+        if (problem) throw new Error(problem);
+        console.log(`Naming the vetoer ${vetoer} until ${new Date(until * 1000).toISOString()}`);
+        const output = invoke(addresses.governor, 'set_vetoer', { vetoer, until: String(until) });
+        transactions.setVetoer = transaction(output);
+        checkpoint();
+      }
+      if (current !== vetoer && vetoer === daoConfig.launchAdmin) {
+        const output = invoke(addresses.governor, 'accept_vetoer');
+        transactions.acceptVetoer = transaction(output);
+        checkpoint();
+        console.log('Vetoer accepted (the launch admin is the vetoer).');
+      } else if (current !== vetoer) {
+        console.log(`The vetoer ${vetoer} must call governor.accept_vetoer (or accept in Manage > Voting rules) before launch_dao: launch clears a nomination that has not been accepted.`);
+      }
+    } else {
+      console.log('Vetoer: off (governance.vetoer not set).');
+    }
+
     console.log('\nSettings applied at create_dao (constructor values, not re-sent):');
     console.log(JSON.stringify({
       governance: daoConfig.governance,
@@ -773,6 +842,16 @@ if (phase === 'launch_dao') {
     throw new Error(`Pending DAO requests slug "${pending.slug}" but the config has "${daoConfig.slug}"; update one of them first.`);
   }
   assertSlugUnclaimed();
+  // A named vetoer that has not accepted never blocks launch, but launch clears its nomination:
+  // it must accept first to keep the role.
+  // A Governor from before the vetoer has no pending_vetoer: there is nothing to note.
+  let pendingVetoer = null;
+  try {
+    pendingVetoer = invokeView(addresses.governor, 'pending_vetoer');
+  } catch {
+    pendingVetoer = null;
+  }
+  if (pendingVetoer?.vetoer) console.warn(`NOTE: the vetoer ${pendingVetoer.vetoer} has not accepted; launch clears the nomination, so the tribe launches with no vetoer. Have it accept first to keep it.`);
 
   const launchOutput = invoke(managerAddress, 'launch_dao', {
     token_address: addresses.token,

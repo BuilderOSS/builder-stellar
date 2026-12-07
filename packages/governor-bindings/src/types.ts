@@ -89,7 +89,48 @@ export const CustomGovernorError = {
    * The description ends with `#proposer=<address>` naming an address
    * other than the proposer
    */
-  7519 : { message: "ProposerMismatch" }
+  7519 : { message: "ProposerMismatch" },
+  /**
+   * `veto` by the vetoer path, or `renounce_vetoer`, with no vetoer set
+   */
+  7520 : { message: "NoVetoer" },
+  /**
+   * `veto` at or after the vetoer's sunset (`vetoer_until`)
+   */
+  7521 : { message: "VetoerExpired" },
+  /**
+   * `veto` of a proposal that is Defeated, Expired, Executed or
+   * already Canceled
+   */
+  7522 : { message: "ProposalNotVetoable" },
+  /**
+   * `set_vetoer` with a missing sunset, one not after now, or one more than
+   * `MAX_VETOER_TERM` (365 days) ahead; or `accept_vetoer` after the
+   * nominated sunset has passed
+   */
+  7523 : { message: "InvalidVetoerSunset" },
+  /**
+   * `accept_vetoer` with no vetoer waiting to accept
+   */
+  7524 : { message: "NoPendingVetoer" },
+  /**
+   * `veto` by an address that is neither the vetoer nor the Treasury
+   */
+  7525 : { message: "NotVetoer" }
+}
+
+/**
+ * Emitted whenever the active vetoer or its sunset changes: by
+ * `accept_vetoer`, by `set_vetoer(None, ..)` (removal), and by
+ * `renounce_vetoer`. `None` is no vetoer, or no sunset.
+ */
+export interface VetoerChangedEvent {
+  name: "VetoerChanged";
+  data: {
+    old_vetoer?: string | null;
+    new_vetoer?: string | null;
+    until?: bigint | null;
+  };
 }
 
 /**
@@ -107,6 +148,35 @@ export interface ProposalQueuedEvent {
   data: {
     proposal_id: Uint8Array;
     eta?: bigint;
+  };
+}
+
+/**
+ * Emitted by `veto`, after OpenZeppelin's `ProposalCancelled` for the same
+ * proposal. The stored state is `Canceled` (OpenZeppelin's state enum has no
+ * `Vetoed`); indexers use this event to show the proposal as vetoed.
+ * `vetoed_by` is the vetoer, or the Treasury when a passed proposal vetoed
+ * it (`by_tribe`).
+ */
+export interface ProposalVetoedEvent {
+  name: "ProposalVetoed";
+  data: {
+    proposal_id: Uint8Array;
+    vetoed_by?: string;
+    by_tribe?: boolean;
+  };
+}
+
+/**
+ * Emitted by `set_vetoer` when it names a vetoer, who must then call
+ * `accept_vetoer`. `until` is the sunset (unix seconds) it would take on.
+ */
+export interface VetoerNominatedEvent {
+  name: "VetoerNominated";
+  data: {
+    changed_by: string;
+    pending?: string;
+    until?: bigint | null;
   };
 }
 
@@ -223,6 +293,18 @@ export interface VotingPeriodChangedEvent {
 }
 
 /**
+ * Emitted when a pending nomination is cleared without being accepted: by
+ * `launch` (a setup nomination lapses there) or by `set_vetoer(None)`.
+ * `vetoer` is the address that had been named.
+ */
+export interface VetoerNominationClearedEvent {
+  name: "VetoerNominationCleared";
+  data: {
+    vetoer?: string;
+  };
+}
+
+/**
  * Emitted by `set_proposal_threshold` (votes). `changed_by` is the admin.
  */
 export interface ProposalThresholdChangedEvent {
@@ -274,6 +356,21 @@ export interface ProposalInfo {
    * Unix seconds when voting opens.
    */
   vote_start: bigint;
+}
+
+/**
+ * A vetoer named by the admin and waiting to accept (`pending_vetoer`).
+ */
+export interface PendingVetoer {
+  /**
+   * The sunset it takes on when it accepts, in unix seconds; `None` for
+   * no sunset.
+   */
+  until: bigint | null;
+  /**
+   * The address that must call `accept_vetoer`.
+   */
+  vetoer: string;
 }
 
 /**
@@ -640,5 +737,5 @@ export interface ProposalCancelledEvent {
     proposal_id: Uint8Array;
   };
 }
-    export type ContractEvent = ProposalQueuedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | VotingPeriodChangedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
+    export type ContractEvent = VetoerChangedEvent | ProposalQueuedEvent | ProposalVetoedEvent | VetoerNominatedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | VotingPeriodChangedEvent | VetoerNominationClearedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
     
