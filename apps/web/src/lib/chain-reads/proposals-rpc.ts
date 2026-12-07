@@ -3,7 +3,8 @@ import { Server } from '@stellar/stellar-sdk/rpc';
 import { Buffer } from 'buffer';
 
 import type { ChainProposalReader } from '@/lib/chain-reads/proposals';
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 
 /** RPC-backed reader for chainProposalPage. */
 export function rpcProposalReader(config: DaoNetworkConfig): ChainProposalReader {

@@ -3,7 +3,8 @@ import { Client as MetadataClient } from '@builder-stellar/metadata-bindings';
 
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { type ArtworkReader, tokenLayers } from '@/lib/chain-reads/token-layers';
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { plainSummary } from '@/lib/dao-profile';
 import { prisma } from '@/lib/prisma';
 import { cached } from '@/lib/server-cache';

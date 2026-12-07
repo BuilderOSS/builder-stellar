@@ -36,13 +36,14 @@ One pull request for every minor and patch update outside the contracts:
 | `@stellar/stellar-sdk` (web, e2e, and the generated bindings) | 17.4.0 | 17.5.0 | Specifiers |
 | `@pandacss/dev`, `@pandacss/preset-panda` (web, docs, design tokens) | 1.11.5 | 1.12.3 | Exact specifiers. Brings `@ts-morph/common` 0.29.1, which moves `minimatch` to 11 and fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 |
 | `cross-spawn` (through the Panda CSS MCP server) | 7.0.6 | 7.1.2 | Override. Fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f (Windows only) |
+| `prisma`, `@prisma/client`, with the new `@prisma/adapter-pg` | 6.19.3 | 7.10.1 | Specifiers. The client comes from the `prisma-client` generator into `apps/web/src/generated/prisma`, the URL from `apps/web/prisma.config.ts`, and the connection from the node-postgres adapter. Clears `deepmerge-ts` (GHSA-ggr8-5vv4-36mx). Prisma 7 pins `effect` 3.20.0 (GHSA-7589-6fvf-x4pw), so the `effect` override stays |
 | `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `undici`, `swr`, `@types/node` (within 24), `typescript` (within 5), `dotenv` (within 17), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: Next 16 with `@next/mdx` 16 and `eslint-config-next`'s Next
-16 rules, ESLint 10, Panda CSS 2, Prisma 7, TypeScript 7, Vitest 5, `vite-node` 6, `iron-session` 9,
+16 rules, ESLint 10, Panda CSS 2, TypeScript 7, Vitest 5, `vite-node` 6, `iron-session` 9,
 `undici` 8, `dotenv` 18, `@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
@@ -98,7 +99,6 @@ version, the parent package has to adopt it, or the update needs its own change 
 | `uuid` 8.3.2 | GHSA-w5hq-g745-h8pq | 11.1.1 | Wallets Kit → `@solana/web3.js` → `jayson` | Browser. The advisory affects the `buf` argument of v3, v5, and v6; `jayson` calls `v4` only |
 | `stream-json` 1.9.1 | GHSA-528h-pc64-c93x, GHSA-hqr4-qq8f-hg3x, GHSA-mjw6-4jj6-33hc | 3.5.0, 3.6.0 | Wallets Kit → `@solana/web3.js` → `jayson` | `jayson`'s JSON stream parser. Reachability not assessed further |
 | `zod` 3.22.4 | GHSA-mrhx-c7xc-m3w5 | 4.6.6 | Wallets Kit → `@reown/appkit` packages | Browser, inside the WalletConnect and Coinbase wallet libraries |
-| `deepmerge-ts` 7.1.5 | GHSA-ggr8-5vv4-36mx | 8.0.0 | `prisma` → `@prisma/config` | Prisma CLI at code generation, merging local configuration |
 
 
 ### Rust

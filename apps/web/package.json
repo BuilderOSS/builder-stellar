@@ -39,7 +39,8 @@
     "@builder-stellar/treasury-bindings": "workspace:*",
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@noble/hashes": "^2.5.0",
-    "@prisma/client": "^6.19.3",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@stellar/stellar-sdk": "^17.5.0",
     "agentation": "^3.1.2",
     "buffer": "^6.0.3",
@@ -78,7 +79,7 @@
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "eslint-plugin-unused-imports": "^4.4.1",
     "prettier": "^3.10.2",
-    "prisma": "6.19.3",
+    "prisma": "7.10.1",
     "typescript": "^5.9.3",
     "vite-node": "3.2.4",
     "vitest": "^4.1.12"
