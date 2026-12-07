@@ -274,6 +274,22 @@ describe('buildBundle', () => {
     expect(bundle.daoLlcFiling?.operatingAgreement.votingProcess).not.toContain('1000000000');
   });
 
+  it('states a fractional NQG threshold exactly, and the summary in votes, not units', () => {
+    const base = facts();
+    const bundle = buildBundle(
+      draft(),
+      facts({
+        voteSource: { address: C_MULTISIG, isToken: false, decimals: 9 },
+        governance: { ...base.governance!, proposalThreshold: '1500000001' }
+      })
+    );
+    expect(bundle.daoLlcFiling?.operatingAgreement.votingProcess).toContain('at least 1.500000001 votes can propose');
+    expect(bundle.governance?.proposalThreshold).toBe('1.500000001');
+    const summary = bundleToMarkdown(bundle);
+    expect(summary).toContain('**Votes needed to propose:** 1.500000001');
+    expect(summary).not.toContain('1500000001');
+  });
+
   it('keeps for-profit and non-profit answers only for their own type', () => {
     const forProfit = buildBundle(
       draft({ entityType: 'for-profit', usMembers: 'yes', nonProfitPurpose: 'charitable' }),

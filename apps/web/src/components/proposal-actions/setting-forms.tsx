@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { Stack } from 'styled-system/jsx';
 
 import type { AdminReservePriceDraft, AdminValueDraft } from '@/components/admin/admin-action-forms';
@@ -100,16 +100,27 @@ export function wholeNumberSettingForm({ id, label, helper }: { id: string; labe
  * votes with NQG scores (9 decimal places) the member types whole votes and the draft keeps units.
  */
 export function ProposalThresholdSettingForm(props: ActionFormProps<AdminValueDraft>) {
-  const decimals = useContext(SettingValuesContext).voteDecimals ?? 0;
+  // Unknown until the Governor names the vote source: the form waits rather than guess token votes,
+  // which would save an NQG tribe's whole votes as units (a billionth of what was meant).
+  const decimals = useContext(SettingValuesContext).voteDecimals;
+  const { value: draft, onChange } = props;
+  // A draft made before the decimals were known (a current value, a restored draft) carries them
+  // too, so its summary reads in votes.
+  useEffect(() => {
+    if (decimals !== undefined && decimals > 0 && draft.voteDecimals !== decimals) {
+      onChange({ ...draft, voteDecimals: decimals });
+    }
+  }, [decimals, draft, onChange]);
   const error = fieldError(props);
   const id = 'setting-proposal-threshold';
   const label = 'Votes needed to propose';
+  const known = decimals !== undefined;
   return (
     <Stack gap="2">
       <FieldLabel htmlFor={id}>
         {label}
         <HelpTip label={label}>
-          {decimals > 0
+          {decimals !== undefined && decimals > 0
             ? 'The NQG score a member needs to make a proposal, in whole votes. At least 1. A higher number reduces spam proposals.'
             : 'How many votes someone needs to make a proposal. At least 1. A higher number reduces spam proposals.'}
         </HelpTip>
@@ -118,16 +129,18 @@ export function ProposalThresholdSettingForm(props: ActionFormProps<AdminValueDr
         id={id}
         inputMode="numeric"
         autoComplete="off"
-        value={unitsToVotesText(props.value.value, decimals)}
-        disabled={props.disabled}
+        value={known ? unitsToVotesText(draft.value, decimals) : ''}
+        disabled={props.disabled || !known}
         aria-invalid={error ? true : undefined}
         onChange={(event) =>
-          props.onChange({
+          known &&
+          onChange({
             value: wholeVotesToUnits(event.target.value, decimals),
             ...(decimals > 0 ? { voteDecimals: decimals } : {})
           })
         }
       />
+      {!known ? <FieldHelperText>Checking how this tribe counts votes…</FieldHelperText> : null}
       {error ? <FieldHelperText tone="error">{error}</FieldHelperText> : null}
     </Stack>
   );

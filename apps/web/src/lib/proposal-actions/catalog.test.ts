@@ -17,6 +17,7 @@ import {
 import { config } from './test-fixtures';
 
 const values: SettingValues = {
+  voteDecimals: 0,
   governor: {
     votingDelay: 86_400,
     votingPeriod: 259_200,
@@ -159,6 +160,8 @@ describe('action catalog', () => {
 
   it('shows the votes needed to propose in score units on an NQG tribe', () => {
     const threshold = getActionMeta('set-proposal-threshold').currentValue!;
+    // Nothing until the vote source answers: units would otherwise read as whole votes.
+    expect(threshold({ ...values, voteDecimals: undefined })).toBeNull();
     expect(threshold(values)).toEqual({ draft: { value: '2' }, text: '2 votes' });
     const nqg = { ...values, governor: { ...values.governor!, proposalThreshold: 1_000_000_000n }, voteDecimals: 9 };
     // The draft stays in units, as the Governor takes it; the decimals let its summary read in votes.

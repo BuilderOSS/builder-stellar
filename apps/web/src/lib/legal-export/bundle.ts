@@ -18,7 +18,7 @@
  */
 
 import { formatDuration } from '@/lib/duration';
-import { formatVoteCount, votesWord } from '@/lib/vote-format';
+import { formatVoteCount, unitsToVotesText, votesWord } from '@/lib/vote-format';
 
 export const LEGAL_EXPORT_SCHEMA = 'https://tribes.build/schemas/legal-export/v3';
 
@@ -419,7 +419,8 @@ function votingModel(facts: ChainFacts) {
 function proposeLine(threshold: string | null, decimals: number) {
   if (threshold === null || !/^\d+$/.test(threshold))
     return `A member with at least ${threshold ?? 'an unknown number of'} votes can propose.`;
-  const votes = formatVoteCount(BigInt(threshold), decimals);
+  // A legal record states the threshold exactly: every decimal place, in a fixed locale.
+  const votes = formatVoteCount(BigInt(threshold), decimals, { locale: 'en-GB', fullPrecision: true });
   return `A member with at least ${votes} ${votesWord(votes)} can propose.`;
 }
 
@@ -561,7 +562,11 @@ export function buildBundle(draft: EntityDraft, facts: ChainFacts) {
           executor: 'Treasury contract, only after a proposal passes and its safety delay ends',
           votingDelaySeconds: facts.governance.votingDelaySeconds,
           votingPeriodSeconds: facts.governance.votingPeriodSeconds,
-          proposalThreshold: facts.governance.proposalThreshold,
+          // In votes, as members read it: an NQG tribe stores scores in units with 9 decimal places.
+          proposalThreshold:
+            facts.governance.proposalThreshold === null
+              ? null
+              : unitsToVotesText(facts.governance.proposalThreshold, facts.voteSource?.decimals ?? 0),
           quorumBps: facts.governance.quorumBps,
           safetyDelaySeconds: facts.governance.safetyDelaySeconds,
           upgrades:

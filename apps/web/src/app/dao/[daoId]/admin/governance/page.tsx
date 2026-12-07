@@ -21,7 +21,7 @@ import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { formatVoteCount, votesWord } from '@/lib/vote-format';
-import { useVoteDecimals } from '@/lib/vote-source';
+import { useVoteSource } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -70,8 +70,11 @@ export default function GovernanceAdminPage() {
     isLoading: settingsLoading
   } = useGovernorSettings(config, session.address || config.launchAdmin, true);
   // NQG scores have decimals, and the threshold is stored in their units.
-  const voteDecimals = useVoteDecimals(config);
-  const threshold = settings ? formatVoteCount(settings.proposalThreshold, voteDecimals) : '';
+  // Undefined until the Governor names the vote source (or if that read fails): the threshold then
+  // isn't shown or changed, so units are never read or saved as whole votes.
+  const voteDecimals = useVoteSource(config).data?.decimals;
+  const threshold =
+    settings && voteDecimals !== undefined ? formatVoteCount(settings.proposalThreshold, voteDecimals) : null;
   const { data: governorAdmin } = useContractAdmin(config, 'governor', session.address || config.launchAdmin);
   const isAdmin = Boolean(session.address && governorAdmin === session.address);
   // The governor admin is the launch admin before launch and the Treasury afterwards.
@@ -149,7 +152,7 @@ export default function GovernanceAdminPage() {
               <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
               <Text size="sm">Voting stays open: {formatSecondsValue(settings.votingPeriod)}</Text>
               <Text size="sm">
-                Votes needed to propose: {threshold} {votesWord(threshold)}
+                Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
               </Text>
               <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
               <Text size="sm">
@@ -219,7 +222,10 @@ export default function GovernanceAdminPage() {
                   } | null
                 }
                 direct={hasGovernanceAccess}
-                canAct={Boolean(settings) || rule.type === 'set-queue-delay'}
+                canAct={
+                  rule.type === 'set-queue-delay' ||
+                  (Boolean(settings) && (rule.type !== 'set-proposal-threshold' || voteDecimals !== undefined))
+                }
                 busy={busy}
                 loading={busy && activeAction === rule.type}
                 onApply={(draft) => apply(rule.type, rule.title, draft.value.trim())}

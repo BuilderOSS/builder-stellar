@@ -23,9 +23,14 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 /** Nothing to bring in: the round that counts is NQG's latest. */
 export const UP_TO_DATE = 'Up to date: NQG’s latest round already counts.';
-/** After a vote dropped NQG's latest round: it isn't copied again until NQG publishes a newer one. */
-export function droppedText(round: number): string {
-  return `NQG round ${round} was dropped by a vote, so it won’t be copied again. The next round can be brought in once NQG publishes it.`;
+/**
+ * After a vote dropped NQG's latest round: it isn't copied again until NQG publishes a newer one.
+ * Before launch, Copy scores again still restages it, so that case says so instead.
+ */
+export function droppedText(round: number, canCopyAgain = false): string {
+  return canCopyAgain
+    ? `NQG round ${round} was dropped by a vote. Before launch you can still copy it again, or wait for NQG’s next round.`
+    : `NQG round ${round} was dropped by a vote, so it won’t be copied again. The next round can be brought in once NQG publishes it.`;
 }
 /** In setup, once a round counts: copying it again gives voting power to members minted since. */
 export const COPY_AGAIN =
@@ -192,7 +197,7 @@ export function NqgScoresAction({
         </Text>
       ) : null}
       {upToDate && !message ? (
-        <Text color="ink.muted">{dropped !== null ? droppedText(dropped) : UP_TO_DATE}</Text>
+        <Text color="ink.muted">{dropped !== null ? droppedText(dropped, copyAgain) : UP_TO_DATE}</Text>
       ) : null}
       {copyAgain && !message ? <Text color="ink.muted">{COPY_AGAIN}</Text> : null}
       <Button
