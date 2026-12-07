@@ -61,6 +61,17 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
 
   async function send(kind: 'accept' | 'renounce') {
     if (!viewer || !config.governorContractId) return;
+    // The page may have been open a while: a nomination whose end date has passed since it loaded
+    // can no longer be accepted (7523), so it is not sent.
+    if (kind === 'accept' && state?.pending?.until && Date.now() >= state.pending.until * 1000) {
+      tx.fail(
+        new Error('This nomination’s end date has passed, so it can no longer be accepted.'),
+        'Not sent',
+        'governor'
+      );
+      await mutate();
+      return;
+    }
     setBusy(kind);
     const label = kind === 'accept' ? 'Accepting the vetoer role' : 'Giving up the vetoer role';
     tx.start(label);

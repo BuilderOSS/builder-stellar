@@ -224,7 +224,7 @@ export async function getGoldskyActivityFeed(
     ...(visibility === 'all' ? {} : PUBLIC_FEED_FILTER),
     ...(kind ? { kind: { in: parseList(kind) } } : {})
   };
-  const [rows, total] = await Promise.all([
+  const [pageRows, total] = await Promise.all([
     prisma.appActivityFeed.findMany({
       where,
       orderBy: FEED_ORDER,
@@ -233,6 +233,7 @@ export async function getGoldskyActivityFeed(
     }),
     prisma.appActivityFeed.count({ where })
   ]);
+  const rows = await withoutVetoedCancellationRows(deploymentId, pageRows);
   const paymentAssets = await feedPaymentAssets(deploymentId, rows);
 
   return {
@@ -259,9 +260,47 @@ export async function getGoldskyActivityFeed(
     total,
     limit,
     offset,
-    hasMore: offset + rows.length < total,
+    hasMore: offset + pageRows.length < total,
     generatedAt: new Date().toISOString()
   };
+}
+
+/**
+ * A veto emits OpenZeppelin's ProposalCancelled and then ProposalVetoed, so a vetoed proposal would
+ * show two feed rows. Drops the cancellation row of each vetoed proposal, looked up by proposal
+ * (migration 0020's `vetoed_by`), so the pair is handled even when a page boundary splits it.
+ * Before 0020 the rows are kept as they are.
+ */
+export async function withoutVetoedCancellationRows<
+  T extends { eventName: string; proposalId: string | null; daoId: string | null }
+>(deploymentId: string, rows: T[]): Promise<T[]> {
+  const cancelled = rows.filter((row) => row.eventName === 'proposal_cancelled' && row.proposalId && row.daoId);
+  if (!cancelled.length) return rows;
+  const vetoed = await beforeMigration(
+    () =>
+      prisma.appProposalList.findMany({
+        where: {
+          deploymentId,
+          daoId: { in: [...new Set(cancelled.map((row) => row.daoId!))] },
+          proposalId: { in: [...new Set(cancelled.map((row) => row.proposalId!))] },
+          vetoedBy: { not: null }
+        },
+        select: { daoId: true, proposalId: true }
+      }),
+    () => []
+  );
+  if (!vetoed.length) return rows;
+  const keys = new Set(vetoed.map((row) => `${row.daoId}:${row.proposalId}`));
+  return rows.filter((row) => !(row.eventName === 'proposal_cancelled' && keys.has(`${row.daoId}:${row.proposalId}`)));
+}
+
+/** The list's status filter: the indexed state, with a vetoed proposal told apart from a cancelled one. */
+export function statusWhere(status: string | undefined) {
+  if (!status) return {};
+  const state = status.toLowerCase();
+  if (state === 'vetoed') return { state: 'canceled', vetoedBy: { not: null } };
+  if (state === 'canceled' || state === 'cancelled') return { state: 'canceled', vetoedBy: null };
+  return { state };
 }
 
 /**
@@ -280,16 +319,30 @@ export async function getGoldskyProposalList(
   const { limit = 50, offset = 0, status } = params;
   const deploymentId = getDeploymentId();
   const daoIdFromUrl = await getDaoIdFromUrl(daoId);
-  const where = { deploymentId, daoId: daoIdFromUrl, ...(status ? { state: status } : {}) };
+  // The list labels a vetoed proposal 'Vetoed' though its state stays canceled (migration 0020):
+  // `vetoed` selects those, and `canceled` the proposals withdrawn by their proposer.
+  const statusFilter = statusWhere(status);
+  const where = { deploymentId, daoId: daoIdFromUrl, ...statusFilter };
   const page = { where, orderBy: { proposalNumber: 'desc' as const }, take: limit, skip: offset };
-  const [rows, total] = await Promise.all([
-    // Before migration 0020 the view has no vetoed_by.
-    beforeMigration<ProposalListRow[]>(
-      () => prisma.appProposalList.findMany(page),
-      () => prisma.appProposalList.findMany({ ...page, omit: { vetoedBy: true, vetoedByTribe: true } })
-    ),
-    prisma.appProposalList.count({ where })
-  ]);
+  // Before migration 0020 the view has no vetoed_by: nothing reads as vetoed, and a status filter
+  // falls back to the plain state.
+  const legacyWhere = {
+    deploymentId,
+    daoId: daoIdFromUrl,
+    ...(status ? { state: status === 'vetoed' ? '' : status.toLowerCase() } : {})
+  };
+  const [rows, total] = await beforeMigration<[ProposalListRow[], number]>(
+    () => Promise.all([prisma.appProposalList.findMany(page), prisma.appProposalList.count({ where })]),
+    () =>
+      Promise.all([
+        prisma.appProposalList.findMany({
+          ...page,
+          where: legacyWhere,
+          omit: { vetoedBy: true, vetoedByTribe: true }
+        }),
+        prisma.appProposalList.count({ where: legacyWhere })
+      ])
+  );
 
   return {
     items: rows.map(mapProposalList),
@@ -533,7 +586,7 @@ export async function getDashboardData(address: string, params: { limit?: number
     })
   ]);
   const daoIds = myDaoCandidates.map((row) => row.daoId);
-  const [feedRows, total] = await Promise.all([
+  const [pageFeedRows, total] = await Promise.all([
     prisma.appActivityFeed.findMany({
       where: { deploymentId, daoId: { in: daoIds }, ...PUBLIC_FEED_FILTER },
       orderBy: FEED_ORDER,
@@ -544,6 +597,7 @@ export async function getDashboardData(address: string, params: { limit?: number
       where: { deploymentId, daoId: { in: daoIds }, ...PUBLIC_FEED_FILTER }
     })
   ]);
+  const feedRows = await withoutVetoedCancellationRows(deploymentId, pageFeedRows);
   const daoById = new Map(myDaoCandidates.map((row) => [row.daoId, row]));
   const paymentAssets = await feedPaymentAssets(deploymentId, feedRows);
   // The image and description come from the verified community profile.
@@ -585,7 +639,7 @@ export async function getDashboardData(address: string, params: { limit?: number
       total,
       limit,
       offset,
-      hasMore: offset + feedRows.length < total
+      hasMore: offset + pageFeedRows.length < total
     },
     generatedAt: new Date().toISOString()
   };

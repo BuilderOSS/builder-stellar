@@ -76,7 +76,8 @@ export function SettingActionCard<TData extends object>({
   const context = {
     config,
     session: { address, kit: null },
-    proposalRunDelaySeconds: proposalRunDelaySeconds(governor)
+    // A direct (setup) change runs now; a proposal runs after its voting cycle.
+    proposalRunDelaySeconds: direct ? 0 : proposalRunDelaySeconds(governor)
   };
 
   async function submit() {

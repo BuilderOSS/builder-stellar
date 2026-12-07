@@ -46,7 +46,12 @@ export function proposalRunDelaySeconds(
  * Any other failure (the network, the RPC) is thrown, so it shows as an error, not as "no veto".
  */
 async function fetchVetoer([, contractId, rpcUrl, passphrase]: VetoerKey): Promise<VetoerState | null> {
-  const governor = new GovernorClient({ contractId, rpcUrl, networkPassphrase: passphrase });
+  const governor = new GovernorClient({
+    contractId,
+    rpcUrl,
+    networkPassphrase: passphrase,
+    allowHttp: rpcUrl.startsWith('http://')
+  });
   const [vetoer, until, pending] = await Promise.allSettled([
     governor.vetoer(),
     governor.vetoer_until(),

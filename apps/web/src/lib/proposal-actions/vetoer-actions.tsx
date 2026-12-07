@@ -191,18 +191,29 @@ const VETOABLE = new Set<number>([
 
 const PROPOSAL_ID = /^[0-9a-f]{64}$/i;
 
-async function fetchVetoable(url: string) {
-  const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) throw new Error('Proposals did not load.');
-  const list = (await response.json()) as ProposalListResponse;
-  return list.items.filter((item) => item.state !== null && VETOABLE.has(item.state));
+/** The indexed states `veto` accepts, as the proposals API filters them. */
+const VETOABLE_STATUSES = ['pending', 'active', 'succeeded', 'queued'];
+
+/** Every proposal the Governor's `veto` accepts, one request per state, newest first. */
+async function fetchVetoable(base: string) {
+  const lists = await Promise.all(
+    VETOABLE_STATUSES.map(async (status) => {
+      const response = await fetch(`${base}?status=${status}&limit=100`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Proposals did not load.');
+      return ((await response.json()) as ProposalListResponse).items;
+    })
+  );
+  return lists
+    .flat()
+    .filter((item) => item.state !== null && VETOABLE.has(item.state))
+    .sort((a, b) => b.proposalNumber - a.proposalNumber);
 }
 
 function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
   const { value, onChange, disabled } = props;
   const dao = useOptionalDaoContext();
   const { data, error, isLoading } = useSWR(
-    dao ? `/api/dao/${encodeURIComponent(dao.daoId)}/proposals?limit=100` : null,
+    dao ? `/api/dao/${encodeURIComponent(dao.daoId)}/proposals` : null,
     fetchVetoable
   );
   const fieldErrorText = fieldError(props, 'proposalId');
