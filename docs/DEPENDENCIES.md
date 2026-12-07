@@ -38,14 +38,15 @@ Every minor and patch update outside the contracts in one pull request, then eac
 | `cross-spawn` (through the Panda CSS MCP server) | 7.0.6 | 7.1.2 | Override. Fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f (Windows only) |
 | `prisma`, `@prisma/client`, with the new `@prisma/adapter-pg` | 6.19.3 | 7.10.1 | Specifiers. The client comes from the `prisma-client` generator into `apps/web/src/generated/prisma`, the URL from `apps/web/prisma.config.ts`, and the connection from the node-postgres adapter. Clears `deepmerge-ts` (GHSA-ggr8-5vv4-36mx). Prisma 7 pins `effect` 3.20.0 (GHSA-7589-6fvf-x4pw), so the `effect` override stays |
 | `dotenv` (Goldsky) | 17.4.2 | 18.0.10 | Specifier. Goldsky uses only `parse`, which is unchanged |
-| `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `undici`, `swr`, `@types/node` (within 24), `typescript` (within 5), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
+| `undici` (web, server-side fetches) | 6.29.2 | 8.14.1 | Specifier. Needs Node 22.19 or later. `safe-remote-fetch.ts` keeps its address-pinned `Agent` and manual redirects unchanged |
+| `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, `@types/node` (within 24), `typescript` (within 5), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: Next 16 with `@next/mdx` 16 and `eslint-config-next`'s Next
 16 rules, ESLint 10, Panda CSS 2, TypeScript 7, Vitest 5, `vite-node` 6, `iron-session` 9,
-`undici` 8, `@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
+`@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
 ## Updated on 4 December 2026 (contracts 0.7.0)
