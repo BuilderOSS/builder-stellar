@@ -42,13 +42,14 @@ Every minor and patch update outside the contracts in one pull request, then eac
 | `vitest` (web, docs, and walkthrough tests), `vite-node` (web) | 4.1.12, 3.2.4 | 5.1.2, 6.0.0 | Specifiers. Vitest 5 runs on Vite 8, which compiles with oxc and follows Next's `jsx: preserve`, so `apps/web/vitest.config.ts` sets the automatic JSX runtime |
 | `iron-session` (web sign-in cookie) | 8.0.4 | 9.1.1 | Specifier. v9 opens v8 cookies and v8 opens v9 cookies, so a deploy or a rollback signs no one out. The session holds only strings and numbers, and nothing writes to it after `destroy()` |
 | `eslint` (web, docs) | 9.39.5 | 10.16.0 | Specifiers. `eslint-plugin-react`, `eslint-plugin-import`, and `eslint-plugin-jsx-a11y` (through `eslint-config-next`) still declare ESLint 9 as their peer, so pnpm warns, but their rules run and report as before |
+| `@pandacss/dev`, `@pandacss/preset-panda`, and the new `@pandacss/preset-base` (web, docs, design tokens) | 1.12.3 | 2.6.0 | Exact specifiers. Panda 2 adds no preset on its own, so both configs list `preset-base` first. It also orders one recipe variant's rules against another's differently, so the button's `link` and `iconOnly` overrides of `size` are compound variants, and the `sm` breakpoint is `30rem` (480px) because Panda 2 asks for one unit. Computed styles on `/design`, `/`, and `/create`, in both themes at 390 and 1280 pixels, match Panda 1 |
 | `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, `@types/node` (within 24), `typescript` (within 5), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: Next 16 with `@next/mdx` 16 and `eslint-config-next`'s Next
-16 rules, Panda CSS 2, TypeScript 7,
+16 rules, TypeScript 7,
 `@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 

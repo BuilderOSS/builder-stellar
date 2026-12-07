@@ -10,14 +10,15 @@ specification; these values must match it.
 | `@builder-stellar/design-tokens/theme` | The theme preference both sites share: the `tribes-theme` cookie, the localStorage fallback, and the boot script                                        |
 
 A consuming app lists the preset after
-`@pandacss/preset-panda` and adds the package to `transpilePackages` in `next.config.mjs`
+`@pandacss/preset-base` and `@pandacss/preset-panda` (Panda 2 adds no preset on its own) and adds the package to `transpilePackages` in `next.config.mjs`
 (the fonts module runs through the Next font loader).
 
 ```ts
 import { warmInkPreset } from '@builder-stellar/design-tokens';
+import { preset as presetBase } from '@pandacss/preset-base';
 import { preset as presetPanda } from '@pandacss/preset-panda';
 
-export default defineConfig({ presets: [presetPanda, warmInkPreset] /* … */ });
+export default defineConfig({ presets: [presetBase, presetPanda, warmInkPreset] /* … */ });
 ```
 
 Changing a value here changes both sites. Check the change in the web app's `/design` catalogue in both themes.
