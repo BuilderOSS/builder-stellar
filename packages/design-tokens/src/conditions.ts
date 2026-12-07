@@ -5,4 +5,5 @@ export const conditions = {
   light: '[data-theme=light] &'
 } as const;
 
-export const breakpoints = { sm: '480px' } as const;
+// 30rem is 480px. Panda's other breakpoints are in rem, and Panda 2 asks for one unit.
+export const breakpoints = { sm: '30rem' } as const;
