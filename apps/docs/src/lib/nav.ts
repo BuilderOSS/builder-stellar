@@ -145,6 +145,7 @@ export const NAV: DocSection[] = [
       guide('setup', 'launch', 'Launch your tribe', 'Pass control of every setting to the tribe.'),
       guide('setup', 'assurance-drives', 'Assurance drives', 'Launch only when enough people commit.'),
       guide('setup', 'private-sales', 'Private sales', 'Let only approved wallets bid and buy.'),
+      guide('nqg', 'contract', 'NQG: get an NQG contract', 'Use an NQG contract someone else runs, or run your own.'),
       guide('setup', 'nqg-scores', 'Vote with NQG scores', 'Choose NQG, bring in the first scores, launch, and vote.'),
       guide('nqg', 'new-rounds', 'NQG: new rounds', 'Which round counts, bringing in new rounds, and the keeper.'),
       guide(

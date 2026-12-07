@@ -59,7 +59,8 @@ const components: MDXComponents = {
   ol: (props) => <ol className={proseList} {...props} />,
   a: Link,
   code: (props) => <code className={proseCode} {...props} />,
-  pre: (props) => <pre className={prosePre} {...props} />,
+  // Focusable so keyboard users can scroll a long line of code (axe scrollable-region-focusable).
+  pre: (props) => <pre className={prosePre} tabIndex={0} {...props} />,
   table: (props) => (
     // Focusable so keyboard users can scroll a wide table (axe scrollable-region-focusable).
     <div className={proseTableWrap} role="region" aria-label="Table" tabIndex={0}>

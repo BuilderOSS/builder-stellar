@@ -2,20 +2,21 @@
 
 A tribe can count votes with Neural Quorum Governance (NQG) scores instead of one vote for each membership. Each member's voting power is their score from an NQG contract that you choose. Only members have voting power: an account with a score but no membership has none.
 
-Scores don't arrive by themselves. Each NQG round is copied into the tribe, waits for a time the tribe chooses, and then counts. This guide is the first of three:
+Scores don't arrive by themselves. Each NQG round is copied into the tribe, waits for a time the tribe chooses, and then counts. This guide is the second of four:
 
-1. **Vote with NQG scores** (this page): choose NQG when you create the tribe, bring in the first scores, launch, and vote.
-2. [NQG: new rounds](/guides/nqg/new-rounds): see which round counts, bring in each new round, and what the platform's keeper does for you.
-3. [NQG: change settings by vote](/guides/nqg/settings): switch the NQG contract, change the wait, copy a round again, and drop or restore a round.
+1. [NQG: get an NQG contract](/guides/nqg/contract): use an NQG contract that someone else runs, or run your own.
+2. **Vote with NQG scores** (this page): choose NQG when you create the tribe, bring in the first scores, launch, and vote.
+3. [NQG: new rounds](/guides/nqg/new-rounds): see which round counts, bring in each new round, and what the platform's keeper does for you.
+4. [NQG: change settings by vote](/guides/nqg/settings): switch the NQG contract, change the wait, copy a round again, and drop or restore a round.
 
 For why it works this way, see [Vote sources](/concepts/vote-sources#neural-quorum-governance-nqg).
 
-To see a tribe that votes with NQG scores, visit Builder NQG on its own site, [nqg.showcase.tribes.build](https://nqg.showcase.tribes.build). It shows as being set up until its first scores count and it launches. See [White-label sites](/concepts/white-label-sites).
+To see a tribe that votes with NQG scores, visit Builder NQG on its own site, [nqg.showcase.tribes.build](https://nqg.showcase.tribes.build). It is launched, and its scores come from a demonstration NQG contract. See [White-label sites](/concepts/white-label-sites).
 
 ## Before you start
 
 - NQG must be available on the network. On the Voting step, it is marked **Soon** until the platform has made it available.
-- Have the address of the NQG contract that publishes the scores. It starts with C. Whoever runs that contract sets every score, so your members trust them with their voting power.
+- Have the address of the NQG contract that publishes the scores. It starts with C. Whoever runs that contract sets every score, so your members trust them with their voting power. To use a contract that someone else runs, or to run your own, see [NQG: get an NQG contract](/guides/nqg/contract).
 - Make sure the people who will hold the founder tokens have a score in the NQG contract's current round. A copy that gives no member voting power can never count.
 - Memberships must change hands only with the tribe's approval. On the Membership step, choose **Members-only club**, or **Approved wallets only** under **Who can join?**. Both lock memberships.
 - Keep the wait before voting opens, the voting period, and the safety delay to 29 days or less in total. The wait before new scores count must cover all three plus 1 day, and it can be at most 30 days.
@@ -110,6 +111,7 @@ Other codes are listed under [NQG vote source](/reference/error-messages#nqg-vot
 
 ## Related
 
+- [NQG: get an NQG contract](/guides/nqg/contract)
 - [NQG: new rounds](/guides/nqg/new-rounds)
 - [NQG: change settings by vote](/guides/nqg/settings)
 - [Vote sources](/concepts/vote-sources)
