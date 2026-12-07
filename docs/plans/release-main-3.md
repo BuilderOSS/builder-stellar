@@ -1,7 +1,10 @@
 # Release plan: promote `dev` to `main` (release 3)
 
-Status: **live on tribes.build since 2026-12-06** (#229, the web app at 06:32 UTC). Phases 1 to 6 are done; phase 7 waits only for `builder-nqg`'s launch after 2026-12-07 06:01 UTC. (`docs/plans/release-dev-contracts-0.7.0.md`,
-phases 1 to 6). Production goes from contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
+Status: **live on tribes.build since 2026-12-06** (#229, the web app at 06:32 UTC). The deployment, the
+contracts, and `builder-auctions`' upgrade are done. Two steps are open: phase 6's Freighter check on a real
+device (the user), and phase 7's launch of `builder-nqg` after 2026-12-07 06:01 UTC. Contracts 0.7.0 were proven
+first on dev.tribes.build (`docs/plans/release-dev-contracts-0.7.0.md`, phases 1 to 6). Production goes from
+contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
 OpenZeppelin `stellar-contracts` v0.8.0, soroban-sdk 28, and the fixes from the internal 0.7.0 audit
 (`docs/audit/AUDIT_0.7.0.md`). Then the NQG showcase site follows on a 0.7.0 vote adapter (phase 7). Every step
 marked **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs; the
