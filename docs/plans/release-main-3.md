@@ -1,7 +1,7 @@
 # Release plan: promote `dev` to `main` (release 3)
 
 Status: **live on tribes.build since 2026-12-06** (#229, the web app at 06:32 UTC). The deployment, the
-contracts, and `builder-auctions`' upgrade are done. Two steps are open: phase 6's Freighter check on a real
+contracts, and `builder-auctions`' upgrade are done. Two steps are open: phase 6's Varial check on a real
 device (the user), and phase 7's launch of `builder-nqg` after 2026-12-07 06:01 UTC. Contracts 0.7.0 were proven
 first on dev.tribes.build (`docs/plans/release-dev-contracts-0.7.0.md`, phases 1 to 6). Production goes from
 contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
@@ -149,7 +149,7 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
    - the home page with a saved signed launch (#192);
    - an `.xlm` name shown in place of an address;
    - market, auctions, and club.showcase.tribes.build, and nqg.showcase.tribes.build if it shipped.
-3. Release check (`docs/qa/WALKTHROUGHS.md`): Freighter on a real device, sign in, vote, sign out.
+3. Release check (`docs/qa/WALKTHROUGHS.md`): Varial (formerly Freighter) on a real device, sign in, vote, sign out.
 4. Upgrade `builder-auctions` by proposal from 0.6.1 to 0.7.0, the Treasury first as release 2 did
    (`docs/CONTRACT_UPGRADES.md`, "Treasury before Governor").
 
@@ -161,7 +161,7 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 | Build | `builder-stellar-web` production deploy Ready at about 06:34, aliased to www.tribes.build. Its log: "Web deployment set to manager:CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD (builder-testnet-manager.json)". Vercel lists both crons, `nqg-keeper` (every 6 hours) and `code-ttl` (Mondays), and both routes answer 401 without the secret. `/api/health` healthy with 10 tribes |
 | Smoke test | No console errors. Contract upgrades: `builder-auctions` six upgrades 0.6.1 → 0.7.0, `test` six from 0.4.0. Proposals (untitled ones read "Untitled proposal"), Market. market, auctions, and club.showcase.tribes.build as before; nqg.showcase.tribes.build shows Builder NQG in its theme, being set up, with the corrected copy (#228) |
 | `builder-auctions` | Treasury alone, proposal `602f749c…`: propose [`da348765…`](https://stellar.expert/explorer/testnet/tx/da348765f89e5856bc83c82b22b1f6c65b443ab301c871b730006828741ff034) 06:45 UTC, vote [`633734fc…`](https://stellar.expert/explorer/testnet/tx/633734fc5b5bdb68b97572b0eca183d58846d816e8303517d62890509b05f8f9), queue [`5585409d…`](https://stellar.expert/explorer/testnet/tx/5585409d2bfbb340b8ed67d6d4a5b6f4893e93281ad6869709e3200de42ee03c), execute [`f220731d…`](https://stellar.expert/explorer/testnet/tx/f220731da475c3ede9da456baaac0e9888218f94b9b6e5f20209beeae19b5999) 07:00. Token, Metadata, Auction, Governor, and Marketplace, proposal `e419e8e0…`: propose [`57878fa8…`](https://stellar.expert/explorer/testnet/tx/57878fa80c53fa12c677b8da9ec5fe11ea0421fc85352b6512a2d9548db8494a) 07:01, vote [`3ef09e85…`](https://stellar.expert/explorer/testnet/tx/3ef09e85c8b9efe35a5020ed471de1a62cd7c65e7baaa23ad3a96adb31f399b7), queue [`23c83583…`](https://stellar.expert/explorer/testnet/tx/23c83583a3e5b606ad56bdcbffb1387592c9f302cf3dad1ae21341f0d3a86b9c), execute [`7496a857…`](https://stellar.expert/explorer/testnet/tx/7496a8571700046883d6ed6e69614c53cbab1e2807ba9feac2cdb481698c378e) 07:16. All six modules report 0.7.0 |
-| Freighter check | Open: the user, on a real device |
+| Varial check | Open: the user, on a real device |
 
 ## Phase 7: NQG showcase site
 

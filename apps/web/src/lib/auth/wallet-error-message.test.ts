@@ -12,7 +12,7 @@ describe('walletErrorMessage', () => {
   });
 
   it("keeps a kit-shaped error's own message", () => {
-    expect(walletErrorMessage({ code: -1, message: 'Freighter is locked.' })).toBe('Freighter is locked.');
+    expect(walletErrorMessage({ code: -1, message: 'Varial is locked.' })).toBe('Varial is locked.');
   });
 
   it("keeps an Error's message", () => {

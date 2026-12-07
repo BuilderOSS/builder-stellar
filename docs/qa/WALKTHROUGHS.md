@@ -925,4 +925,4 @@ it (plan §3.6). No `test.skip` without a ledger id.
 ## Release check
 
 The E2E Wallet proves our code, not every wallet's. Once per release, sign in, vote, and sign out with
-Freighter on a real device against the release's preview deployment.
+Varial (formerly Freighter) on a real device against the release's preview deployment.
