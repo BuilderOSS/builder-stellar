@@ -193,6 +193,10 @@ pub struct PendingVetoer {
     pub until: Option<u64>,
 }
 
+/// Longest a vetoer's term may be, in seconds (365 days): `set_vetoer` needs a
+/// sunset at most this far ahead. The tribe renews a vetoer by vote.
+pub const MAX_VETOER_TERM: u64 = 365 * 86_400;
+
 /// Most ids `proposal_ids` returns per call (each is one persistent read).
 pub const MAX_PROPOSAL_IDS_PAGE: u32 = 50;
 

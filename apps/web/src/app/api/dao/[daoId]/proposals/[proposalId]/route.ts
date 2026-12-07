@@ -89,7 +89,7 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
         // The same arguments with their types (XDR-JSON ScVals), so the page re-encodes any call
         // exactly. Null before migration 0019, and the page falls back to the calls it knows.
         argsTyped: proposal.args_typed,
-        // Who vetoed it, when the Governor's vetoer cancelled it (indexed ProposalVetoed).
+        // Who vetoed it (indexed ProposalVetoed): the vetoer, or the Treasury for a veto by vote.
         vetoedBy: state === ProposalState.Canceled ? proposal.vetoed_by : null,
         // True when the members vetoed it by vote (a passed proposal called `veto`).
         vetoedByTribe: state === ProposalState.Canceled && proposal.vetoed_by_tribe === true

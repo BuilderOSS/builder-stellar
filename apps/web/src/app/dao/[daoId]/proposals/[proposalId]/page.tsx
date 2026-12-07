@@ -283,7 +283,7 @@ export default function ProposalDetailPage() {
   const availability = detail
     ? proposalActionAvailability(detail, now, session.address)
     : { vote: false, cancel: false, queue: false, execute: false };
-  const { data: vetoerState, mutate: refreshVetoer } = useVetoer(config, session.address);
+  const { data: vetoerState, mutate: refreshVetoer } = useVetoer(config);
   const vetoable = detail?.state !== null && detail?.state !== undefined && VETOABLE.includes(detail.state);
   const vetoerActive = Boolean(vetoerState?.vetoer && canVeto(vetoerState, vetoerState.vetoer, now));
   const viewerCanVeto = vetoable && canVeto(vetoerState, session.address, now);

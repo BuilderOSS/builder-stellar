@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { proposalDisplayLabel, ProposalState, proposalStateDisplay, proposalStateTone } from './proposal-state';
-import { canVeto, vetoerExpired } from './vetoer';
+import { canVeto, isMissingVetoerFunction, vetoerExpired } from './vetoer';
 
 const VETOER = 'GBVETOER';
 
@@ -30,5 +30,16 @@ describe('vetoer', () => {
     expect(proposalStateDisplay('Vetoed')).toBe('Vetoed');
     expect(proposalStateDisplay('Canceled')).toBe('Cancelled');
     expect(proposalStateTone('Vetoed')).toBe('danger');
+  });
+
+  it('reads only the VM’s missing-function error as a Governor without the veto', () => {
+    expect(
+      isMissingVetoerFunction(
+        new Error('HostError: Error(WasmVm, MissingValue) trying to invoke non-existent contract function vetoer')
+      )
+    ).toBe(true);
+    expect(isMissingVetoerFunction(new Error('fetch failed'))).toBe(false);
+    // An archived or wrong Governor instance is a read failure, not "no veto".
+    expect(isMissingVetoerFunction(new Error('HostError: Error(Storage, MissingValue)'))).toBe(false);
   });
 });

@@ -52,9 +52,14 @@ test("presets leave the vetoer off, and deploy-dao validates an optional one", (
     writeFileSync(file, JSON.stringify({ ...base, governance: { ...base.governance, ...governance } }));
     return spawnSync("node", [join(here, "deploy-dao.mjs"), "--validate-only", file], { cwd: root, encoding: "utf8" });
   };
-  const future = Math.floor(Date.now() / 1000) + 90 * 86400;
+  const future = Math.floor(Date.now() / 1000) + 90 * 86400; // within the 365-day maximum
   assert.equal(check({ vetoer: base.launchAdmin, vetoerUntil: future }).status, 0);
-  assert.equal(check({ vetoer: base.launchAdmin }).status, 0);
+  // The end date is required, and at most a year ahead (governor::MAX_VETOER_TERM).
+  assert.match(check({ vetoer: base.launchAdmin }).stderr, /needs governance.vetoerUntil/);
+  assert.match(
+    check({ vetoer: base.launchAdmin, vetoerUntil: Math.floor(Date.now() / 1000) + 366 * 86400 }).stderr,
+    /at most 31536000 seconds/
+  );
   assert.match(check({ vetoer: base.launchAdmin, vetoerUntil: 1000 }).stderr, /vetoerUntil must be a unix time/);
   assert.match(check({ vetoerUntil: future }).stderr, /vetoerUntil needs governance.vetoer/);
   assert.match(check({ vetoer: "not-an-address" }).stderr, /governance.vetoer must be a valid Stellar/);

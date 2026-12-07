@@ -28,7 +28,7 @@ first copy, and the tribe launches only once a copied round counts
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
 
 No preset names a vetoer: a tribe has none unless it chooses one (members can always veto by vote). To start with a vetoer, add
-`governance.vetoer` and, recommended, `governance.vetoerUntil` (unix seconds) to the copied `dao.json`
+`governance.vetoer` and `governance.vetoerUntil` (unix seconds, required, at most 365 days ahead) to the copied `dao.json`
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)); `scripts/presets.test.mjs` checks that the presets name none.
 
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.

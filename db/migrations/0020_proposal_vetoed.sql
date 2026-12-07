@@ -102,7 +102,9 @@ LEFT JOIN LATERAL (
 -- The veto's ProposalVetoed follows ProposalCancelled in the same call, so
 -- the state stays 'canceled' (the Governor's own state); this names who vetoed.
 LEFT JOIN LATERAL (
-  SELECT v.a ->> 'vetoed_by' AS vetoed_by, (v.a ->> 'by_tribe')::boolean AS by_tribe
+  -- No cast that can raise: an unexpected value reads as NULL rather than stopping the view.
+  SELECT v.a ->> 'vetoed_by' AS vetoed_by,
+    CASE v.a ->> 'by_tribe' WHEN 'true' THEN true WHEN 'false' THEN false END AS by_tribe
   FROM chain.events v
   WHERE v.deployment_id = c.deployment_id AND v.contract_id = c.contract_id
     AND v.event_name = 'proposal_vetoed' AND v.topic_0 = c.proposal_id

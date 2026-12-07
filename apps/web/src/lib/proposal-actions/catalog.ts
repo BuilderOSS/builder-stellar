@@ -33,6 +33,8 @@ export type SettingValues = {
   claimsCanCloseLists?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); releases before private sales don't. */
   marketHasSaleGates?: boolean;
+  /** Whether the tribe's Governor has the veto (`vetoer`); false for an earlier release, undefined while read. */
+  governorHasVeto?: boolean;
   /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
   nqg?: NqgSettingValues | null;
 };
@@ -492,6 +494,13 @@ export function actionAvailability(
     return {
       available: false,
       reason: 'This tribe’s claims module is an earlier release that cannot close lists. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
+  if ((type === 'set-vetoer' || type === 'veto-proposal') && values.governorHasVeto === false)
+    return {
+      available: false,
+      reason: 'This tribe’s Governor is an earlier release without the veto. Upgrade it first.',
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };

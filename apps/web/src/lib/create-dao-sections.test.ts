@@ -37,6 +37,22 @@ describe('validateSection', () => {
     expect(validateSection('voting', state)).toEqual([]);
   });
 
+  it('checks the vetoer’s end date on the Voting step, against the clock', () => {
+    const state = defaultConfiguration('testnet');
+    const vetoer = 'GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO';
+    const governance = (vetoerUntil: number | null) => ({
+      ...state.governance,
+      vetoerEnabled: true,
+      vetoer,
+      vetoerUntil
+    });
+    expect(keys(validateSection('voting', { ...state, governance: governance(null) }))).toContain('vetoerUntil');
+    const inAMonth = Math.floor(Date.now() / 1000) + 30 * 86_400;
+    expect(keys(validateSection('voting', { ...state, governance: governance(inAMonth) }))).not.toContain(
+      'vetoerUntil'
+    );
+  });
+
   it('keys voting errors by field name', () => {
     const state = defaultConfiguration('testnet');
     state.governance.quorumBps = 0;

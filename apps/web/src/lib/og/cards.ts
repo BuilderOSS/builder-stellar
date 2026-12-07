@@ -8,7 +8,7 @@ import { directoryMember, directoryMembers, directoryTokens } from '@/lib/member
 import { prisma } from '@/lib/prisma';
 import { readProposalChainState } from '@/lib/proposal-chain-state';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
-import { proposalStateFromLabel, proposalStateLabel } from '@/lib/proposal-state';
+import { proposalDisplayLabel, ProposalState, proposalStateFromLabel } from '@/lib/proposal-state';
 import { parseTokenId } from '@/lib/token-id';
 
 import { remoteArt, tokenArt } from './art';
@@ -49,7 +49,9 @@ export async function proposalCard(routeId: string, proposalId: string): Promise
     remoteArt(config.image, 96)
   ]);
   const live = await readProposalChainState(config, proposal.proposal_id).catch(() => null);
-  const label = proposalStateLabel(live?.state ?? proposalStateFromLabel(proposal.state));
+  const state = live?.state ?? proposalStateFromLabel(proposal.state);
+  // 'Vetoed' when the vetoer or the members vetoed it, as on the proposal pages.
+  const label = proposalDisplayLabel(state, state === ProposalState.Canceled ? proposal.vetoed_by : null);
   const title = parseProposalMetadata(proposal.description ?? '').title || `Proposal ${proposal.proposal_number}`;
   const votes = (value: unknown) => Number(BigInt(String(value ?? 0)));
   const voting = label === 'Pending' || label === 'Active';

@@ -302,6 +302,23 @@ pub struct VetoerChanged {
     pub until: Option<u64>,
 }
 
+/// Emitted when a pending nomination is cleared without being accepted: by
+/// `launch` (a setup nomination lapses there) or by `set_vetoer(None)`.
+/// `vetoer` is the address that had been named.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VetoerNominationCleared {
+    pub vetoer: Address,
+}
+
+/// Publishes `VetoerNominationCleared`.
+pub fn emit_vetoer_nomination_cleared(e: &Env, vetoer: &Address) {
+    VetoerNominationCleared {
+        vetoer: vetoer.clone(),
+    }
+    .publish(e);
+}
+
 /// Publishes `ProposalVetoed` from `veto`.
 pub fn emit_proposal_vetoed(
     e: &Env,

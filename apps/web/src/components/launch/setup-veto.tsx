@@ -23,16 +23,26 @@ import { LaunchStepRow } from './launch-step-row';
  */
 export function SetupVeto({ config, address }: { config: DaoNetworkConfig; address: string }) {
   const { routeId } = useDaoContext();
-  const vetoer = useVetoer(config, address);
+  const vetoer = useVetoer(config);
   const drafts = useCreateDaoStore((state) => state.drafts);
   const intent = vetoIntentOf(drafts, config.tokenContractId);
   const tx = useTransactionFeedback(config.name);
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => Date.now());
-  const step = vetoSetupOf(vetoer.data, intent, address, now);
+  const step = vetoSetupOf(vetoer.data, intent, address, now, Boolean(vetoer.error));
 
   async function act(kind: 'name' | 'accept') {
     if (!config.governorContractId) return;
+    // The page may have been open for a while: recheck against the clock now, so a date that has
+    // passed since it loaded is not sent (the Governor would refuse it, 7523).
+    if (vetoSetupOf(vetoer.data, intent, address, Date.now()).next !== kind) {
+      tx.fail(
+        new Error('The end date can’t be used any more. Choose a new one in Voting rules.'),
+        'Not sent',
+        'governor'
+      );
+      return;
+    }
     setBusy(true);
     tx.start(kind === 'name' ? 'Naming the vetoer' : 'Accepting the vetoer role');
     try {
@@ -64,9 +74,13 @@ export function SetupVeto({ config, address }: { config: DaoNetworkConfig; addre
           <Button size="sm" variant="secondary" loading={busy} disabled={busy} onClick={() => void act(step.next!)}>
             {step.next === 'name' ? 'Name the vetoer' : 'Accept the role'}
           </Button>
-        ) : vetoer.data !== null ? (
+        ) : vetoer.error && vetoer.data === undefined ? (
+          <Button size="sm" variant="ghost" onClick={() => void vetoer.mutate()}>
+            Try again
+          </Button>
+        ) : step.kind !== 'unsupported' && step.kind !== 'loading' ? (
           <ButtonLink href={daoAdminRoute(routeId, '/governance')} variant="ghost" size="sm">
-            {step.status === 'done' && step.detail.startsWith('No vetoer') ? 'Name a vetoer' : 'Edit'}
+            {step.kind === 'none' ? 'Name a vetoer' : 'Edit'}
           </ButtonLink>
         ) : null
       }

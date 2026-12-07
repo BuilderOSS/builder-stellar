@@ -60,7 +60,9 @@ pub enum CustomGovernorError {
     /// `veto` of a proposal that is Defeated, Expired, Executed or
     /// already Canceled
     ProposalNotVetoable = 7522,
-    /// `set_vetoer` or `accept_vetoer` with a sunset that is not after now
+    /// `set_vetoer` with a missing sunset, one not after now, or one more than
+    /// `MAX_VETOER_TERM` (365 days) ahead; or `accept_vetoer` after the
+    /// nominated sunset has passed
     InvalidVetoerSunset = 7523,
     /// `accept_vetoer` with no vetoer waiting to accept
     NoPendingVetoer = 7524,

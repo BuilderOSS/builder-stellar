@@ -1,6 +1,12 @@
 import type { ZodError } from 'zod';
 
-import { type CreateDaoSection, type DraftConfiguration, sectionSchemas, voteSourceIssues } from './create-dao-schema';
+import {
+  type CreateDaoSection,
+  type DraftConfiguration,
+  sectionSchemas,
+  vetoerTermIssues,
+  voteSourceIssues
+} from './create-dao-schema';
 
 /** The create form's sections, in the order they unlock. `stored` is the draft's persisted progress value. */
 export const FORM_SECTIONS = [
@@ -70,6 +76,9 @@ export function validateSection(id: FormSectionId, state: FormState): FieldError
     check(sectionSchemas.governance.safeParse(state.governance));
     // NQG depends on the Membership step's lock, so the Voting step shows it where NQG is chosen.
     for (const issue of voteSourceIssues(state))
+      errors.push({ key: issue.path.slice(1).join('.'), message: issue.message });
+    // The vetoer's end date depends on the clock, so it is checked here and not in the schema.
+    for (const issue of vetoerTermIssues(state.governance, Date.now()))
       errors.push({ key: issue.path.slice(1).join('.'), message: issue.message });
   }
   // One message per field: the first is the most useful.

@@ -4,11 +4,13 @@
 
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 
+import { useGovernorSettings } from '@/lib/admin-queries';
 import { useAuctionPaymentTokenLocked } from '@/lib/chain-reads/auction-payment-lock';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
 import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
+import { proposalRunDelaySeconds } from '@/lib/vetoer';
 
 import type { FormContext } from './types';
 
@@ -29,6 +31,8 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
   const { data: auctionPaymentTokenLocked } = useAuctionPaymentTokenLocked(config);
   const { data: claimsCanCloseLists, error: closeListError } = useClaimMinterCanCloseLists(config);
   const { data: marketHasSaleGates } = useMarketHasSaleGates(config);
+  const { data: governor } = useGovernorSettings(config, session.address ?? undefined);
+  const runDelay = proposalRunDelaySeconds(governor);
 
   const contextValue = useMemo<FormContext>(
     () => ({
@@ -40,7 +44,8 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
       auctionPaymentTokenLocked,
       claimsCanCloseLists,
       claimsCanCloseListsError: Boolean(closeListError),
-      marketHasSaleGates
+      marketHasSaleGates,
+      proposalRunDelaySeconds: runDelay
     }),
     [
       config,
@@ -51,7 +56,8 @@ export function ActionFormProvider({ children, config, session }: ActionFormProv
       auctionPaymentTokenLocked,
       claimsCanCloseLists,
       closeListError,
-      marketHasSaleGates
+      marketHasSaleGates,
+      runDelay
     ]
   );
 

@@ -418,7 +418,7 @@ function VetoSettings() {
           <CreationField
             id="vetoerUntil"
             label="Can veto until"
-            hint="Keep it short. Leave it empty for no end date, which we don’t recommend: the vetoer can stop its own removal."
+            hint="Required, at most a year away. The vetoer can stop its own removal, so this date is what ends its power. A vote can renew it."
           >
             <Input
               id="vetoerUntil"

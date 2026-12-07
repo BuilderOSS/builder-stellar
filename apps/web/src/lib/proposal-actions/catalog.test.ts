@@ -108,6 +108,17 @@ describe('action catalog', () => {
     expect(actionAvailability('close-pool', config, { marketHasSaleGates: false })).toEqual({ available: true });
   });
 
+  it('asks for a Governor upgrade before the vetoer actions when the Governor has no veto', () => {
+    for (const type of ['set-vetoer', 'veto-proposal'] as const) {
+      expect(actionAvailability(type, config, { governorHasVeto: false })).toMatchObject({
+        available: false,
+        fixHref: 'admin/upgrades'
+      });
+      expect(actionAvailability(type, config, { governorHasVeto: true })).toEqual({ available: true });
+      expect(actionAvailability(type, config, {})).toEqual({ available: true });
+    }
+  });
+
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {
     const recoveryOn = valuesAfterDraft(values, [{ type: 'set-dao-recovery', enabled: true }]);
     expect(actionAvailability('dao-transfer', config, recoveryOn)).toEqual({ available: true });

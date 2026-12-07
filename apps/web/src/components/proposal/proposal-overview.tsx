@@ -113,7 +113,11 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
               ? 'Members stopped this proposal by vote. Nothing ran.'
               : `The tribe’s vetoer (${shortAddress(detail.vetoedBy)}) stopped this proposal. Nothing ran.`
           }
-        : { label: 'Closed', headline: 'Cancelled', subline: 'The proposer withdrew this proposal.' };
+        : {
+            label: 'Closed',
+            headline: 'Cancelled',
+            subline: 'This proposal was cancelled before it ran. Nothing ran.'
+          };
     case ProposalState.Expired:
       // The Governor expires a proposal in two ways: passed but never queued (14 days after voting
       // closed), or queued but never executed (14 days after its execution time). A queued one has an ETA.

@@ -216,9 +216,41 @@ describe('the veto on the launch checklist', () => {
   });
 
   it('offers to name the vetoer chosen at creation', () => {
-    const step = vetoSetupOf(none, { vetoer: VETOER, until: 2_000_000_000 }, ADMIN, 0);
+    // Thirty days before the chosen end date: in the future and within a year.
+    const step = vetoSetupOf(
+      none,
+      { vetoer: VETOER, until: 2_000_000_000 },
+      ADMIN,
+      (2_000_000_000 - 30 * 86_400) * 1000
+    );
     expect(step).toMatchObject({ status: 'todo', next: 'name' });
     expect(step.detail).toContain('GVET…0000');
+  });
+
+  it('does not offer to name a vetoer whose chosen end date has passed', () => {
+    const step = vetoSetupOf(none, { vetoer: VETOER, until: 2_000 }, ADMIN, 2_000_000);
+    expect(step).toMatchObject({ status: 'todo', kind: 'none', next: null });
+    expect(step.detail).toContain('can’t be used now');
+    // Saved with no end date, or more than a year away: the Governor would refuse both (7523).
+    expect(vetoSetupOf(none, { vetoer: VETOER, until: null }, ADMIN, 2_000_000)).toMatchObject({ next: null });
+    expect(vetoSetupOf(none, { vetoer: VETOER, until: 2_000 + 400 * 86_400 }, ADMIN, 2_000_000)).toMatchObject({
+      next: null
+    });
+  });
+
+  it('shows a lapsed nomination, a successor beside an active vetoer, and a failed read', () => {
+    const lapsed = vetoSetupOf({ ...none, pending: { vetoer: VETOER, until: 1_000 } }, null, VETOER, 2_000_000);
+    expect(lapsed).toMatchObject({ kind: 'none', next: null });
+    expect(lapsed.detail).toContain('lapsed');
+    const both = vetoSetupOf(
+      { vetoer: ADMIN, until: 9_000_000, pending: { vetoer: VETOER, until: 9_000_000 } },
+      null,
+      VETOER,
+      2_000_000
+    );
+    expect(both).toMatchObject({ status: 'todo', kind: 'active', next: 'accept' });
+    expect(both.detail).toContain('must accept before launch');
+    expect(vetoSetupOf(undefined, null, ADMIN, 0, true)).toMatchObject({ status: 'todo', next: null });
   });
 
   it('shows a named vetoer as waiting, and only the vetoer can accept', () => {

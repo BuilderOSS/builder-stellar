@@ -167,7 +167,7 @@ function invoke(data) {
     QueueDelayChanged: ['changed_by'], VotingDelayChanged: ['changed_by'], VotingPeriodChanged: ['changed_by'],
     ProposalThresholdChanged: ['changed_by'], QuorumBpsChanged: ['changed_by'], QuorumChanged: [],
     // Governor vetoer (docs/SECURITY_MODEL.md): the veto, and the two-step handover.
-    ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [],
+    ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [], VetoerNominationCleared: [],
     // Treasury
     TreasuryInitialized: ['admin'], Execute: ['governor', 'target', 'proposal_id'],
     // Auction

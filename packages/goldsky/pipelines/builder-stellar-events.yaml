@@ -567,7 +567,7 @@ transforms:
           QueueDelayChanged: ['changed_by'], VotingDelayChanged: ['changed_by'], VotingPeriodChanged: ['changed_by'],
           ProposalThresholdChanged: ['changed_by'], QuorumBpsChanged: ['changed_by'], QuorumChanged: [],
           // Governor vetoer (docs/SECURITY_MODEL.md): the veto, and the two-step handover.
-          ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [],
+          ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [], VetoerNominationCleared: [],
           // Treasury
           TreasuryInitialized: ['admin'], Execute: ['governor', 'target', 'proposal_id'],
           // Auction
@@ -896,6 +896,7 @@ transforms:
           ProposalExecuted: 'governance.proposal_executed',
           VetoerNominated: 'governance.vetoer_nominated',
           VetoerChanged: 'governance.vetoer_changed',
+          VetoerNominationCleared: 'governance.vetoer_nomination_cleared',
           QueueDelayChanged: 'governance.queue_delay_changed',
           VotingDelayChanged: 'governance.voting_delay_changed',
           VotingPeriodChanged: 'governance.voting_period_changed',
@@ -1026,6 +1027,7 @@ transforms:
           ProposalExecuted: 'Proposal executed',
           VetoerNominated: 'Vetoer named',
           VetoerChanged: 'Vetoer changed',
+          VetoerNominationCleared: 'Vetoer nomination cleared',
           QueueDelayChanged: 'Queue delay updated',
           VotingDelayChanged: 'Voting delay updated',
           VotingPeriodChanged: 'Voting period updated',

@@ -127,6 +127,12 @@ export interface FormContext {
   claimsCanCloseListsError?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); undefined while it is read. */
   marketHasSaleGates?: boolean;
+  /**
+   * Seconds from proposing to the earliest run: the wait before voting, the voting period and the
+   * safety delay. An action whose value expires (the vetoer's end date) must outlast it. Undefined
+   * while the Governor's settings are read.
+   */
+  proposalRunDelaySeconds?: number;
   // Allow custom extensions per action type
   [key: string]: any;
 }

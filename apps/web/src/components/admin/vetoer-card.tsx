@@ -1,18 +1,16 @@
 'use client';
 
 import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
-import { type SignTransaction } from '@stellar/stellar-sdk/contract';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 import { Stack } from 'styled-system/jsx';
 
 import { Address, Badge, Button, Card, ConfirmAction, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { restoreArchivedState } from '@/lib/restore-archived-client';
+import { walletClientOptions } from '@/lib/minter/direct';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useVetoer, vetoerExpired } from '@/lib/vetoer';
-import { signWithWallet } from '@/lib/wallet-sign';
 
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap' });
 
@@ -32,7 +30,7 @@ function formatDate(seconds: number) {
  * here; the vetoer can also give the role up here. Naming or removing one is a separate setting.
  */
 export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewer: string }) {
-  const { data: state, error, mutate } = useVetoer(config, viewer);
+  const { data: state, error, mutate } = useVetoer(config);
   const tx = useTransactionFeedback(config.name);
   const [busy, setBusy] = useState<'' | 'accept' | 'renounce'>('');
   // Read once per render of the page; the badge is refreshed with the vetoer itself.
@@ -67,18 +65,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
     const label = kind === 'accept' ? 'Accepting the vetoer role' : 'Giving up the vetoer role';
     tx.start(label);
     try {
-      const governor = new GovernorClient({
-        contractId: config.governorContractId,
-        rpcUrl: config.rpcUrl,
-        networkPassphrase: config.passphrase,
-        publicKey: viewer,
-        ...restoreArchivedState,
-        signTransaction: (async (xdr: string, opts?: { networkPassphrase?: string; address?: string }) =>
-          signWithWallet(xdr, {
-            networkPassphrase: opts?.networkPassphrase ?? config.passphrase,
-            address: opts?.address ?? viewer
-          })) as SignTransaction
-      });
+      const governor = new GovernorClient(walletClientOptions(config, viewer, config.governorContractId));
       const assembled = kind === 'accept' ? await governor.accept_vetoer() : await governor.renounce_vetoer();
       const sent = await assembled.signAndSend();
       const hash = sent.sendTransactionResponse?.hash ?? '';
@@ -95,7 +82,9 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
 
   const expired = state.vetoer ? vetoerExpired(state, now) : false;
   const isVetoer = Boolean(viewer && state.vetoer === viewer);
-  const isPending = Boolean(viewer && state.pending?.vetoer === viewer);
+  // A nomination whose end date has passed can never be accepted (7523): it has lapsed.
+  const pendingLapsed = Boolean(state.pending?.until && now >= state.pending.until * 1000);
+  const isPending = Boolean(viewer && state.pending?.vetoer === viewer && !pendingLapsed);
 
   return (
     <Card p="5">
@@ -125,12 +114,19 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
         )}
         {state.pending ? (
           <>
-            <Text size="sm">
-              Named by the tribe and waiting to accept
-              {state.pending.until ? `, to veto until ${formatDate(state.pending.until)}` : ', with no end date'}. It
-              becomes the vetoer only once it accepts.
-            </Text>
-            <Address value={state.pending.vetoer} label="Waiting to accept" />
+            {pendingLapsed ? (
+              <Text size="sm">
+                Named by the tribe, but its end date passed before it accepted, so it can no longer accept. A vote can
+                name a vetoer again.
+              </Text>
+            ) : (
+              <Text size="sm">
+                Named by the tribe and waiting to accept
+                {state.pending.until ? `, to veto until ${formatDate(state.pending.until)}` : ''}. It becomes the vetoer
+                only once it accepts. A nomination made before launch lapses at launch if it hasn’t been accepted.
+              </Text>
+            )}
+            <Address value={state.pending.vetoer} label={pendingLapsed ? 'Lapsed nomination' : 'Waiting to accept'} />
           </>
         ) : null}
         <Text size="sm">

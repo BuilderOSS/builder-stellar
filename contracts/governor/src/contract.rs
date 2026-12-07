@@ -16,7 +16,7 @@ use crate::events::{
     emit_governor_initialized, emit_launched, emit_proposal_commented, emit_proposal_queued,
     emit_proposal_scheduled, emit_proposal_threshold_changed, emit_proposal_vetoed,
     emit_queue_delay_changed, emit_quorum_bps_changed, emit_vetoer_changed, emit_vetoer_nominated,
-    emit_voting_delay_changed, emit_voting_period_changed,
+    emit_vetoer_nomination_cleared, emit_voting_delay_changed, emit_voting_period_changed,
 };
 use crate::storage::*;
 
@@ -39,6 +39,11 @@ impl DaoGovernorContract {
     /// `GovernorLaunched`. A second call panics with `AlreadyLive`;
     /// `treasury` must be the Treasury wired at construction
     /// (`TreasuryMismatch`). Proposals can be made only after this.
+    ///
+    /// A vetoer the launch admin named that has not accepted lapses here
+    /// (the pending nomination is cleared, emitting `VetoerNominationCleared`):
+    /// after launch only a vote names a vetoer. A vetoer that accepted keeps
+    /// the role.
     pub fn launch(e: &Env, treasury: Address) {
         Self::require_current_layout(e);
         let manager = Self::manager(e);
@@ -47,6 +52,7 @@ impl DaoGovernorContract {
         if treasury != Self::treasury(e) {
             panic_with_error!(e, CustomGovernorError::TreasuryMismatch);
         }
+        Self::clear_pending_vetoer(e);
         common::admin::handoff_once(e, &treasury);
         common::ttl::extend_instance(e);
         emit_launched(e, &treasury);
@@ -362,13 +368,18 @@ impl DaoGovernorContract {
     /// admin during setup, a passed proposal once live.
     ///
     /// - `Some(vetoer)`: records it as pending, with sunset `until` (unix
-    ///   seconds; `None` for no sunset). Nothing changes until `vetoer` calls
-    ///   `accept_vetoer`, so a mistyped address never becomes the vetoer. A
-    ///   later call replaces the pending one. Emits `VetoerNominated`.
+    ///   seconds), which is required and at most `MAX_VETOER_TERM` (365 days)
+    ///   ahead. Nothing changes until `vetoer` calls `accept_vetoer`, so a
+    ///   mistyped address never becomes the vetoer. A later call replaces the
+    ///   pending one. A nomination made in setup that is not accepted by
+    ///   launch lapses there. Emits `VetoerNominated`.
     /// - `None`: removes the vetoer, its sunset and any pending vetoer at
-    ///   once (`until` is ignored). Emits `VetoerChanged`.
+    ///   once (`until` is ignored). Emits `VetoerChanged` when there was a
+    ///   vetoer to remove, and `VetoerNominationCleared` when there was a
+    ///   pending one.
     ///
-    /// A sunset at or before now fails `InvalidVetoerSunset`. A proposal that
+    /// A missing sunset, one at or before now, or one more than
+    /// `MAX_VETOER_TERM` ahead fails `InvalidVetoerSunset`. A proposal that
     /// calls this can itself be vetoed while the vetoer is active: the sunset,
     /// not removal, is what bounds the role (see `docs/SECURITY_MODEL.md`).
     pub fn set_vetoer(e: &Env, vetoer: Option<Address>, until: Option<u64>) {
@@ -378,16 +389,19 @@ impl DaoGovernorContract {
         let instance = e.storage().instance();
         match vetoer {
             Some(vetoer) => {
-                Self::check_vetoer_sunset(e, until);
+                Self::check_vetoer_term(e, until);
                 let pending = PendingVetoer { vetoer, until };
                 instance.set(&common::ns(e, GovernorKey::PendingVetoer), &pending);
                 emit_vetoer_nominated(e, &admin, &pending);
             }
             None => {
-                instance.remove(&common::ns(e, GovernorKey::PendingVetoer));
+                Self::clear_pending_vetoer(e);
                 let old = Self::vetoer(e);
                 Self::clear_vetoer(e);
-                emit_vetoer_changed(e, old, None, None);
+                // Only a removal changes the vetoer: with none set, there is nothing to announce.
+                if old.is_some() {
+                    emit_vetoer_changed(e, old, None, None);
+                }
             }
         }
     }
@@ -420,8 +434,11 @@ impl DaoGovernorContract {
     /// The vetoer gives up the role at once. Needs the vetoer's auth
     /// (`NoVetoer` if none). A pending vetoer, if any, is kept and may still
     /// accept. Emits `VetoerChanged`.
+    ///
+    /// Not behind the storage-layout gate, like `veto`: it only removes the
+    /// vetoer's keys, and a vetoer must be able to give up a power it can
+    /// still use while a migration is due.
     pub fn renounce_vetoer(e: &Env) {
-        Self::require_current_layout(e);
         common::ttl::extend_instance(e);
         let vetoer = Self::require_vetoer(e);
         vetoer.require_auth();
@@ -515,10 +532,33 @@ impl DaoGovernorContract {
         Self::vetoer(e).unwrap_or_else(|| panic_with_error!(e, CustomGovernorError::NoVetoer))
     }
 
+    /// Removes a pending nomination, if any, and emits `VetoerNominationCleared`.
+    fn clear_pending_vetoer(e: &Env) {
+        let key = common::ns(e, GovernorKey::PendingVetoer);
+        let instance = e.storage().instance();
+        if let Some(pending) = instance.get::<_, PendingVetoer>(&key) {
+            instance.remove(&key);
+            emit_vetoer_nomination_cleared(e, &pending.vetoer);
+        }
+    }
+
     fn clear_vetoer(e: &Env) {
         let instance = e.storage().instance();
         instance.remove(&common::ns(e, GovernorKey::Vetoer));
         instance.remove(&common::ns(e, GovernorKey::VetoerUntil));
+    }
+
+    /// A nomination's sunset: required, after now, and at most
+    /// `MAX_VETOER_TERM` ahead, so no vetoer holds the role for good (it can
+    /// veto its own removal, so the sunset is what bounds it).
+    fn check_vetoer_term(e: &Env, until: Option<u64>) {
+        let Some(until) = until else {
+            panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+        };
+        let now = e.ledger().timestamp();
+        if until <= now || until - now > MAX_VETOER_TERM {
+            panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+        }
     }
 
     /// A sunset, when given, must be after now.

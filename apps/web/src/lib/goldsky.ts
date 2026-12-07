@@ -103,8 +103,8 @@ function mapProposalList(row: ProposalListRow) {
     created_ledger: Number(row.createdLedger),
     updated_ledger: row.updatedLedger === null ? null : Number(row.updatedLedger),
     updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null,
-    // The vetoer's address when the Governor's vetoer cancelled it (state is then 'canceled');
-    // null otherwise and before migration 0020.
+    // Who vetoed it (state is then 'canceled'): the vetoer, or the Treasury when members vetoed it
+    // by vote (vetoed_by_tribe); null otherwise and before migration 0020.
     vetoed_by: row.vetoedBy ?? null,
     // True when the members vetoed it by vote (the Treasury called `veto`).
     vetoed_by_tribe: row.vetoedByTribe ?? false

@@ -1,7 +1,7 @@
 import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
 import useSWR from 'swr';
 
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 
 /**
  * The Governor's optional vetoer (docs/SECURITY_MODEL.md, "Vetoer"): one address that may cancel
@@ -17,45 +17,59 @@ export type VetoerState = {
   pending: { vetoer: string; until: number | null } | null;
 };
 
-type VetoerKey = readonly ['governor-vetoer', string, string, string, string];
+type VetoerKey = readonly ['governor-vetoer', string, string, string];
 
 const toSeconds = (value: bigint | number | null | undefined) =>
   value === null || value === undefined ? null : Number(value);
 
 /**
- * Reads the vetoer, its end date and any pending vetoer. Null when the Governor predates the
- * vetoer (it has no `vetoer` function): the tribe needs a Governor upgrade first.
+ * A simulation of a function the contract doesn't have (a Governor from before the vetoer). Only
+ * the VM's missing-function error counts: a storage `MissingValue` (an archived or wrong Governor
+ * instance) is a read failure, shown as an error, never as "no veto". Stricter than the shared
+ * `isMissingFunction` in vote-source.ts on purpose.
  */
-async function fetchVetoer([, contractId, rpcUrl, passphrase, publicKey]: VetoerKey): Promise<VetoerState | null> {
-  const governor = new GovernorClient({
-    contractId,
-    rpcUrl,
-    networkPassphrase: passphrase,
-    publicKey: readSource(publicKey)
-  });
-  let vetoer: string | null | undefined;
-  try {
-    vetoer = (await governor.vetoer()).result;
-  } catch {
-    return null;
+export function isMissingVetoerFunction(error: unknown) {
+  const text = error instanceof Error ? error.message : String(error);
+  return /non-existent contract function|WasmVm, MissingValue/i.test(text);
+}
+
+/** The Governor's settings that decide how long after proposing a proposal can run. */
+export function proposalRunDelaySeconds(
+  governor: { votingDelay: number; votingPeriod: number; queueDelay?: number } | undefined
+) {
+  return governor ? governor.votingDelay + governor.votingPeriod + (governor.queueDelay ?? 0) : undefined;
+}
+
+/**
+ * Reads the vetoer, its end date and any pending vetoer, in parallel. Null when the Governor
+ * predates the vetoer (it has no `vetoer` function): the tribe needs a Governor upgrade first.
+ * Any other failure (the network, the RPC) is thrown, so it shows as an error, not as "no veto".
+ */
+async function fetchVetoer([, contractId, rpcUrl, passphrase]: VetoerKey): Promise<VetoerState | null> {
+  const governor = new GovernorClient({ contractId, rpcUrl, networkPassphrase: passphrase });
+  const [vetoer, until, pending] = await Promise.allSettled([
+    governor.vetoer(),
+    governor.vetoer_until(),
+    governor.pending_vetoer()
+  ]);
+  if (vetoer.status === 'rejected') {
+    if (isMissingVetoerFunction(vetoer.reason)) return null;
+    throw vetoer.reason;
   }
-  const [until, pending] = await Promise.all([governor.vetoer_until(), governor.pending_vetoer()]);
+  if (until.status === 'rejected') throw until.reason;
+  if (pending.status === 'rejected') throw pending.reason;
+  const next = pending.value.result;
   return {
-    vetoer: vetoer ?? null,
-    until: toSeconds(until.result),
-    pending: pending.result ? { vetoer: pending.result.vetoer, until: toSeconds(pending.result.until) } : null
+    vetoer: vetoer.value.result ?? null,
+    until: toSeconds(until.value.result),
+    pending: next ? { vetoer: next.vetoer, until: toSeconds(next.until) } : null
   };
 }
 
-export function useVetoer(config: DaoNetworkConfig, publicKey?: string) {
+/** The vetoer does not depend on who is viewing, so every viewer shares one cache entry. */
+export function useVetoer(config: DaoNetworkConfig) {
   const key = config.governorContractId
-    ? ([
-        'governor-vetoer',
-        config.governorContractId,
-        config.rpcUrl,
-        config.passphrase,
-        publicKey ?? ''
-      ] as const satisfies VetoerKey)
+    ? (['governor-vetoer', config.governorContractId, config.rpcUrl, config.passphrase] as const satisfies VetoerKey)
     : null;
   return useSWR(key, fetchVetoer, { keepPreviousData: true });
 }

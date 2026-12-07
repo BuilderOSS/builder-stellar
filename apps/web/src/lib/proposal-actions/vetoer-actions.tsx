@@ -16,6 +16,7 @@ import {
   Text
 } from '@/components/ui';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
+import { MAX_VETOER_TERM_SECONDS } from '@/lib/create-dao-schema';
 import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
 import { ProposalState, proposalStateDisplay } from '@/lib/proposal-state';
 
@@ -31,7 +32,7 @@ export type VetoerDraft = {
   mode: 'name' | 'remove';
   /** The new vetoer: an account (G…) or a contract account (C…). */
   vetoer: string;
-  /** When the role ends: datetime-local text, or unix seconds; empty for no end date. */
+  /** When the role ends: datetime-local text, or unix seconds. Required, at most a year ahead. */
   until: string;
 };
 
@@ -90,8 +91,8 @@ function VetoerForm(props: ActionFormProps<VetoerDraft>) {
             />
             {untilError ? <FieldHelperText tone="error">{untilError}</FieldHelperText> : null}
             <FieldHelperText>
-              Choose a date well after this proposal could run. Leave it empty for no end date, which we don’t
-              recommend: the vetoer can veto a proposal that would remove it.
+              Required, at most a year from now, and after this proposal can run. The vetoer can veto a proposal that
+              would remove it, so the end date is what limits the role. A later vote can renew it.
             </FieldHelperText>
           </Stack>
         </>
@@ -120,11 +121,23 @@ export const setVetoerHandler: ActionHandler<VetoerDraft> = {
     const config = context.config;
     if (vetoer === config.treasuryContractId || vetoer === config.governorContractId)
       return invalid('The vetoer must be someone other than the tribe’s own contracts.', 'vetoer');
-    if (data.until.trim()) {
-      const until = expiryToUnixSeconds(data.until);
-      if (until === null) return invalid('Enter a date and time.', 'until');
-      if (until * 1000 <= Date.now()) return invalid('Choose a date in the future.', 'until');
-    }
+    // The Governor needs an end date at most MAX_VETOER_TERM after the proposal runs. The run is
+    // later than now, so a date within a year of now always fits when it runs on time.
+    if (!data.until.trim()) return invalid('Choose when the vetoer’s power ends.', 'until');
+    const until = expiryToUnixSeconds(data.until);
+    if (until === null) return invalid('Enter a date and time.', 'until');
+    if (until * 1000 <= Date.now()) return invalid('Choose a date in the future.', 'until');
+    // The Governor checks the date again when the proposal runs, at the earliest after the wait
+    // before voting, the voting period and the safety delay: an end date before then fails the
+    // whole proposal (7523). Allow an hour more for queueing and execution.
+    const earliestRun = Math.floor(Date.now() / 1000) + (context.proposalRunDelaySeconds ?? 0) + 3_600;
+    if (until <= earliestRun)
+      return invalid(
+        'Choose a date after this proposal can run: past the wait before voting, the voting period and the safety delay.',
+        'until'
+      );
+    if (until - Math.floor(Date.now() / 1000) > MAX_VETOER_TERM_SECONDS)
+      return invalid('Choose a date at most a year from now. A later vote can renew it.', 'until');
     return { valid: true };
   },
   serialize: (data) => {
@@ -230,6 +243,11 @@ function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
         When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
         usual timings this proposal often runs too late to stop one that is already queued.
       </FieldHelperText>
+      <Callout
+        variant="warning"
+        title="Propose this on its own"
+        description="If the chosen proposal has already run, ended or been cancelled when this one runs, the veto fails, and every other action in this proposal fails with it."
+      />
     </Stack>
   );
 }

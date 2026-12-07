@@ -19,7 +19,7 @@ export function proposalStateLabel(state: ProposalState | null | undefined) {
 
 /**
  * The label a proposal is shown with: its chain state label, except that a Canceled proposal
- * the Governor's vetoer cancelled reads 'Vetoed'. The Governor stores a veto as Canceled
+ * that was vetoed (by the vetoer, or by the members' vote) reads 'Vetoed'. The Governor stores a veto as Canceled
  * (OpenZeppelin's states have no Vetoed); the indexer tells them apart by ProposalVetoed.
  * 'Vetoed' is a display label only: `proposalStateFromLabel` does not map it back.
  */

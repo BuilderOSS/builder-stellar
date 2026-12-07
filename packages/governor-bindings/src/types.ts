@@ -104,7 +104,9 @@ export const CustomGovernorError = {
    */
   7522 : { message: "ProposalNotVetoable" },
   /**
-   * `set_vetoer` or `accept_vetoer` with a sunset that is not after now
+   * `set_vetoer` with a missing sunset, one not after now, or one more than
+   * `MAX_VETOER_TERM` (365 days) ahead; or `accept_vetoer` after the
+   * nominated sunset has passed
    */
   7523 : { message: "InvalidVetoerSunset" },
   /**
@@ -287,6 +289,18 @@ export interface VotingPeriodChangedEvent {
     changed_by: string;
     old_value?: number;
     new_value?: number;
+  };
+}
+
+/**
+ * Emitted when a pending nomination is cleared without being accepted: by
+ * `launch` (a setup nomination lapses there) or by `set_vetoer(None)`.
+ * `vetoer` is the address that had been named.
+ */
+export interface VetoerNominationClearedEvent {
+  name: "VetoerNominationCleared";
+  data: {
+    vetoer?: string;
   };
 }
 
@@ -723,5 +737,5 @@ export interface ProposalCancelledEvent {
     proposal_id: Uint8Array;
   };
 }
-    export type ContractEvent = VetoerChangedEvent | ProposalQueuedEvent | ProposalVetoedEvent | VetoerNominatedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | VotingPeriodChangedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
+    export type ContractEvent = VetoerChangedEvent | ProposalQueuedEvent | ProposalVetoedEvent | VetoerNominatedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | VotingPeriodChangedEvent | VetoerNominationClearedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
     

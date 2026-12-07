@@ -23,6 +23,7 @@ import type { VetoerDraft } from '@/lib/proposal-actions/vetoer-actions';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { useVetoer } from '@/lib/vetoer';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -76,6 +77,8 @@ export default function GovernanceAdminPage() {
   // There is no separate governor-authority role any more.
   const hasGovernanceAccess = isAdmin;
   const canProposeGovernance = Boolean(session.address && treasuryIsAdmin(config, governorAdmin));
+  // A Governor from before the veto (null) has no set_vetoer: the action would fail when it runs.
+  const governorHasVeto = useVetoer(config).data != null;
 
   async function getGovernor() {
     if (
@@ -250,16 +253,18 @@ export default function GovernanceAdminPage() {
               onApply={(draft) => apply(rule.type, rule.title, draft.value.trim())}
             />
           ))}
-          <SettingActionCard<VetoerDraft>
-            type="set-vetoer"
-            title="Change the vetoer"
-            current={null}
-            direct={hasGovernanceAccess}
-            canAct
-            busy={busy}
-            loading={busy && activeAction === 'set-vetoer'}
-            onApply={(draft) => applyVetoer(draft)}
-          />
+          {governorHasVeto ? (
+            <SettingActionCard<VetoerDraft>
+              type="set-vetoer"
+              title="Change the vetoer"
+              current={null}
+              direct={hasGovernanceAccess}
+              canAct
+              busy={busy}
+              loading={busy && activeAction === 'set-vetoer'}
+              onApply={(draft) => applyVetoer(draft)}
+            />
+          ) : null}
         </Grid>
       </Stack>
     </PageSection>
