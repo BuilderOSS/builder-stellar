@@ -14,3 +14,5 @@ overrides:
   postcss-selector-parser@>=7.0.0 <7.1.6: ^7.1.6
   # Prisma 6.19.3 pins effect 3.21.0; 3.22 is the same major and API.
   '@prisma/config>effect': ^3.22.1
+  # The Panda CSS MCP server's @modelcontextprotocol/sdk allows cross-spawn ^7.0.5; 7.1.1 is the same major.
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1

@@ -15,12 +15,12 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@pandacss/dev": "1.11.5",
+    "@pandacss/dev": "1.12.3",
     "next": "^15.5.29"
   },
   "devDependencies": {
-    "@pandacss/dev": "1.11.5",
+    "@pandacss/dev": "1.12.3",
     "next": "^15.5.29",
-    "typescript": "^5.8.0"
+    "typescript": "^5.9.3"
   }
 }

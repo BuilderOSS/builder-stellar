@@ -1,8 +1,9 @@
 # Dependencies and advisories
 
 How dependencies are pinned and updated, and where each known advisory stands. The advisory status
-below was checked on 25 November 2026 with `pnpm audit` and OSV-Scanner 2.6.0 over `pnpm-lock.yaml`
-and `Cargo.lock`. Rerun both before relying on it:
+below was checked on 7 December 2026 with `pnpm audit` and `cargo audit` (OSV-Scanner last ran on
+25 November 2026 with `pnpm audit` and OSV-Scanner 2.6.0 over `pnpm-lock.yaml`
+and `Cargo.lock`). Rerun them before relying on it:
 
 ```bash
 pnpm audit
@@ -23,6 +24,27 @@ docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.6.0 scan source 
 - **Overrides.** [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) forces patched versions where a
   parent package pins a version with an advisory. Each override names a lower bound, so it stays within the same major version.
   Remove an override once its parent ships the fix itself.
+
+## Updated on 7 December 2026
+
+One pull request for every minor and patch update outside the contracts:
+
+| Package | From | To | How |
+| --- | --- | --- | --- |
+| pnpm (`packageManager`) | 10.12.4 | 10.34.9 | `package.json`. The lockfile format is unchanged |
+| `actions/setup-node` | v7.1.0 | v7.2.0 | Pinned commit in `ci.yml` and `contracts-release.yml` |
+| `@stellar/stellar-sdk` (web, e2e, and the generated bindings) | 17.4.0 | 17.5.0 | Specifiers |
+| `@pandacss/dev`, `@pandacss/preset-panda` (web, docs, design tokens) | 1.11.5 | 1.12.3 | Exact specifiers. Brings `@ts-morph/common` 0.29.1, which moves `minimatch` to 11 and fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 |
+| `cross-spawn` (through the Panda CSS MCP server) | 7.0.6 | 7.1.2 | Override. Fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f (Windows only) |
+| `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `undici`, `swr`, `@types/node` (within 24), `typescript` (within 5), `dotenv` (within 17), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
+
+No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
+so change every contract hash. Those wait for the next contract release.
+
+Held back, each needing its own change: Next 16 with `@next/mdx` 16 and `eslint-config-next`'s Next
+16 rules, ESLint 10, Panda CSS 2, Prisma 7, TypeScript 7, Vitest 5, `vite-node` 6, `iron-session` 9,
+`undici` 8, `dotenv` 18, `@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
+contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
 ## Updated on 4 December 2026 (contracts 0.7.0)
 
@@ -75,9 +97,8 @@ version, the parent package has to adopt it, or the update needs its own change 
 | `elliptic` 6.6.1 | GHSA-848j-6mx2-7j84 | No fixed version | Stellar Wallets Kit → `@hot-wallet/sdk` → `@near-js/crypto` → `secp256k1` | Browser, NEAR key handling inside a wallet library. Tribe Builder signs with Stellar ed25519 keys, which do not use it |
 | `uuid` 8.3.2 | GHSA-w5hq-g745-h8pq | 11.1.1 | Wallets Kit → `@solana/web3.js` → `jayson` | Browser. The advisory affects the `buf` argument of v3, v5, and v6; `jayson` calls `v4` only |
 | `stream-json` 1.9.1 | GHSA-528h-pc64-c93x, GHSA-hqr4-qq8f-hg3x, GHSA-mjw6-4jj6-33hc | 3.5.0, 3.6.0 | Wallets Kit → `@solana/web3.js` → `jayson` | `jayson`'s JSON stream parser. Reachability not assessed further |
-| `zod` 3.22.4, 3.25.76 | GHSA-mrhx-c7xc-m3w5 | 4.6.6 | Wallets Kit → `@reown/appkit` packages | Browser, inside the WalletConnect and Coinbase wallet libraries |
+| `zod` 3.22.4 | GHSA-mrhx-c7xc-m3w5 | 4.6.6 | Wallets Kit → `@reown/appkit` packages | Browser, inside the WalletConnect and Coinbase wallet libraries |
 | `deepmerge-ts` 7.1.5 | GHSA-ggr8-5vv4-36mx | 8.0.0 | `prisma` → `@prisma/config` | Prisma CLI at code generation, merging local configuration |
-| `minimatch` 10.2.6 | GHSA-g3hv-75wg-m249 | 11.0.1 | Panda CSS → `ts-morph` | Style generation at build time, with the repository's own globs |
 
 
 ### Rust
@@ -85,6 +106,7 @@ version, the parent package has to adopt it, or the update needs its own change 
 | Crate | Advisory | Fixed in | Comes from | In the contract WASM |
 | --- | --- | --- | --- | --- |
 | `heapless` 0.8.0 | RUSTSEC-2026-0574 to RUSTSEC-2026-0582 | 0.9.4 | `soroban-sdk` → `stellar-strkey` | Yes. `stellar-strkey` uses `heapless::String` and `heapless::Vec`; eight of the nine advisories name other types (`FindMutView`, `Spsc`, `IndexMap`, `SortedLinkedList`, `Deque`, and the Treiber stack). RUSTSEC-2026-0577 (a panicking `Drop` implementation) is not assessed here. The fix needs a `stellar-strkey` release that soroban-sdk adopts |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620 | 5.1.0 | `soroban-env-host` → `ed25519-dalek` | No: the native test host only. The bug is in the AVX-512 backend, which a WASM build cannot use |
 | `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387 | 0.7.6 | `soroban-env-host` → `elliptic-curve` | No: the native test host only |
 | `paste` 1.0.15 | RUSTSEC-2024-0436 (unmaintained) | None | Procedural macro used by `wasmi` and `ark-ff` in the test host | No |
 | `chrono` 0.4.44 | RUSTSEC-2026-0543 (unmaintained) | None | Listed in `Cargo.lock`; `cargo tree` finds no workspace crate that builds it | No |
