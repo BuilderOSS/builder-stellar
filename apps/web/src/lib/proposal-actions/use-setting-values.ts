@@ -47,6 +47,7 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
           ? { ...market.data.config, assetCode: paymentAssetCode(config.name, market.data.config.paymentAsset) }
           : market.data?.config,
       claimsCanCloseLists: closeList.data,
+      voteDecimals: voteSource?.decimals,
       nqg: voteSource?.isToken
         ? null
         : nqgAdapter.data === null
@@ -65,6 +66,7 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       config.marketplaceContractId,
       closeList.data,
       voteSource?.isToken,
+      voteSource?.decimals,
       nqgAdapter.data,
       nqgAddress,
       nqgEpochs.data,

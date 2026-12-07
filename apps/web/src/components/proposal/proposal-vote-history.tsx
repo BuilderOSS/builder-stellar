@@ -3,6 +3,7 @@ import { css } from 'styled-system/css';
 import { Avatar, Chip, EmptyState, Section } from '@/components/ui';
 import { shortAddress } from '@/lib/activity-feed';
 import { ProposalState } from '@/lib/proposal-state';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
 
 import type { ProposalVoteItem } from './types';
 
@@ -14,6 +15,8 @@ type ProposalVoteHistoryProps = {
   state?: ProposalState;
   /** Unix seconds; shown while voting hasn't opened. */
   voteStart?: number;
+  /** Decimal places of the tribe's votes: 9 for NQG scores, 0 (the default) for token votes. */
+  voteDecimals?: number;
 };
 
 function historyCopy(state: ProposalState | undefined, count: number, opensAt: string) {
@@ -74,7 +77,8 @@ export function ProposalVoteHistory({
   formatTimestamp,
   viewer,
   state,
-  voteStart
+  voteStart,
+  voteDecimals = 0
 }: ProposalVoteHistoryProps) {
   const copy = historyCopy(state, votes.length, voteStart ? formatTimestamp(voteStart) : '');
   return (
@@ -96,7 +100,8 @@ export function ProposalVoteHistory({
                     </p>
                     <Chip tone={TONE[label] ?? 'neutral'}>{label}</Chip>
                     <span className={meta}>
-                      {vote.weight} {vote.weight === '1' ? 'vote' : 'votes'} · {formatTimestamp(vote.timestamp)}
+                      {formatVoteCount(vote.weight, voteDecimals)}{' '}
+                      {votesWord(formatVoteCount(vote.weight, voteDecimals))} · {formatTimestamp(vote.timestamp)}
                     </span>
                   </div>
                   {vote.reason ? <p className={reason}>{vote.reason}</p> : null}

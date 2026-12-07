@@ -1,5 +1,5 @@
 {
-  "status": "checklist_complete",
+  "status": "operational",
   "network": "testnet",
   "label": "builder",
   "deployer": "GCLGEIQB4RCG63LSIBSHQ6T67YICWKTHSORNHVXHFVVGXISZU3MQU6CO",
@@ -135,7 +135,7 @@
       "daoRecovery": false
     }
   },
-  "updatedAt": "2026-12-06T05:46:08.288Z",
+  "updatedAt": "2026-12-07T06:46:41.693Z",
   "transactions": {
     "createDao": {
       "txHash": "38b2c523b8bd97b8da1fb7ca7b7cbb767771ddc535336680de4f22de7a171d0c",
@@ -157,7 +157,11 @@
         "ledger": 6102463
       }
     ],
-    "regenerated": []
+    "regenerated": [],
+    "launchDao": {
+      "txHash": "88a6ce57f826360673bbe9a0952fd10dcf9e4dee0d3efbd0025970288b7f37be",
+      "ledger": 6120470
+    }
   },
   "deploymentLedger": 6102459
 }

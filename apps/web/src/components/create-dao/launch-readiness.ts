@@ -8,6 +8,7 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { readVoteSourceSupply } from '@/lib/nqg';
+import { isMissingFunction } from '@/lib/vote-source';
 
 export type LaunchReadiness = {
   pending: PendingDao | null;
@@ -56,11 +57,16 @@ async function readVoting(
   voteSourceUnread: boolean;
 }> {
   const governor = new GovernorClient({ ...options, contractId: governorId });
-  // Governor 0.4.0 has no vote_source and always votes with the token.
-  const source = await governor.vote_source().then(
-    (tx) => tx.result,
-    () => daoId
-  );
+  // Governor 0.4.0 has no vote_source and always votes with the token. Any other failure (the RPC
+  // is down) leaves the source unknown: an NQG tribe must not look token-weighted and launchable.
+  let source: string;
+  try {
+    source = (await governor.vote_source()).result;
+  } catch (error) {
+    if (!isMissingFunction(error))
+      return { proposalThreshold: null, voteSourceSupply: null, voteSource: null, voteSourceUnread: true };
+    source = daoId;
+  }
   if (source !== daoId) {
     const voteSourceSupply = await readVoteSourceSupply(options, source).catch(() => null);
     return {

@@ -832,6 +832,16 @@ apart from two that were fixed or closed elsewhere:
   as on the Members page (`apps/web/src/components/proposal/proposal-context-rail.tsx`, through
   `systemHolderName`).
 
+### BUG-RUN-3a · The composer's member reference showed "1 vote" for every member of an NQG tribe
+- **Flow:** the composer's For reference → Members on a tribe that votes with NQG scores. Found on
+  2026-12-06 during the NQG UI review.
+- **Severity:** P2.
+- **Root cause:** the panel showed the index's token votes, which an NQG tribe doesn't use; each member's
+  votes are their NQG score, read from the vote source.
+- **Fix:** on a tribe with a vote source, each row shows tokens and links to the member's profile, which
+  shows their votes (`apps/web/src/components/proposal/proposal-context-rail.tsx`).
+- **Regression test:** `apps/web/src/components/proposal/proposal-context-rail.test.tsx`.
+
 ### BUG-RUN-4 · Some walkthrough tribes showed "Artwork unavailable"
 - **Flow:** dev.tribes.build, tokens of the script-deployed fixture tribes (e2e-w07, e2e-w09, e2e-w11-2, and
   others). Not the app: the starter collection that founders pick renders.
@@ -841,3 +851,64 @@ apart from two that were fixed or closed elsewhere:
   that drew it had a layer no gateway could serve, and the renderer fell back.
 - **Fix:** `bg-gray` removed from the template and the 12 configs made from it. Fixture tribes already on
   chain keep their art as deployed.
+
+### BUG-NQG-1 · NQG votes showed in the vote source's raw units
+- **Flow:** dev.tribes.build, `release-061-nqg`: the proposals list, the home page's proposals, and a
+  proposal's tally, quorum line, and votes read "359,200,000,000" for a score total of 359.2. Voting rules
+  read "Votes needed to propose: 1000000000". Found by the NQG UI review on 2026-12-06.
+- **Severity:** P1.
+- **Root cause:** an NQG vote source counts in units with 9 decimal places. The profile, the membership
+  card, and the vote panel scaled them; the tallies, the quorum, the vote history, the threshold, and the
+  legal export did not.
+- **Fix:** `formatVoteCount` (`apps/web/src/lib/vote-format.ts`) shows votes in the tribe's units
+  everywhere they are counted, from `useVoteDecimals`.
+- **Regression test:** `apps/web/src/lib/vote-format.test.ts`,
+  `apps/web/src/components/proposal/proposal-vote-summary.test.tsx`, `lib/legal-export/bundle.test.ts`.
+
+### BUG-NQG-2 · "Votes needed to propose" took raw units after launch on an NQG tribe
+- **Flow:** the composer's **Change a setting · Votes needed to propose**, and Voting rules in Setup, on
+  a tribe that votes with NQG scores. Typing 2 set a threshold of 0.000000002 votes.
+- **Severity:** P1.
+- **Root cause:** the create flow scales the threshold by the vote source's decimals; the setting form
+  after it did not.
+- **Fix:** `ProposalThresholdSettingForm` edits whole votes and keeps the Governor's units in the draft,
+  with the decimals so its summary reads "Require 2 votes" (`components/proposal-actions/setting-forms.tsx`).
+- **Regression test:** `lib/proposal-actions/catalog.test.ts`, `lib/proposal-call.test.ts`.
+
+### BUG-NQG-3 · Voting rules called an NQG tribe token-weighted while it loaded
+- **Flow:** Manage → Voting rules on an NQG tribe: "Token-weighted" for a second, then "an approved vote
+  source", then the NQG card. The members list also offered a sort by token votes.
+- **Severity:** P2.
+- **Fix:** the card waits for the Governor and the adapter (`components/admin/vote-source-card.tsx`); the
+  members list has no vote sort on a tribe with a vote source; the home membership card shows the NQG
+  round note without a wallet.
+- **Regression test:** `components/admin/vote-source-card.test.tsx`,
+  `components/dao-home/membership-card.test.tsx`.
+
+### BUG-NQG-4 · After a vote dropped NQG's latest round, Voting rules said "Up to date"
+- **Flow:** Manage → Voting rules on a tribe made on contracts 0.7.0, after a proposal dropped a copied
+  round (NQG-01). Found by the NQG UI review on 2026-12-06.
+- **Severity:** P2.
+- **Root cause:** the vote source refuses a dropped round with `RoundNotNewer`, the same error as a round
+  that already counts, so the card read "Up to date: NQG's latest round already counts".
+- **Fix:** the sync status compares NQG's current round with the round that counts and names a dropped
+  round (`droppedRound`, `apps/web/src/lib/nqg-sync-chain.ts`).
+- **Regression test:** `lib/nqg-sync-chain.test.ts`, `components/launch/nqg-scores-action.test.tsx`.
+
+### BUG-NQG-5 · A failed read made an NQG tribe in setup look token-weighted and ready to launch
+- **Flow:** the launch checklist of an NQG tribe in Setup while the RPC fails `vote_source()`.
+- **Severity:** P2.
+- **Root cause:** any `vote_source()` failure was read as an old Governor that votes with the token, so
+  the "Bring in voting power" step disappeared and Launch turned on; the Manager then refused it.
+- **Fix:** only a missing function means an old Governor; any other failure keeps the step blocked
+  (`apps/web/src/components/create-dao/launch-readiness.ts`).
+- **Regression test:** `components/create-dao/launch-readiness.test.ts`.
+
+### BUG-NQG-6 · The create flow kept an NQG wait the Manager would refuse after a pace change
+- **Flow:** `/create`, Voting step, NQG chosen, then a slower voting pace. The wait stayed at the old
+  minimum, and the error appeared only at Continue. A failed read of the NQG contract also said it
+  wasn't an NQG contract.
+- **Severity:** P3.
+- **Fix:** a wait at the old minimum, or now too short, moves to the new minimum (`nqgDelayForTimings`,
+  `apps/web/src/lib/nqg.ts`); a failed read says so (`components/create-dao/GovernanceStep.tsx`).
+- **Regression test:** `lib/nqg-activation-delay.test.ts`, `components/create-dao/GovernanceStep.test.tsx`.

@@ -109,9 +109,15 @@ function settingHandler(
       type,
       recipient: '',
       amount: data.value.trim(),
-      value: data.value.trim()
+      value: data.value.trim(),
+      ...(data.voteDecimals ? { voteDecimals: data.voteDecimals } : {})
     }),
-    deserialize: (action) => ({ value: action.value || action.amount || '' }),
+    deserialize: (action) => ({
+      value: action.value || action.amount || '',
+      ...(typeof action.voteDecimals === 'number' && action.voteDecimals > 0
+        ? { voteDecimals: action.voteDecimals }
+        : {})
+    }),
     buildCallVector: (data, context) => ({
       target: context.governorContractId,
       function: functionName,

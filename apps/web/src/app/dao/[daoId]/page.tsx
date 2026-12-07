@@ -42,6 +42,7 @@ import { useGoldskyActivityFeed, useGoldskyHealth } from '@/lib/goldsky-queries'
 import { launchDriveState } from '@/lib/launch-drive';
 import { ProposalState } from '@/lib/proposal-state';
 import { useTokenInventory } from '@/lib/token-queries';
+import { useVoteDecimals } from '@/lib/vote-source';
 
 async function fetchJson<T>(url: string) {
   const response = await fetch(url, { cache: 'no-store' });
@@ -100,6 +101,7 @@ export default function Page() {
   const isLaunchSetup = isLaunchAdmin && config.status === 'pending';
   // Members of a launched community can propose contract updates; setup surfaces them in the checklist.
   const membership = useDaoMembership(config);
+  const voteDecimals = useVoteDecimals(config);
   const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE_SIZE);
   const [tokenLimit, setTokenLimit] = useState(TOKEN_PAGE_SIZE);
   const [refreshing, setRefreshing] = useState(false);
@@ -234,6 +236,7 @@ export default function Page() {
                   <ProposalRow
                     key={item.proposalId}
                     item={item}
+                    voteDecimals={voteDecimals}
                     href={daoRoute(routeId, `proposals/${item.proposalNumber}`)}
                   />
                 ))}

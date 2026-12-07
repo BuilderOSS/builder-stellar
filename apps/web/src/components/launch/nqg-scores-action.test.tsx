@@ -6,11 +6,17 @@ const state = vi.hoisted(() => ({
   pending: null as null | { id: number; activatesAt: number | null },
   upToDate: false,
   canRestage: true,
+  droppedRound: null as number | null,
   auth: true
 }));
 vi.mock('swr', () => ({
   default: () => ({
-    data: { pending: state.pending, upToDate: state.upToDate, canRestage: state.canRestage },
+    data: {
+      pending: state.pending,
+      upToDate: state.upToDate,
+      canRestage: state.canRestage,
+      droppedRound: state.droppedRound
+    },
     mutate: vi.fn()
   }),
   useSWRConfig: () => ({ mutate: vi.fn() })
@@ -122,6 +128,31 @@ describe('Bring in scores', () => {
     expect(older).toContain('Up to date: NQG’s latest round already counts.');
     expect(older).toMatch(/<button[^>]*disabled/);
     state.canRestage = true;
+    state.upToDate = false;
+  });
+
+  it('after a vote dropped NQG’s latest round, says so instead of "Up to date" (NQG-01)', () => {
+    state.pending = null;
+    state.upToDate = true;
+    state.droppedRound = 4;
+    const html = renderToStaticMarkup(<NqgScoresAction {...props} mode="manage" />);
+    expect(html).toContain('NQG round 4 was dropped by a vote');
+    expect(html).not.toContain('Up to date');
+    expect(html).toMatch(/<button[^>]*disabled/);
+    state.droppedRound = null;
+    state.upToDate = false;
+  });
+
+  it('before launch, a dropped round that Copy scores again can restage isn’t called final', () => {
+    state.pending = null;
+    state.upToDate = true;
+    state.canRestage = true;
+    state.droppedRound = 4;
+    const html = renderToStaticMarkup(<NqgScoresAction {...props} mode="setup" />);
+    expect(html).toContain('NQG round 4 was dropped by a vote. Before launch you can still copy it again');
+    expect(html).not.toContain('won’t be copied again');
+    expect(html).toContain('Copy scores again');
+    state.droppedRound = null;
     state.upToDate = false;
   });
 });

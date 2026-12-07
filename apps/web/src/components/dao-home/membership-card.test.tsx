@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MEMBER = `G${'M'.repeat(55)}`;
 const DELEGATE = `G${'D'.repeat(55)}`;
-const state = vi.hoisted(() => ({ custom: false }));
+const state = vi.hoisted(() => ({ custom: false, connected: true }));
 
 vi.mock('@/contexts/dao-context', () => ({ useDaoContext: () => ({ routeId: 'lantern-club' }) }));
 vi.mock('@/hooks/use-dao-membership', () => ({
   useDaoMembership: () => ({
-    address: MEMBER,
+    address: state.connected ? MEMBER : null,
     isLoading: false,
     isMember: true,
     member: { address: MEMBER, delegated_to: DELEGATE },
@@ -19,6 +19,8 @@ vi.mock('@/hooks/use-dao-membership', () => ({
     customVoteSource: state.custom
   })
 }));
+
+vi.mock('@/components/admin/nqg-epoch-note', () => ({ NqgEpochNote: () => <p>NQG round note</p> }));
 
 vi.stubGlobal('React', React);
 const { MembershipCard } = await import('./membership-card');
@@ -35,6 +37,15 @@ const market = {
 describe('membership card and the vote source', () => {
   beforeEach(() => {
     state.custom = false;
+    state.connected = true;
+  });
+
+  it('shows which NQG round counts to a visitor without a wallet', () => {
+    state.connected = false;
+    const html = renderToStaticMarkup(<MembershipCard config={config} />);
+    expect(html).toContain('Connect your wallet');
+    // The note itself renders nothing for a token-weighted tribe.
+    expect(html).toContain('NQG round note');
   });
 
   it('shows token votes and a delegation on a token-weighted tribe', () => {

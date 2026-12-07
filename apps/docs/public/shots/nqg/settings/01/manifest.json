@@ -1,0 +1,44 @@
+{
+  "id": "nqg/settings/01",
+  "appCommit": "d34e1965",
+  "ledger": 6103619,
+  "capturedAt": "2026-12-06T07:22:27.572Z",
+  "variants": {
+    "desktop": {
+      "width": 2880,
+      "height": 1800,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    "mobile": {
+      "width": 750,
+      "height": 1624,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "markers": [
+    {
+      "n": 1,
+      "label": "the NQG actions under Change a setting · Rules",
+      "box": {
+        "desktop": {
+          "x": 0.7167,
+          "y": 0.517,
+          "w": 0.2639,
+          "h": 0.0697
+        },
+        "mobile": {
+          "x": 0.032,
+          "y": 0.58,
+          "w": 0.8933,
+          "h": 0.0772
+        }
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import type { AdminValueDraft } from '@/components/admin/admin-action-forms';
 import {
   durationSettingForm,
+  ProposalThresholdSettingForm,
   QuorumSettingForm,
   StartingPriceSettingForm,
   wholeNumberSettingForm
@@ -19,6 +20,7 @@ import type { NqgAdapterInfo, NqgEpochs } from '@/lib/nqg';
 import { NQG_ACTION_TYPES } from '@/lib/proposal-actions/nqg-actions';
 import { getActionHandler, getAllActionHandlers } from '@/lib/proposal-actions/registry';
 import type { ActionFormProps, ActionHandler, ProposalActionType } from '@/lib/proposal-actions/types';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
 
 import { ACTION_SOURCES, type ActionSourceKey, defaultSourceKey } from './action-request';
 
@@ -33,6 +35,8 @@ export type SettingValues = {
   claimsCanCloseLists?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); releases before private sales don't. */
   marketHasSaleGates?: boolean;
+  /** Decimal places of the tribe's votes: 9 for NQG scores, 0 for token votes; undefined while read. */
+  voteDecimals?: number;
   /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
   nqg?: NqgSettingValues | null;
 };
@@ -201,15 +205,19 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
   'set-proposal-threshold': {
     section: 'setting',
     part: 'Rules',
-    currentValue: governorValue(
-      (g) => g.proposalThreshold,
-      (votes) => `${votes} ${votes === 1 ? 'vote' : 'votes'}`
-    ),
-    Form: wholeNumberSettingForm({
-      id: 'setting-proposal-threshold',
-      label: 'Votes needed to propose',
-      helper: 'How many votes someone needs to make a proposal. At least 1. A higher number reduces spam proposals.'
-    }),
+    // In the vote source's units: an NQG tribe's 1000000000 is 1 vote.
+    currentValue: (values) => {
+      const threshold = values.governor?.proposalThreshold;
+      // Wait for the vote source too: without its decimals, units would read as votes.
+      if (threshold === undefined || values.voteDecimals === undefined) return null;
+      const decimals = values.voteDecimals;
+      const votes = formatVoteCount(threshold, decimals);
+      return {
+        draft: { value: threshold.toString(), ...(decimals > 0 ? { voteDecimals: decimals } : {}) },
+        text: `${votes} ${votesWord(votes)}`
+      };
+    },
+    Form: ProposalThresholdSettingForm,
     keywords: 'threshold propose'
   },
   // The tribe's NQG vote source: offered only when it votes with NQG scores (isOffered).

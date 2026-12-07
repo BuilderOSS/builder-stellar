@@ -15,7 +15,11 @@ import { marketplaceAssetCodes, marketplaceAssets } from '@/lib/marketplace/read
 import type { ActionFormProps } from '@/lib/proposal-actions/types';
 
 export type AdminAuthorityDraft = { authority: string; enabled: boolean };
-export type AdminValueDraft = { value: string };
+/**
+ * One setting's value, as the contract takes it. `voteDecimals` rides along with the votes needed to
+ * propose on a tribe that votes with NQG scores, so its summary reads in votes rather than units.
+ */
+export type AdminValueDraft = { value: string; voteDecimals?: number };
 /** `assetCode` is the asset bids are paid in, kept so the change reads "… to 150 XLM". */
 export type AdminReservePriceDraft = { reservePrice: string; assetCode?: string };
 export type AdminPaymentTokenDraft = { paymentToken: string };

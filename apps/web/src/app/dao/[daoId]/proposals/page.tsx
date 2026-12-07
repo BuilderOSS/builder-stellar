@@ -16,6 +16,7 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
 import { useProposalEligibility } from '@/lib/proposal-eligibility';
 import { ProposalState, proposalStateDisplay } from '@/lib/proposal-state';
+import { useVoteDecimals } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
@@ -38,6 +39,7 @@ export default function ProposalsPage() {
   const router = useRouter();
   const session = useAuthSessionStore();
   const eligibility = useProposalEligibility(config, session.address);
+  const voteDecimals = useVoteDecimals(config);
   const hasDraft = useProposalComposerStore(selectHasDraft(session.address || null, daoId));
   const { data, error, isLoading, mutate } = useSWR<ProposalListResponse>(
     ['proposal-list', DEPLOYMENT_ID, daoId] as const,
@@ -157,7 +159,12 @@ export default function ProposalsPage() {
             <Section title="Open now" description={openSummary}>
               <div>
                 {openItems.map((item) => (
-                  <ProposalRow key={item.proposalId} item={item} href={href(item.proposalNumber)} />
+                  <ProposalRow
+                    key={item.proposalId}
+                    item={item}
+                    href={href(item.proposalNumber)}
+                    voteDecimals={voteDecimals}
+                  />
                 ))}
               </div>
             </Section>
@@ -166,7 +173,12 @@ export default function ProposalsPage() {
             <Section title={openItems.length ? 'Past' : 'All proposals'}>
               <div>
                 {pastItems.map((item) => (
-                  <ProposalRow key={item.proposalId} item={item} href={href(item.proposalNumber)} />
+                  <ProposalRow
+                    key={item.proposalId}
+                    item={item}
+                    href={href(item.proposalNumber)}
+                    voteDecimals={voteDecimals}
+                  />
                 ))}
               </div>
             </Section>
