@@ -1,0 +1,141 @@
+## Overview
+
+A tribe that votes with NQG scores reads them from an NQG contract. That contract publishes a score for each account, round by round, and the tribe copies each round in. Before you create the tribe, you need the address of an NQG contract that gives a score to the people who will hold its founder tokens.
+
+There are two ways to get one:
+
+| Route                                      | Who sets the scores          | What you need                                                                       |
+| ------------------------------------------ | ---------------------------- | ----------------------------------------------------------------------------------- |
+| Use an NQG contract that someone else runs | The contract's administrator | The contract's address, and the administrator's agreement to score your members     |
+| Run your own NQG contract                  | You, as its administrator    | The Stellar CLI, a funded account to act as administrator, and your members' scores |
+
+Either way, the contract's administrator decides every member's voting power. Tell your members who that is.
+
+This page comes before [Vote with NQG scores](/guides/setup/nqg-scores), which covers creating the tribe, bringing in the first scores, and launching.
+
+<Callout
+  title="NQG is on testnet"
+  description="Tribe Builder offers NQG on testnet. On a network where the platform hasn't made it available, the Voting step marks NQG as Soon."
+/>
+
+## Use an NQG contract someone else runs
+
+1. **Ask for the contract's address.** It starts with C. Check that it is on the same network as your tribe.
+2. **Ask the administrator to score your members.** Each account that will hold a founder token needs a score in the contract's current round. Accounts without a score get no voting power, and a tribe in which no member has a score can't launch.
+3. **Check the contract in the create flow.** On the Voting step, choose **Neural Quorum Governance (NQG)** and enter the address under **NQG contract**. The app shows the contract's current round and how many accounts have a score. If it says "This address doesn't answer as an NQG contract", check the address with the administrator.
+4. **Agree how new rounds will work.** Ask how often the administrator publishes a new round, and how new members get a score. Each new round is brought into your tribe by Tribe Builder's keeper or by anyone with a wallet. See [NQG: new rounds](/guides/nqg/new-rounds).
+
+The showcase tribe Builder NQG reads its scores from a demonstration contract, `CBRY35HKQFVPU7FZQFW7GU3SRZ2QTMQBVP7ITG5C4V3RRBYYQZJATH2Z` on testnet. It scores only the showcase's demonstration accounts, so you can enter it on the Voting step to see how the field works, but your own members would have no voting power from it.
+
+## Run your own NQG contract
+
+You can deploy the open-source NQG governance contract from the [stellar-community-fund-contracts](https://github.com/stellar/stellar-community-fund-contracts) repository and publish your members' scores yourself. Tribe Builder is tested with commit `c9db8e8` of that repository. The steps use the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) on testnet. `admin` below is the CLI name of the account that will run the contract.
+
+### How the contract makes a score
+
+The contract combines several measures of each account, called neurons, into one score:
+
+- A **neuron** is one measure, for example how long someone has taken part. You upload its value for each account.
+- A **layer** combines several neurons, each with a weight, by adding them (`Sum`) or multiplying them (`Product`).
+- The layers are combined in turn into each account's voting power when you calculate the round.
+
+All values and weights use 18 decimal places, so `1000000000000000000` is 1.0. Your tribe copies each score with 9 decimal places, rounded down, and treats a negative score as 0.
+
+### Steps
+
+1. **Build the contract.**
+
+   ```bash
+   git clone https://github.com/stellar/stellar-community-fund-contracts.git
+   cd stellar-community-fund-contracts && git checkout c9db8e83dcef11fba1401f85965637482268e4c6
+   cd contracts && stellar contract build --locked --package governance
+   ```
+
+   The contract is built to `contracts/target/wasm32v1-none/release/governance.wasm`.
+
+2. **Deploy it, starting at round 1.** The command prints the contract's address, which starts with C. This is the address your tribe uses.
+
+   ```bash
+   stellar contract deploy --wasm target/wasm32v1-none/release/governance.wasm \
+     --source-account admin --network testnet \
+     -- --admin <admin's G address> --current_round 1
+   ```
+
+3. **Add the layers.** Add each layer once, in order: the first is layer `0`, the next layer `1`. Each neuron's weight uses 18 decimal places. For example, one layer that adds two neurons with equal weight:
+
+   ```bash
+   stellar contract invoke --id <NQG contract> --source-account admin --network testnet \
+     -- add_layer \
+     --raw_neurons '[["Participation","1000000000000000000"],["Reviews","1000000000000000000"]]' \
+     --layer_aggregator Sum
+   ```
+
+4. **Upload each neuron's values for the round.** Give the layer and the neuron's position in that layer, both counted from 0, and a value for each account. Include every account that will hold a founder token.
+
+   ```bash
+   stellar contract invoke --id <NQG contract> --source-account admin --network testnet \
+     -- set_neuron_result --layer_id '"0"' --neuron_id '"0"' \
+     --result '{"G…first member":"120000000000000000000","G…second member":"80000000000000000000"}'
+   ```
+
+5. **Calculate the round.** This turns the neuron values into each account's voting power.
+
+   ```bash
+   stellar contract invoke --id <NQG contract> --source-account admin --network testnet \
+     -- calculate_voting_powers
+   ```
+
+6. **Check the scores.** `get_voting_powers` lists each account's score with 18 decimal places, and `get_current_round` shows the round.
+
+   ```bash
+   stellar contract invoke --id <NQG contract> --source-account admin --network testnet --send no -- get_voting_powers
+   ```
+
+Then create the tribe with this address. See [Vote with NQG scores](/guides/setup/nqg-scores).
+
+### Publish a new round
+
+When your members' measures change, or new members need a score:
+
+1. Move to the next round: `set_current_round --round 2`.
+2. Upload each neuron's values again with `set_neuron_result`, including the new members.
+3. Run `calculate_voting_powers`.
+
+The tribe's keeper brings the new round in within about 6 hours, and it counts after the tribe's wait. Anyone can bring it in sooner. See [NQG: new rounds](/guides/nqg/new-rounds).
+
+Avoid changing a round while it is being copied into a tribe. Each copy checks that the round and its scores haven't changed. If they have, the copy is dropped and starts again from the new scores.
+
+<Callout
+  variant="warning"
+  title="Your administrator key decides every vote"
+  description="Whoever holds the contract's administrator key can change any member's score in the next round. Keep the key safe, publish your scoring method to your members, and give them time to check each round: the tribe's wait before new scores count is for that."
+/>
+
+## What happens on chain
+
+<Disclosure title="What the tribe reads from the NQG contract">
+  The tribe's own `nqg-votes` vote source reads only two functions of the NQG contract: `get_current_round` and `get_voting_powers`. Any contract that provides both, with voting powers as a map of account to an `i256` with 18 decimal places, works with it.
+
+Each copy records the round and a fingerprint of the whole map. Every later step of the copy checks them again and fails with `SourceChanged` (7909) if either has changed. Anyone can then drop the copy and start again.
+
+The worked example in the Tribe Builder repository, `scripts/nqg-demo.mjs`, does every step on this page on testnet: it builds the contract at commit `c9db8e8`, deploys it, adds two layers, and publishes two rounds. See [DAO deployment](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/DAO_DEPLOYMENT.md).
+
+</Disclosure>
+
+## If something goes wrong
+
+- **"This address doesn't answer as an NQG contract"** on the Voting step. The address isn't an NQG contract on this network, or it hasn't been deployed. Check the address and the network.
+- **"NQG hasn’t published scores for its current round yet."** Run `calculate_voting_powers` for the current round.
+- **"NQG’s current round has no scores."** Upload the neuron values with `set_neuron_result`, then calculate the round.
+- **"None of your members has an NQG score yet."** No founder token is held by an account with a score. Add the founders' accounts to the neuron values, calculate the round again, and bring the scores in again.
+- **"NQG kept changing its scores while they were being copied."** The round was changed during a copy. Wait until you have finished publishing, then bring the scores in again.
+
+For other messages, see [Vote with NQG scores](/guides/setup/nqg-scores#if-something-goes-wrong) and [Error messages](/reference/error-messages#nqg-vote-source).
+
+## Related
+
+- [Vote with NQG scores](/guides/setup/nqg-scores)
+- [NQG: new rounds](/guides/nqg/new-rounds)
+- [NQG: change settings by vote](/guides/nqg/settings)
+- [Vote sources](/concepts/vote-sources#neural-quorum-governance-nqg)
+- [Create a tribe: voting rules](/guides/create/voting)
