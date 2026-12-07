@@ -126,14 +126,17 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 | Module paths | 14 approved during the notice: Token, Metadata, Auction, Governor, Treasury, and Marketplace from 0.6.1 through `builder-auctions`; the ClaimMinter from 0.6.1 by a direct `approve_upgrade` (no production tribe has a 0.6.1 ClaimMinter); all seven from 0.4.0 through `audit-market`'s modules, the hashes every 0.4.0 tribe runs. Payloads in `deploys/release-3/` |
 | Pointers and NqgVotes | The seven 0.7.0 hashes are latest and current; NqgVotes 0.7.0 `60a0c929…` registered and current. `deploys/release-3/post-release-state.json` |
 
-### Phase 7 record so far (2026-12-06)
+### Phase 7 record (2026-12-06 and 2026-12-07)
 
 | Step | Result |
 |---|---|
 | 1. NQG round 3 | No adapter reading the contract was mid-copy (the NQG demo's, `release-061-nqg`'s and `release-070-nqg`'s). As `testnet-admin`: `set_current_round` 3 [`35a66e24…`](https://stellar.expert/explorer/testnet/tx/35a66e240d8551f5d55fd717e56452703197dfcde766ed893303dc183f88918d); Neuron1 set to each account's score and Neuron2 and Neuron3 to 0 [`c13f1f85…`](https://stellar.expert/explorer/testnet/tx/c13f1f85ae948eedca65c021852c42ee684384441a8a2e9df9e7c6a9fb847c7a), [`aa0c80e6…`](https://stellar.expert/explorer/testnet/tx/aa0c80e6b68761462be22afb574022335e992357260502aabd09a39a3ee19537), [`ef84264d…`](https://stellar.expert/explorer/testnet/tx/ef84264ddf8cbb31244ca2d2869b6e0cd19c52c6c47adaedd62a66680f724ac2); `calculate_voting_powers` [`558acec9…`](https://stellar.expert/explorer/testnet/tx/558acec99cf45bf2e21b405169f85f9a21a0f712e24100be61cabb3befc7924d). The contract's score is the sum of its layers, so the five accounts round 2 scored keep exactly 233.0, 152.5, 126.2, 81.5, and 40.5, and the three showcase founders score 100.0 each. (Round 2's neuron results can't be read back: `get_neuron_result_round` answers `NeuronResultNotSet`.) |
 | 2. Create | `configs/testnet-builder-nqg-dao.json` (the preset, nonce 4, unused); `builder-nqg` requested; token `CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ`, adapter `CDP7SEGH…` whose code hashes to NqgVotes 0.7.0; checklist done, one membership per founder. `deploys/builder-testnet-dao-4.json` |
 | 3. Scores | Epoch 1 (round 3) opened [`d7b15dd0…`](https://stellar.expert/explorer/testnet/tx/d7b15dd01a4c6843f419b798f1ef9e4067d3f953663c3f380e180158f62db262) and staged [`de32d72d…`](https://stellar.expert/explorer/testnet/tx/de32d72dc27676d83db5df5638a92515ab5ac0688f797b9475e8ef414471afa7); it counts from 2026-12-07 06:01 UTC, then launch (approval) |
-| 5. Site | The tribe's address went to the template session for `sites/nqg` |
+| 4. Launch | 2026-12-07: epoch 1 activated [`2d338153…`](https://stellar.expert/explorer/testnet/tx/2d338153b294594c2d87218906e7acd2e1debd74c6fde698899b071da33ae55d) (three founders, 100.0 votes each, 300.0 in total), then `builder-nqg` launched [`88a6ce57…`](https://stellar.expert/explorer/testnet/tx/88a6ce57f826360673bbe9a0952fd10dcf9e4dee0d3efbd0025970288b7f37be) and claimed its name. Voting rules: "Voting power comes from NQG round 3, copied in 1 day ago." and "Up to date" |
+| 5. Site | `sites/nqg` (#227) shipped with release 3. nqg.showcase.tribes.build shows the launched tribe in its theme, with "The tribe launched" in its activity |
+| 6. Domain | On `builder-stellar-web` and verified; in WalletConnect (the user) |
+| 7. Scores alive | The tribes.build keeper cron (#220) brings in new rounds every 6 hours; Manage → Storage renewal renews members' scores |
 
 ## Phase 6: promote the web app
 
