@@ -58,7 +58,7 @@ None. Two known items aren't app bugs:
 - **Expected:** the error toast says the request was declined.
 - **Actual:** "Couldn't connect your wallet · Wallet sign-in failed." for every wallet error.
 - **Root cause:** `components/shell/wallet-session.tsx` read the reason only from `Error#message`.
-  Stellar Wallets Kit modules (Freighter included) reject with plain `{ code, message }` objects, so
+  Stellar Wallets Kit modules (Varial, formerly Freighter, included) reject with plain `{ code, message }` objects, so
   every wallet's reason was dropped.
 - **Fix:** `walletErrorMessage` in `lib/auth/client.ts` reads kit-shaped errors, and names a refusal
   (SEP-43 code -4, or a "rejected"/"declined" message) in plain words.

@@ -17,7 +17,7 @@ import { openConnectModal } from './wallet-connect-modal';
 // BUG-004 (docs/qa/BUG_LEDGER.md): a stale wallet list let a pick fire before the kit listened.
 describe('openConnectModal', () => {
   beforeEach(() => {
-    state.allowedWallets.value = [{ id: 'freighter', isAvailable: true }];
+    state.allowedWallets.value = [{ id: 'varial', isAvailable: true }];
   });
 
   it('opens the modal with no cached wallet list, so it shows the loading state until the kit listens', async () => {
