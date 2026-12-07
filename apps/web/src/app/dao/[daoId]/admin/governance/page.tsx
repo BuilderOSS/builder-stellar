@@ -12,6 +12,7 @@ import { VetoerCard } from '@/components/admin/vetoer-card';
 import { VoteSourceCard } from '@/components/admin/vote-source-card';
 import { PageSection } from '@/components/page-section';
 import { SettingActionCard } from '@/components/proposal-actions/setting-action-card';
+import { SettingValuesContext } from '@/components/proposal-actions/setting-forms';
 import { Badge, Button, Callout, Card, Heading, Text } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { treasuryIsAdmin } from '@/lib/admin-proposals';
@@ -24,6 +25,8 @@ import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useVetoer } from '@/lib/vetoer';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
+import { useVoteSource } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -71,6 +74,12 @@ export default function GovernanceAdminPage() {
     error: settingsError,
     isLoading: settingsLoading
   } = useGovernorSettings(config, session.address || config.launchAdmin, true);
+  // NQG scores have decimals, and the threshold is stored in their units.
+  // Undefined until the Governor names the vote source (or if that read fails): the threshold then
+  // isn't shown or changed, so units are never read or saved as whole votes.
+  const voteDecimals = useVoteSource(config).data?.decimals;
+  const threshold =
+    settings && voteDecimals !== undefined ? formatVoteCount(settings.proposalThreshold, voteDecimals) : null;
   const { data: governorAdmin } = useContractAdmin(config, 'governor', session.address || config.launchAdmin);
   const isAdmin = Boolean(session.address && governorAdmin === session.address);
   // The governor admin is the launch admin before launch and the Treasury afterwards.
@@ -177,7 +186,9 @@ export default function GovernanceAdminPage() {
             <Stack gap="1">
               <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
               <Text size="sm">Voting stays open: {formatSecondsValue(settings.votingPeriod)}</Text>
-              <Text size="sm">Votes needed to propose: {settings.proposalThreshold.toString()}</Text>
+              <Text size="sm">
+                Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
+              </Text>
               <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
               <Text size="sm">
                 Safety delay:{' '}
@@ -234,38 +245,43 @@ export default function GovernanceAdminPage() {
         <VoteSourceCard config={config} />
         <VetoerCard config={config} viewer={session.address} />
 
-        <Grid columns={{ base: 1, xl: 2 }} gap="4">
-          {RULES.map((rule) => (
-            <SettingActionCard<AdminValueDraft>
-              key={rule.type}
-              type={rule.type}
-              title={rule.title}
-              current={
-                (getActionMeta(rule.type).currentValue?.({ governor: settings }) ?? null) as {
-                  draft: AdminValueDraft;
-                  text: string;
-                } | null
-              }
-              direct={hasGovernanceAccess}
-              canAct={Boolean(settings) || rule.type === 'set-queue-delay'}
-              busy={busy}
-              loading={busy && activeAction === rule.type}
-              onApply={(draft) => apply(rule.type, rule.title, draft.value.trim())}
-            />
-          ))}
-          {governorHasVeto ? (
-            <SettingActionCard<VetoerDraft>
-              type="set-vetoer"
-              title="Change the vetoer"
-              current={null}
-              direct={hasGovernanceAccess}
-              canAct
-              busy={busy}
-              loading={busy && activeAction === 'set-vetoer'}
-              onApply={(draft) => applyVetoer(draft)}
-            />
-          ) : null}
-        </Grid>
+        <SettingValuesContext.Provider value={{ governor: settings, voteDecimals }}>
+          <Grid columns={{ base: 1, xl: 2 }} gap="4">
+            {RULES.map((rule) => (
+              <SettingActionCard<AdminValueDraft>
+                key={rule.type}
+                type={rule.type}
+                title={rule.title}
+                current={
+                  (getActionMeta(rule.type).currentValue?.({ governor: settings, voteDecimals }) ?? null) as {
+                    draft: AdminValueDraft;
+                    text: string;
+                  } | null
+                }
+                direct={hasGovernanceAccess}
+                canAct={
+                  rule.type === 'set-queue-delay' ||
+                  (Boolean(settings) && (rule.type !== 'set-proposal-threshold' || voteDecimals !== undefined))
+                }
+                busy={busy}
+                loading={busy && activeAction === rule.type}
+                onApply={(draft) => apply(rule.type, rule.title, draft.value.trim())}
+              />
+            ))}
+            {governorHasVeto ? (
+              <SettingActionCard<VetoerDraft>
+                type="set-vetoer"
+                title="Change the vetoer"
+                current={null}
+                direct={hasGovernanceAccess}
+                canAct
+                busy={busy}
+                loading={busy && activeAction === 'set-vetoer'}
+                onApply={(draft) => applyVetoer(draft)}
+              />
+            ) : null}
+          </Grid>
+        </SettingValuesContext.Provider>
       </Stack>
     </PageSection>
   );

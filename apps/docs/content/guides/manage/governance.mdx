@@ -17,7 +17,7 @@ Voting rules decide how proposals are timed and how they pass. This guide shows 
      alt="The Voting rules page with the Current rules card and the rule cards beneath it"
    />
 
-2. **Read the current rules.** Each rule has its own card showing its live value. **Refresh** in the **Current rules** card reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created. For a tribe that votes with NQG scores, the card also names the NQG contract and the wait before new scores count, and has **Bring in new scores**: anyone with a connected wallet can bring in a new NQG round. See [Vote with NQG scores](/guides/setup/nqg-scores).
+2. **Read the current rules.** Each rule has its own card showing its live value. **Refresh** in the **Current rules** card reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created. For a tribe that votes with NQG scores, the card also names the NQG contract and the wait before new scores count, says which NQG round counts and how long ago it was copied in, and has **Bring in new scores**: anyone with a connected wallet can bring in a new NQG round. Tribe Builder's keeper also brings in new rounds every 6 hours on testnet. NQG settings change by a proposal, not on this page. See [NQG: new rounds](/guides/nqg/new-rounds) and [NQG: change settings by vote](/guides/nqg/settings).
 
    <Shot
      id="manage/governance/02"
@@ -28,7 +28,7 @@ Voting rules decide how proposals are timed and how they pass. This guide shows 
 
    - **Wait before voting opens** (the voting delay): how long after a proposal is made before members can vote. Between 5 minutes and 30 days.
    - **Voting period**: how long voting stays open. Between 5 minutes and 30 days.
-   - **Votes needed to propose** (the proposal threshold): how many votes a wallet needs to make a proposal. At least 1, and no more than the tribe's voting supply.
+   - **Votes needed to propose** (the proposal threshold): how many votes a wallet needs to make a proposal. At least 1, and no more than the tribe's voting supply. In a tribe that votes with NQG scores, enter it in votes from NQG scores, for example 2 or 2.5, not in the vote source's units.
    - **Quorum**: the share of all votes that must be For or Abstain for a proposal to pass. With 100 votes, 10% means at least 10. See [quorum](/reference/glossary#quorum).
    - **Safety delay** (the queue delay): how long a passed proposal waits after it is queued before it can run. Between 5 minutes and 30 days. See [safety delay](/reference/glossary#safety-delay).
 

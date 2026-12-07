@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   nqgEnabled: false,
   nqgSource: '',
   nqgRead: undefined as undefined | { round: number; scored: number | null },
+  nqgError: undefined as undefined | Error,
   transfersLocked: false,
   vetoerEnabled: false
 }));
@@ -19,7 +20,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/vote-source', () => ({
   useApprovedVoteSources: () => ({ data: state.approved }),
   useNqgAvailable: () => ({ data: state.nqgAvailable }),
-  useNqgSource: () => ({ data: state.nqgRead, isLoading: false, error: undefined })
+  useNqgSource: () => ({ data: state.nqgRead, isLoading: false, error: state.nqgError })
 }));
 vi.mock('@/stores/create-dao-store', () => {
   const store = {
@@ -62,6 +63,7 @@ describe('governance type choice', () => {
     state.nqgEnabled = false;
     state.nqgSource = '';
     state.nqgRead = undefined;
+    state.nqgError = undefined;
     state.transfersLocked = false;
   });
 
@@ -107,6 +109,19 @@ describe('governance type choice', () => {
     expect(html).toContain('Whole votes from NQG scores');
     state.nqgRead = { round: 5, scored: null };
     expect(renderToStaticMarkup(<GovernanceStep />)).toContain('Scores for this round aren&#x27;t published yet.');
+  });
+
+  it('tells a contract that is not NQG apart from one that could not be read', async () => {
+    const { NOT_NQG_CONTRACT } = await import('@/lib/nqg');
+    Object.assign(state, { nqgAvailable: true, transfersLocked: true, nqgEnabled: true, nqgSource: ADAPTER });
+    state.nqgError = new Error(NOT_NQG_CONTRACT);
+    let html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('doesn’t answer as an NQG contract');
+    expect(html).toContain('aria-describedby="nqgSource-error"');
+    state.nqgError = new Error('fetch failed');
+    html = renderToStaticMarkup(<GovernanceStep />);
+    expect(html).toContain('We couldn’t read this contract.');
+    expect(html).not.toContain('doesn’t answer as an NQG contract');
   });
 
   it('says at once when NQG is chosen but memberships are unlocked', () => {

@@ -43,7 +43,7 @@ export type E2ESignResult = {
 export type E2ESignResponse<M extends E2ESignMethod = E2ESignMethod> =
   { ok: true; result: E2ESignResult[M] } | { ok: false; error: E2EWalletError };
 
-/** The rejection a real wallet sends (Freighter's wording); `isSep53UnsupportedError` must not treat it as "unsupported". */
+/** The rejection a real wallet sends (Varial's wording, from when it was Freighter); `isSep53UnsupportedError` must not treat it as "unsupported". */
 export const E2E_USER_REJECTED: E2EWalletError = { code: -4, message: 'The user rejected this request.' };
 
 export type E2ESignBinding = (request: E2ESignRequest) => Promise<E2ESignResponse>;

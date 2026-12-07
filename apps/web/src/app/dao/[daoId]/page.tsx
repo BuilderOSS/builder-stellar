@@ -36,12 +36,13 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
 import { useIsLaunchAdmin } from '@/hooks/useIsLaunchAdmin';
 import { paymentAssetCode } from '@/lib/assets-config';
-import { hasAuction, hasMarketplace } from '@/lib/dao-nav';
+import { hasAuction, hasMarketplace, pendingTribeDescription } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
 import { useGoldskyActivityFeed, useGoldskyHealth } from '@/lib/goldsky-queries';
 import { launchDriveState } from '@/lib/launch-drive';
 import { ProposalState } from '@/lib/proposal-state';
 import { useTokenInventory } from '@/lib/token-queries';
+import { useVoteDecimals } from '@/lib/vote-source';
 
 async function fetchJson<T>(url: string) {
   const response = await fetch(url, { cache: 'no-store' });
@@ -100,6 +101,7 @@ export default function Page() {
   const isLaunchSetup = isLaunchAdmin && config.status === 'pending';
   // Members of a launched community can propose contract updates; setup surfaces them in the checklist.
   const membership = useDaoMembership(config);
+  const voteDecimals = useVoteDecimals(config);
   const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE_SIZE);
   const [tokenLimit, setTokenLimit] = useState(TOKEN_PAGE_SIZE);
   const [refreshing, setRefreshing] = useState(false);
@@ -161,10 +163,7 @@ export default function Page() {
           <h1 className={name}>{config.tokenName}</h1>
         </div>
         {launchDrive ?? (
-          <Callout
-            title="This tribe is still being set up"
-            description="Its founder is finishing setup. Once it launches you can bid, join and vote here."
-          />
+          <Callout title="This tribe is still being set up" description={pendingTribeDescription(config)} />
         )}
       </div>
     );
@@ -237,6 +236,7 @@ export default function Page() {
                   <ProposalRow
                     key={item.proposalId}
                     item={item}
+                    voteDecimals={voteDecimals}
                     href={daoRoute(routeId, `proposals/${item.proposalNumber}`)}
                   />
                 ))}

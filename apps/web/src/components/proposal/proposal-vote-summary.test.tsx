@@ -21,4 +21,29 @@ describe('ProposalVoteSummary quorum line', () => {
     );
     expect(html).toContain('Quorum reached: 1 vote, 1 needed');
   });
+
+  it('shows NQG scores in score units, not the vote source’s raw units', () => {
+    const html = renderToStaticMarkup(
+      <ProposalVoteSummary
+        totals={{ for: '359200000000', against: '0', abstain: '0' }}
+        quorumVotes="48120000000"
+        voteDecimals={9}
+        phase="closed"
+      />
+    );
+    expect(html).toContain('Quorum reached: 359.2 votes, 48.12 needed');
+    expect(html).not.toContain('359,200,000,000');
+  });
+
+  it('says how far a closed NQG vote missed quorum, in score units', () => {
+    const html = renderToStaticMarkup(
+      <ProposalVoteSummary
+        totals={{ for: '1000000000', against: '0', abstain: '0' }}
+        quorumVotes="2000000000"
+        voteDecimals={9}
+        phase="closed"
+      />
+    );
+    expect(html).toContain('Missed quorum by 1 vote');
+  });
 });

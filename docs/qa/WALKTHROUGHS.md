@@ -855,11 +855,11 @@ a tribe gets one drive for life. Its artifacts land in the gitignored
 `deploys/e2e-w06-drive-testnet-*.json` through a relabelled copy of the dev Manager artifact, as
 `scripts/e2e-membership.mjs` does. These tribes stay in Setup with a failed drive.
 
-## W18 to W20: white-label sites
+## W18 to W21: white-label sites
 
-W18 to W20 walk the three showcase sites (`sites/market`, `sites/auctions`, `sites/club`,
+W18 to W21 walk the four showcase sites (`sites/market`, `sites/auctions`, `sites/club`, `sites/nqg`,
 [docs/WHITE_LABEL_SITES.md](../WHITE_LABEL_SITES.md)). Each opens its site by its dev host
-(`market.localhost`, `auctions.localhost`, `club.localhost`) on the walkthrough server's port:
+(`market.localhost`, `auctions.localhost`, `club.localhost`, `nqg.localhost`) on the walkthrough server's port:
 Chromium resolves every `*.localhost` name to this computer, and the app picks the site from the
 Host header. They are read only: nothing signs, and the preflight is skipped by default.
 
@@ -881,9 +881,34 @@ Each site's first check is its look: its `theme.json` colours in the appearance 
 | `w18-site-market` | The green theme opening in light, then the tribe at `/`, a click through to `/proposals`, no `/dao/` link on any page, platform pages and other tribes answer 404, `/dao/<own slug or id>/…` redirects (308) to the clean path, `/admin` is the tribe's Manage, `/platform` and unknown paths show Page not found with a link back to the tribe, and tribes.build (`localhost`) still serves `/dao/builder-market/…` and sends `/admin` to `/platform` |
 | `w19-site-auctions` | The copper theme opening in dark, then the home with the auction, clean links to `/auctions` and `/proposals`, Claims hidden from the menu and its page showing "Page not found" because the site doesn't enable it, and 404s for platform pages and other tribes |
 | `w20-site-club` | The plum theme following the device's setting, then the members-only landing on every tribe page for a signed-out visitor, a menu of Home and Join only (also on the claims page), the open claims page and an invitation link (`/claims?list=0`), and the claims API still answering without a session |
+| `w21-site-nqg` | The indigo theme opening in dark, then the tribe at `/` with Proposals, Join, Treasury, and Members in the menu and no Auction or Market, a click through to `/proposals`, `/auctions` and `/marketplace` showing "Page not found" because the site leaves them out, and 404s for platform pages and other tribes. It holds while the tribe is in Setup and after launch |
 
 They skip against a preview deployment (`E2E_BASE_URL`), where `*.localhost` names don't reach it.
 After a testnet reset, recreate the tribes and rewrite the sites' `daoId` first with `pnpm deploy:showcase` ([docs/WHITE_LABEL_SITES.md](../WHITE_LABEL_SITES.md#after-a-testnet-reset)).
+
+## W22: tribes that vote with NQG scores
+
+`w22-nqg-tribes` (`@matrix`, read only) opens the two NQG tribes launched on dev.tribes.build,
+`release-061-nqg` (contracts 0.6.1) and `release-070-nqg` (0.7.0), as a visitor without a wallet. They
+live on the dev Manager, so the spec runs against dev.tribes.build, or a preview or local build that
+indexes the dev Manager with `E2E_NQG_TRIBES=1`; anywhere else it skips. Nothing signs, so the preflight
+can be skipped:
+
+```bash
+E2E_BASE_URL=https://dev.tribes.build E2E_SKIP_PREFLIGHT=1 pnpm --dir apps/e2e exec playwright test tests/w22-nqg-tribes.spec.ts
+```
+
+| Check | What it asserts |
+|---|---|
+| Voting rules, each tribe | The NQG card (never "Token-weighted" or a generic source), the round that counts, the NQG contract, "Bring in new scores" disabled until a wallet connects, and the threshold in whole votes |
+| Home | The membership card names the NQG round that counts without a wallet |
+| A member's profile, each tribe | `alice`'s score and its round, in score units, with no delegation |
+| Members | No sort by token votes |
+| Proposals | `release-061-nqg` proposal 2 reads 359.2 For in the list, on its page, in the quorum line, and in each vote |
+
+Bringing in a round, the composer's five NQG settings, the re-sync note on a membership proposal, and a
+dropped round each need a transaction; the unit tests in `apps/web` cover them (BUG-NQG-1 to 6 in
+`BUG_LEDGER.md`).
 
 ## When something fails
 
@@ -902,4 +927,4 @@ it (plan §3.6). No `test.skip` without a ledger id.
 ## Release check
 
 The E2E Wallet proves our code, not every wallet's. Once per release, sign in, vote, and sign out with
-Freighter on a real device against the release's preview deployment.
+Varial (formerly Freighter) on a real device against the release's preview deployment.

@@ -145,7 +145,15 @@ export const NAV: DocSection[] = [
       guide('setup', 'launch', 'Launch your tribe', 'Pass control of every setting to the tribe.'),
       guide('setup', 'assurance-drives', 'Assurance drives', 'Launch only when enough people commit.'),
       guide('setup', 'private-sales', 'Private sales', 'Let only approved wallets bid and buy.'),
-      guide('setup', 'nqg-scores', 'Vote with NQG scores', 'Choose NQG, bring in scores, and keep them up to date.'),
+      guide('nqg', 'contract', 'NQG: get an NQG contract', 'Use an NQG contract someone else runs, or run your own.'),
+      guide('setup', 'nqg-scores', 'Vote with NQG scores', 'Choose NQG, bring in the first scores, launch, and vote.'),
+      guide('nqg', 'new-rounds', 'NQG: new rounds', 'Which round counts, bringing in new rounds, and the keeper.'),
+      guide(
+        'nqg',
+        'settings',
+        'NQG: change settings by vote',
+        'Switch the contract, change the wait, and drop or restore a round.'
+      ),
       guide('proposals', 'write', 'Write a proposal', 'Explain the reason, then add the actions.'),
       guide('proposals', 'actions', 'Choose actions', 'Payments, settings, and the other action groups.'),
       guide('proposals', 'vote', 'Vote', 'For, Against, or Abstain, with an optional reason.'),

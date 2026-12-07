@@ -1,0 +1,115 @@
+## Overview
+
+The NQG contract publishes a new round of scores from time to time. A launched tribe that votes with NQG scores keeps using the round that counts now until a newer one is copied in and its wait has passed. The platform's keeper brings in new rounds every 6 hours, and anyone can bring one in sooner from **Manage → Voting rules**.
+
+This is the third of four pages. It starts after launch: see [NQG: get an NQG contract](/guides/nqg/contract) for the contract that publishes the scores, [Vote with NQG scores](/guides/setup/nqg-scores) for creating the tribe and bringing in its first scores, and [NQG: change settings by vote](/guides/nqg/settings) for what the tribe can change by a proposal.
+
+## See which round counts
+
+A short note says which NQG round counts now and how long ago it was copied in, for example "Voting power comes from NQG round 3, copied in 12 days ago." When a copy is in progress, a second line says where it stands, for example "A copy of NQG round 4 is complete. It can count from …, once someone finishes bringing it in." The note appears:
+
+- in **Manage → Voting rules**, in the **How votes are counted** card;
+- on each member's profile, under their voting power;
+- on the tribe's home page, in the membership card, with or without a wallet connected;
+- in the launch checklist's **Bring in voting power** step, before launch.
+
+<Shot
+  id="nqg/rounds/02"
+  alt="The Your membership card with 1 token and 126.2 votes, and the note that voting power comes from NQG round 2 while a copy of round 3 waits"
+/>
+
+<Shot id="nqg/rounds/03" alt="A member's profile with 126.2 votes and the same round note under them" />
+
+Beside **Bring in new scores** and **Bring in scores**, the note leaves out the copy in progress, because the button's own text already says where that copy stands.
+
+## Steps
+
+### Bring in a new round yourself
+
+1. **Open Voting rules.** Open **Manage → Voting rules**. The **How votes are counted** card is marked **Fixed at creation**. It names the NQG contract and the tribe's vote source, says how long a new round waits before it counts, and shows the round note.
+
+   <Shot
+     id="nqg/rounds/01"
+     alt="The How votes are counted card: NQG round 2 counts, the NQG contract and vote source, and Finish bringing in scores waiting for round 3's wait to end"
+   />
+
+2. **Select Bring in new scores.** Anyone with a connected wallet can do this, member or not. Approve each part in your wallet: starting the copy, then one approval for each batch of up to 40 scores. You pay only the network fees. If there is nothing new, the card says "Up to date: NQG’s latest round already counts." and the button is turned off.
+3. **Come back after the wait.** The card says when the new round can count. After that time, select **Finish bringing in scores**. Before the round counts, the app removes the scores of any account that no longer holds a membership. Then the round note shows the new round.
+
+If someone else, or the keeper, already started the copy, the button reads **Continue copying scores** or **Finish bringing in scores**, and continues from where the copy stands. Several people can bring in the same round at once.
+
+<Callout
+  title="Proposals keep the round they started with"
+  description="A proposal always counts votes with the round that counted when it was made. A new round counts only for proposals made after it."
+/>
+
+### Leave it to the keeper
+
+Tribe Builder runs a keeper every 6 hours on testnet. On each run, for every launched tribe that votes with NQG scores, it:
+
+- starts a copy of NQG's current round when it is newer than the round that counts, and copies the scores;
+- removes from the copy the scores of accounts that no longer hold a membership;
+- makes the copy count on the first run after its wait has passed;
+- drops a copy that can never count, because NQG changed its scores during the copy or no member has a score, and starts again.
+
+A run that runs out of time continues on the next one. So a new NQG round usually counts within about 6 hours after its wait ends. The keeper pays its own network fees.
+
+The keeper never copies the round that counts now again. In a tribe created on contracts 0.7.0 or later, it also can't copy a round the tribe dropped by a proposal, until NQG publishes a newer one. In an older tribe it can, so the tribe has to drop the round again. See [A dropped round stays dropped](/guides/nqg/settings#a-dropped-round-stays-dropped).
+
+### What still needs a person
+
+The keeper only brings in NQG's newer rounds. These still need someone:
+
+| What                                                 | Who does it, and where                                                                                                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The first scores, before launch                      | The founder or anyone else, from the launch checklist. The keeper skips tribes in setup. See [Vote with NQG scores](/guides/setup/nqg-scores#bring-in-the-first-scores). |
+| A new round sooner than the next keeper run          | Anyone, with **Bring in new scores** in Manage → Voting rules.                                                                                                           |
+| Voting power for new members before NQG's next round | The tribe, by a proposal to copy the current round again. See [Members who join or leave](#members-who-join-or-leave).                                                   |
+| Rejecting a round that looks wrong                   | The tribe, by a proposal to drop it before its wait ends. See [NQG: change settings by vote](/guides/nqg/settings#if-a-round-looks-wrong).                               |
+| Storage of the vote source and members' scores       | Anyone, from Manage → Storage renewal. See [Renew storage](#renew-storage).                                                                                              |
+| Locking memberships again                            | The tribe, by a proposal. While memberships can be sold freely, no new round can be copied or made to count.                                                             |
+
+### Members who join or leave
+
+Someone who becomes a member gets voting power only from the next round that is copied. A member who leaves loses their voting power immediately, but their score still counts toward quorum until the next copy.
+
+So a proposal that mints, gives, transfers, or recalls memberships, buys one on the market, or opens a claim list or a sale, shows a note on its page, unless it was defeated, cancelled, or expired. Before it runs, the note reads "This proposal changes who holds a membership. Bring in NQG scores again once it runs." The note has two buttons:
+
+- **Go to Voting rules**, where anyone can bring in a newer NQG round once there is one.
+- **Propose copying the round again**, which adds **Copy the current NQG round again** to your proposal and opens the composer. After launch, copying the round that counts now again takes a proposal. When that proposal runs, the keeper or anyone else finishes bringing the copy in, and it counts after the wait.
+
+Locked memberships stop members selling their membership, but not new memberships from a sale. An account that buys a membership just before a copy gets its score, so a tribe that sells memberships uses its sale rules to decide who can buy.
+
+### Renew storage
+
+Members' scores and the vote source's records are stored on chain and expire unless they are renewed. **Manage → Storage renewal** renews them with the rest of the tribe: the vote source's settings, the two latest rounds that count, and each member's score in the round that counts now. They show as **Voting power**, "Each member’s NQG score in the rounds that count". While a proposal made before the latest round still runs, members' scores in the round before are renewed too. Anyone can renew, member or not. A member's score also renews when they vote. See [Storage and renewal](/concepts/storage-and-renewal).
+
+<Shot
+  id="nqg/rounds/04"
+  alt="Manage, Storage renewal, with the Voting power row for each member's NQG score marked Healthy"
+/>
+
+The keeper doesn't renew storage.
+
+## Run a keeper yourself
+
+Every step of bringing in scores is open to anyone, so anyone can run a keeper. The NQG keeper script in the Tribe Builder repository (`scripts/nqg-keeper.mjs`) does this without a browser. Its `sync` command brings in the current round, `extend` renews storage for the current and previous rounds, and `status` shows where things stand. Its `all` command finds every launched tribe that votes with NQG scores and brings in each one's new round, making it count on the first run after the wait. Tribes still in setup are left to their founder. It runs on testnet and local networks. The runbook is in [DAO deployment](https://github.com/BuilderOSS/builder-stellar/blob/dev/docs/DAO_DEPLOYMENT.md).
+
+## If something goes wrong
+
+- **"Up to date: NQG’s latest round already counts."** There is no newer round. To give new members voting power before NQG's next round, the tribe copies the current round again by a proposal.
+- **"NQG round … was dropped by a vote, so it won’t be copied again."** In a tribe created on contracts 0.7.0 or later, the tribe dropped NQG's current round by a proposal. Voting rules names that round instead of saying the tribe is up to date. The next round can be brought in once NQG publishes it.
+- **"None of your members has a score in NQG’s current round"**. The new round would give no member voting power, so the app doesn't copy it.
+- **The round note hasn't changed after the wait.** A copy counts only once someone selects **Finish bringing in scores**, or the keeper's next run makes it count.
+- **"Memberships can be sold freely, so scores can’t be copied."** Lock memberships again by a vote first.
+- **A new member has no votes.** Their membership started after the last copy. They get voting power from the next round that is copied in and counts.
+
+For other messages, see [Vote with NQG scores](/guides/setup/nqg-scores#if-something-goes-wrong) and [Error messages](/reference/error-messages#nqg-vote-source).
+
+## Related
+
+- [Vote with NQG scores](/guides/setup/nqg-scores)
+- [NQG: change settings by vote](/guides/nqg/settings)
+- [Manage: governance](/guides/manage/governance)
+- [Storage and renewal](/concepts/storage-and-renewal)
+- [Vote sources](/concepts/vote-sources)

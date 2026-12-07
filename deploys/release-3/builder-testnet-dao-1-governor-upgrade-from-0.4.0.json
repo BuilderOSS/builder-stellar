@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "module": "governor",
+  "target": "CAW6V3DECB7VKOD3QSBW7N7IMERNYSIAT2NKD5H6JLIP6FCEUFKZVPB5",
+  "sourceCommit": "08a505b13346c15caf58db17c3ab9416686213f2",
+  "releaseTag": "contracts-0.7.0",
+  "fromHash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd",
+  "toHash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+  "version": "0.7.0",
+  "managerApproval": "submitted",
+  "governor": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+  "treasury": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+  "proposal": {
+    "targets": [
+      "CAW6V3DECB7VKOD3QSBW7N7IMERNYSIAT2NKD5H6JLIP6FCEUFKZVPB5"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        {
+          "bytes": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9"
+        }
+      ]
+    ],
+    "description": "Upgrade governor to 0.7.0 (d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9)",
+    "description_hash": "c6ff77d4613bb5cc36d428e35c8d9000f85755f2ca855cbd624fb980787c7203"
+  }
+}

@@ -44,7 +44,7 @@ import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { isConfirmationUnknown, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { canVeto, useVetoer } from '@/lib/vetoer';
-import { formatVotes, useWithNqgAdapter } from '@/lib/vote-source';
+import { formatVotes, useVoteDecimals, useWithNqgAdapter } from '@/lib/vote-source';
 import { useVotingPower } from '@/lib/voting-power';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -252,6 +252,8 @@ export default function ProposalDetailPage() {
   const pending = usePendingModules(config, detail?.targets ?? [], detail?.functions ?? [], detail?.args ?? []);
   // A call to the tribe's NQG vote source re-encodes once the browser has read that address.
   const nqgConfig = useWithNqgAdapter(config);
+  // NQG scores have decimals: tallies, the quorum, and each vote show in score units.
+  const voteDecimals = useVoteDecimals(config);
   const encodingConfig = useMemo(
     () => ({ ...nqgConfig, pendingModules: pending.pendingModules }),
     [nqgConfig, pending.pendingModules]
@@ -818,6 +820,7 @@ export default function ProposalDetailPage() {
                   viewer={session.address}
                   celebrateViewer={justVoted}
                   phase={votePhase}
+                  voteDecimals={voteDecimals}
                 />
               </section>
               {detail.proposer === session.address &&
@@ -897,6 +900,7 @@ export default function ProposalDetailPage() {
                 viewer={session.address}
                 state={detail.state ?? undefined}
                 voteStart={detail.vote_start}
+                voteDecimals={voteDecimals}
               />
               {data?.votesError ? <Callout variant="warning" title="Vote history didn't load" /> : null}
               <CommentThread

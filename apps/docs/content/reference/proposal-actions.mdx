@@ -119,17 +119,17 @@ See [Manage: profile](/guides/manage/profile).
 
 ## NQG vote source
 
-A tribe that votes with NQG scores can change its NQG vote source by a proposal. The app doesn't offer these actions yet, so such a proposal has to be made outside the app, as a call by the treasury to the tribe's NQG vote source.
+A tribe that votes with NQG scores can change its NQG vote source by a proposal. The composer lists these actions under **Change a setting · Rules**, only in a tribe that votes with NQG scores. Each is a call by the treasury to the tribe's NQG vote source. Switching the NQG contract and restoring a round are high-risk, so the app asks you to confirm them.
 
-| Action                                                           | What it does                                                                                     | Limits                                                  |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Switch the NQG contract (`set_source`)                           | Copies later rounds from another NQG contract. Drops any copy in progress.                       | Scores that already count stay.                         |
-| Change the wait before new scores count (`set_activation_delay`) | Sets the wait for rounds copied from then on.                                                    | 1 day to 30 days. Not checked against the voting rules. |
-| Drop a copied round (`abandon_epoch`)                            | Stops a copied round before it counts.                                                           | Only a round that hasn't counted yet.                   |
-| Restore an earlier round (`reinstate_epoch`)                     | Makes a round that counted before count again, for later proposals.                              | Memberships must be locked.                             |
-| Copy the current round again (`open_epoch` with `restage`)       | Copies the round that counts now again, for example for new members. Drops any copy in progress. | After launch, only by a proposal.                       |
+| Action                                                           | What it does                                                                                                                                                   | Limits                                                                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Switch the NQG contract (`set_source`)                           | Copies later rounds from another NQG contract. Drops any copy in progress.                                                                                     | Scores that already count stay. A dropped round can be copied again afterwards.                          |
+| Change the wait before new scores count (`set_activation_delay`) | Sets the wait for rounds copied from then on.                                                                                                                  | 1 day to 30 days. Not checked against the voting rules.                                                  |
+| Drop a copied round (`abandon_epoch`)                            | Stops a copied round before it counts. From contracts 0.7.0, nobody can copy that round again until NQG publishes a newer one, except the tribe by a proposal. | Only a round that hasn't counted yet. Fails if the copy counted or was dropped before the proposal runs. |
+| Restore an earlier round (`reinstate_epoch`)                     | Makes a round that counted before count again, for later proposals.                                                                                            | Memberships must be locked. The composer lists the last 12 rounds that counted.                          |
+| Copy the current round again (`open_epoch` with `restage`)       | Copies the round that counts now again, for example for new members. Drops any copy in progress.                                                               | After launch, only by a proposal.                                                                        |
 
-See [Vote with NQG scores](/guides/setup/nqg-scores).
+See [NQG: change settings by vote](/guides/nqg/settings).
 
 ## System
 

@@ -16,6 +16,7 @@ import type {
 } from '@/lib/proposal-actions/types';
 import { encodeSupportedCall, type ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 import { describeAuthNodes } from '@/lib/treasury-authorize';
+import { formatVoteCount, votesWord } from '@/lib/vote-format';
 import { typedProposalCallArgs } from '@/lib/xdr-json-scval';
 
 export type ProposalCallArg = string | number | boolean | null | ProposalCallArg[] | { [key: string]: ProposalCallArg };
@@ -309,8 +310,11 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Name ${action.vetoer || action.recipient} as the vetoer, ${until ? `able to veto until ${until}` : 'with no end date'}. It must accept the role`;
   }
   if (action.type === 'set-proposal-threshold') {
-    const votes = String(action.value || action.amount);
-    return `Require ${votes} ${votes === '1' ? 'vote' : 'votes'} to make a proposal`;
+    // The value is in the vote source's units; an NQG tribe's draft carries its decimals to read in votes.
+    const raw = String(action.value || action.amount);
+    const decimals = typeof action.voteDecimals === 'number' ? action.voteDecimals : 0;
+    const votes = /^\d+$/.test(raw) ? formatVoteCount(BigInt(raw), decimals) : raw;
+    return `Require ${votes} ${votesWord(votes)} to make a proposal`;
   }
   if (action.type === 'set-quorum-bps' || action.type === 'set-marketplace-secondary-fee')
     return `${getProposalActionLabel(action.type)} to ${percentFromBps(action.value || action.amount)}`;

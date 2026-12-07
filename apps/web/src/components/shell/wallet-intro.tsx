@@ -70,9 +70,9 @@ export function WalletIntro({
         <li className={item}>
           <p className={heading}>Which wallets work</p>
           <p className={body}>
-            In a browser: Freighter, xBull, LOBSTR, Albedo, Hana and others.
-            {walletConnect ? ' On a phone: a wallet that supports WalletConnect, such as Freighter Mobile.' : ''} Set it
-            to {networkLabel}.
+            In a browser: Varial (formerly Freighter), xBull, LOBSTR, Albedo, Hana and others.
+            {walletConnect ? ' On a phone: a wallet that supports WalletConnect, such as Varial’s mobile app.' : ''} Set
+            it to {networkLabel}.
           </p>
         </li>
         <li className={item}>
@@ -92,7 +92,7 @@ export function WalletIntro({
               <a className={link} href={TESTNET_FUND_URL} target="_blank" rel="noreferrer">
                 Friendbot
               </a>
-              . Some wallets, such as Freighter, can also fund a testnet account for you.
+              . Some wallets, such as Varial, can also fund a testnet account for you.
             </p>
           ) : null}
         </li>

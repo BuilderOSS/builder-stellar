@@ -1,7 +1,10 @@
 # Release plan: promote `dev` to `main` (release 3)
 
-Status: **draft, waits for contracts 0.7.0 on dev.tribes.build** (`docs/plans/release-dev-contracts-0.7.0.md`,
-phases 1 to 6). Production goes from contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
+Status: **live on tribes.build since 2026-12-06** (#229, the web app at 06:32 UTC). The deployment, the
+contracts, and `builder-auctions`' upgrade are done. Two steps are open: phase 6's Varial check on a real
+device (the user), and phase 7's launch of `builder-nqg` after 2026-12-07 06:01 UTC. Contracts 0.7.0 were proven
+first on dev.tribes.build (`docs/plans/release-dev-contracts-0.7.0.md`, phases 1 to 6). Production goes from
+contracts 0.6.1 (release 2, `docs/plans/release-main-2.md`) to 0.7.0:
 OpenZeppelin `stellar-contracts` v0.8.0, soroban-sdk 28, and the fixes from the internal 0.7.0 audit
 (`docs/audit/AUDIT_0.7.0.md`). Then the NQG showcase site follows on a 0.7.0 vote adapter (phase 7). Every step
 marked **(approval)** is outward-facing and waits for an explicit go-ahead at the time it runs; the
@@ -112,6 +115,29 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
 6. Phase 7, steps 1 to 3, now (decision 3), each with the user's go-ahead. Send the tribe's token address to
    the template session as soon as `create_dao` confirms, so its `sites/nqg` PR merges into `dev` before phase 6.
 
+### Phases 2 to 5 record (2026-12-06)
+
+| Step | Result |
+|---|---|
+| Phase 2 | The production Manager ran 0.6.1 `13fa94e6…`, its `current_implementations` matched `deploys/release-2/post-release-state.json`, the factory was open, migrations were at 0018 and appdata 0001, `/api/health` healthy with 9 tribes. The pipeline is unchanged since release 2 |
+| Phase 3 | Snapshot `snapshot-release-3-2026-12-06` (`br-odd-bread-b5262v8t`); `deploys/release-3/pre-release-state.json`: `builder-auctions` on 0.6.1, the other eight tribes on 0.4.0 (Governor `41ad48e8…`, Metadata `44a0c4b6…`) |
+| Phase 4 | 0019 and appdata 0002 and 0003 applied with grants; `/api/health` stayed healthy |
+| Manager | First run approved at ledger 6101695 (04:42 UTC), notice to 6102416. Second run at 05:42: `version` `0.7.0`, `wasm_hash` `71213cf3…`, storage version 1; tribes resolve by slug. `LEGACY_MANAGER_VERSION=0.6.1` on both runs |
+| Module paths | 14 approved during the notice: Token, Metadata, Auction, Governor, Treasury, and Marketplace from 0.6.1 through `builder-auctions`; the ClaimMinter from 0.6.1 by a direct `approve_upgrade` (no production tribe has a 0.6.1 ClaimMinter); all seven from 0.4.0 through `audit-market`'s modules, the hashes every 0.4.0 tribe runs. Payloads in `deploys/release-3/` |
+| Pointers and NqgVotes | The seven 0.7.0 hashes are latest and current; NqgVotes 0.7.0 `60a0c929…` registered and current. `deploys/release-3/post-release-state.json` |
+
+### Phase 7 record (2026-12-06 and 2026-12-07)
+
+| Step | Result |
+|---|---|
+| 1. NQG round 3 | No adapter reading the contract was mid-copy (the NQG demo's, `release-061-nqg`'s and `release-070-nqg`'s). As `testnet-admin`: `set_current_round` 3 [`35a66e24…`](https://stellar.expert/explorer/testnet/tx/35a66e240d8551f5d55fd717e56452703197dfcde766ed893303dc183f88918d); Neuron1 set to each account's score and Neuron2 and Neuron3 to 0 [`c13f1f85…`](https://stellar.expert/explorer/testnet/tx/c13f1f85ae948eedca65c021852c42ee684384441a8a2e9df9e7c6a9fb847c7a), [`aa0c80e6…`](https://stellar.expert/explorer/testnet/tx/aa0c80e6b68761462be22afb574022335e992357260502aabd09a39a3ee19537), [`ef84264d…`](https://stellar.expert/explorer/testnet/tx/ef84264ddf8cbb31244ca2d2869b6e0cd19c52c6c47adaedd62a66680f724ac2); `calculate_voting_powers` [`558acec9…`](https://stellar.expert/explorer/testnet/tx/558acec99cf45bf2e21b405169f85f9a21a0f712e24100be61cabb3befc7924d). The contract's score is the sum of its layers, so the five accounts round 2 scored keep exactly 233.0, 152.5, 126.2, 81.5, and 40.5, and the three showcase founders score 100.0 each. (Round 2's neuron results can't be read back: `get_neuron_result_round` answers `NeuronResultNotSet`.) |
+| 2. Create | `configs/testnet-builder-nqg-dao.json` (the preset, nonce 4, unused); `builder-nqg` requested; token `CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ`, adapter `CDP7SEGH…` whose code hashes to NqgVotes 0.7.0; checklist done, one membership per founder. `deploys/builder-testnet-dao-4.json` |
+| 3. Scores | Epoch 1 (round 3) opened [`d7b15dd0…`](https://stellar.expert/explorer/testnet/tx/d7b15dd01a4c6843f419b798f1ef9e4067d3f953663c3f380e180158f62db262) and staged [`de32d72d…`](https://stellar.expert/explorer/testnet/tx/de32d72dc27676d83db5df5638a92515ab5ac0688f797b9475e8ef414471afa7); it counts from 2026-12-07 06:01 UTC, then launch (approval) |
+| 4. Launch | 2026-12-07: epoch 1 activated [`2d338153…`](https://stellar.expert/explorer/testnet/tx/2d338153b294594c2d87218906e7acd2e1debd74c6fde698899b071da33ae55d) (three founders, 100.0 votes each, 300.0 in total), then `builder-nqg` launched [`88a6ce57…`](https://stellar.expert/explorer/testnet/tx/88a6ce57f826360673bbe9a0952fd10dcf9e4dee0d3efbd0025970288b7f37be) and claimed its name. Voting rules: "Voting power comes from NQG round 3, copied in 1 day ago." and "Up to date" |
+| 5. Site | `sites/nqg` (#227) shipped with release 3. nqg.showcase.tribes.build shows the launched tribe in its theme, with "The tribe launched" in its activity |
+| 6. Domain | On `builder-stellar-web` and verified; in WalletConnect (the user) |
+| 7. Scores alive | The tribes.build keeper cron (#220) brings in new rounds every 6 hours; Manage → Storage renewal renews members' scores |
+
 ## Phase 6: promote the web app
 
 1. Open the `dev` → `main` PR (a release promotion) **(approval to merge)**. `main` needs one review, so it is
@@ -123,9 +149,19 @@ All runs from the `contracts-0.7.0` tag, with `WASM_DIR=target/wasm-build/<built
    - the home page with a saved signed launch (#192);
    - an `.xlm` name shown in place of an address;
    - market, auctions, and club.showcase.tribes.build, and nqg.showcase.tribes.build if it shipped.
-3. Release check (`docs/qa/WALKTHROUGHS.md`): Freighter on a real device, sign in, vote, sign out.
+3. Release check (`docs/qa/WALKTHROUGHS.md`): Varial (formerly Freighter) on a real device, sign in, vote, sign out.
 4. Upgrade `builder-auctions` by proposal from 0.6.1 to 0.7.0, the Treasury first as release 2 did
    (`docs/CONTRACT_UPGRADES.md`, "Treasury before Governor").
+
+### Phase 6 record (2026-12-06)
+
+| Step | Result |
+|---|---|
+| Promotion | #222, #227, and #228 merged into `dev`, then #229 (`dev` → `main`) merged by the user at 06:31 UTC |
+| Build | `builder-stellar-web` production deploy Ready at about 06:34, aliased to www.tribes.build. Its log: "Web deployment set to manager:CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD (builder-testnet-manager.json)". Vercel lists both crons, `nqg-keeper` (every 6 hours) and `code-ttl` (Mondays), and both routes answer 401 without the secret. `/api/health` healthy with 10 tribes |
+| Smoke test | No console errors. Contract upgrades: `builder-auctions` six upgrades 0.6.1 → 0.7.0, `test` six from 0.4.0. Proposals (untitled ones read "Untitled proposal"), Market. market, auctions, and club.showcase.tribes.build as before; nqg.showcase.tribes.build shows Builder NQG in its theme, being set up, with the corrected copy (#228) |
+| `builder-auctions` | Treasury alone, proposal `602f749c…`: propose [`da348765…`](https://stellar.expert/explorer/testnet/tx/da348765f89e5856bc83c82b22b1f6c65b443ab301c871b730006828741ff034) 06:45 UTC, vote [`633734fc…`](https://stellar.expert/explorer/testnet/tx/633734fc5b5bdb68b97572b0eca183d58846d816e8303517d62890509b05f8f9), queue [`5585409d…`](https://stellar.expert/explorer/testnet/tx/5585409d2bfbb340b8ed67d6d4a5b6f4893e93281ad6869709e3200de42ee03c), execute [`f220731d…`](https://stellar.expert/explorer/testnet/tx/f220731da475c3ede9da456baaac0e9888218f94b9b6e5f20209beeae19b5999) 07:00. Token, Metadata, Auction, Governor, and Marketplace, proposal `e419e8e0…`: propose [`57878fa8…`](https://stellar.expert/explorer/testnet/tx/57878fa80c53fa12c677b8da9ec5fe11ea0421fc85352b6512a2d9548db8494a) 07:01, vote [`3ef09e85…`](https://stellar.expert/explorer/testnet/tx/3ef09e85c8b9efe35a5020ed471de1a62cd7c65e7baaa23ad3a96adb31f399b7), queue [`23c83583…`](https://stellar.expert/explorer/testnet/tx/23c83583a3e5b606ad56bdcbffb1387592c9f302cf3dad1ae21341f0d3a86b9c), execute [`7496a857…`](https://stellar.expert/explorer/testnet/tx/7496a8571700046883d6ed6e69614c53cbab1e2807ba9feac2cdb481698c378e) 07:16. All six modules report 0.7.0 |
+| Varial check | Open: the user, on a real device |
 
 ## Phase 7: NQG showcase site
 

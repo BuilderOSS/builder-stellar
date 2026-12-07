@@ -33,7 +33,9 @@ type SiteTheme = { defaultMode?: Theme | 'system'; light?: Record<string, string
 const SLUGS: Record<string, string> = {
   market: 'builder-market',
   auctions: 'builder-auctions',
-  club: 'builder-claims'
+  club: 'builder-claims',
+  // Requested at creation, claimed when the tribe launches.
+  nqg: 'builder-nqg'
 };
 
 export function showcaseSite(id: keyof typeof SLUGS): ShowcaseSite {

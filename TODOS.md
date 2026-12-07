@@ -32,7 +32,7 @@
 
 ### Verify `data:` token URIs in Stellar wallets
 
-**What:** On the redeployed testnet, check that Freighter and the wallets/marketplaces that matter render the on-chain `data:application/json;base64` `token_uri`. First check that each shows NFTs from a custom contract at all; if it doesn't, no URI format helps. If one that matters needs an HTTPS `token_uri`, build the optional HTTPS mode below.
+**What:** On the redeployed testnet, check that Varial (formerly Freighter) and the wallets/marketplaces that matter render the on-chain `data:application/json;base64` `token_uri`. First check that each shows NFTs from a custom contract at all; if it doesn't, no URI format helps. If one that matters needs an HTTPS `token_uri`, build the optional HTTPS mode below.
 
 **Why:** SEP-50 says `token_uri` "returns an url"; no public evidence either way was found (two searches, 2026-10-12). Settles `docs/STORAGE_DIET.md` open question 1 (§ 12) before mainnet.
 
@@ -111,23 +111,6 @@
 
 ## White-label sites
 
-### NQG showcase site
-
-**What:** A fourth showcase site, `nqg.showcase.tribes.build`, for a tribe that votes with NQG scores, made from the `presets/nqg/` preset (done: `dao.json` with `governance.nqg`, a site template, an indigo theme, and a logo), and a walkthrough, W21, like W18 to W20. The steps are phase 7 of `docs/plans/release-main-3.md`.
-
-**Why:** The user chose the three built showcase sites plus NQG (2026-12-04), each themed differently from Tribe Builder and from each other, and each covered by the walkthroughs. The site must name a real tribe on the production Manager, which can create NQG tribes since release 2 (`docs/plans/release-main-2.md`).
-
-**Context:**
-- The NQG contract that supplies scores comes from `scripts/nqg-demo.mjs` (SCF's governance contract, seeded with SCF's example scores). It is one testnet contract, usable by tribes on either Manager.
-- The tribe needs locked transfers (`VoteSourceNeedsLockedToken`), founders minted before the first score copy, an activation delay of at least voting delay + voting period + queue delay + 1 day, and its scores brought in before it can launch (the keeper script or the launch checklist; see the [vote sources guide](apps/docs/content/concepts/vote-sources.mdx)).
-- Site: public, sections Proposals, Join (claims), Treasury, and Members; an indigo theme that opens in dark (market is light, auctions dark, club system). `theme.test.ts` requires every showcase site to differ from Warm Ink and from each other, and to have its own logo.
-- No showcase tribe on the dev Manager: it waits for production (the user, 2026-12-04). The NQG tribe of phase 6 of the 0.6.1 dev plan, with the same NQG source, rehearses creating, scoring, and launching; scoring new founders in a new round isn't rehearsed.
-- Then add the public host to the Vercel project and WalletConnect, as for the other showcase sites.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** NqgVotes 0.7.0 on the production Manager (release 3, `docs/plans/release-main-3.md` phase 5). The user chose to wait for it (2026-12-05): the internal audit's NQG-01 fix reaches only adapters created on 0.7.0, and adapters can't be upgraded. The steps are release 3's phase 7
-
 ### Custom-domain origins: images on other hosts, and the WalletConnect allowlist
 
 **What:** Two steps remain for sites on a customer's own domain. (1) Decide how tribe and token images on other `https:` hosts are handled. (2) When the first custom domain is added, add its origin to the WalletConnect (Reown) project's allowed domains in the WalletConnect dashboard (an ops step).
@@ -152,6 +135,10 @@
 - Check the Preview environment variables of the Vercel projects (`builder-stellar-web`, `builder-stellar-dev`) against the preview-secrets rule ([KEY_CUSTODY](docs/KEY_CUSTODY.md#rules-for-every-secret)).
 
 ## Completed
+
+### The NQG showcase site (2026-12-07)
+
+`nqg.showcase.tribes.build` serves Builder NQG (`CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ`, slug `builder-nqg`), a tribe that votes with NQG scores, created on the production Manager in release 3 so its vote adapter runs NqgVotes 0.7.0 with the NQG-01 fix. The site (`sites/nqg`, from the `nqg` preset) is public, with Proposals, Join, Treasury, and Members, in indigo opening in dark; walkthrough W21 covers it. The host is in the Vercel project and WalletConnect. The tribe launched on 2026-12-07 once its first copied round (NQG round 3, the three founders at 100.0 each) counted. The steps are phase 7 of `docs/plans/release-main-3.md`.
 
 ### The NQG keeper runs on Vercel Cron (2026-12-05)
 

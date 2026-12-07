@@ -106,21 +106,24 @@ function MemberDirectory({ daoId }: { daoId: string }) {
           <Search aria-hidden="true" />
           Find
         </Button>
-        <div className={css({ gridColumn: { base: '1 / -1', md: 'auto' } })}>
-          <OptionSelect
-            id="member-sort"
-            label="Sort by votes"
-            value={order}
-            options={[
-              { value: 'desc', label: 'Votes: highest first' },
-              { value: 'asc', label: 'Votes: lowest first' }
-            ]}
-            onValueChange={(value) => {
-              setOrder(value as 'asc' | 'desc');
-              setPage(0);
-            }}
-          />
-        </div>
+        {custom ? null : (
+          // The index sorts by token votes, which a tribe voting through another source doesn't use.
+          <div className={css({ gridColumn: { base: '1 / -1', md: 'auto' } })}>
+            <OptionSelect
+              id="member-sort"
+              label="Sort by votes"
+              value={order}
+              options={[
+                { value: 'desc', label: 'Votes: highest first' },
+                { value: 'asc', label: 'Votes: lowest first' }
+              ]}
+              onValueChange={(value) => {
+                setOrder(value as 'asc' | 'desc');
+                setPage(0);
+              }}
+            />
+          </div>
+        )}
         {message ? (
           <FieldHelperText tone="error" className={css({ gridColumn: '1 / -1' })}>
             {message}

@@ -146,8 +146,16 @@ describe('live launch readiness', () => {
     mocks.threshold.mockRejectedValueOnce(new Error('RPC unavailable'));
     expect((await readLaunchReadiness('dao-A', config)).proposalThreshold).toBeNull();
     // Governor 0.4.0 has no vote_source: it votes with the token.
-    mocks.voteSource.mockRejectedValueOnce(new Error('missing function'));
+    mocks.voteSource.mockRejectedValueOnce(
+      new Error('HostError: Error(WasmVm, MissingValue) trying to invoke non-existent contract function')
+    );
     expect((await readLaunchReadiness('dao-A', config)).proposalThreshold).toBe(2n);
+  });
+  it('keeps launch blocked when the vote source cannot be read, rather than treating the tribe as token-weighted', async () => {
+    mocks.voteSource.mockRejectedValueOnce(new Error('RPC unavailable'));
+    const result = await readLaunchReadiness('dao-A', config);
+    expect(result.voteSourceUnread).toBe(true);
+    expect(result.proposalThreshold).toBeNull();
   });
   it('blocks launch while a separate vote source, such as NQG before its first round, has no voting power', async () => {
     mocks.voteSource.mockResolvedValue({ result: 'adapter-A' });

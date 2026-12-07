@@ -21,8 +21,7 @@ Each folder holds:
   set `id`, `name`, `hosts`, `devHosts`, and `daoId` (the new tribe's Token address).
 
 The `nqg` preset differs in three ways. Its site template also has a `theme.json` and `assets/`. Its
-`daoId` names the Builder Auctions tribe until you set it, because no NQG showcase tribe exists yet; the
-other templates name their own showcase tribes. And its `dao.json` names the NQG contract that supplies
+`daoId` names the Builder NQG showcase tribe, as the other templates name their own showcase tribes. And its `dao.json` names the NQG contract that supplies
 scores (`governance.nqg.source`): the founders need scores in that contract's current round before the
 first copy, and the tribe launches only once a copied round counts
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)).
@@ -32,4 +31,4 @@ No preset names a vetoer: a tribe has none unless it chooses one (members can al
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)); `scripts/presets.test.mjs` checks that the presets name none.
 
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.
-The showcase sites in `sites/` (`market`, `auctions`, and `club`) were made from these presets.
+The showcase sites in `sites/` (`market`, `auctions`, `club`, and `nqg`) were made from these presets.

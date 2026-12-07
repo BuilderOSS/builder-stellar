@@ -4,6 +4,7 @@ import { sva } from 'styled-system/css';
 
 import { VoteTally } from '@/components/ui';
 import { relativeTime } from '@/lib/activity-feed';
+import { formatVoteCount } from '@/lib/vote-format';
 
 import { ProposalStateBadge } from './proposal-state-badge';
 import type { ProposalListItem } from './types';
@@ -33,12 +34,19 @@ const row = sva({
   }
 });
 
-function formatVotes(value: number) {
-  return new Intl.NumberFormat().format(value);
-}
-
-/** One proposal in a list: number, title, when, state and the vote split. */
-export function ProposalRow({ item, href }: { item: ProposalListItem; href: string }) {
+/**
+ * One proposal in a list: number, title, when, state and the vote split. `voteDecimals` shows the
+ * votes of a tribe that votes with NQG scores in score units (0 for token votes).
+ */
+export function ProposalRow({
+  item,
+  href,
+  voteDecimals = 0
+}: {
+  item: ProposalListItem;
+  href: string;
+  voteDecimals?: number;
+}) {
   const classes = row();
   const when = relativeTime(item.timestamp);
   return (
@@ -60,7 +68,7 @@ export function ProposalRow({ item, href }: { item: ProposalListItem; href: stri
             forVotes={item.voteTotals.forVotes}
             againstVotes={item.voteTotals.againstVotes}
             abstainVotes={item.voteTotals.abstainVotes}
-            formatValue={formatVotes}
+            formatValue={(value) => formatVoteCount(value, voteDecimals)}
           />
         </div>
       ) : null}

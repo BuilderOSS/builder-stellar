@@ -91,7 +91,7 @@ the savings they already have starts with a trust answer.
 | Committee-approved loans | loans are full DAO votes (CEO-4) | **gap** for any Sacco-scale group |
 | Shares, deposits, loan products, guarantors, dividends | Circle has one savings product; pledges deferred (RD-2) | **gap** |
 | Large membership | renewal sweep and pull-based claims; no loops over members | good: 1,000 members cost ~67 XLM a year in rent (REVENUE) |
-| Member wallets without crypto knowledge | Stellar Wallets Kit (Freighter, xBull, …) | **gap**: needs passkey smart wallets and fee sponsorship |
+| Member wallets without crypto knowledge | Stellar Wallets Kit (Varial, xBull, …) | **gap**: needs passkey smart wallets and fee sponsorship |
 | Shillings in and out | none | **gap**: needs a ramp partner |
 | Regulator reports | the legal entity export pattern | partial: same pattern, new content |
 
@@ -217,7 +217,7 @@ The only new server-side system in Phase 1. It runs as a tenant of the web app, 
 
 - **Member wallet:** an OpenZeppelin Smart Account with passkey signers (smart-account-kit). It is built on audited
   OpenZeppelin contracts; passkey-kit is not independently audited. The alternative is Crossmint's Stellar smart
-  wallet. Stellar Wallets Kit stays for members who already use Freighter or xBull.
+  wallet. Stellar Wallets Kit stays for members who already use Varial (formerly Freighter) or xBull.
 - **Recovery:** the smart account gets a guardian rule, under which two Sacco officers plus a 7-day time lock can add a
   new passkey. Behind that sit the tribe's `dao_recovery` and the Circle's `recover_membership`.
 - **Fees:** OpenZeppelin Channels (the managed relayer that replaced the now-closed Launchtube) during the pilot, then
