@@ -142,4 +142,17 @@ describe('Bring in scores', () => {
     state.droppedRound = null;
     state.upToDate = false;
   });
+
+  it('before launch, a dropped round that Copy scores again can restage isn’t called final', () => {
+    state.pending = null;
+    state.upToDate = true;
+    state.canRestage = true;
+    state.droppedRound = 4;
+    const html = renderToStaticMarkup(<NqgScoresAction {...props} mode="setup" />);
+    expect(html).toContain('NQG round 4 was dropped by a vote. Before launch you can still copy it again');
+    expect(html).not.toContain('won’t be copied again');
+    expect(html).toContain('Copy scores again');
+    state.droppedRound = null;
+    state.upToDate = false;
+  });
 });

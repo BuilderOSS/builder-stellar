@@ -208,8 +208,9 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     // In the vote source's units: an NQG tribe's 1000000000 is 1 vote.
     currentValue: (values) => {
       const threshold = values.governor?.proposalThreshold;
-      if (threshold === undefined) return null;
-      const decimals = values.voteDecimals ?? 0;
+      // Wait for the vote source too: without its decimals, units would read as votes.
+      if (threshold === undefined || values.voteDecimals === undefined) return null;
+      const decimals = values.voteDecimals;
       const votes = formatVoteCount(threshold, decimals);
       return {
         draft: { value: threshold.toString(), ...(decimals > 0 ? { voteDecimals: decimals } : {}) },

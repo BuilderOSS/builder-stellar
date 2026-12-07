@@ -4,24 +4,46 @@
  * Pure functions, safe on the server and the client.
  */
 
+/** How many decimal places a count shows, unless `fullPrecision` asks for all of them. */
+const SHOWN_DECIMALS = 4;
+
+export type VoteCountOptions = {
+  /** The locale to group and separate digits for. The reader's own by default. */
+  locale?: string;
+  /** Every decimal place, not rounded down to 4: for records such as the legal export. */
+  fullPrecision?: boolean;
+};
+
 /**
- * Voting power for counts and tallies: like `formatVotes`, with the whole part grouped for the
- * reader's locale ("359.2", "1,250", "12,000.5"). Token votes have no decimals.
+ * Voting power for counts and tallies: like `formatVotes`, with the whole part grouped and the
+ * decimal separator taken from the reader's locale ("359.2", "1,250", "12,000.5"; "1.234,5" in
+ * German). A positive count too small to show reads "<0.0001", never "0". Token votes have no decimals.
  */
-export function formatVoteCount(units: bigint | number | string, decimals: number): string {
+export function formatVoteCount(
+  units: bigint | number | string,
+  decimals: number,
+  options: VoteCountOptions = {}
+): string {
   let value: bigint;
   try {
     value = typeof units === 'bigint' ? units : BigInt(typeof units === 'number' ? Math.trunc(units) : units);
   } catch {
     return String(units);
   }
+  const numbers = new Intl.NumberFormat(options.locale);
+  const separator = numbers.formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.';
   const negative = value < 0n;
   const magnitude = negative ? -value : value;
   const scale = decimals > 0 ? 10n ** BigInt(decimals) : 1n;
-  const whole = new Intl.NumberFormat().format(magnitude / scale);
+  const shown = options.fullPrecision ? decimals : Math.min(decimals, SHOWN_DECIMALS);
+  const sign = negative ? '-' : '';
+  if (!negative && magnitude > 0n && magnitude < 10n ** BigInt(Math.max(decimals - shown, 0)) && decimals > shown) {
+    return `<0${separator}${'0'.repeat(shown - 1)}1`;
+  }
+  const whole = numbers.format(magnitude / scale);
   const fraction =
-    decimals > 0 ? (magnitude % scale).toString().padStart(decimals, '0').slice(0, 4).replace(/0+$/, '') : '';
-  return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+    decimals > 0 ? (magnitude % scale).toString().padStart(decimals, '0').slice(0, shown).replace(/0+$/, '') : '';
+  return `${sign}${whole}${fraction ? `${separator}${fraction}` : ''}`;
 }
 
 /** "vote" or "votes" for a count already formatted by `formatVoteCount`. */

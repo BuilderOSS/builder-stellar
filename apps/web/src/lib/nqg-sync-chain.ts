@@ -86,12 +86,11 @@ export async function readSyncStatus(config: Config, adapter: string): Promise<S
       variant(epoch.state) === 'Staged' ? await epochActivatesAt(epoch, () => api.activationDelay()) : null;
     return { pending: { id, activatesAt }, upToDate: false, canRestage: api.restages, droppedRound: null };
   }
+  // Read the rounds before the probe: if NQG publishes a round in between, the probe passes (not up
+  // to date), so a round read here is never newer than the one the probe refused.
+  const rounds = await readRounds(config, adapter);
   const probe = await api.probe('open_epoch', { restage: false });
   const upToDate = !probe.ok && probe.code === NQG_ERR.RoundNotNewer;
-  let dropped: number | null = null;
-  if (upToDate) {
-    const { nqgRound, activeRound } = await readRounds(config, adapter);
-    dropped = droppedRound(nqgRound, activeRound);
-  }
+  const dropped = upToDate ? droppedRound(rounds.nqgRound, rounds.activeRound) : null;
   return { pending: null, upToDate, canRestage: api.restages, droppedRound: dropped };
 }
