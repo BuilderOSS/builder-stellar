@@ -68,8 +68,18 @@ function rewritePackageJsonName(outputDir, packageJsonName) {
   }
   packageJson.license ??= 'MIT';
   packageJson.name = packageJsonName;
-  packageJson.dependencies['@stellar/stellar-sdk'] = '^17.4.0';
+  packageJson.dependencies['@stellar/stellar-sdk'] = '^17.5.0';
+  // The repository's TypeScript, not the generator's.
+  if (packageJson.devDependencies) packageJson.devDependencies.typescript = '^6.0.3';
   writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
+}
+
+// TypeScript 6 needs rootDir set when it emits; the generated tsconfig doesn't set it.
+function patchTsconfig(outputDir) {
+  const tsconfigPath = `${outputDir}/tsconfig.json`;
+  const tsconfig = JSON.parse(readFileSync(tsconfigPath, 'utf8'));
+  tsconfig.compilerOptions.rootDir = './src';
+  writeFileSync(tsconfigPath, JSON.stringify(tsconfig, null, 2));
 }
 
 function patchGeneratedBindings(packageName, outputDir) {
@@ -122,6 +132,7 @@ for (const contract of contracts) {
   if (readme !== null) writeFileSync(readmePath, readme);
   patchGeneratedBindings(contract.packageName, contract.outputDir);
   rewritePackageJsonName(contract.outputDir, contract.packageJsonName);
+  patchTsconfig(contract.outputDir);
 }
 
 // `generate --overwrite` deletes each package's node_modules (the pnpm symlinks

@@ -6,7 +6,8 @@
     "declaration": true,
     "outDir": "./dist",
     "strictNullChecks": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "rootDir": "./src"
   },
   "include": [
     "src/*"
