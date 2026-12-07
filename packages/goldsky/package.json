@@ -12,6 +12,6 @@
     "test:db": "TEST_DATABASE_URL=\"${TEST_DATABASE_URL:?set TEST_DATABASE_URL}\" node --test test/read-model.integration.test.mjs"
   },
   "dependencies": {
-    "dotenv": "^17.4.2"
+    "dotenv": "^18.0.10"
   }
 }
