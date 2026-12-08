@@ -11,3 +11,21 @@ overrides:
   '@prisma/config>effect': ^3.22.1
   # The Panda CSS MCP server's @modelcontextprotocol/sdk allows cross-spawn ^7.0.5; 7.1.1 is the same major.
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+
+# pnpm installs no package version until it is a day old (1,440 minutes), so a hijacked release
+# that is pulled within hours never reaches an install. pnpm's default; set here so it is visible.
+minimumReleaseAge: 1440
+
+# Install scripts pnpm may run. None is allowed, as under pnpm 10, which skipped them all: Prisma
+# generates through scripts/generate-prisma.mjs, esbuild ships prebuilt binaries, lefthook installs
+# from `prepare`, and the native add-ons (bufferutil, utf-8-validate, secp256k1) fall back to JavaScript.
+allowBuilds:
+  '@parcel/watcher': false
+  '@prisma/engines': false
+  '@reown/appkit': false
+  bufferutil: false
+  esbuild: false
+  lefthook: false
+  prisma: false
+  secp256k1: false
+  utf-8-validate: false
