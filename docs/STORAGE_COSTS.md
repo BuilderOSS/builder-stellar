@@ -158,6 +158,12 @@ period) and, for the first voter on a proposal, the tally (~200 B): about 0.005 
 is fixed when you propose, from the current voting supply and rate, so nothing you or anyone does later changes
 it. Live proposals are in the DAO sweep; ended ones archive, and that is by design (the id list skips them).
 
+On a tribe with the fast track on, an urgent proposal also writes its fast-track record (the For votes it needs,
+the urgent flag, and its queue delay) for 120 days, and so does every normal proposal if the tribe turned early
+decision on. The proposer pays for it with the proposal; it is renewed with the proposal. A tribe with the fast
+track off writes none. Executing any proposal also writes a small temporary entry naming the proposal being run
+(`Running`), which the network removes on its own; the fast track reads it when one proposal cancels another.
+
 **Executing** a queued proposal is permissionless, and the executor pays the rent of whatever the actions write.
 If an action reads something archived (a Treasury balance in an asset the sweep does not know, an old upgrade
 approval), the proposal page restores it first with one extra signature. The executor pays for that too:

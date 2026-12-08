@@ -1,6 +1,6 @@
 # Local workspace semantics
 
-- `/create` is available without a wallet. Its sections are Identity, Membership, Voting, and Review and create; [the web README](../../../README.md#creation-local-drafts-and-recovery) lists what each one collects. Voting includes an absolute vote threshold and the queue delay. Review and deployment use the same validated configuration.
+- `/create` is available without a wallet. Its sections are Identity, Membership, Voting, and Review and create; [the web README](../../../README.md#creation-local-drafts-and-recovery) lists what each one collects. Voting includes an absolute vote threshold, the queue delay, and the fast track (off by default). Review and deployment use the same validated configuration.
 - Drafts live in `localStorage`, not the backend. They are not shared, encrypted, or synchronised across devices. Multiple tabs in this browser receive storage updates; concurrent draft edits are last-write-wins, not collaboration.
 - Drafts are scoped to network, Manager address, and wallet. Guest drafts can be resumed by a connected wallet and become wallet-owned when deployment is prepared. Other wallet drafts stay saved but hidden.
 - Older single-draft data under the `dao.create-dao.v4` key is migrated in place. Existing identity, description, absolute governance values, and membership choices survive. Old data URL images become local previews with a valid deployed-image fallback. The retired purpose text is deliberately not part of the current configuration.

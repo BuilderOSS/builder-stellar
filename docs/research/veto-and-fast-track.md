@@ -1,6 +1,8 @@
 # Research: veto powers and fast-tracked proposals
 
-Status: research, 2026-12-05. No decision has been made. Nothing here changes code or contracts.
+Status: research, 2026-12-05, with decisions recorded on 2026-12-06. Both outcomes are built on `dev`: the vetoer
+(#225) and the supermajority fast track (#255, designed in
+[`../designs/supermajority-fast-track.md`](../designs/supermajority-fast-track.md)).
 
 Two questions about the Governor:
 

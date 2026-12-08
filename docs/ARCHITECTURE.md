@@ -11,7 +11,7 @@ Manager: implementation registry + factory + PendingDao / Assurance + persistent
           Auction, Marketplace (quick-buy pools, resales), ClaimMinter (claim lists),
           and any module the DAO registers by vote
 
-Wallet → Governor: propose / vote / queue
+Wallet → Governor: propose (or propose_urgent) / vote / queue
 Wallet → Treasury.execute → Governor.consume (returns)
                          → ordered target calls → Execute events
 
@@ -28,7 +28,7 @@ Local browser storage → creation/proposal drafts and preferences (not indexed)
 | [Token](../contracts/token/README.md) | NFT ownership, delegation/checkpoints, voting supply (the Treasury and non-voting modules hold no votes), the module registry with per-module mint allowances and transfer agents, the membership switches (lock, members-only delegation, DAO recovery), batch minting within an event budget (its limits are in the Token README), Metadata hook |
 | [Metadata](../contracts/metadata/README.md) | Artwork properties/items/IPFS groups, per-token selections, the on-chain `token_uri` JSON, and the hash of the event-only DAO profile |
 | [Auction](../contracts/auction/README.md) | Continuous English auction, SAC payments, settlement, refund fallback, and who may bid (a sale gate) |
-| [Governor](../contracts/governor/README.md) | Timestamp voting windows, snapshot weights, quorum, queue, and consumption |
+| [Governor](../contracts/governor/README.md) | Timestamp voting windows, snapshot weights, quorum, queue, and consumption; an optional vetoer and cancelling by vote (`veto`); an optional supermajority fast track (`set_fast_track`, `propose_urgent`), off by default ([security](SECURITY_MODEL.md#supermajority-fast-track)) |
 | [Treasury](../contracts/treasury/README.md) | Asset custody, admin of every contract after launch, ordered proposal execution, `authorize` actions for nested auth |
 | [Marketplace](../contracts/marketplace/README.md) | Quick-buy pools (stock minted into custody, paged by 64, capped per buyer and per period) and escrowed secondary sales; seller fee/asset and buyer price bounds; fee ≤ 25%; a sale gate per pool and one for resales. Optional module |
 | [ClaimMinter](../contracts/minter/README.md) | The DAO's claim lists: a Merkle root plus a published `tree_uri`, an optional price, partial claims, and the assurance list with escrow and refunds. Optional module (crate `minter`, registry kind `claims`) |
@@ -55,7 +55,7 @@ Which modules a DAO has is chosen at creation (`modules`); `launch_config` only 
 
 ## Execution and upgrades
 
-Queue and Treasury execution are permissionless at the contract boundary. The submitting wallet pays fees; neither requires token ownership. Proposing and voting have their own authorisation and eligibility checks. Governor derives ETA from its queue delay, ignoring the inherited queue ETA/operator inputs.
+Queue and Treasury execution are permissionless at the contract boundary. The submitting wallet pays fees; neither requires token ownership. Proposing and voting have their own authorisation and eligibility checks. Governor derives ETA from its queue delay (the shorter fast-track queue delay for a proposal that reached its fast-track threshold), ignoring the inherited queue ETA/operator inputs.
 
 Treasury execution consumes the exact action vectors and description hash on Governor, then invokes each action. Governor is off the call stack before actions run. A failing action reverts the transaction, including the Executed mark. `Governor.execute` always fails with `UseTreasuryExecute`.
 
@@ -63,7 +63,7 @@ Treasury-targeted actions use an internal allowlist (`upgrade`, `migrate`, plus 
 
 ## Read and presentation layers
 
-The database is event-derived, not a copy of contract storage. The indexer follows each DAO's modules from the Manager's `DaoCreated` / `ModuleCreated` and the Token's `ModuleRegistered` events, so a module's events count for a DAO only while it is registered there. Only a module the Manager deployed gets its kind's role (and feeds the pool, claim, and auction views); any other registered contract is role `module`. DAO reads use deployment and DAO identity; marketplace/claims/receipt reads additionally check module identity. Indexed proposal state mirrors `Governor.proposal_state` (with `vote_start_seconds` and `quorum_votes` from `ProposalScheduled`); detail APIs still recheck live state before submission. When the indexer is down, the proposal list is rebuilt from `proposal_count`, `ProposalId(seq)`, and `proposal(id)` without titles or vote totals. Submission is disabled when live state or supported ABI encoding cannot be verified.
+The database is event-derived, not a copy of contract storage. The indexer follows each DAO's modules from the Manager's `DaoCreated` / `ModuleCreated` and the Token's `ModuleRegistered` events, so a module's events count for a DAO only while it is registered there. Only a module the Manager deployed gets its kind's role (and feeds the pool, claim, and auction views); any other registered contract is role `module`. DAO reads use deployment and DAO identity; marketplace/claims/receipt reads additionally check module identity. Indexed proposal state mirrors `Governor.proposal_state` (with `vote_start_seconds` and `quorum_votes` from `ProposalScheduled`, and the fast-track rule from `ProposalFastTracked`); detail APIs still recheck live state before submission. When the indexer is down, the proposal list is rebuilt from `proposal_count`, `ProposalId(seq)`, and `proposal(id)` without titles or vote totals. Submission is disabled when live state or supported ABI encoding cannot be verified.
 
 Execution receipts come from scoped successful Treasury events or the indexed execution-call view. Confirmation and receipt/index availability are distinct. The marketplace uses indexed discovery and live preflight checks; the server prepares unsigned transactions and the wallet signs/submits them.
 

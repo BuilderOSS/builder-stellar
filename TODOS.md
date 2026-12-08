@@ -88,15 +88,15 @@
 **What:** the rest of the supermajority fast track's web (docs/designs/supermajority-fast-track.md §12 step 6):
 - Notify members when an urgent proposal opens, since it may close within hours.
 - Queue proposals that passed early from the keeper, so the safety delay starts at once.
-- Badges, activity feed lines, and share cards for **Urgent** and **Passed early**.
-- On Manage, warn when supply that can never vote (unsold or lost tokens) makes the threshold unreachable, and check the founders' share against it.
+- **Urgent** and **Can pass early** badges on proposal lists and cards (the proposal page has them), activity feed lines for the three fast-track events (the indexer already writes the rows; `apps/web/src/lib/activity-feed.ts` has no case for them), and share cards for **Urgent** and **Passed early**.
+- On Manage, warn when supply that can never vote For (delegations to the Treasury, NQG members who have left since the epoch was staged) makes the threshold unreachable, and compare the founders' share with the threshold at launch (today the create flow and launch checklist only say it in general terms).
 - Flag a fast-track change in review only when it lowers the threshold or shortens a timing against the current value.
 
 **Why:** part 1 makes the fast track usable; these make urgent votes hard to miss and keep the threshold reachable.
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** web part 1 (`feat/supermajority-fast-track`).
+**Depends on:** nothing; part 1 is merged.
 
 ## Savings Circle
 

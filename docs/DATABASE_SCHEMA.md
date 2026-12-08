@@ -144,7 +144,7 @@ in `inventory` and `members` (with `voting_power` 0) but never emit
 | --- | --- | --- |
 | `proposal_votes` **Prisma** | `vote_cast` | `support` 0 against, 1 for, 2 abstain |
 | `proposals` | `proposal_created` + `proposal_scheduled` + `proposal_queued`/`executed`/`cancelled` + votes | `vote_start_seconds`, `vote_end_seconds`, `quorum_votes` (from the Governor's own `proposal_scheduled`, read through `chain.u64_bigint` and `chain.try_numeric`, migration 0016), `eta_seconds` (kept after execution), `state` (mirrors `Governor.proposal_state` from the clock, see below), `for_votes`/`against_votes`/`abstain_votes`; with migration 0021, `fast_votes` (the For votes it needs to pass early, from `proposal_fast_tracked`; NULL without a fast-track record), `fast_track_urgent`, and `fast_track_reached_at` (unix seconds, from `fast_track_reached`) |
-| `settings` **Prisma** | `governor_initialized` + the five `*_changed` setters + `admin_changed` | current Governor configuration per DAO: `admin`, `voting_delay_seconds`, `voting_period_seconds`, `queue_delay_seconds`, `proposal_threshold`, `quorum_bps`, `updated_ledger`, `vote_source` (the Governor's vote source from `governor_initialized.token_contract`; equals `dao_id` when token-weighted, migration 0011); with migration 0021, the fast track now from the latest `fast_track_changed`: `fast_track_bps`, `fast_voting_delay_seconds`, `fast_voting_period_seconds`, `fast_queue_delay_seconds`, `fast_track_early_decision`, `fast_track_updated_ledger` (all NULL when it is off) |
+| `settings` **Prisma** | `governor_initialized` + the five `*_changed` setters + `admin_changed` + `fast_track_changed` | current Governor configuration per DAO: `admin`, `voting_delay_seconds`, `voting_period_seconds`, `queue_delay_seconds`, `proposal_threshold`, `quorum_bps`, `updated_ledger`, `vote_source` (the Governor's vote source from `governor_initialized.token_contract`; equals `dao_id` when token-weighted, migration 0011); with migration 0021, the fast track now from the latest `fast_track_changed`: `fast_track_bps`, `fast_voting_delay_seconds`, `fast_voting_period_seconds`, `fast_queue_delay_seconds`, `fast_track_early_decision`, `fast_track_updated_ledger` (all NULL when it is off) |
 | `proposal_comments` **Prisma** | `proposal_commented` | event-only threads |
 
 Execution: `Treasury.execute` is permissionless; it consumes the proposal on the
@@ -219,7 +219,9 @@ Not projected: `claim_minter_launched` (`manager.module_launches`).
 catch-all `module` role are `module.<event_name>` and `admin`.
 
 `visibility` curates the feed. **public/governance** rows are what a member acts on:
-launches, proposals (created, queued, executed, cancelled), votes and comments, real
+launches, proposals (created, queued, executed, cancelled, vetoed), the vetoer and
+the fast track changing, a proposal getting a fast-track record or passing early,
+votes and comments, real
 delegation, a rename or a new link, auctions (started, bid, settled, cancelled),
 marketplace listings (opened, sold, cancelled, expired) and comments, quick-buy
 pools (opened, each sale, closed), claim lists and claims, launch drives, modules

@@ -25,11 +25,11 @@ The app shows each state in plain words. The contract's own name for the state i
 
 1. **Voting soon** (Pending). The proposal waits through the voting delay, "Wait before voting opens". This gives members time to read it.
 2. **Voting** (Active). Members vote For, Against, or Abstain until the voting period ends.
-3. **Passed** (Succeeded) or **Didn't pass** (Defeated). The result is fixed when voting closes.
+3. **Passed** (Succeeded) or **Didn't pass** (Defeated). The result is fixed when voting closes. On a tribe with the [fast track](#fast-track) on, some proposals can pass before voting closes.
 4. **Queued**. Any wallet can queue a passed proposal with "Queue for execution". Queueing starts the [safety delay](/reference/glossary#safety-delay).
 5. **Executed**. When the safety delay ends, any wallet can choose "Execute now". The treasury runs every action in order.
 
-A proposal can also end in two other ways:
+A proposal can also end in other ways:
 
 - **Cancelled** (Canceled). The proposer withdrew it. This is possible only while it is in Voting soon or Voting, and only before anyone has voted on it.
 - **Vetoed** (Canceled). The tribe's [vetoer](#veto), or the members by vote, stopped it before it ran. The contract stores it as cancelled; the app shows who vetoed it.
@@ -41,6 +41,8 @@ When voting closes, a proposal passes only if both of these are true:
 
 - **Quorum is reached.** For and Abstain votes together reach the tribe's [quorum](/reference/glossary#quorum).
 - **For is more than Against.** A tie does not pass.
+
+An urgent proposal has a stricter rule: it passes only if its For votes reach the fast-track threshold. See [Fast track](#fast-track).
 
 Quorum is a share of all votes, from 0.01% to 50%, set in the tribe's voting rules. The number of votes it needs is fixed when the proposal is created, from the votes that exist at that moment. Later mints, transfers, or rule changes don't change it. Tokens held by the treasury, the auction, or the market carry no votes, so they never count towards quorum.
 
@@ -56,7 +58,7 @@ Each tribe sets three waits: before voting opens, how long voting stays open, an
 
 Queueing and executing are open to any wallet, member or not. The wallet that submits pays the network fee. Execution runs every action in one transaction, in order. If any action fails, nothing changes: the proposal stays Queued and can be tried again until it expires.
 
-Once a proposal is queued, only a vetoer, if the tribe has one, or expiry stops it. Read the actions before you vote.
+Once a proposal is queued, only three things stop it: the tribe's vetoer, if it has one; a members' proposal that vetoes it and runs first; or expiry. Read the actions before you vote.
 
 ## Veto
 
@@ -72,16 +74,15 @@ See [Name or remove the vetoer](/guides/manage/governance#name-or-remove-the-vet
 
 ## Fast track
 
-A tribe can choose a fast track, so that proposals most members support can pass within hours. It is off by default, and off is a complete choice: every proposal then takes the tribe's normal timings.
+A tribe can turn on a fast track, so that proposals most members support can pass within hours. It is off by default. With it off, every proposal takes the tribe's normal timings.
 
-- **A threshold of all votes.** The tribe sets a share of all votes, above 50%, such as 75%. Because it is more than half, votes still to come can't change the result once it is reached, so passing early changes only when a proposal passes, never whether it does. Members who don't vote count against it.
-- **Urgent proposals.** An urgent proposal has a shorter wait and a shorter vote, and passes only if its For votes reach the threshold. Below it, it doesn't pass, even with a majority. Voting closes as soon as the threshold is reached.
-- **Passing early (optional).** A tribe can also let normal proposals pass as soon as they reach the threshold. This is off by default, because it closes voting early.
-- **A shorter safety delay.** A proposal that reached the threshold waits the fast safety delay, at least one hour, before it can run.
-- **Cancelling by vote.** With the fast track on, **Veto a proposal** and naming a vetoer by vote need a proposal that reached the threshold.
-- **Changing it.** The tribe sets it at creation or during setup, and changes or turns it off by vote. A proposal keeps the rules it was made with.
-
-- **What you see.** A proposal that can pass early shows **Can pass early**, an urgent one shows **Urgent**, and the vote summary shows the For votes it needs, for example "For: 40 of 75 votes needed to pass early". A proposal that reached the threshold shows **Passed early**.
+- **A threshold of all votes.** The tribe sets a share of all votes, more than 50%, such as 75%. A proposal reaches the threshold when its For votes reach that share and it also meets quorum. Because the share is more than half, votes still to come can't change the result once it is reached. Members who don't vote count against it.
+- **Urgent proposals.** When you write a proposal, choose **Make this urgent**. An urgent proposal has a shorter wait before voting opens and a shorter vote. It passes only if its For votes reach the threshold, and voting closes as soon as they do. If it ends below the threshold, it doesn't pass, even with more For than Against.
+- **Passing early (optional).** A tribe can also let normal proposals pass as soon as they reach the threshold. This is off by default, because it closes voting before everyone has voted.
+- **A shorter safety delay.** A proposal that reached the threshold waits the fast safety delay before it can run. It is at least one hour, or the normal safety delay if that is shorter. No fast timing is ever longer than the tribe's normal one.
+- **Cancelling by vote.** With the fast track on, **Veto a proposal** is always urgent, and it runs only if it reached the threshold. Naming a vetoer by vote needs the threshold too; removing one doesn't. A veto proposal made while the fast track was off fails when it runs if the fast track has been turned on since.
+- **Changing it.** The tribe sets it when it is created or during setup, and changes it or turns it off later by vote. Each proposal keeps the rules it was made with, so turning the fast track off never strands an open proposal: an urgent proposal still needs the threshold.
+- **On the proposal page.** A proposal that can pass early is marked **Can pass early**, and an urgent one **Urgent**. The vote summary shows the For votes needed, for example "For: 40 of 75 votes needed to pass early". A proposal that reached the threshold shows **Passed early**.
 
 Choose it in [Voting](/guides/create/voting) when you build a tribe, review it in the launch checklist, and change it in [Manage → Voting rules](/guides/manage/governance#turn-the-fast-track-on-or-off). See [Limits and timings](/reference/limits-and-timings#voting-rules).
 

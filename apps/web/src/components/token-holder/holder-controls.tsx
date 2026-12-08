@@ -19,7 +19,7 @@ import {
 import { card, muted, review as reviewBox, reviewTitle, title } from '@/components/ui/panel-styles';
 
 const form = css({ display: 'grid', gap: '4' });
-/** About 120 days of ledgers: a proposal's longest timeline is 104 days, under the 180-day approval cap. */
+/** About 120 days of ledgers: a proposal's longest timeline is 118 days, under the 180-day approval cap. */
 const VOTE_APPROVAL_LEDGERS = 120 * 17_280;
 const buttons = css({ display: 'flex', justifyContent: 'flex-end', gap: '2' });
 const header = css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '3' });

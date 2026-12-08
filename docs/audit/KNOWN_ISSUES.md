@@ -82,6 +82,8 @@ Only For and Abstain votes count toward quorum, so an abstainer helps a proposal
 
 **Behaviour.** There is no veto once a proposal is queued. Only expiry, 14 days after the ETA, stops it.
 
+This holds for contracts 0.7.0. The Governor on `dev` after 0.7.0 adds a vetoer and veto by vote, which can cancel a queued proposal ([status](README.md#contract-changes-on-dev-after-070), [Vetoer](../SECURITY_MODEL.md#vetoer)).
+
 **Code.** [`governor/src/contract.rs`](../../contracts/governor/src/contract.rs) `cancel` and the state computation. See [the proposal state machine](STATE_MACHINES.md#proposal).
 
 ## KI-07: Opaque upgrade hashes and authorisation trees

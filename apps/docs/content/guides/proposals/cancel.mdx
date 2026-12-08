@@ -4,10 +4,10 @@ The person who made a proposal can withdraw it before voting closes, as long as 
 
 ## Before you start
 
-- Only the proposer can cancel. Connect the wallet that made the proposal. Testnet is the live network today.
-- The proposal must be **Voting soon** or **Voting**, voting must not have closed, and nobody may have voted on it yet. Once the first vote is in, the proposal can't be withdrawn and stays open until voting closes. This stops someone from submitting a copy of a member's proposal first and withdrawing it at the end of the vote. Once a proposal has passed, been queued, or been executed, it can't be cancelled.
+- Only the proposer can withdraw a proposal. Connect the wallet that made the proposal. Testnet is the live network today.
+- The proposal must be **Voting soon** or **Voting**, voting must not have closed, and nobody may have voted on it yet. Once the first vote is in, the proposal can't be withdrawn and stays open until voting closes. This stops someone from submitting a copy of a member's proposal first and withdrawing it at the end of the vote. Once a proposal has passed, been queued, or been executed, the proposer can't withdraw it.
 - Have a small amount of XLM for the network fee.
-- The contract has no other way to cancel. Members can't cancel someone else's proposal. To stop a proposal you didn't make, vote Against it.
+- To stop a proposal you didn't make, vote Against it, or see [Stop someone else's proposal](#stop-someone-elses-proposal).
 
 ## Steps
 
@@ -30,10 +30,24 @@ The person who made a proposal can withdraw it before voting closes, as long as 
      alt="A proposal page labelled Cancelled, with The proposer withdrew this proposal in the side panel"
    />
 
+## Stop someone else's proposal
+
+Only the proposer can withdraw a proposal. Members can still stop any proposal that hasn't run, in two ways:
+
+- **Veto by vote.** Write a proposal with the action **Veto a proposal** and choose the proposal to stop. When it passes and runs, the other proposal is cancelled for good and shows **Vetoed**. This works whether or not the tribe has a vetoer.
+- **The vetoer.** If the tribe has a [vetoer](/concepts/proposals#veto), it can veto a proposal at once, until its end date.
+
+How a veto by vote passes depends on the tribe's [fast track](/concepts/proposals#fast-track):
+
+- **Fast track off.** The veto proposal passes like any other proposal, by a majority with the quorum met. It takes the normal voting period and safety delay, so it may run too late to stop a proposal that is already queued.
+- **Fast track on.** The veto proposal is always urgent: the app turns on **Make this urgent** and you can't turn it off. It has the shorter timings, and it runs only if its For votes reach the fast-track threshold. If it doesn't reach the threshold, it doesn't pass and the other proposal goes on.
+
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">
   Cancelling calls `cancel` on the tribe's Governor contract. The Governor accepts it only from the proposer's wallet, only while the proposal is pending or active, and only while no vote has been cast. It then marks the proposal as cancelled, which can't be undone, so the proposal can't pass, be queued, or run.
+
+A veto calls `veto` on the Governor instead. The vetoer calls it with its own wallet. A veto by vote is a call the Treasury makes when the veto proposal runs. While the fast track is on, the Governor accepts that call only if the veto proposal reached its fast-track threshold, with For and Abstain together at the quorum. A proposal made without a fast-track record fails with error 7529, and one that didn't reach the threshold fails with error 7530. A veto works on a proposal that is pending, active, passed, or queued, and marks it as cancelled.
 
 You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The cancellation is public on chain once confirmed.
 

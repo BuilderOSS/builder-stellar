@@ -51,9 +51,17 @@ When voting closes, a proposal passes if both of these are true:
 
 The results panel shows both while voting is open, for example "Quorum reached: 12 votes, 10 needed" and "More For than Against". Abstain helps a proposal reach quorum, but doesn't count for or against it.
 
-If the tribe has the [fast track](/concepts/proposals#fast-track) on, the panel also shows the For votes needed to pass early. A proposal whose For votes reach it can pass before voting closes, and shows **Passed early**. An **Urgent** proposal passes only that way: if For doesn't reach the threshold, it doesn't pass, whatever the majority.
-
 If it passes, the label changes to **Passed**, and the next step is to [queue it](/guides/proposals/queue-and-execute/). If it doesn't, the label changes to **Didn't pass**.
+
+### Urgent proposals and passing early
+
+These apply only if the tribe has the [fast track](/concepts/proposals#fast-track) on. The fast track has a threshold: a share of all votes, more than half, such as 75%. Members who don't vote count against it.
+
+- **Urgent.** A proposal marked **Urgent** has a shorter wait and a shorter vote. It passes only if its For votes reach the threshold, and For and Abstain together reach the quorum. A majority isn't enough, so the panel doesn't show "More For than Against". It shows the For votes needed instead, for example "For: 40 of 75 votes needed to pass (urgent)". If voting closes below the threshold, it doesn't pass, whatever the majority.
+- **Can pass early.** If the tribe lets normal proposals pass early, a proposal still voting shows **Can pass early**, and the panel shows a line such as "For: 40 of 75 votes needed to pass early". It passes the normal way when voting closes, or earlier if For reaches the threshold.
+- **Passed early.** When For reaches the threshold (with the quorum met), voting closes at once, even if time was left. The proposal shows **Passed early**, and anyone can queue it. Votes can't be cast after that. Because the threshold is more than half of all votes, the votes still to come couldn't have changed the result.
+
+The number of votes needed is fixed when the proposal is made, from the voting supply at its snapshot. Changing or turning off the fast track later doesn't change it.
 
 ### Comments
 
@@ -64,7 +72,7 @@ Under **Discussion**, any connected wallet can post a comment on the proposal. E
 <Disclosure title="Contracts, fees, and waits">
   Voting calls `cast_vote` on the tribe's Governor contract with your choice and your reason. The Governor counts your voting power at the proposal's snapshot ledger, which is the ledger before the proposal was made. A wallet with no votes at the snapshot can't vote. Each wallet can vote once on each proposal.
 
-The quorum is stored with each proposal when it is made. It is a share of the voting supply at that moment. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count toward that supply.
+The quorum is stored with each proposal when it is made. A proposal made with the fast track on can also store a fast-track record with the For votes it needs. The Governor treats it as passed as soon as For reaches that number and For plus Abstain reaches the quorum, and the vote that gets it there emits `FastTrackReached`. It is a share of the voting supply at that moment. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count toward that supply.
 
 A reason or a comment can be up to 8,192 bytes. Comments are recorded as events and aren't stored in the contract.
 
@@ -76,6 +84,7 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee. Votes, voter
 
 - **"You didn't hold any votes when this proposal was made, so you can't vote on it."** Your wallet had no voting power at the snapshot. You can vote on later proposals once you hold or are delegated votes.
 - **"You've already voted. Your vote shows here once it's indexed."** Your vote is recorded on chain. It appears in the list shortly.
+- **Voting closed before the time shown.** The proposal reached the fast-track threshold and passed early. No more votes can be cast.
 - **"Connect a wallet to vote."** Connect a wallet on the tribe's network.
 - **"This proposal changed since you opened it. Refresh and try again."** Voting may have closed, or the proposal was cancelled. Nothing was signed. Refresh the page.
 - **"Your reason is too long."** Shorten it, or post the rest as a comment under **Discussion**.

@@ -6,20 +6,24 @@ Times on Stellar are counted in ledgers. A ledger closes about every 5 seconds, 
 
 Each tribe chooses these at creation. After launch they change only by a proposal.
 
-| Setting                                      | Minimum               | Maximum                   |
-| -------------------------------------------- | --------------------- | ------------------------- |
-| Wait before voting opens (voting delay)      | 5 minutes             | 30 days                   |
-| Voting stays open for (voting period)        | 5 minutes             | 30 days                   |
-| Safety delay (queue delay)                   | 5 minutes             | 30 days                   |
-| Votes needed to propose (proposal threshold) | 1 vote                | The tribe's voting supply |
-| Quorum                                       | 0.01% (1 basis point) | 50% (5,000 basis points)  |
+| Setting                                      | Minimum                     | Maximum                    |
+| -------------------------------------------- | --------------------------- | -------------------------- |
+| Wait before voting opens (voting delay)      | 5 minutes                   | 30 days                    |
+| Voting stays open for (voting period)        | 5 minutes                   | 30 days                    |
+| Safety delay (queue delay)                   | 5 minutes                   | 30 days                    |
+| Votes needed to propose (proposal threshold) | 1 vote                      | The tribe's voting supply  |
+| Quorum                                       | 0.01% (1 basis point)       | 50% (5,000 basis points)   |
 | Fast-track threshold (if on)                 | 50.01% (5,001 basis points) | 100% (10,000 basis points) |
-| Fast-track wait and vote (if on)             | 5 minutes, capped at the normal value | 30 days |
-| Fast-track safety delay (if on)              | 1 hour, capped at the normal safety delay | 30 days |
+| Fast-track wait and vote (if on)             | 5 minutes                   | 30 days                    |
+| Fast-track safety delay (if on)              | 1 hour                      | 30 days                    |
 
 Quorum counts For and Abstain votes, as a share of all votes that exist when the proposal is made. The required number of votes rounds up. The 50% cap keeps members who never vote from blocking every proposal; a tribe that set a higher quorum before this limit keeps it until it changes it.
 
-The [fast track](/concepts/proposals#fast-track) is off by default. Its threshold is a share of all votes that exist when a proposal is made, rounded up; a fast timing longer than the normal one uses the normal one.
+The [fast track](/concepts/proposals#fast-track) is off by default. When a tribe turns it on, the app suggests a 75% threshold, a 1-hour wait, a 6-hour vote, and a 1-hour safety delay. It warns if you choose a threshold below two thirds.
+
+- **The threshold** is a share of all votes that exist when a proposal is made. The number of For votes needed rounds up, and is at least 1. Each proposal keeps the number it was made with.
+- **Fast timings never run slower than normal ones.** A proposal uses the shorter of each fast timing and the tribe's normal one. So if the normal safety delay is shorter than an hour, a proposal that reached the threshold waits the normal one.
+- **Which timings apply.** An urgent proposal uses the fast wait and vote. The fast safety delay applies when a proposal is queued after reaching the threshold. That covers urgent proposals, and normal proposals if the tribe lets them pass early, which is off by default. Other proposals use the normal timings.
 
 Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_DELAY`, `MAX_QUORUM_BPS`), `contracts/common/src/fast_track.rs` (`FAST_TRACK_MIN_BPS`, `FAST_QUEUE_DELAY_MIN`) and `contracts/governor/src/storage.rs`.
 
@@ -30,7 +34,7 @@ Source: `contracts/common/src/lib.rs` (`MIN_GOVERNANCE_DELAY`, `MAX_GOVERNANCE_D
 | Actions in one proposal           | At most 20                                                                                                                                                                    |
 | Description                       | At most 4,096 bytes                                                                                                                                                           |
 | Comment or vote reason            | At most 8,192 bytes, about 1,350 English words                                                                                                                                |
-| Time to queue a passed proposal   | 14 days after voting ends, then it expires                                                                                                                                    |
+| Time to queue a passed proposal   | 14 days after its vote was due to end (even if it passed early), then it expires                                                                                              |
 | Time to execute a queued proposal | 14 days after its safety delay ends, then it expires                                                                                                                          |
 | When voting power is counted      | At the ledger before the proposal is made                                                                                                                                     |
 | Who can cancel                    | Only the person who made it, before voting ends and before anyone has voted                                                                                                   |

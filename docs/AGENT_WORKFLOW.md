@@ -31,6 +31,8 @@ Only when the user asks for a release, and only from a written plan
    the pipeline (`packages/goldsky/prod.env`), and Vercel variables on `builder-stellar-web`.
 2. Rehearse contract upgrades on a copy of production, then run the production steps in the
    plan's order. Each outward-facing step needs the user's go-ahead when it runs.
+   Never approve an upgrade path from a Governor with the fast track to code without it: that
+   removes the threshold on cancelling by vote ([contract upgrades](CONTRACT_UPGRADES.md#rolling-back)).
 3. Open one pull request from `dev` into `main`. `main` requires one approving review, so it
    is merged by a reviewer or by the user's admin merge, never by an agent alone.
 4. Verify the production build's log ("Web deployment set to manager:CCLBJAC5…"), smoke-test
