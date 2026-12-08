@@ -789,6 +789,7 @@ impl DaoGovernorContract {
         let mut mint_actions: u32 = 0;
         let mut mint_bytes: u64 = 0;
         for i in 0..targets.len() {
+            // The `else` is unreachable: `propose` checks the lengths before it calls this.
             let (Some(target), Some(function), Some(call_args)) =
                 (targets.get(i), functions.get(i), args.get(i))
             else {
@@ -1064,6 +1065,7 @@ impl DaoGovernorContract {
             ProposalState::Queued => {
                 // Check if queued proposal has expired (14 days after ETA)
                 let now = e.ledger().timestamp();
+                // Unreachable: `eta` is under the u32 deadline plus MAX_QUEUED_LIFETIME, far below u64::MAX.
                 let Some(expiration_time) = proposal.eta.checked_add(PROPOSAL_EXPIRATION_PERIOD)
                 else {
                     panic_with_error!(e, GovernorError::MathOverflow);
@@ -1093,6 +1095,7 @@ impl DaoGovernorContract {
 
         let quorum = proposal.quorum;
         let counts = governor::get_proposal_vote_counts(e, proposal_id);
+        // Unreachable with the approved vote sources: votes at one snapshot sum to at most a u128 supply.
         let Some(participation) = counts.for_votes.checked_add(counts.abstain_votes) else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };
@@ -1100,6 +1103,7 @@ impl DaoGovernorContract {
         if participation >= quorum && counts.for_votes > counts.against_votes {
             // A Succeeded proposal that is never queued expires 14 days after
             // the vote ends (boundary: `now >= vote_end + period` is Expired).
+            // Unreachable: `propose` keeps `vote_end` within a u32, so adding 14 days fits a u64.
             let Some(expiration_time) = end.checked_add(PROPOSAL_EXPIRATION_PERIOD) else {
                 panic_with_error!(e, GovernorError::MathOverflow);
             };
@@ -1198,6 +1202,7 @@ impl Governor for DaoGovernorContract {
         }
 
         let now = e.ledger().timestamp();
+        // Unreachable: a Succeeded proposal is queued before its u32 deadline plus 14 days.
         let eta = now
             .checked_add(Self::queue_delay(e) as u64)
             .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
@@ -1237,6 +1242,7 @@ impl Governor for DaoGovernorContract {
     fn proposal_deadline(e: &Env, proposal_id: BytesN<32>) -> u32 {
         // Convert u64 timestamp to u32 for trait compatibility
         // This is safe for practical purposes (works until year 2106)
+        // Unreachable: `propose` refuses a `vote_end` that does not fit a u32.
         Self::get_proposal(e, &proposal_id)
             .vote_end
             .try_into()
@@ -1369,6 +1375,7 @@ impl Governor for DaoGovernorContract {
             persistent.set(&key, &true);
             persistent.extend_ttl(&key, PROPOSAL_TTL_EXTEND_TO, PROPOSAL_TTL_EXTEND_TO);
         }
+        // Unreachable in practice: it needs u32::MAX proposals, each paying its own storage.
         let Some(next) = seq.checked_add(1) else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };

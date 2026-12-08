@@ -4565,3 +4565,235 @@ mod vetoer {
         assert!(e.events().all().events().contains(&expected(&governor)));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Error paths the other tests do not reach
+// ---------------------------------------------------------------------------
+
+mod error_paths {
+    use super::*;
+    use soroban_sdk::Symbol;
+    use stellar_governance::governor::GovernorError;
+
+    /// A launched DAO with one token holder who may propose, at ledger 200.
+    fn with_proposer() -> (
+        Env,
+        DaoTreasuryContractClient<'static>,
+        DaoGovernorContractClient<'static>,
+        TargetContractClient<'static>,
+        Address,
+    ) {
+        let (e, token, treasury, governor, target, owner) = setup();
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        (e, treasury, governor, target, proposer)
+    }
+
+    fn one_call(e: &Env, target: &Address) -> (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>) {
+        (
+            vec![e, target.clone()],
+            vec![e, symbol_short!("set_value")],
+            proposal_args(e),
+        )
+    }
+
+    fn err(code: GovernorError) -> Result<soroban_sdk::Error, soroban_sdk::InvokeError> {
+        Ok(code.into())
+    }
+
+    #[test]
+    fn propose_refuses_a_proposal_with_no_actions() {
+        let (e, _treasury, governor, _target, proposer) = with_proposer();
+        let r = governor.try_propose(
+            &Vec::new(&e),
+            &Vec::new(&e),
+            &Vec::new(&e),
+            &String::from_str(&e, "Nothing to do"),
+            &proposer,
+        );
+        assert_eq!(r.err().unwrap(), err(GovernorError::EmptyProposal));
+        assert_eq!(governor.proposal_count(), 0);
+    }
+
+    #[test]
+    fn propose_refuses_mismatched_action_lengths() {
+        let (e, _treasury, governor, target, proposer) = with_proposer();
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let description = String::from_str(&e, "Mismatched");
+        let mut two_functions = functions.clone();
+        two_functions.push_back(symbol_short!("get_value"));
+        let mut two_args = args.clone();
+        two_args.push_back(Vec::new(&e));
+        // Too many functions, then too many argument lists.
+        for (functions, args) in [(two_functions, args.clone()), (functions, two_args)] {
+            let r = governor.try_propose(&targets, &functions, &args, &description, &proposer);
+            assert_eq!(r.err().unwrap(), err(GovernorError::InvalidProposalLength));
+        }
+        assert_eq!(governor.proposal_count(), 0);
+    }
+
+    #[test]
+    fn propose_refuses_a_description_over_the_limit() {
+        let (e, _treasury, governor, target, proposer) = with_proposer();
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let max = stellar_governance::governor::MAX_DESCRIPTION_LENGTH as usize;
+        let at_limit = String::from_str(&e, &"a".repeat(max));
+        governor.propose(&targets, &functions, &args, &at_limit, &proposer);
+        let over = String::from_str(&e, &"b".repeat(max + 1));
+        let r = governor.try_propose(&targets, &functions, &args, &over, &proposer);
+        assert_eq!(r.err().unwrap(), err(GovernorError::DescriptionTooLong));
+        assert_eq!(governor.proposal_count(), 1);
+    }
+
+    /// `queue` has no length check of its own: mismatched vectors hash to an
+    /// id no proposal has, since `propose` refuses them.
+    #[test]
+    fn queue_with_mismatched_lengths_finds_no_proposal() {
+        let (e, _treasury, governor, target, proposer) = with_proposer();
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let description = String::from_str(&e, "Queue me");
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&id, &1, &String::from_str(&e, "yes"), &proposer);
+        e.ledger().set_timestamp(2_601);
+        let desc_hash = description_hash(&e, &description);
+        let mut two_functions = functions.clone();
+        two_functions.push_back(symbol_short!("get_value"));
+        let r = governor.try_queue(&targets, &two_functions, &args, &desc_hash, &0, &proposer);
+        assert_eq!(r.err().unwrap(), err(GovernorError::ProposalNotFound));
+        assert_eq!(governor.proposal_state(&id), ProposalState::Succeeded);
+    }
+
+    /// `consume` checks the lengths itself, before it looks the proposal up.
+    #[test]
+    fn consume_refuses_mismatched_lengths() {
+        let (e, _treasury, governor, target, _proposer) = with_proposer();
+        let (targets, functions, _args) = one_call(&e, &target.address);
+        let r = governor.try_consume(
+            &targets,
+            &functions,
+            &Vec::new(&e),
+            &BytesN::from_array(&e, &[1u8; 32]),
+        );
+        assert_eq!(r.err().unwrap(), err(GovernorError::InvalidProposalLength));
+    }
+
+    #[test]
+    fn queue_refuses_an_executed_proposal() {
+        let (e, treasury, governor, target, proposer) = with_proposer();
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let description = String::from_str(&e, "Run once");
+        let desc_hash = description_hash(&e, &description);
+        let id = governor.propose(&targets, &functions, &args, &description, &proposer);
+        e.ledger().set_timestamp(2_301);
+        governor.cast_vote(&id, &1, &String::from_str(&e, "yes"), &proposer);
+        e.ledger().set_timestamp(2_601);
+        governor.queue(&targets, &functions, &args, &desc_hash, &0, &proposer);
+        e.ledger().set_timestamp(2_901);
+        treasury.execute(&targets, &functions, &args, &desc_hash);
+        assert_eq!(governor.proposal_state(&id), ProposalState::Executed);
+        let r = governor.try_queue(&targets, &functions, &args, &desc_hash, &0, &proposer);
+        assert_eq!(
+            r.err().unwrap(),
+            err(GovernorError::ProposalAlreadyExecuted)
+        );
+    }
+
+    /// The constructor always stores the Manager; a missing entry (corrupt
+    /// state) fails `ManagerNotSet` instead of a host error.
+    #[test]
+    fn a_missing_manager_fails_manager_not_set() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        e.as_contract(&governor.address, || {
+            e.storage()
+                .instance()
+                .remove(&common::ns(&e, crate::storage::GovernorKey::Manager));
+        });
+        let hash = BytesN::from_array(&e, &[0u8; 32]);
+        let r = governor.try_upgrade(&hash, &BytesN::from_array(&e, &[1u8; 32]));
+        assert_eq!(
+            r.err().unwrap(),
+            Ok(common::CommonError::ManagerNotSet.into())
+        );
+    }
+
+    /// A stored state code outside the eight states reads as not found: only
+    /// corrupt storage can hold one, since `pack` writes valid codes.
+    #[test]
+    #[should_panic(expected = "#4200")]
+    fn an_unknown_stored_state_code_reads_as_not_found() {
+        use crate::storage::{ProposalCoreTime, StoredProposal, PACKED_PROPOSAL_LEN};
+        let e = Env::default();
+        let mut buf = [0u8; PACKED_PROPOSAL_LEN];
+        buf[28] = 8;
+        let stored = StoredProposal(
+            Address::generate(&e),
+            soroban_sdk::Bytes::from_slice(&e, &buf),
+        );
+        let _ = ProposalCoreTime::unpack(&e, &stored);
+    }
+
+    /// A nominee whose sunset passes before it accepts cannot take the role.
+    #[test]
+    fn accepting_after_the_nominated_sunset_fails() {
+        let (e, _token, _treasury, governor, _target, _owner) = setup();
+        let nominee = Address::generate(&e);
+        governor.set_vetoer(&Some(nominee.clone()), &Some(5_000));
+        e.ledger().set_timestamp(5_000);
+        assert_eq!(
+            governor.try_accept_vetoer().err().unwrap(),
+            Ok(CustomGovernorError::InvalidVetoerSunset.into())
+        );
+        assert_eq!(governor.vetoer(), None);
+        assert_eq!(governor.pending_vetoer().map(|p| p.vetoer), Some(nominee));
+    }
+
+    // MathOverflow guards that a test can reach. The rest are unreachable
+    // under the current bounds; each carries a comment in `contract.rs`.
+
+    #[test]
+    fn propose_overflows_when_voting_would_start_past_u64_max() {
+        let (e, _treasury, governor, target, proposer) = with_proposer();
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let description = String::from_str(&e, "Far future");
+        // vote_start = now + voting_delay overflows.
+        e.ledger().set_timestamp(u64::MAX);
+        let r = governor.try_propose(&targets, &functions, &args, &description, &proposer);
+        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
+        // vote_start fits, vote_end = vote_start + voting_period does not.
+        e.ledger().set_timestamp(u64::MAX - 300);
+        let r = governor.try_propose(&targets, &functions, &args, &description, &proposer);
+        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
+        // Both fit in a u64, but the deadline does not fit the u32 of
+        // OpenZeppelin's ProposalCreated event.
+        e.ledger().set_timestamp(u32::MAX as u64);
+        let r = governor.try_propose(&targets, &functions, &args, &description, &proposer);
+        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
+        assert_eq!(governor.proposal_count(), 0);
+    }
+
+    /// A vote source reporting a supply near `u128::MAX` overflows the quorum
+    /// arithmetic: first the multiplication by the quorum, then the rounding
+    /// adjustment of the ceiling division.
+    #[test]
+    fn quorum_overflows_for_a_supply_near_u128_max() {
+        let (e, adapter, _treasury, governor, target) = setup_with_adapter();
+        let alice = Address::generate(&e);
+        adapter.set_votes(&alice, &u128::MAX);
+        next_ledger(&e, 5);
+        let (targets, functions, args) = one_call(&e, &target.address);
+        let description = String::from_str(&e, "Huge supply");
+
+        // u128::MAX * 5_000 bps overflows.
+        let r = governor.try_propose(&targets, &functions, &args, &description, &alice);
+        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
+
+        // At 1 bps the product fits, but adding 9_999 to round up does not.
+        governor.set_quorum_bps(&1);
+        let r = governor.try_propose(&targets, &functions, &args, &description, &alice);
+        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
+        assert_eq!(governor.proposal_count(), 0);
+    }
+}
