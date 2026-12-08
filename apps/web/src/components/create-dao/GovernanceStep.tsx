@@ -2,6 +2,7 @@
 import { BrainCircuit, CircleOff, Coins, FastForward, Hourglass, Plug, Scale, ShieldX, Zap } from 'lucide-react';
 import { useState } from 'react';
 
+import { FastTrackFields } from '@/components/proposal-actions/fast-track-fields';
 import {
   AddressInput,
   Callout,
@@ -16,6 +17,7 @@ import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-pre
 import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
 import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
+import { DEFAULT_FAST_TRACK, type FastTrackConfig } from '@/lib/fast-track';
 import {
   MAX_NQG_ACTIVATION_DELAY,
   minNqgActivationDelay,
@@ -174,6 +176,7 @@ export function GovernanceStep() {
         </span>
       </div>
       <VetoSettings />
+      <FastTrackSettings />
       <Disclosure title="Advanced settings" open={advancedOpen || hasErrors || !pace} onOpenChange={setAdvancedOpen}>
         <div className={styles.stack}>
           {(['votingDelay', 'votingPeriod', 'queueDelay'] as const).map((field) => (
@@ -452,6 +455,80 @@ function VetoSettings() {
             />
           </CreationField>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The supermajority fast track (docs/designs/supermajority-fast-track.md), off by default. Part of
+ * `create_dao`: the Manager passes it to the Governor. It can be changed or turned off later by a
+ * vote, and it is reviewed again on the launch checklist.
+ */
+function FastTrackSettings() {
+  const governance = useCreateDaoStore((s) => s.governance);
+  const errors = useCreateDaoStore((s) => s.validationErrors);
+  const update = useCreateDaoStore((s) => s.updateGovernance);
+  const enabled = governance.fastTrackEnabled ?? false;
+  const value: FastTrackConfig = governance.fastTrack ?? DEFAULT_FAST_TRACK;
+  const fieldErrors = Object.fromEntries(
+    (['thresholdBps', 'votingDelay', 'votingPeriod', 'queueDelay'] as const)
+      .filter((field) => errors[`fastTrack.${field}`])
+      .map((field) => [field, errors[`fastTrack.${field}`]!])
+  );
+  const clear = () => {
+    const store = useCreateDaoStore.getState();
+    for (const field of ['thresholdBps', 'votingDelay', 'votingPeriod', 'queueDelay'])
+      store.clearValidationError(`fastTrack.${field}`);
+  };
+  return (
+    <div className={styles.stack}>
+      <ChoiceGroup
+        variant="card"
+        label="Fast track"
+        value={enabled ? 'on' : 'off'}
+        onValueChange={(next) => {
+          update({ fastTrackEnabled: next === 'on' });
+          clear();
+        }}
+        options={[
+          {
+            value: 'off',
+            label: 'Off',
+            description: 'Every proposal takes the full voting and queue times.',
+            icon: <CircleOff aria-hidden="true" strokeWidth={1.75} />,
+            badge: 'Default'
+          },
+          {
+            value: 'on',
+            label: 'On',
+            description: 'Proposals that most members support can pass within hours. A supermajority rule (DAO).',
+            icon: <FastForward aria-hidden="true" strokeWidth={1.75} />
+          }
+        ]}
+      />
+      {enabled ? (
+        <>
+          <FastTrackFields
+            id="fastTrack"
+            value={value}
+            errors={fieldErrors}
+            normal={{
+              votingDelay: governance.votingDelay,
+              votingPeriod: governance.votingPeriod,
+              queueDelay: governance.queueDelay
+            }}
+            onChange={(fastTrack) => {
+              update({ fastTrack });
+              clear();
+            }}
+          />
+          <Callout
+            variant="warning"
+            title="Members who don’t vote count against the threshold"
+            description={`If more than ${(10_000 - value.thresholdBps) / 100}% of votes are never cast, no proposal can use the fast track, and cancelling a proposal by vote is out of reach. Founders who hold more than the threshold can pass urgent proposals on their own.`}
+          />
+        </>
       ) : null}
     </div>
   );

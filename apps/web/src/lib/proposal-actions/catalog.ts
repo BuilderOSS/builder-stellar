@@ -13,6 +13,7 @@ import type { AuctionStatus } from '@/lib/auction-status';
 import { formatStroops } from '@/lib/auction-values';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatDuration } from '@/lib/duration';
+import { DEFAULT_FAST_TRACK, type FastTrackState, percentOfVotes } from '@/lib/fast-track';
 import { feePercentText } from '@/lib/marketplace/amount';
 import type { MarketplaceConfig } from '@/lib/marketplace/types';
 import type { MembershipState } from '@/lib/membership-state';
@@ -37,6 +38,8 @@ export type SettingValues = {
   marketHasSaleGates?: boolean;
   /** Whether the tribe's Governor has the veto (`vetoer`); false for an earlier release, undefined while read. */
   governorHasVeto?: boolean;
+  /** The tribe's fast track; null for a Governor from before it, undefined while read. */
+  fastTrack?: FastTrackState | null;
   /** Decimal places of the tribe's votes: 9 for NQG scores, 0 for token votes; undefined while read. */
   voteDecimals?: number;
   /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
@@ -78,6 +81,8 @@ export type ActionMeta = {
 export type Availability =
   { available: true } | { available: false; reason: string; fixHref?: string; fixLabel?: string };
 
+/** Off: an edit starts from the app's defaults with the fast track on. */
+const DEFAULT_FAST_TRACK_DRAFT = { ...DEFAULT_FAST_TRACK, mode: 'on' as const };
 const long = (seconds: number) => formatDuration(seconds, { style: 'long' });
 
 function governorValue(
@@ -208,6 +213,22 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     section: 'setting',
     part: 'Rules',
     keywords: 'veto vetoer stop block cancel council safety'
+  },
+  'set-fast-track': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) => {
+      const state = values.fastTrack;
+      if (!state) return null;
+      const config = state.config;
+      return config
+        ? {
+            draft: { ...config, mode: 'on' },
+            text: `On, ${percentOfVotes(config.thresholdBps)} of all votes${config.earlyDecision ? ', normal proposals can pass early' : ''}`
+          }
+        : { draft: { ...DEFAULT_FAST_TRACK_DRAFT }, text: 'Off' };
+    },
+    keywords: 'fast track urgent supermajority emergency quick pass early threshold'
   },
   'veto-proposal': {
     section: 'advanced',
@@ -502,6 +523,13 @@ export function actionAvailability(
     return {
       available: false,
       reason: 'This tribe’s claims module is an earlier release that cannot close lists. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
+  if (type === 'set-fast-track' && values.fastTrack === null)
+    return {
+      available: false,
+      reason: 'This tribe’s Governor is an earlier release without the fast track. Upgrade it first.',
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };

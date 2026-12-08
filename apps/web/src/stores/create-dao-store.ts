@@ -11,6 +11,7 @@ import {
   type DraftConfiguration,
   OPEN_MEMBERSHIP
 } from '@/lib/create-dao-schema';
+import { DEFAULT_FAST_TRACK } from '@/lib/fast-track';
 import { minNqgActivationDelay } from '@/lib/nqg';
 import { siteHref, withSiteOrigin } from '@/lib/site';
 
@@ -83,7 +84,10 @@ export function defaultConfiguration(network: CreationNetwork = configuredCreati
       // No vetoer unless the creator turns it on (named in Setup, before launch).
       vetoerEnabled: false,
       vetoer: '',
-      vetoerUntil: null
+      vetoerUntil: null,
+      // Off by default (docs/designs/supermajority-fast-track.md): every proposal takes the full times.
+      fastTrackEnabled: false,
+      fastTrack: { ...DEFAULT_FAST_TRACK }
     }
   };
 }

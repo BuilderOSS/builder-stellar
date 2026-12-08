@@ -1,3 +1,4 @@
+import type { ProposalFastTrackInfo } from '@/lib/fast-track';
 import type { ProposalCallArgs } from '@/lib/proposal-call';
 import type { ProposalExecutionReceipt } from '@/lib/proposal-execution-receipt';
 import type { ProposalMetadata } from '@/lib/proposal-metadata';
@@ -35,6 +36,8 @@ export type ProposalDetail = {
   vetoedBy?: string | null;
   /** True when the members vetoed it by vote (the Treasury called `veto`). */
   vetoedByTribe?: boolean;
+  /** Its fast-track record (indexed ProposalFastTracked and FastTrackReached); null without one or before migration 0021. */
+  fastTrack?: ProposalFastTrackInfo | null;
 };
 
 export type ProposalVoteItem = {

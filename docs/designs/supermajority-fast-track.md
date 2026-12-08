@@ -8,7 +8,13 @@ proposal, an NQG tribe, a 0.6.1 Governor upgraded and turned on in one proposal 
 network's default budget on each step, and a randomised check of the rules in place of a `voting_invariant.rs` clause).
 The read model is built too (§7 database, §12 step 4): migration `0021_fast_track` with fixtures for each rule in
 `packages/goldsky/test/read-model.integration.test.mjs`, and the web's proposal and settings reads carry the new
-columns. Not yet built: the web (§12 steps 5 and 6). A cancellation
+columns. Web part 1 (§12 step 5) is built too: the create flow's choice, the launch checklist row, the composer's
+**Make this urgent** (and urgent by default for **Veto a proposal**), the proposal page's badges, progress, and
+outcomes, the Manage card with its turnout hint, the `set-fast-track` action, and its review flag. Three departures
+in it: progress shows counts ("For: 40 of 75 votes needed"), not percentages, because the supply at a proposal's
+snapshot isn't indexed; the turnout hint measures recent For votes against today's supply, labelled an estimate; and
+review flags every change that turns the fast track on as high risk, not only one that lowers it against the current
+value (`isSensitiveFastTrackChange` is ready for that). Not yet built: web part 2 (§12 step 6). A cancellation
 queued under the vetoer release is tested by turning the fast track on before it runs, not with that release's wasm,
 which has no fixture. Two departures from the text below, both forced by the SDK: the
 Manager's `GovernanceConfig.fast_track` is an enum, `FastTrackSetting::Off | On(FastTrackConfig)`, not an `Option`

@@ -64,6 +64,13 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           headline: 'Checking the latest state',
           subline: 'The deadline to queue this proposal has passed.'
         };
+      // FastTrackReached: For reached the fast-track threshold, which closed voting at once.
+      if (detail.fastTrack?.reachedAt)
+        return {
+          label: 'Passed early',
+          headline: 'Passed early',
+          subline: 'Voting closed early: it reached the fast-track threshold. Anyone can queue it now.'
+        };
       return {
         label: 'Passed',
         headline: 'The vote passed',
@@ -99,6 +106,14 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
         subline: 'The safety delay is over. Anyone can run it now.'
       };
     case ProposalState.Defeated:
+      // An urgent proposal passes only at its fast-track threshold, whatever the majority.
+      if (detail.fastTrack?.urgent)
+        return {
+          label: 'Closed',
+          headline: "The vote didn't pass",
+          subline:
+            'Urgent proposals pass only when For reaches the fast-track threshold, whatever the majority. This one didn’t, so nothing runs.'
+        };
       return {
         label: 'Closed',
         headline: "The vote didn't pass",

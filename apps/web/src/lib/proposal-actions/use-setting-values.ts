@@ -6,6 +6,7 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { useGovernorSettings } from '@/lib/admin-queries';
 import { paymentAssetCode } from '@/lib/assets-config';
 import { useAuctionStatus } from '@/lib/auction-status';
+import { useFastTrack } from '@/lib/fast-track';
 import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
@@ -36,6 +37,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
   const saleGates = useMarketHasSaleGates(config);
   // null: a Governor from before the veto, so the vetoer actions would fail when they run.
   const veto = useVetoer(config);
+  // null: a Governor from before the fast track.
+  const fastTrack = useFastTrack(config);
 
   const values = useMemo<SettingValues>(
     () => ({
@@ -59,7 +62,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
             ? { ...nqgAdapter.data, address: nqgAddress, epochs: nqgEpochs.data ?? null }
             : undefined,
       marketHasSaleGates: saleGates.data,
-      governorHasVeto: veto.data === undefined ? undefined : veto.data !== null
+      governorHasVeto: veto.data === undefined ? undefined : veto.data !== null,
+      fastTrack: fastTrack.data
     }),
     [
       governor.data,
@@ -75,7 +79,8 @@ export function useSettingValues(): { values: SettingValues; loading: boolean } 
       nqgAddress,
       nqgEpochs.data,
       saleGates.data,
-      veto.data
+      veto.data,
+      fastTrack.data
     ]
   );
   return { values, loading: governor.isLoading || auction.isLoading || membership.isLoading };

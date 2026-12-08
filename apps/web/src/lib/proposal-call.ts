@@ -6,8 +6,10 @@ import { knownAssetCode } from '@/lib/assets-config';
 import { artworkAdditionTitle, mintTitle } from '@/lib/contract-call-labels';
 import { parseProfile, plainSummary } from '@/lib/dao-profile';
 import { formatDuration } from '@/lib/duration';
+import { percentOfVotes } from '@/lib/fast-track';
 import { MODULE_LABELS, moduleLabelInSentence } from '@/lib/module-updates';
 import { isModuleKind, MODULE_COPY } from '@/lib/modules/kinds';
+import { fastTrackDraftFrom } from '@/lib/proposal-actions/fast-track-actions';
 import { gateText } from '@/lib/proposal-actions/gate-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import type {
@@ -304,6 +306,11 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `${getProposalActionLabel(action.type)} to ${seconds(action.value || action.amount)}`;
   if (action.type === 'veto-proposal')
     return `Veto ${action.title || `proposal ${shortId(action.proposalId)}`} (ID ${action.proposalId}), so it never runs`;
+  if (action.type === 'set-fast-track') {
+    if (action.mode === 'off') return 'Turn the fast track off: every proposal takes the full voting and queue times';
+    const draft = fastTrackDraftFrom(action);
+    return `Turn the fast track on: ${percentOfVotes(draft.thresholdBps)} of all votes For passes a proposal early; urgent proposals get ${seconds(draft.votingDelay)} notice and ${seconds(draft.votingPeriod)} to vote, then a ${seconds(draft.queueDelay)} safety delay${draft.earlyDecision ? '; normal proposals can pass early too' : ''}`;
+  }
   if (action.type === 'set-vetoer') {
     if (action.mode === 'remove') return 'Remove the vetoer';
     const until = utcDateTime(action.until);

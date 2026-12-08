@@ -122,6 +122,7 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
     case 'set-proposal-threshold':
     case 'set-quorum-bps':
     case 'set-vetoer':
+    case 'set-fast-track':
       return action.type;
     case 'veto-proposal':
       return `governance:veto:${String(action.proposalId ?? '')
@@ -204,6 +205,7 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'set-nqg-source' ||
     action.type === 'set-vetoer' ||
     action.type === 'veto-proposal' ||
+    (action.type === 'set-fast-track' && action.mode !== 'off') ||
     action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
@@ -219,6 +221,8 @@ function highRiskMessage(action: ProposalQueuedAction) {
     return 'Lets a vote move any member’s token without their signature.';
   if (action.type === 'veto-proposal')
     return 'Stops another proposal for good when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
+  if (action.type === 'set-fast-track')
+    return 'Lets proposals that reach this share of all votes pass within hours, including ones that cancel another proposal or change the rules. Compare it with the current fast track: a lower threshold or a shorter timing makes it easier to use.';
   if (action.type === 'set-vetoer')
     return action.mode === 'remove'
       ? 'Removes the vetoer when it runs. Until then the vetoer can stop this proposal too.'

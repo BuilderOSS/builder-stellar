@@ -14,6 +14,8 @@ type Governance = Omit<
   | 'vetoerEnabled'
   | 'vetoer'
   | 'vetoerUntil'
+  | 'fastTrackEnabled'
+  | 'fastTrack'
 >;
 
 /**

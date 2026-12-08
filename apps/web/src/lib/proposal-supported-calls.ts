@@ -73,6 +73,7 @@ const supported = {
     'set_queue_delay',
     'set_vetoer',
     'veto',
+    'set_fast_track',
     'upgrade',
     'migrate'
   ],

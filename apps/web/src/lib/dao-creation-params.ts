@@ -1,5 +1,7 @@
 import type { DaoCreationParams } from '@builder-stellar/manager-bindings';
 
+import { toContractFastTrack } from '@/lib/fast-track';
+
 import { decimalToStroops } from './auction-values';
 import {
   configuredCreationNetwork,
@@ -99,8 +101,10 @@ export function formDataToCreationParams(
           : data.governance.voteSource
             ? { tag: 'Approved', values: [data.governance.voteSource] as const }
             : { tag: 'Token', values: undefined },
-        // The create flow does not offer the fast track yet: tribes start with it off.
-        fast_track: { tag: 'Off', values: undefined }
+        // Off unless the creator turned it on; the Manager checks its bounds (InvalidFastTrack, 7155).
+        fast_track: data.governance.fastTrackEnabled
+          ? { tag: 'On', values: [toContractFastTrack(data.governance.fastTrack)] as const }
+          : { tag: 'Off', values: undefined }
       }
     }
   };

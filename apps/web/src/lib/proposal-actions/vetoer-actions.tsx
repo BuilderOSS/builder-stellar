@@ -1,10 +1,12 @@
 'use client';
 
 import { StrKey } from '@stellar/stellar-sdk';
+import { useContext } from 'react';
 import { Stack } from 'styled-system/jsx';
 import useSWR from 'swr';
 
 import type { ProposalListResponse } from '@/components/proposal/types';
+import { SettingValuesContext } from '@/components/proposal-actions/setting-forms';
 import {
   AddressInput,
   Callout,
@@ -18,6 +20,7 @@ import {
 import { useOptionalDaoContext } from '@/contexts/dao-context';
 import { MAX_VETOER_TERM_SECONDS } from '@/lib/create-dao-schema';
 import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
+import { percentOfVotes } from '@/lib/fast-track';
 import { ProposalState, proposalStateDisplay } from '@/lib/proposal-state';
 
 import type { ActionFormProps, ActionHandler, ValidationResult } from './types';
@@ -218,6 +221,8 @@ function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
     fetchVetoable
   );
   const fieldErrorText = fieldError(props, 'proposalId');
+  // With the fast track on, the Governor runs a veto by vote only from a proposal that reached it.
+  const fast = useContext(SettingValuesContext).fastTrack?.effective ?? null;
   const items = data ?? [];
   const missing = value.proposalId && !items.some((item) => item.proposalId === value.proposalId);
   return (
@@ -251,10 +256,17 @@ function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
       ) : !isLoading && data && !items.length ? (
         <Text size="sm">No proposal is waiting, voting, passed, or queued right now.</Text>
       ) : null}
-      <FieldHelperText>
-        When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
-        usual timings this proposal often runs too late to stop one that is already queued.
-      </FieldHelperText>
+      {fast ? (
+        <FieldHelperText>
+          When this proposal runs, the chosen one stops for good, even if it passed. It runs only if members holding{' '}
+          {percentOfVotes(fast.thresholdBps)} of all votes vote For, so this proposal is urgent.
+        </FieldHelperText>
+      ) : (
+        <FieldHelperText>
+          When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
+          usual timings this proposal often runs too late to stop one that is already queued.
+        </FieldHelperText>
+      )}
       <Callout
         variant="warning"
         title="Propose this on its own"

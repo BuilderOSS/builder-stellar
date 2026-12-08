@@ -31,6 +31,7 @@ import {
   artworkSettingHandlers,
   updateDaoProfileHandler
 } from './artwork-admin-actions';
+import { setFastTrackHandler } from './fast-track-actions';
 import { setBidGateHandler, setPoolGateHandler, setResaleGateHandler } from './gate-actions';
 import { membershipHandlers } from './membership-actions';
 import { closeClaimListHandler, openClaimListHandler } from './minter-actions';
@@ -71,6 +72,7 @@ const REGISTERED_HANDLERS: ActionHandler[] = [
   setQueueDelayHandler,
   setVetoerHandler,
   vetoProposalHandler,
+  setFastTrackHandler,
   pauseAuctionHandler,
   unpauseAuctionHandler,
   setAuctionReservePriceHandler,
