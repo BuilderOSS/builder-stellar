@@ -6109,11 +6109,22 @@ mod claims;
 #[path = "audit_invariants.rs"]
 mod audit_invariants;
 
+#[path = "scenario.rs"]
+mod scenario;
+
 #[path = "veto.rs"]
 mod veto;
 
 #[path = "fast_track.rs"]
 mod fast_track;
+
+#[path = "vote_weight.rs"]
+mod vote_weight;
+
+#[path = "governance_invariant.rs"]
+mod governance_invariant;
+#[path = "governance_resources.rs"]
+mod governance_resources;
 #[path = "release_0_6_0.rs"]
 mod release_0_6_0;
 #[path = "release_0_6_1.rs"]

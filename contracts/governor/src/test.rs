@@ -2808,6 +2808,40 @@ mod hardening {
         }
     }
 
+    /// The execution-event estimate may equal the budget exactly: a batch of
+    /// 44 tokens to one recipient beside two other actions comes to 15,500
+    /// bytes (150 + 3 x 300 + 2 x 200 + 400 + 44 x 300 + 450) and is
+    /// accepted; one token more is refused.
+    #[test]
+    fn the_execution_event_budget_is_inclusive() {
+        let (e, token, treasury, governor, _target, owner) = setup();
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        let minter = treasury.address.clone();
+        let t = token.address.clone();
+        let calls = |each: u32| {
+            std::vec![
+                ("batch_mint", batch_mint_args(&e, &minter, 1, each)),
+                ("set_value", vec![&e, 1u32.into_val(&e)]),
+                ("set_value", vec![&e, 2u32.into_val(&e)]),
+            ]
+        };
+        assert_eq!(
+            common::execution_event_bytes(3, 1, common::mint_event_bytes(44, 1)),
+            common::EXECUTION_EVENT_BUDGET as u64
+        );
+        assert_eq!(
+            try_propose_calls(&e, &governor, &proposer, &t, &calls(44), "exact"),
+            Ok(())
+        );
+        let too_large: soroban_sdk::Error = CustomGovernorError::MintsTooLarge.into();
+        assert_eq!(
+            try_propose_calls(&e, &governor, &proposer, &t, &calls(45), "over"),
+            Err(too_large)
+        );
+    }
+
     /// Only calls shaped like the Token's mints are counted: twenty
     /// Stellar Asset Contract `mint(to, amount)` actions, or `batch_mint`
     /// actions with other arguments, are ordinary actions.
@@ -3701,6 +3735,57 @@ mod audit_fixes {
             &proposer,
         );
         assert_eq!(governor.proposal_state(&id), ProposalState::Canceled);
+    }
+
+    /// The quorum at a ledger with no voting supply is 0; proposals always
+    /// need queuing; a `mint` action without the Token's two arguments is
+    /// not counted as a mint.
+    #[test]
+    fn views_and_mint_counting_at_the_edges() {
+        let (e, token, _treasury, governor, target, owner) = setup();
+        let created = e.ledger().sequence();
+        e.ledger().set_sequence_number(created + 10);
+        assert_eq!(governor.quorum(&created), 0);
+        assert!(governor.proposals_need_queuing());
+        let proposer = Address::generate(&e);
+        token.mint(&owner, &proposer);
+        e.ledger().set_sequence_number(200);
+        e.ledger().set_timestamp(2_000);
+        let one: Val = proposer.clone().into_val(&e);
+        let targets = vec![&e, token.address.clone(), target.address.clone()];
+        let functions = vec![&e, Symbol::new(&e, "mint"), symbol_short!("set_value")];
+        let args = vec![&e, vec![&e, one], vec![&e, 1u32.into_val(&e)]];
+        governor.propose(
+            &targets,
+            &functions,
+            &args,
+            &String::from_str(&e, "odd mint"),
+            &proposer,
+        );
+    }
+
+    /// An empty proposal is not a recovery proposal: while a migration is due
+    /// it is refused like any other (`StorageVersionMismatch`).
+    #[test]
+    fn an_empty_proposal_is_not_a_recovery_proposal() {
+        let (e, _treasury, governor, _target, proposer) = world();
+        e.as_contract(&governor.address, || {
+            e.storage().instance().set(
+                &common::ns(&e, common::upgrade::UpgradeKey::StorageVersion),
+                &(crate::STORAGE_VERSION + 1),
+            );
+        });
+        let mismatch: soroban_sdk::Error = CustomGovernorError::StorageVersionMismatch.into();
+        assert_eq!(
+            governor.try_propose(
+                &Vec::new(&e),
+                &Vec::new(&e),
+                &Vec::new(&e),
+                &String::from_str(&e, "empty"),
+                &proposer,
+            ),
+            Err(Ok(mismatch))
+        );
     }
 }
 

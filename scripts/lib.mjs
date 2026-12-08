@@ -324,3 +324,12 @@ export function extendWithinFeeCap(selectorArgs, days, { network, source, dryRun
   }
   throw new Error(`could not reach ${days} days in 8 steps`);
 }
+
+/**
+ * `governor.set_vetoer` arguments for `stellar contract invoke`. Both are `Option`s, which the CLI parses as
+ * JSON: an address must be a JSON string (`"G…"`); a bare address is rejected ("Invalid JSON in argument").
+ * `null` removes the vetoer.
+ */
+export function setVetoerParams(vetoer, until) {
+  return { vetoer: JSON.stringify(vetoer ?? null), until: until == null ? 'null' : String(until) };
+}

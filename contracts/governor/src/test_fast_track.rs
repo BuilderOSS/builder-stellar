@@ -1342,3 +1342,164 @@ mod audit_2026_12 {
         assert_eq!(t.governor.proposal_state(&id), ProposalState::Succeeded);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The contract-test pass of 2026-12 (docs/qa/contract-test-pass-2026-12.md):
+// exact boundaries the mutation run found untested.
+// ---------------------------------------------------------------------------
+
+/// The gate after the fast track is turned off at ledger `off` covers
+/// proposals whose snapshot is before `off`: one made in the next ledger
+/// (snapshot `off`) is not gated, and cancels by simple majority.
+#[test]
+fn a_proposal_snapshotted_at_the_turn_off_ledger_is_not_gated() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    let off = 400;
+    t.e.ledger().set_sequence_number(off);
+    t.governor.set_fast_track(&None);
+    t.e.ledger().set_sequence_number(off + 1);
+    let cancel = t.make(t.veto_actions(&target.id), "Cancel after off", false);
+    assert_eq!(t.info(&cancel).vote_snapshot, off);
+    t.open_voting(&cancel);
+    t.vote(&cancel, 0, 1, 1);
+    t.end_voting(&cancel);
+    t.queue(&cancel);
+    assert_eq!(t.execute_error(&cancel), None);
+    assert_eq!(t.state(&target), ProposalState::Canceled);
+}
+
+/// A description that is only the `#proposer=` suffix is an urgent
+/// proposal's description.
+#[test]
+fn a_description_of_only_the_proposer_suffix_is_accepted() {
+    let t = tribe(Some(fast(7_500, false)));
+    let proposer = t.members[0].clone();
+    let (targets, functions, args) = t.set_value_actions(5);
+    let description = with_suffix(&t.e, "", &proposer);
+    let id = t
+        .governor
+        .propose_urgent(&targets, &functions, &args, &description, &proposer);
+    assert!(t.governor.proposal_fast_track(&id).unwrap().urgent);
+}
+
+/// The normal pass rule needs both the quorum (For and Abstain) and more For
+/// than Against: a tie at the quorum is Defeated, and so is a majority below
+/// the quorum.
+#[test]
+fn a_tie_or_a_majority_below_the_quorum_is_defeated() {
+    let t = tribe(None);
+    // 10% of 10 members: a quorum of 1.
+    let tie = t.make(t.set_value_actions(1), "Tie", false);
+    t.open_voting(&tie);
+    t.vote(&tie, 0, 1, 1);
+    t.vote(&tie, 1, 2, 0);
+    t.end_voting(&tie);
+    assert_eq!(t.state(&tie), ProposalState::Defeated);
+
+    // 50% of 10 members: a quorum of 5.
+    t.governor.set_quorum_bps(&5_000);
+    t.e.ledger().set_sequence_number(300);
+    let few = t.make(t.set_value_actions(2), "Few", false);
+    assert_eq!(t.info(&few).quorum, 5);
+    t.open_voting(&few);
+    t.vote(&few, 0, 3, 1);
+    t.vote(&few, 3, 4, 2);
+    t.end_voting(&few);
+    assert_eq!(t.state(&few), ProposalState::Defeated);
+}
+
+/// Proposer suffixes at exactly their length: a description that is only a
+/// suffix naming someone else is refused (`ProposerMismatch`), and one whose
+/// marker is wrong does not count as a suffix for `propose_urgent`
+/// (`UrgentNeedsProposer`).
+#[test]
+fn suffix_length_descriptions_are_checked_exactly() {
+    let t = tribe(Some(fast(7_500, false)));
+    let proposer = t.members[0].clone();
+    let other = t.members[1].clone();
+    let (targets, functions, args) = t.set_value_actions(6);
+    let theirs = with_suffix(&t.e, "", &other);
+    assert_eq!(
+        t.governor
+            .try_propose(&targets, &functions, &args, &theirs, &proposer)
+            .err(),
+        Some(Ok(CustomGovernorError::ProposerMismatch.into()))
+    );
+    let mut strkey = [0u8; 56];
+    proposer.to_string().copy_into_slice(&mut strkey);
+    let wrong_marker = String::from_str(
+        &t.e,
+        &std::format!("#PROPOSER={}", core::str::from_utf8(&strkey).unwrap()),
+    );
+    assert_eq!(
+        t.governor
+            .try_propose_urgent(&targets, &functions, &args, &wrong_marker, &proposer)
+            .err(),
+        Some(Ok(CustomGovernorError::UrgentNeedsProposer.into()))
+    );
+}
+
+/// `proposal_snapshot` is the ledger before `propose`.
+#[test]
+fn the_proposal_snapshot_is_the_ledger_before_propose() {
+    let t = tribe(None);
+    t.e.ledger().set_sequence_number(321);
+    let p = t.make(t.set_value_actions(3), "Snapshot", false);
+    assert_eq!(t.governor.proposal_snapshot(&p.id), 320);
+    assert_eq!(t.info(&p).vote_snapshot, 320);
+}
+
+/// Whether the last invocation published an event named `name` (its first
+/// topic).
+fn emitted(t: &Tribe, name: &str) -> bool {
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    t.last_events().iter().any(|event| {
+        let ContractEventBody::V0(body) = &event.body;
+        matches!(body.topics.first(), Some(ScVal::Symbol(s)) if s.0.as_slice() == name.as_bytes())
+    })
+}
+
+/// Every settings change, `queue`, `launch`, and each vetoer step publishes
+/// its event.
+#[test]
+fn each_governor_change_publishes_its_event() {
+    let t = tribe_with(None, MEMBERS, false);
+    t.governor.launch(&t.treasury.address);
+    assert!(emitted(&t, "governor_launched"));
+    t.treasury.launch(&t.treasury.address);
+    t.governor.set_queue_delay(&(QUEUE_DELAY + 1));
+    assert!(emitted(&t, "queue_delay_changed"));
+    t.governor.set_voting_delay(&(VOTING_DELAY + 1));
+    assert!(emitted(&t, "voting_delay_changed"));
+    t.governor.set_voting_period(&(VOTING_PERIOD + 1));
+    assert!(emitted(&t, "voting_period_changed"));
+    t.governor.set_proposal_threshold(&2);
+    assert!(emitted(&t, "proposal_threshold_changed"));
+    t.governor.set_proposal_threshold(&1);
+    t.governor.set_quorum_bps(&2_000);
+    assert!(emitted(&t, "quorum_bps_changed"));
+
+    let vetoer = Address::generate(&t.e);
+    t.governor.set_vetoer(
+        &Some(vetoer.clone()),
+        &Some(t.e.ledger().timestamp() + 1_000),
+    );
+    assert!(emitted(&t, "vetoer_nominated"));
+    t.governor.accept_vetoer();
+    assert!(emitted(&t, "vetoer_changed"));
+
+    let p = t.make(t.set_value_actions(4), "Queue", false);
+    t.open_voting(&p);
+    t.vote(&p, 0, 3, 1);
+    t.end_voting(&p);
+    t.queue(&p);
+    assert!(emitted(&t, "proposal_queued"));
+}
+
+/// The packed proposal is 49 bytes: the web decoder
+/// (`apps/web/src/lib/chain-reads/proposal-core.ts`) reads that layout.
+#[test]
+fn the_packed_proposal_is_49_bytes() {
+    assert_eq!(crate::storage::PACKED_PROPOSAL_LEN, 49);
+}

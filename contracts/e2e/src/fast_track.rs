@@ -659,3 +659,420 @@ fn random_votes_keep_the_fast_track_rules() {
         let _ = against;
     }
 }
+
+// ---------------------------------------------------------------------------
+// The extended pass (docs/qa/contract-test-pass-2026-12.md): thresholds and
+// rounding, early decision on and off, a legacy quorum above 5,000 bp, the
+// fast queue delay's floor and cap, changes with proposals in flight, recovery
+// proposals (GOV-04), and a 0.6.0 Governor upgraded with proposals in flight.
+// ---------------------------------------------------------------------------
+
+use super::scenario::{fast as fast300, gov_err, oz_err, Actions, Tribe};
+use governor::CustomGovernorError;
+use stellar_governance::governor::GovernorError;
+
+const GOVERNOR_0_6_0: &[u8] = include_bytes!("../fixtures/governor-0.6.0-4e9764a2.wasm");
+
+/// `fast_votes` is `ceil(supply × bps / 10,000)` at the snapshot: an urgent
+/// proposal one vote short of it is Defeated whatever its majority, and one at
+/// it is decided at once, closing the vote. Thresholds either side of a
+/// rounding boundary land on different vote counts.
+#[test]
+fn urgent_proposals_at_and_around_the_threshold_round_up() {
+    // (members, threshold_bps, fast_votes)
+    let cases = [
+        (10, 5_001, 6),
+        (10, 5_999, 6),
+        (10, 6_000, 6),
+        (10, 6_001, 7),
+        (3, 6_666, 2),
+        (3, 6_667, 3),
+        (4, 7_500, 3),
+        (4, 7_501, 4),
+        (7, 10_000, 7),
+        (1, 5_001, 1),
+        (2, 5_001, 2),
+    ];
+    for (n, bps, expected) in cases {
+        let t = Tribe::with_fast(n, fast300(bps, false));
+        let p = t.m(0).clone();
+        let at = t.set_value(1, &p);
+        let at_id = t.propose_urgent(&at, &p);
+        let short = t.set_value(2, &p);
+        let short_id = t.propose_urgent(&short, &p);
+        let record = t.governor.proposal_fast_track(&at_id).unwrap();
+        assert_eq!(record.fast_votes, expected, "{n} members at {bps} bp");
+        assert!(record.urgent);
+        // fast_votes is always more than half the supply.
+        assert!(record.fast_votes * 2 > n as u128);
+
+        t.open(&at_id);
+        let voters: std::vec::Vec<usize> = (0..expected as usize).collect();
+        t.vote(&short_id, 1, &voters[..voters.len() - 1]);
+        for (i, &v) in voters.iter().enumerate() {
+            assert_eq!(t.state(&at_id), ProposalState::Active, "{n}/{bps} vote {i}");
+            t.vote(&at_id, 1, &[v]);
+        }
+        assert_eq!(t.state(&at_id), ProposalState::Succeeded, "{n}/{bps}");
+        if (expected as usize) < n {
+            assert_eq!(
+                t.try_vote(&at_id, 0, t.m(expected as usize)).err().unwrap(),
+                oz_err(GovernorError::ProposalNotActive)
+            );
+        }
+        t.close(&short_id);
+        assert_eq!(
+            t.state(&short_id),
+            ProposalState::Defeated,
+            "{n}/{bps} short"
+        );
+    }
+}
+
+/// Early decision on: a normal proposal that reaches the threshold passes at
+/// once and queues with the fast queue delay; one that passes by majority at
+/// the end queues with the normal delay. Early decision off: a normal
+/// proposal has no record, stays Active to the end however many vote For,
+/// and queues with the normal delay. An urgent proposal always queues fast.
+#[test]
+fn early_decision_on_and_off_for_normal_proposals() {
+    for early in [true, false] {
+        let t = Tribe::with_fast(10, fast300(6_000, early));
+        // A normal queue delay longer than the fast one (3,600 s).
+        t.governor.set_queue_delay(&7_200);
+        t.next_ledger(1);
+        let p = t.m(0).clone();
+
+        let all = t.set_value(1, &p);
+        let all_id = t.propose(&all, &p);
+        let majority = t.set_value(2, &p);
+        let majority_id = t.propose(&majority, &p);
+        let urgent = t.set_value(3, &p);
+        let urgent_id = t.propose_urgent(&urgent, &p);
+        assert_eq!(t.governor.proposal_fast_track(&all_id).is_some(), early);
+
+        t.open(&all_id);
+        for i in 0..10 {
+            if t.state(&all_id) != ProposalState::Active {
+                break;
+            }
+            t.vote(&all_id, 1, &[i]);
+        }
+        t.vote(&majority_id, 1, &[0, 1, 2, 3, 4]);
+        t.vote(&majority_id, 0, &[5]);
+        t.vote(&urgent_id, 1, &[0, 1, 2, 3, 4, 5]);
+        let decided_at = t.e.ledger().timestamp();
+        assert_eq!(
+            t.state(&all_id),
+            if early {
+                ProposalState::Succeeded
+            } else {
+                ProposalState::Active
+            }
+        );
+        assert_eq!(t.counts(&all_id).for_votes, if early { 6 } else { 10 });
+        assert_eq!(t.state(&majority_id), ProposalState::Active);
+        assert_eq!(t.state(&urgent_id), ProposalState::Succeeded);
+        if early {
+            t.queue(&all);
+            assert_eq!(t.governor.proposal(&all_id).eta, decided_at + 3_600);
+        }
+        t.queue(&urgent);
+        assert_eq!(t.governor.proposal(&urgent_id).eta, decided_at + 3_600);
+
+        t.close(&majority_id);
+        let end = t.e.ledger().timestamp();
+        t.queue(&majority);
+        assert_eq!(t.governor.proposal(&majority_id).eta, end + 7_200);
+        if !early {
+            t.queue(&all);
+            assert_eq!(t.governor.proposal(&all_id).eta, end + 7_200);
+        }
+        for (a, id) in [
+            (&all, &all_id),
+            (&majority, &majority_id),
+            (&urgent, &urgent_id),
+        ] {
+            t.ready(id);
+            assert_eq!(t.execute(a), Ok(id.clone()));
+        }
+        // The urgent one ran last.
+        assert_eq!(t.target.get_value(), 3);
+    }
+}
+
+/// The fast queue delay is at least `FAST_QUEUE_DELAY_MIN` (one hour) when set,
+/// and each fast timing is capped at its normal one when a proposal is made:
+/// with a 300 s normal queue delay the fast one is 300 s. The record keeps the
+/// delay fixed at `propose`, so later changes to either setting do not move a
+/// proposal in flight.
+#[test]
+fn the_fast_queue_delay_floor_cap_and_record() {
+    let t = Tribe::new(4);
+    let p = t.m(0).clone();
+    let max = common::MAX_GOVERNANCE_DELAY;
+    let with = |f: &dyn Fn(&mut FastTrack)| {
+        let mut c = fast300(7_500, false);
+        f(&mut c);
+        t.governor.try_set_fast_track(&Some(c)).err()
+    };
+    let timing = Some(gov_err(CustomGovernorError::InvalidFastTrackTiming));
+    let bps = Some(gov_err(CustomGovernorError::InvalidFastTrackBps));
+    assert_eq!(with(&|c| c.queue_delay = FAST_QUEUE_DELAY_MIN - 1), timing);
+    assert_eq!(with(&|c| c.queue_delay = max + 1), timing);
+    assert_eq!(with(&|c| c.voting_delay = 299), timing);
+    assert_eq!(with(&|c| c.voting_period = max + 1), timing);
+    assert_eq!(with(&|c| c.threshold_bps = 5_000), bps);
+    assert_eq!(with(&|c| c.threshold_bps = 10_001), bps);
+    assert_eq!(with(&|c| c.queue_delay = max), None);
+    assert_eq!(with(&|c| c.threshold_bps = 10_000), None);
+    assert_eq!(with(&|c| c.queue_delay = FAST_QUEUE_DELAY_MIN), None);
+
+    // Capped at the normal timings (all 300 s in the fixture).
+    let long = FastTrack {
+        threshold_bps: 7_500,
+        voting_delay: 86_400,
+        voting_period: 86_400,
+        queue_delay: 86_400,
+        early_decision: false,
+    };
+    t.governor.set_fast_track(&Some(long.clone()));
+    let effective = t.governor.fast_track_effective().unwrap();
+    assert_eq!(
+        (
+            effective.voting_delay,
+            effective.voting_period,
+            effective.queue_delay
+        ),
+        (300, 300, 300)
+    );
+    t.next_ledger(1);
+    let u = t.set_value(1, &p);
+    let u_id = t.propose_urgent(&u, &p);
+    let info = t.governor.proposal(&u_id);
+    assert_eq!(info.vote_end - info.vote_start, 300);
+    assert_eq!(
+        t.governor
+            .proposal_fast_track(&u_id)
+            .unwrap()
+            .fast_queue_delay,
+        300
+    );
+
+    // With a two-day normal queue delay, the fast one is the floor's hour.
+    t.governor.set_queue_delay(&172_800);
+    t.governor.set_fast_track(&Some(fast300(7_500, false)));
+    t.next_ledger(1);
+    let v = t.set_value(2, &p);
+    let v_id = t.propose_urgent(&v, &p);
+    assert_eq!(
+        t.governor
+            .proposal_fast_track(&v_id)
+            .unwrap()
+            .fast_queue_delay,
+        3_600
+    );
+    // Settings changed after propose: the record holds.
+    t.governor.set_queue_delay(&300);
+    t.governor.set_fast_track(&Some(long));
+    t.open(&v_id);
+    t.vote(&v_id, 1, &[0, 1, 2]);
+    let now = t.e.ledger().timestamp();
+    t.queue(&v);
+    assert_eq!(t.governor.proposal(&v_id).eta, now + 3_600);
+    // The older proposal keeps its 300 s.
+    t.open(&u_id);
+    t.vote(&u_id, 1, &[0, 1, 2]);
+    let now = t.e.ledger().timestamp();
+    t.queue(&u);
+    assert_eq!(t.governor.proposal(&u_id).eta, now + 300);
+}
+
+/// Turning the fast track off, on, or retuning it never changes a proposal in
+/// flight: an urgent proposal made while on still passes at its own
+/// threshold after it is turned off; an early-decision proposal still
+/// decides early; a proposal made while off never gets a record; and
+/// `propose_urgent` fails `FastTrackOff` once it is off.
+#[test]
+fn changing_the_fast_track_leaves_proposals_in_flight_alone() {
+    let t = Tribe::with_fast(10, fast300(6_000, true));
+    let p = t.m(0).clone();
+    let u = t.set_value(1, &p);
+    let u_id = t.propose_urgent(&u, &p);
+    let n = t.set_value(2, &p);
+    let n_id = t.propose(&n, &p);
+    // Retune to 90% by vote-equivalent admin call, then off.
+    t.governor.set_fast_track(&Some(fast300(9_000, true)));
+    assert_eq!(t.governor.proposal_fast_track(&u_id).unwrap().fast_votes, 6);
+    t.governor.set_fast_track(&None);
+    assert_eq!(
+        t.try_propose_urgent(&t.set_value(3, &p), &p).err().unwrap(),
+        gov_err(CustomGovernorError::FastTrackOff)
+    );
+    t.next_ledger(1);
+    let off = t.set_value(4, &p);
+    let off_id = t.propose(&off, &p);
+    // On again with early decision: the proposal made while off has no record.
+    t.governor.set_fast_track(&Some(fast300(6_000, true)));
+    assert_eq!(t.governor.proposal_fast_track(&off_id), None);
+
+    t.open(&u_id);
+    t.vote(&u_id, 1, &[0, 1, 2, 3, 4, 5]);
+    t.vote(&n_id, 1, &[0, 1, 2, 3, 4, 5]);
+    t.open(&off_id);
+    t.vote(&off_id, 1, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert_eq!(t.state(&u_id), ProposalState::Succeeded);
+    assert_eq!(t.state(&n_id), ProposalState::Succeeded);
+    assert_eq!(t.state(&off_id), ProposalState::Active);
+    for a in [&u, &n] {
+        t.queue(a);
+    }
+    t.ready(&n_id);
+    assert_eq!(t.execute(&u), Ok(u_id));
+    assert_eq!(t.execute(&n), Ok(n_id));
+    t.close(&off_id);
+    assert_eq!(t.state(&off_id), ProposalState::Succeeded);
+}
+
+/// GOV-04: while a migration is due, a recovery proposal (only `upgrade` and
+/// `migrate` on the Governor or Treasury) gets no fast-track record even with
+/// early decision on, cannot be made urgent, and so never passes early. Any
+/// other proposal, and an empty one, is refused. Running the recovery
+/// proposal migrates, and normal proposals work again.
+#[test]
+fn recovery_proposals_never_pass_early() {
+    let t = Tribe::with_fast(4, fast300(5_001, true));
+    let p = t.m(0).clone();
+    t.set_layout(governor::STORAGE_VERSION - 1);
+    let r = Actions::new(&t.e, t.text("Recover", &p)).call(
+        &t.e,
+        &t.governor.address,
+        "migrate",
+        Vec::new(&t.e),
+    );
+    assert_eq!(
+        t.try_propose_urgent(&r, &p).err().unwrap(),
+        gov_err(CustomGovernorError::StorageVersionMismatch)
+    );
+    assert_eq!(
+        t.try_propose(&t.set_value(1, &p), &p).err().unwrap(),
+        gov_err(CustomGovernorError::StorageVersionMismatch)
+    );
+    assert_eq!(
+        t.try_propose(&Actions::new(&t.e, t.text("Empty", &p)), &p)
+            .err()
+            .unwrap(),
+        gov_err(CustomGovernorError::StorageVersionMismatch)
+    );
+    let r_id = t.propose(&r, &p);
+    assert_eq!(t.governor.proposal_fast_track(&r_id), None);
+    t.open(&r_id);
+    t.vote(&r_id, 1, &[0, 1, 2, 3]);
+    assert_eq!(t.state(&r_id), ProposalState::Active);
+    t.close(&r_id);
+    let end = t.e.ledger().timestamp();
+    t.queue(&r);
+    assert_eq!(t.governor.proposal(&r_id).eta, end + 300);
+    t.ready(&r_id);
+    assert_eq!(t.execute(&r), Ok(r_id));
+    assert_eq!(t.governor.storage_version(), governor::STORAGE_VERSION);
+    // Back to normal: an early-decision proposal decides early again.
+    t.next_ledger(1);
+    let a = t.set_value(5, &p);
+    let a_id = t.propose(&a, &p);
+    assert!(t.governor.proposal_fast_track(&a_id).is_some());
+    t.open(&a_id);
+    t.vote(&a_id, 1, &[0, 1, 2]);
+    assert_eq!(t.state(&a_id), ProposalState::Succeeded);
+}
+
+/// A tribe on the 0.6.0 Governor with an 80% quorum (allowed then) upgrades
+/// and turns the fast track on (60%, early decision) in one proposal, with
+/// proposals in flight:
+/// - the legacy quorum is kept, and `set_quorum_bps` now refuses it;
+/// - a proposal made on 0.6.0 has no record: it never decides early, and if
+///   it is a veto it cannot run now that the fast track is on;
+/// - an urgent proposal must meet the legacy quorum too: For at the
+///   threshold is not enough until Abstain makes up the quorum.
+#[test]
+fn a_0_6_0_governor_with_a_legacy_quorum_upgrades_with_proposals_in_flight() {
+    let (t, mgr, old_hash) = Tribe::on_release(GOVERNOR_0_6_0, 8_000, 10);
+    let new_hash = upload_module_wasm(&t.e, "governor");
+    mgr.register(&new_hash, &String::from_str(&t.e, "0.8.0"));
+    mgr.approve(&old_hash, &new_hash);
+    let p = t.m(0).clone();
+    let all: std::vec::Vec<usize> = (0..10).collect();
+
+    // In flight on 0.6.0: a spend, and a veto of it.
+    let spend = t.set_value(7, &p);
+    let spend_id = t.propose(&spend, &p);
+    let config = fast300(6_000, true);
+    let up = t.and_set_fast(
+        t.blank("Upgrade and turn on", &p).call(
+            &t.e,
+            &t.governor.address,
+            "upgrade",
+            vec![
+                &t.e,
+                old_hash.clone().into_val(&t.e),
+                new_hash.clone().into_val(&t.e),
+            ],
+        ),
+        Some(config.clone()),
+    );
+    let up_id = t.propose(&up, &p);
+    t.open(&up_id);
+    t.vote(&up_id, 1, &all);
+    t.vote(&spend_id, 1, &all);
+    t.close(&up_id);
+    t.queue(&spend);
+    let veto = t.veto_of(&spend_id, &p);
+    let veto_id = t.propose(&veto, &p);
+    t.queue(&up);
+    t.ready(&up_id);
+    assert_eq!(t.execute(&up), Ok(up_id));
+    assert_eq!(t.governor.wasm_hash(), new_hash);
+    assert_eq!(t.governor.fast_track(), Some(config));
+    assert_eq!(t.governor.quorum_bps(), 8_000);
+    assert_eq!(
+        t.governor.try_set_quorum_bps(&8_000).err().unwrap(),
+        gov_err(CustomGovernorError::InvalidQuorumBps)
+    );
+
+    // The veto made on 0.6.0 has no record: all ten For, never early, and it
+    // cannot cancel now that the fast track is on.
+    assert_eq!(t.governor.proposal_fast_track(&veto_id), None);
+    t.open(&veto_id);
+    t.vote(&veto_id, 1, &all);
+    assert_eq!(t.state(&veto_id), ProposalState::Active);
+    t.close(&veto_id);
+    t.queue(&veto);
+    t.ready(&veto_id);
+    assert_eq!(
+        t.execute(&veto),
+        Err(gov_err(CustomGovernorError::VetoNotFastTrack))
+    );
+    assert_eq!(t.execute(&spend), Ok(spend_id));
+    assert_eq!(t.target.get_value(), 7);
+
+    // Urgent after the upgrade: quorum 8 of 10, fast_votes 6.
+    t.next_ledger(1);
+    let u = t.set_value(8, &p);
+    let u_id = t.propose_urgent(&u, &p);
+    assert_eq!(t.governor.proposal(&u_id).quorum, 8);
+    assert_eq!(t.governor.proposal_fast_track(&u_id).unwrap().fast_votes, 6);
+    t.open(&u_id);
+    t.vote(&u_id, 1, &[0, 1, 2, 3, 4, 5, 6]);
+    t.vote(&u_id, 0, &[7]);
+    assert_eq!(t.state(&u_id), ProposalState::Active);
+    t.vote(&u_id, 2, &[8]);
+    assert_eq!(t.state(&u_id), ProposalState::Succeeded);
+    // Another urgent one ends with For above the threshold but short of the
+    // quorum: Defeated.
+    let w = t.set_value(9, &p);
+    let w_id = t.propose_urgent(&w, &p);
+    t.open(&w_id);
+    t.vote(&w_id, 1, &[0, 1, 2, 3, 4, 5, 6]);
+    t.close(&w_id);
+    assert_eq!(t.state(&w_id), ProposalState::Defeated);
+}
