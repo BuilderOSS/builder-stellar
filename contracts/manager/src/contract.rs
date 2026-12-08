@@ -2245,6 +2245,7 @@ impl ManagerContract {
     fn require_drive_code(env: &Env, claim_minter: &Address) -> Result<(), ManagerError> {
         let running = match claim_minter.executable() {
             Some(Executable::Wasm(hash)) => hash,
+            // Unreachable: `require_dao_code` runs first and refuses a module that runs no WASM.
             _ => return Err(ManagerError::DriveCodeNotAllowed),
         };
         let current: Option<BytesN<32>> = env
@@ -2381,6 +2382,7 @@ impl ManagerContract {
             .get(&common::ns(env, key.clone()))
             .ok_or(ManagerError::CurrentImplementationsNotSet)?;
         let implementation = Self::active_implementation(env, &hash)?;
+        // Unreachable: the setters check the name, and a registered hash keeps its name.
         if implementation.name != String::from_str(env, expected_name) {
             return Err(ManagerError::ImplementationNotFound);
         }
