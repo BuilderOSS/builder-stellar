@@ -10,7 +10,7 @@ import { useDaoMarketplace } from '@/lib/marketplace/hooks';
 import { useMembershipState } from '@/lib/membership-state';
 import { useClaimMinterCanCloseLists } from '@/lib/minter/hooks';
 import { useMarketHasSaleGates } from '@/lib/sale-gates/client';
-import { useVetoer } from '@/lib/vetoer';
+import { useVetoer } from '@/lib/use-vetoer';
 import { useNqgAdapter, useNqgEpochs, useVoteSource } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 

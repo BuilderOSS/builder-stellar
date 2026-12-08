@@ -10,7 +10,8 @@ import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { walletClientOptions } from '@/lib/minter/direct';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
-import { useVetoer, vetoerExpired } from '@/lib/vetoer';
+import { useVetoer } from '@/lib/use-vetoer';
+import { vetoerExpired } from '@/lib/vetoer';
 
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap' });
 
