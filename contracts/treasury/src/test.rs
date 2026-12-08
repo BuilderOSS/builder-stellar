@@ -1070,3 +1070,51 @@ fn storage_keys_do_not_collide() {
     let module = all(crate::storage::key_samples::all(&e));
     assert_keys_disjoint(&[("TreasuryKey", module), ("common", common_key_shapes(&e))]);
 }
+
+#[test]
+fn wasm_hash_is_the_constructor_hash() {
+    let e = Env::default();
+    let (treasury, _gov) = setup_live(&e, Address::generate(&e));
+    assert_eq!(treasury.wasm_hash(), BytesN::from_array(&e, &[1u8; 32]));
+}
+
+/// The Governor's `consume` checks the lengths before `execute` reaches its
+/// action loop; the loop checks them again, so a Governor that did not (the
+/// mock here) still cannot make `execute` read past the end of a vector.
+#[test]
+fn execute_refuses_mismatched_lengths_even_if_the_governor_does_not() {
+    let e = Env::default();
+    let (treasury, _gov) = setup_live(&e, Address::generate(&e));
+    let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
+    let r = treasury.try_execute(
+        &vec![&e, target.address.clone(), target.address.clone()],
+        &vec![&e, symbol_short!("set_value")],
+        &vec![&e, vec![&e, 7_u32.into_val(&e)]],
+        &desc(&e),
+    );
+    assert_eq!(
+        r.err().unwrap().unwrap(),
+        crate::error::TreasuryError::InvalidProposalLength.into()
+    );
+    assert_eq!(target.get_value(), 0);
+}
+
+/// While a migration is due, an empty proposal, or one whose targets and
+/// functions differ in length, is not a recovery proposal: without the
+/// length check, `zip` would judge only the shorter list.
+#[test]
+fn empty_or_mismatched_proposals_are_not_recovery_proposals() {
+    let e = Env::default();
+    let (treasury, _gov) = setup_live(&e, Address::generate(&e));
+    set_stored_layout(&e, &treasury.address, crate::storage::STORAGE_VERSION + 1);
+    let mismatch: soroban_sdk::Error = crate::error::TreasuryError::StorageVersionMismatch.into();
+    let r = treasury.try_execute(&Vec::new(&e), &Vec::new(&e), &Vec::new(&e), &desc(&e));
+    assert_eq!(r.err().unwrap().unwrap(), mismatch);
+    let r = treasury.try_execute(
+        &vec![&e, treasury.address.clone(), treasury.address.clone()],
+        &vec![&e, Symbol::new(&e, "migrate")],
+        &vec![&e, Vec::new(&e)],
+        &desc(&e),
+    );
+    assert_eq!(r.err().unwrap().unwrap(), mismatch);
+}

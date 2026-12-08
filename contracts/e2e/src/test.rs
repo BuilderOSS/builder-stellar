@@ -6104,6 +6104,10 @@ mod claims;
 
 #[path = "audit_invariants.rs"]
 mod audit_invariants;
+
+#[path = "veto.rs"]
+mod veto;
+
 #[path = "release_0_6_0.rs"]
 mod release_0_6_0;
 #[path = "release_0_6_1.rs"]
