@@ -17,7 +17,20 @@ const SERVER_FILES =
   /^(route|page|layout|template|not-found|default|opengraph-image|twitter-image|icon|sitemap|robots|manifest)\.tsx?$/;
 
 const read = (file: string) => readFileSync(file, 'utf8');
-const isClient = (source: string) => /^(?:\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/))*\s*['"]use client['"]/.test(source);
+/** Whether the file opens with `'use client'`, after any leading comments. A loop, not a regex, so no input can backtrack. */
+function isClient(source: string) {
+  let rest = source.trimStart();
+  for (;;) {
+    if (rest.startsWith('//')) {
+      const end = rest.indexOf('\n');
+      rest = end === -1 ? '' : rest.slice(end + 1).trimStart();
+    } else if (rest.startsWith('/*')) {
+      const end = rest.indexOf('*/');
+      rest = end === -1 ? '' : rest.slice(end + 2).trimStart();
+    } else break;
+  }
+  return rest.startsWith("'use client'") || rest.startsWith('"use client"');
+}
 
 function walk(dir: string, out: string[] = []) {
   for (const name of readdirSync(dir)) {
@@ -93,6 +106,14 @@ describe('server module graph', () => {
 
   it('reaches no client-only package from server code', () => {
     expect(clientOnlyReaches()).toEqual([]);
+  });
+
+  it("finds 'use client' after leading comments only", () => {
+    expect(isClient("'use client';\nimport x from 'x';")).toBe(true);
+    expect(isClient('// note\n/* block\n */\n  "use client";')).toBe(true);
+    expect(isClient("import x from 'x';\n'use client';")).toBe(false);
+    expect(isClient('/* unclosed')).toBe(false);
+    expect(isClient(`${'/**/ '.repeat(5_000)}x`)).toBe(false);
   });
 
   it('reads runtime imports and skips type-only ones', () => {
