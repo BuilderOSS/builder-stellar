@@ -5,9 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  postcss@>=8.0.0 <8.5.23: ^8.5.23
-  browserslist@>=4.0.0 <4.28.7: ^4.28.7
-  postcss-selector-parser@>=7.0.0 <7.1.6: ^7.1.6
   '@prisma/config>effect': ^3.22.1
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 
@@ -1468,7 +1465,7 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
-      postcss: ^8.5.23
+      postcss: '>=8'
     peerDependenciesMeta:
       postcss:
         optional: true
@@ -1477,7 +1474,7 @@ packages:
     resolution: {integrity: sha512-CeD7wvBRijCI11iaUbq3G/HQzvUKBQ/GJn77y2ewsfLYMY2DA7IisqgcEfwAZkb6Sg0G0zgJz2arCUtt4hsFWQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      postcss: ^8.5.23
+      postcss: '>=8'
 
   '@pandacss/preset-base@2.6.0':
     resolution: {integrity: sha512-42CRHHe/PPhjqTSsnQuGNjuLhRPjJk4NTTlqN7lQAtpvGzzAqB9EnYFEkb3faVZozSZKwfbo8Rqv1Kquv/1Muw==}
@@ -6108,7 +6105,7 @@ packages:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
     hasBin: true
     peerDependencies:
-      browserslist: ^4.28.7
+      browserslist: '>= 4.21.0'
 
   uqr@0.1.3:
     resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
