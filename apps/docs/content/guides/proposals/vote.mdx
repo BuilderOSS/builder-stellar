@@ -5,7 +5,7 @@ Members decide each proposal by voting For, Against, or Abstain. You can add a r
 ## Before you start
 
 - Connect your wallet on the tribe's network. Testnet is the live network today.
-- You need voting power at the proposal's snapshot. The snapshot is taken when the proposal is made, so the votes you held, or had [delegated](/reference/glossary#delegate) to you, at that moment are the ones that count. Tokens or delegations you receive later don't count for this proposal.
+- You need voting power at the proposal's snapshot. The snapshot is taken when the proposal is made, so the votes you held, or had [delegated](/reference/glossary#delegate) to you, at that moment are the ones that count. Tokens or delegations you receive later don't count for this proposal, and you must still hold your votes when you vote: your vote counts the lower of the two.
 - Voting must be open. A proposal that shows **Voting soon** opens after the tribe's wait before voting opens.
 - Have a small amount of XLM for the network fee.
 
@@ -70,7 +70,7 @@ Under **Discussion**, any connected wallet can post a comment on the proposal. E
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">
-  Voting calls `cast_vote` on the tribe's Governor contract with your choice and your reason. The Governor counts your voting power at the proposal's snapshot ledger, which is the ledger before the proposal was made. A wallet with no votes at the snapshot can't vote. Each wallet can vote once on each proposal.
+  Voting calls `cast_vote` on the tribe's Governor contract with your choice and your reason. The Governor counts the lower of your voting power at the proposal's snapshot ledger, which is the ledger before the proposal was made, and at the ledger before your vote. A wallet with no votes at either can't vote. Each wallet can vote once on each proposal.
 
 The quorum is stored with each proposal when it is made. A proposal made with the fast track on can also store a fast-track record with the For votes it needs. The Governor treats it as passed as soon as For reaches that number and For plus Abstain reaches the quorum, and the vote that gets it there emits `FastTrackReached`. It is a share of the voting supply at that moment. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count toward that supply.
 
@@ -83,6 +83,7 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee. Votes, voter
 ## If something goes wrong
 
 - **"You didn't hold any votes when this proposal was made, so you can't vote on it."** Your wallet had no voting power at the snapshot. You can vote on later proposals once you hold or are delegated votes.
+- **"You've given up the votes you held when this proposal was made, so you can't vote on it."** Your wallet had votes at the snapshot but holds none now, for example after selling its token or delegating its votes away. Votes count only while you still hold them.
 - **"You've already voted. Your vote shows here once it's indexed."** Your vote is recorded on chain. It appears in the list shortly.
 - **Voting closed before the time shown.** The proposal reached the fast-track threshold and passed early. No more votes can be cast.
 - **"Connect a wallet to vote."** Connect a wallet on the tribe's network.

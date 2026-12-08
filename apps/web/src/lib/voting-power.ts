@@ -8,8 +8,14 @@ import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { useVoteSource } from '@/lib/vote-source';
 
 export type VotingPowerSnapshot = {
-  /** Votes in the vote source's units (divide by 10^decimals to display). */
+  /**
+   * Votes in the vote source's units (divide by 10^decimals to display). For a proposal's snapshot,
+   * the votes the Governor would count now: the lesser of the votes at the snapshot and at the latest
+   * ledger, the two ledgers the Governor reads (VS-01).
+   */
   votes: bigint;
+  /** For a proposal's snapshot, the votes held at it (more than `votes` if some were given up since). */
+  snapshotVotes?: bigint;
   snapshotLedger: number;
   /** The vote source's decimal places (0 for the token). */
   decimals: number;
@@ -35,18 +41,24 @@ async function fetchVotingPower([
     publicKey: account
   });
 
-  const snapshotLedger =
-    ledger === 'latest'
-      ? Math.max(
-          0,
-          (await new Server(rpcUrl, { allowHttp: rpcUrl.startsWith('http://') }).getLatestLedger()).sequence - 1
-        )
-      : ledger;
-  const votes = await token.get_votes_at_checkpoint({ account, ledger: snapshotLedger });
+  const previousLedger = async () =>
+    Math.max(0, (await new Server(rpcUrl, { allowHttp: rpcUrl.startsWith('http://') }).getLatestLedger()).sequence - 1);
+  if (ledger === 'latest') {
+    const snapshotLedger = await previousLedger();
+    const votes = await token.get_votes_at_checkpoint({ account, ledger: snapshotLedger });
+    return { votes: votes.result, snapshotLedger, decimals };
+  }
 
+  const atSnapshot = (await token.get_votes_at_checkpoint({ account, ledger })).result;
+  const now = await previousLedger();
+  const held =
+    atSnapshot > 0n && now > ledger
+      ? (await token.get_votes_at_checkpoint({ account, ledger: now })).result
+      : atSnapshot;
   return {
-    votes: votes.result,
-    snapshotLedger,
+    votes: held < atSnapshot ? held : atSnapshot,
+    snapshotVotes: atSnapshot,
+    snapshotLedger: ledger,
     decimals
   };
 }

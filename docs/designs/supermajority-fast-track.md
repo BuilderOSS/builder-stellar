@@ -551,7 +551,8 @@ normal cycle, in which members at the threshold can cancel it. The design keeps 
 - flagging `set_vetoer(Some)` and Governor and Treasury `upgrade` as sensitive changes in proposal review, like
   `set-fast-track`;
 - a release rule: the Manager never approves an upgrade from a fast-track Governor to one without the gate
-  (the release promotion checklist in `docs/AGENT_WORKFLOW.md`, and `SECURITY_MODEL.md`);
+  (the release promotion checklist in `docs/AGENT_WORKFLOW.md`, and `SECURITY_MODEL.md`). The registry does not
+  enforce it; the December 2026 review (GOV-06) accepted that, with the rule as the control (owner, 2026-12-08);
 - the threshold gate on `set_vetoer(Some)` by the Treasury while the fast track is on, or was on when the proposal
   was made (§5.6; owner, 2026-12-06; GOV-01);
 - clearing a pending nomination when a passed proposal turns the fast track on, so a vetoer named by simple majority
@@ -596,7 +597,33 @@ higher quorum stored by an earlier release is kept (`contract.rs:343`). The stat
 ### 8.9 Delegation and snapshot timing
 
 Votes, the voting supply, and so `fast_votes` are all read at the ledger before `propose` (`contract.rs:1091-1095`).
-The fast voting delay is notice only; it never lets anyone change their weight for that proposal. A short delay
+The fast voting delay is notice only; it never lets anyone add to their weight for that proposal.
+
+**Decision (December 2026 review, VS-01): a vote counts the lesser of the voter's votes at the snapshot and at the
+ledger before the vote.** With the snapshot alone, power held for one ledger (bought, borrowed, or delegated, then
+handed back) counted for the whole vote, and with the fast track decided an urgent proposal. Options weighed:
+
+- *Snapshot at the first ledger at or after `vote_start`, recorded by the first `cast_vote` or a permissionless
+  `snapshot` call* (the review's suggestion). Rejected: whoever calls first chooses the ledger, so an attacker who
+  rents at that ledger and calls is as strong as before, only later. It would also move the quorum and `fast_votes`
+  off `propose`, which the read model (0021), the web's progress lines, and proposals in flight across an upgrade all
+  rely on, and add an event and a migration.
+- *The lowest votes at any ledger from the snapshot to the vote.* The only rule that makes power be held throughout.
+  Not built (owner, 2026-12-08): it needs a new function in the vote-source interface, built in both the token and
+  the NQG adapter, and a vote that walks the voter's checkpoints.
+- *The lesser of the snapshot and the ledger before the vote* (chosen). Power held for one ledger around `propose` no
+  longer counts; no single ledger decides the weight. It reads two ledgers, not every ledger between them, so an
+  attacker who borrows the votes again for the ledger before they vote still counts in full: the attack takes two
+  borrowings instead of one, and the second is visible during the voting delay
+  (`vs01_votes_borrowed_again_before_the_vote_still_count` records it). Each
+  weight is at most the voter's snapshot votes, so the sum of weights stays within the snapshot supply: the quorum,
+  `fast_votes`, and the above-half premise are unchanged. One extra checkpoint read per vote, at the previous ledger
+  (always live). Nothing changes in storage, events, the read model, or the gate, and proposals in flight across the
+  upgrade simply use the new rule for votes cast after it.
+
+Its cost: votes a member gives up after the snapshot (selling a token, delegating away) no longer count on proposals
+they have not yet voted on, and votes received after the snapshot never did. Power held at both ledgers, or borrowed
+twice, still counts; tribes with a market for memberships keep the vetoer or locked transfers as their answer to that. A short delay
 does mean members have less time to notice, which matters for the minority who would vote Against: their Against
 votes cannot stop a proposal that has reached the threshold, but they record dissent and feed the turnout hint.
 

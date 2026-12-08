@@ -1238,7 +1238,6 @@ mod audit_2026_12 {
     /// renting the threshold for one ledger passes an urgent proposal, which may
     /// cancel another proposal or name a vetoer.
     #[test]
-    #[ignore = "VS-01: one-ledger rented power decides an urgent proposal; fails until the snapshot rule changes"]
     fn audit_vs01_power_held_for_one_ledger_decides_an_urgent_proposal() {
         let t = tribe(Some(fast(7_500, false)));
         let e = &t.e;
@@ -1273,12 +1272,73 @@ mod audit_2026_12 {
         e.ledger().set_sequence_number(300);
         let start = t.governor.proposal(&id).vote_start;
         e.ledger().set_timestamp(start);
-        t.governor
-            .cast_vote(&id, &1, &String::from_str(e, ""), &attacker);
+        // The attacker no longer holds the votes, so their weight is 0 and the
+        // vote is refused; the lenders had none at the snapshot.
+        assert_eq!(
+            t.governor
+                .try_cast_vote(&id, &1, &String::from_str(e, ""), &attacker)
+                .err(),
+            Some(Ok(soroban_sdk::Error::from_contract_error(
+                CustomGovernorError::ZeroVotingWeight as u32
+            )))
+        );
         assert_eq!(
             t.governor.proposal_state(&id),
             ProposalState::Active,
             "votes held for one ledger, and already returned, decided an urgent proposal"
         );
+    }
+
+    /// VS-01, the known limit of the fix: the weight is read at two ledgers,
+    /// the snapshot and the ledger before the vote, not at every ledger in
+    /// between. An attacker who borrows the votes again for the ledger before
+    /// they vote still counts in full. This records the accepted trade-off
+    /// (design §8.9): two borrowings, the second visible during the voting
+    /// delay, instead of one.
+    #[test]
+    fn vs01_votes_borrowed_again_before_the_vote_still_count() {
+        let t = tribe(Some(fast(7_500, false)));
+        let e = &t.e;
+        let attacker = Address::generate(e);
+        let token_of = |holder: &Address| {
+            (0..32_u32)
+                .find(|id| {
+                    t.token.try_owner_of(id).ok().and_then(Result::ok).as_ref() == Some(holder)
+                })
+                .expect("member's token")
+        };
+        let lenders: std::vec::Vec<(Address, u32)> = t.members[2..10]
+            .iter()
+            .map(|m| (m.clone(), token_of(m)))
+            .collect();
+        let lend = |from_lenders: bool| {
+            for (lender, id) in &lenders {
+                if from_lenders {
+                    t.token.transfer(lender, &attacker, id);
+                } else {
+                    t.token.transfer(&attacker, lender, id);
+                }
+            }
+        };
+        e.ledger().set_sequence_number(250);
+        lend(true);
+        e.ledger().set_sequence_number(251);
+        let description = with_suffix(e, "Urgent, votes borrowed twice", &attacker);
+        let (targets, functions, args) = t.set_value_actions(14);
+        let id = t
+            .governor
+            .propose_urgent(&targets, &functions, &args, &description, &attacker);
+        lend(false);
+        // Borrowed again for the ledger before the vote...
+        e.ledger().set_sequence_number(299);
+        lend(true);
+        e.ledger().set_sequence_number(300);
+        let start = t.governor.proposal(&id).vote_start;
+        e.ledger().set_timestamp(start);
+        t.governor
+            .cast_vote(&id, &1, &String::from_str(e, ""), &attacker);
+        lend(false);
+        // ...the eight votes count in full and decide the proposal early.
+        assert_eq!(t.governor.proposal_state(&id), ProposalState::Succeeded);
     }
 }

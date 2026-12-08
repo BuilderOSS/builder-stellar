@@ -4785,27 +4785,36 @@ mod error_paths {
         assert_eq!(governor.proposal_count(), 0);
     }
 
-    /// A vote source reporting a supply near `u128::MAX` overflows the quorum
-    /// arithmetic: first the multiplication by the quorum, then the rounding
-    /// adjustment of the ceiling division.
+    /// A vote source reporting a supply near `u128::MAX` still proposes, with
+    /// the exact ceiling quorum (VS-04): the quorum is computed without the
+    /// full `supply * bps` product.
     #[test]
-    fn quorum_overflows_for_a_supply_near_u128_max() {
+    fn quorum_fits_for_a_supply_near_u128_max() {
         let (e, adapter, _treasury, governor, target) = setup_with_adapter();
         let alice = Address::generate(&e);
         adapter.set_votes(&alice, &u128::MAX);
         next_ledger(&e, 5);
         let (targets, functions, args) = one_call(&e, &target.address);
-        let description = String::from_str(&e, "Huge supply");
+        let id = governor.propose(
+            &targets,
+            &functions,
+            &args,
+            &String::from_str(&e, "Huge supply"),
+            &alice,
+        );
+        let bps = governor.quorum_bps() as u128;
+        let exact = (u128::MAX / 10_000) * bps + ((u128::MAX % 10_000) * bps).div_ceil(10_000);
+        assert_eq!(governor.proposal(&id).quorum, exact);
 
-        // u128::MAX * 5_000 bps overflows.
-        let r = governor.try_propose(&targets, &functions, &args, &description, &alice);
-        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
-
-        // At 1 bps the product fits, but adding 9_999 to round up does not.
         governor.set_quorum_bps(&1);
-        let r = governor.try_propose(&targets, &functions, &args, &description, &alice);
-        assert_eq!(r.err().unwrap(), err(GovernorError::MathOverflow));
-        assert_eq!(governor.proposal_count(), 0);
+        let id = governor.propose(
+            &targets,
+            &functions,
+            &args,
+            &String::from_str(&e, "Huge supply, 1 bps"),
+            &alice,
+        );
+        assert_eq!(governor.proposal(&id).quorum, u128::MAX / 10_000 + 1);
     }
 }
 
@@ -4820,7 +4829,6 @@ mod error_paths {
 /// `u128::MAX / 10_000` (an NQG epoch built from a broken or hostile score
 /// source) makes every `propose` fail, including the proposal that would fix it.
 #[test]
-#[ignore = "VS-04: a large vote-source supply makes propose panic; fails until fixed"]
 fn audit_vs04_a_huge_vote_source_supply_blocks_every_proposal() {
     let (e, adapter, _treasury, governor, target) = setup_with_adapter();
     let alice = Address::generate(&e);
