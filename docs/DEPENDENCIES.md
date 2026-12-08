@@ -63,10 +63,29 @@ Every minor and patch update outside the contracts in one pull request, then eac
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
-Held back, each needing its own change: TypeScript 7 (`typescript-eslint` and `eslint-config-next`
-accept TypeScript below 6.1, and TypeScript 7 has no JavaScript API for their type-aware rules),
-Rust 1.100 (with a
-contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
+Held back, each needing its own change (checked on 8 December 2026):
+
+- **TypeScript 7.** `typescript-eslint` and `eslint-config-next` accept TypeScript below 6.1, and
+  TypeScript 7 has no JavaScript API for their type-aware rules. Take it when they support it.
+- **Prisma 8.** Only release candidates so far; take 8.0.0 when it ships.
+- **`soroban-sdk` 30, stellar-cli 30, and Rust 1.100.** Stellar lists `soroban-sdk` 30.0.0 and
+  stellar-cli 30.0.1 for Protocol 30, which runs on testnet (3 November 2026) and mainnet
+  (23 November 2026). Contracts built with `soroban-sdk` 28 still upload and run on Protocol 30; only
+  an SDK newer than the network's protocol is refused. Version 30 adds Protocol 30's muxed contract
+  addresses and ML-DSA signature checks, which the contracts don't use, smaller specs, and fixes to
+  `contractimport!` events and to test auth after a panic. It is blocked on OpenZeppelin: `v0.8.0`
+  and `v0.9.0-rc.1` both depend on `soroban-sdk` 28, and one contract can't mix the two
+  ([OpenZeppelin pin](OPENZEPPELIN_PIN.md)). It also needs stellar-cli 30 to build, so the
+  [reproducible build](REPRODUCIBLE_BUILDS.md) image changes, and it renames all but one of any types
+  that share a name in a contract's spec (`DataKey2`), which can change the generated bindings: diff
+  the specs when upgrading. Stellar asks for Rust 1.84 or newer and both SDKs for 1.91, so the pinned
+  1.95.0 is supported; a newer compiler adds nothing the contracts need and changes every hash. Take
+  all of these, with `cargo update`, in one contract release once OpenZeppelin moves to version 30.
+- **The Goldsky `stellar_testnet.events` dataset 3.0.0.** The Goldsky CLI offers 3.0.0, but Goldsky's
+  documentation lists only 1.2.0 for the Stellar datasets, with no notes for 3.0.0. Its schema is
+  1.2.0's without `transaction_index`, which both pipelines in `packages/goldsky/pipelines` use to
+  order events in a ledger. Stay on 1.2.0 unless Goldsky documents 3.0.0 or retires 1.2.0, and find
+  another ordering before moving.
 
 ## Updated on 4 December 2026 (contracts 0.7.0)
 
