@@ -1,5 +1,5 @@
 // Response headers every route sends (next.config.mjs `headers()`). Page requests also get a
-// per-request Content-Security-Policy from src/middleware.ts; see docs/SECURITY_MODEL.md.
+// per-request Content-Security-Policy from src/proxy.ts; see docs/SECURITY_MODEL.md.
 
 /** Two years, the value Vercel sends on every deployment. */
 export const HSTS_VALUE = 'max-age=63072000';
@@ -40,7 +40,7 @@ export function cspMode(value) {
 /**
  * The header rules for next.config.mjs.
  *
- * Pages get their Content-Security-Policy from the middleware only, in either CSP_MODE. Next reads
+ * Pages get their Content-Security-Policy from the proxy only, in either CSP_MODE. Next reads
  * the script nonce from the request's `content-security-policy` header before the report-only one.
  * While this file also sent a nonce-free page policy (the report-only baseline), dev.tribes.build
  * served Next's scripts without the nonce, though a local `next start` did not. X-Frame-Options

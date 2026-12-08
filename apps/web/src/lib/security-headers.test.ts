@@ -3,7 +3,7 @@ import { unstable_doesMiddlewareMatch, unstable_getResponseFromNextConfig } from
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { config as middlewareConfig, middleware } from '@/middleware';
+import { config as proxyConfig, proxy } from '@/proxy';
 
 import {
   API_CONTENT_SECURITY_POLICY,
@@ -62,8 +62,8 @@ describe('baseline headers (next.config.mjs)', () => {
   });
 
   it.each(['enforce', 'report-only'])('sends no page CSP of its own with CSP_MODE=%s', async (mode) => {
-    // A nonce-free page policy here took the place of the middleware's on dev.tribes.build, so
-    // Next's scripts lost their nonce. The middleware's policy is the only one on pages.
+    // A nonce-free page policy here took the place of the proxy's on dev.tribes.build, so
+    // Next's scripts lost their nonce. The proxy's policy is the only one on pages.
     vi.stubEnv('CSP_MODE', mode);
     for (const url of ['https://tribes.build/', 'https://tribes.build/dao/x/proposals']) {
       const headers = await configHeaders(url);
@@ -81,15 +81,15 @@ describe('baseline headers (next.config.mjs)', () => {
   });
 });
 
-describe('page Content-Security-Policy (middleware)', () => {
+describe('page Content-Security-Policy (proxy)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const page = (path = '/dao/abc') => middleware(new NextRequest(`https://tribes.build${path}`));
+  const page = (path = '/dao/abc') => proxy(new NextRequest(`https://tribes.build${path}`));
   const nonceOf = (policy: string) => /'nonce-([A-Za-z0-9+/=]+)'/.exec(policy)?.[1];
 
   it('is enforced by default, and sets one CSP header', () => {
     const response = page();
-    // Next copies middleware response headers onto the request; a second, nonce-free CSP would
+    // Next copies proxy response headers onto the request; a second, nonce-free CSP would
     // hide the nonce from Next's own scripts.
     expect(response.headers.get('content-security-policy-report-only')).toBeNull();
     const policy = response.headers.get('content-security-policy')!;
@@ -123,7 +123,7 @@ describe('page Content-Security-Policy (middleware)', () => {
 
   it('runs for pages and their prefetches, not for API routes or build assets', () => {
     const matches = (url: string, headers?: Record<string, string>) =>
-      unstable_doesMiddlewareMatch({ config: middlewareConfig, url, headers });
+      unstable_doesMiddlewareMatch({ config: proxyConfig, url, headers });
     expect(matches('/')).toBe(true);
     expect(matches('/dao/abc/proposals/1')).toBe(true);
     expect(matches('/api/health')).toBe(false);
@@ -133,7 +133,7 @@ describe('page Content-Security-Policy (middleware)', () => {
     expect(matches('/dao/my-opengraph-image/proposals/3')).toBe(true);
     expect(matches('/dao/api/proposals')).toBe(true);
     expect(matches('/dao/images-of-us')).toBe(true);
-    // Prefetches run it too, so a white-label site rewrites them (middleware.test.ts); they get no CSP.
+    // Prefetches run it too, so a white-label site rewrites them (proxy.test.ts); they get no CSP.
     expect(matches('/dao/abc', { 'next-router-prefetch': '1' })).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * The Content-Security-Policy for pages, built per request by src/middleware.ts.
+ * The Content-Security-Policy for pages, built per request by src/proxy.ts.
  *
  * Scripts run only with the request's nonce ('strict-dynamic' lets those scripts load the app's
  * chunks), so injected markup can't run script. The other directives list what the app and the

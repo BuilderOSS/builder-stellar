@@ -29,7 +29,7 @@ describe('RootLayout', () => {
     expect(html).toContain('<p>page</p>');
   });
 
-  it('renders without a nonce when the middleware did not run', async () => {
+  it('renders without a nonce when the proxy did not run', async () => {
     requestHeaders.value = new Headers();
     expect(renderToStaticMarkup(await RootLayout({ children: null }))).not.toContain('nonce=');
   });
@@ -56,7 +56,7 @@ describe('root metadata and manifest per host', () => {
     requestHeaders.value = new Headers({ host: 'market.localhost:4242' });
     const metadata = await generateMetadata();
     expect(metadata.title).toEqual({ default: 'Builder Market', template: '%s · Builder Market' });
-    expect(metadata.metadataBase?.host).toBe('market.localhost:4242');
+    expect(new URL(String(metadata.metadataBase)).host).toBe('market.localhost:4242');
     expect(JSON.stringify(metadata.icons)).toContain('/site-assets/market/');
     const siteColours = (await generateViewport()).themeColor;
     requestHeaders.value = new Headers();
