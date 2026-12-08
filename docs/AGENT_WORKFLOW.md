@@ -107,7 +107,7 @@ has four jobs:
 - **Secret Scan:** gitleaks over the whole history.
 
 CodeQL runs in its own workflow, and the Contract release build workflow rebuilds release
-tags (`docs/REPRODUCIBLE_BUILDS.md`). CI uses Node 24 LTS from `.nvmrc` and the Rust
+tags (`docs/REPRODUCIBLE_BUILDS.md`). CI uses Node 26 LTS from `.nvmrc` and the Rust
 toolchain from `rust-toolchain.toml`, runs Cargo with `--locked`, and installs dependencies
 on every run. Configuration changes belong to implementation owners, not docs-steward.
 

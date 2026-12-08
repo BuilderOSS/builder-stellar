@@ -45,14 +45,15 @@ Every minor and patch update outside the contracts in one pull request, then eac
 | `@pandacss/dev`, `@pandacss/preset-panda`, and the new `@pandacss/preset-base` (web, docs, design tokens) | 1.12.3 | 2.6.0 | Exact specifiers. Panda 2 adds no preset on its own, so both configs list `preset-base` first. It also orders one recipe variant's rules against another's differently, so the button's `link` and `iconOnly` overrides of `size` are compound variants, and the `sm` breakpoint is `30rem` (480px) because Panda 2 asks for one unit. Computed styles on `/design`, `/`, and `/create`, in both themes at 390 and 1280 pixels, match Panda 1 |
 | `next`, `@next/mdx`, `eslint-config-next` (web, docs, design tokens) | 15.5.29, 15.5.29, 16.5.0 | 16.5.1 | Specifiers. Next 16 builds with Turbopack: the docs app's `styled-system` alias moves from a `webpack()` hook to `turbopack.resolveAlias`. `src/middleware.ts` is `src/proxy.ts`, exporting `proxy`, as Next 16 renamed the convention. `Metadata.metadataBase` is typed `string \| URL`, which two tests now read with `String()`. Next 16 sets the tsconfig's `jsx` to `react-jsx`, so the web Vitest config no longer overrides the JSX runtime |
 | `typescript` (every package) | 5.9.3 | 6.0.3 | Specifiers. TypeScript 6 deprecates `baseUrl`, so the web and docs tsconfigs drop it and web lists `styled-system/*` in `paths`, as docs already did. The bindings packages set `rootDir`, which TypeScript 6 needs to emit, and `scripts/generate-bindings.mjs` now writes it, TypeScript 6, and `@stellar/stellar-sdk` `^17.5.0` (it still wrote `^17.4.0`). TypeScript 7 waits for `typescript-eslint` |
-| `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, `@types/node` (within 24), and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
+| Node (`.nvmrc`, CI), `@types/node` (web, docs, walkthrough) | 24, 24.19.4 | 26, 26.6.11 | `.nvmrc` and specifiers. The Vercel projects already build on Node 26.x, so CI and local development now match them |
+| `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
 so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: TypeScript 7 (`typescript-eslint` and `eslint-config-next`
 accept TypeScript below 6.1, and TypeScript 7 has no JavaScript API for their type-aware rules),
-`@types/node` 26 (with Node 26 in `.nvmrc`), pnpm 11, Rust 1.100 (with a
+pnpm 11, Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
 ## Updated on 4 December 2026 (contracts 0.7.0)

@@ -49,7 +49,7 @@ Playwright (Node, apps/e2e)                     Browser (Chromium)
 
 ## One-time setup
 
-Prerequisites: Node 24+, pnpm 10, the Stellar CLI 28 (`stellar --version`), and Playwright's
+Prerequisites: Node 26 (`.nvmrc`; 24 or later works), pnpm 10, the Stellar CLI 28 (`stellar --version`), and Playwright's
 Chromium.
 
 ```bash
