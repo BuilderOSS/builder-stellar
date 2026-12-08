@@ -18,6 +18,10 @@ import { config } from './test-fixtures';
 
 const values: SettingValues = {
   voteDecimals: 0,
+  fastTrack: {
+    config: { thresholdBps: 7500, votingDelay: 3600, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false },
+    effective: { thresholdBps: 7500, votingDelay: 3600, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false }
+  },
   governor: {
     votingDelay: 86_400,
     votingPeriod: 259_200,
@@ -118,6 +122,22 @@ describe('action catalog', () => {
       expect(actionAvailability(type, config, { governorHasVeto: true })).toEqual({ available: true });
       expect(actionAvailability(type, config, {})).toEqual({ available: true });
     }
+  });
+
+  it('asks for a Governor upgrade before the fast track, and starts an edit from the current one', () => {
+    expect(actionAvailability('set-fast-track', config, { fastTrack: null })).toMatchObject({
+      available: false,
+      fixHref: 'admin/upgrades'
+    });
+    expect(actionAvailability('set-fast-track', config, values)).toEqual({ available: true });
+    const current = getActionMeta('set-fast-track').currentValue!;
+    expect(current(values)?.text).toBe('On, 75% of all votes');
+    // Off: the edit starts from the app's defaults, turned on.
+    expect(current({ fastTrack: { config: null, effective: null } })).toMatchObject({
+      text: 'Off',
+      draft: { mode: 'on', thresholdBps: 7500 }
+    });
+    expect(current({})).toBeNull();
   });
 
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {

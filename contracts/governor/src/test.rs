@@ -120,6 +120,7 @@ fn setup() -> (
             1_000_u32,
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -407,6 +408,7 @@ fn quorum_uses_total_supply_bps() {
             3_000_u32,
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -1045,6 +1047,7 @@ mod upgrade_via_common {
                 1_000_u32,
                 mgr.address.clone(),
                 from.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         let client = DaoGovernorContractClient::new(&e, &id);
@@ -1082,6 +1085,7 @@ mod upgrade_via_common {
                 1_000_u32,
                 mgr.address.clone(),
                 from.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         let client = DaoGovernorContractClient::new(&e, &id);
@@ -1113,6 +1117,7 @@ mod upgrade_via_common {
                 1_000_u32,
                 mgr.address.clone(),
                 from.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         let client = DaoGovernorContractClient::new(&e, &id);
@@ -1154,6 +1159,7 @@ mod upgrade_via_common {
                 1_000_u32,
                 mgr.address.clone(),
                 from.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         let client = DaoGovernorContractClient::new(&e, &id);
@@ -1217,6 +1223,7 @@ fn register_with_treasury(
             quorum_bps,
             manager.clone(),
             BytesN::from_array(e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     DaoGovernorContractClient::new(e, &id)
@@ -1597,6 +1604,7 @@ fn register_timing(
             1_000_u32,
             Address::generate(e),
             BytesN::from_array(e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     DaoGovernorContractClient::new(e, &id)
@@ -1815,6 +1823,7 @@ fn treasury_held_tokens_never_raise_quorum() {
             5_000_u32, // 50% quorum
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -2262,6 +2271,7 @@ fn setup_with_adapter_at(
             5_000_u32, // 50% quorum
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -3415,6 +3425,7 @@ mod audit_fixes {
                 1_000_u32,
                 Address::generate(&e),
                 BytesN::from_array(&e, &[0u8; 32]),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         let governor = DaoGovernorContractClient::new(&e, &id);

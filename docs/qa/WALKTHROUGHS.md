@@ -181,6 +181,8 @@ pnpm --dir apps/web exec vitest run src/lib/e2e-wallet scripts
 | W04 Setup and launch | `tests/w04-setup-launch.spec.ts` | `@chain` | Two tribes through artwork, founders, and launch; one takes the other's link first |
 | W05 Launch drive | `tests/w05-launch-drive.spec.ts` | `@chain` | Claims with a proof file, `launch_when_ready`, a refund, `release_slug` |
 
+On the W04 setup page, **Review (optional)** also has a **Fast track** row: it reads "Off: every proposal takes the full voting and queue times." for these tribes and never holds up launch. To check it on, choose **On** under the fast-track choice on the Governance step: the row then shows the threshold and urgent timings, with a reminder that founder and unsold tokens count against it.
+
 On the W04 setup page, **Review (optional)** has a **Veto** row: it reads "No vetoer. Members can still veto a proposal by vote." for these tribes, and never holds up launch. To check the other states by hand, create a tribe with **Name a vetoer** on the Governance step: the row offers **Name the vetoer**, then shows "Waiting for … to accept" until the vetoer accepts (in that row or in Manage → Voting rules), and launch stays possible throughout.
 
 Every tribe they make is named `E2E W03 …` with a slug starting `e2e-w03`, plus a run tag, because a

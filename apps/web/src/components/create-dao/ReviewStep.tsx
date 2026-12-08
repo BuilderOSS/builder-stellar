@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { fastTrackSummary } from '@/components/proposal-actions/fast-track-fields';
 import { Disclosure, Input } from '@/components/ui';
 import { membershipRulesOf, membershipTypeOf, votingPaceOf } from '@/lib/create-dao-presets';
 import { configuredCreationNetwork, creationAssets } from '@/lib/create-dao-schema';
@@ -72,6 +73,12 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
       governance.vetoerEnabled && governance.vetoer
         ? `${short(governance.vetoer)} can stop any proposal before it runs${governance.vetoerUntil ? `, until ${new Date(governance.vetoerUntil * 1000).toLocaleString()}` : ''}. You name it from the launch checklist in Setup, and it accepts there before launch. Members can also veto by vote.`
         : 'No vetoer. Members can still veto a proposal by vote. A vote can name a vetoer later.'
+    ],
+    [
+      'Fast track',
+      governance.fastTrackEnabled
+        ? `On. ${fastTrackSummary(governance.fastTrack)} You can review it from the launch checklist in Setup.`
+        : 'Off: every proposal takes the full voting and queue times. A vote can turn it on later.'
     ],
     [
       'Auctions',

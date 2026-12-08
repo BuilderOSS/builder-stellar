@@ -21,6 +21,7 @@
 pub mod admin;
 pub mod clients;
 pub mod error;
+pub mod fast_track;
 pub mod gate;
 pub mod lifecycle;
 pub mod merkle;

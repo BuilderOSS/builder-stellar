@@ -315,6 +315,12 @@ view AppProposalList {
   vetoedBy               String?   @map("vetoed_by")
   /// True when the members vetoed it by vote (the Treasury called `veto`).
   vetoedByTribe          Boolean?  @map("vetoed_by_tribe")
+  /// The For votes it needs to pass early (migration 0021); null without a fast-track record.
+  fastVotes              Decimal?  @map("fast_votes")
+  /// True for an urgent proposal: it passes only at fastVotes.
+  fastTrackUrgent        Boolean?  @map("fast_track_urgent")
+  /// Unix seconds of the vote that passed it early (FastTrackReached).
+  fastTrackReachedAt     BigInt?   @map("fast_track_reached_at")
 
   @@map("proposal_list")
   @@schema("app")
@@ -354,6 +360,12 @@ view AppProposalDetail {
   vetoedBy               String?   @map("vetoed_by")
   /// True when the members vetoed it by vote (the Treasury called `veto`).
   vetoedByTribe          Boolean?  @map("vetoed_by_tribe")
+  /// The For votes it needs to pass early (migration 0021); null without a fast-track record.
+  fastVotes              Decimal?  @map("fast_votes")
+  /// True for an urgent proposal: it passes only at fastVotes.
+  fastTrackUrgent        Boolean?  @map("fast_track_urgent")
+  /// Unix seconds of the vote that passed it early (FastTrackReached).
+  fastTrackReachedAt     BigInt?   @map("fast_track_reached_at")
 
   @@map("proposal_detail")
   @@schema("app")
@@ -568,6 +580,15 @@ view GovernanceSettings {
   updatedLedger       BigInt?   @map("updated_ledger")
   /** Where voting power comes from: the token (= daoId) or an approved adapter. Permanent. */
   voteSource          String    @map("vote_source")
+  /// The fast track now (migration 0021), from the latest FastTrackChanged; all null when off.
+  /// fastTrackBps: For votes needed, in basis points of the voting supply.
+  fastTrackBps            Int?     @map("fast_track_bps")
+  fastVotingDelaySeconds  BigInt?  @map("fast_voting_delay_seconds")
+  fastVotingPeriodSeconds BigInt?  @map("fast_voting_period_seconds")
+  fastQueueDelaySeconds   BigInt?  @map("fast_queue_delay_seconds")
+  /// Whether a normal proposal that reaches the threshold also passes at once.
+  fastTrackEarlyDecision  Boolean? @map("fast_track_early_decision")
+  fastTrackUpdatedLedger  BigInt?  @map("fast_track_updated_ledger")
 
   @@map("settings")
   @@schema("governance")

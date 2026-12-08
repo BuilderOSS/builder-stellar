@@ -26,6 +26,8 @@ export type ProposalDraft = {
   step: ComposerStep;
   metadata: ProposalMetadata;
   queuedActions: ProposalQueuedAction[];
+  /** Submit with `propose_urgent` (the tribe's fast track): shorter timings, passes only at the threshold. */
+  urgent?: boolean;
   editingState: EditingState | null;
   validationErrors: ValidationResult | null;
   formMessage: string;
@@ -38,6 +40,7 @@ type ProposalComposerActions = {
   nextStep: (address: string, daoId: string) => void;
   prevStep: (address: string, daoId: string) => void;
   updateMetadata: (address: string, daoId: string, patch: Partial<ProposalMetadata>) => void;
+  setUrgent: (address: string, daoId: string, urgent: boolean) => void;
   /** Start a new action of a type the member picked, from its live value when known. Nothing is pre-selected. */
   beginCreate: (address: string, daoId: string, actionType: ProposalActionType, draftData?: unknown) => void;
   beginEdit: (address: string, daoId: string, index: number) => void;
@@ -228,6 +231,9 @@ export const useProposalComposerStore = create<ProposalComposerStore>()(
         updateDaoDraft(set, address, daoId, (draft) =>
           withUpdatedAt(draft, { metadata: { ...draft.metadata, ...patch } })
         ),
+
+      setUrgent: (address, daoId, urgent) =>
+        updateDaoDraft(set, address, daoId, (draft) => withUpdatedAt(draft, { urgent })),
 
       beginCreate: async (address, daoId, actionType, draftData) => {
         const { getActionHandler } = await import('@/lib/proposal-actions/registry');
@@ -428,6 +434,7 @@ export const useProposalComposerStore = create<ProposalComposerStore>()(
                   step: draft.step,
                   metadata: draft.metadata,
                   queuedActions: draft.queuedActions,
+                  urgent: draft.urgent,
                   editingState: draft.editingState,
                   updatedAt: draft.updatedAt,
                   validationErrors: null,

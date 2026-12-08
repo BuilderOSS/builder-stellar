@@ -26,13 +26,20 @@ export function creationConfigurationFingerprint(value: unknown): string {
   // trims identity text and normalizes exact amounts. No floating-point conversion.
   // The vetoer is not part of create_dao (Setup names it), so it is left out: a frozen record
   // keeps its fingerprint whatever the vetoer choice, and records from before it still match.
+  // The fast track is part of create_dao, so it counts when it is on; off, it is left out too, so
+  // records frozen before it existed (off) keep their fingerprint.
   const {
     vetoerEnabled: _enabled,
     vetoer: _vetoer,
     vetoerUntil: _until,
+    fastTrackEnabled,
+    fastTrack,
     ...governance
   } = normalizedCreationConfiguration(value).governance;
-  return JSON.stringify({ ...normalizedCreationConfiguration(value), governance });
+  return JSON.stringify({
+    ...normalizedCreationConfiguration(value),
+    governance: fastTrackEnabled ? { ...governance, fastTrackEnabled, fastTrack } : governance
+  });
 }
 export function preparedCreationXdr<T>(transaction: AssembledTransaction<T>): string {
   void transaction.simulationData;

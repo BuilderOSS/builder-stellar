@@ -12,6 +12,7 @@ import { css } from 'styled-system/css';
 import { DiscardDraftDialog } from '@/components/drafts/discard-draft-dialog';
 import { ProposalActionConfirmDialog } from '@/components/proposal/proposal-action-confirm-dialog';
 import { ProposalContextRail } from '@/components/proposal/proposal-context-rail';
+import { UrgentChoice, urgentTerms } from '@/components/proposal/urgent-choice';
 import { SettingValuesContext } from '@/components/proposal-actions/setting-forms';
 import {
   ActionBar,
@@ -111,7 +112,13 @@ export default function ProposalCreatePage() {
   const setStep = useProposalComposerStore((s) => s.setStep);
   const updateMetadata = useProposalComposerStore((s) => s.updateMetadata);
   const reset = useProposalComposerStore((s) => s.reset);
+  const setUrgent = useProposalComposerStore((s) => s.setUrgent);
   const settingValues = useSettingValues();
+  // The fast track as proposals made now use it; null when it is off or the Governor predates it.
+  const fastTrack = settingValues.values.fastTrack?.effective ?? null;
+  // Cancelling another proposal by vote needs the threshold while the fast track is on, so it is urgent.
+  const vetoesAnother = queuedActions.some((action) => action.type === 'veto-proposal');
+  const urgent = Boolean(fastTrack && (draft.urgent || vetoesAnother));
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // Queries
@@ -248,14 +255,10 @@ export default function ProposalCreatePage() {
           })
       });
 
-      // Submit proposal
-      const assembled = await governor.propose({
-        targets,
-        functions,
-        args: encodedArgs,
-        description,
-        proposer: session.address
-      });
+      // Submit proposal: urgent ones need the `#proposer=` suffix too (UrgentNeedsProposer), which
+      // `description` always carries.
+      const call = { targets, functions, args: encodedArgs, description, proposer: session.address };
+      const assembled = urgent ? await governor.propose_urgent(call) : await governor.propose(call);
 
       // A proposal the Governor would refuse (already exists, too few votes) fails here, before signing.
       const proposalId = simulatedProposalId(assembled.result, GovernorError);
@@ -500,6 +503,14 @@ export default function ProposalCreatePage() {
                           </div>
                         </Section>
                         <ActionPickerSheet daoId={daoId} open={pickerOpen} onOpenChange={setPickerOpen} />
+                        {fastTrack ? (
+                          <UrgentChoice
+                            fast={fastTrack}
+                            urgent={Boolean(draft.urgent)}
+                            locked={vetoesAnother}
+                            onChange={(next) => setUrgent(session.address, daoId, next)}
+                          />
+                        ) : null}
                       </SettingValuesContext.Provider>
                     </ActionFormProvider>
                     <div className={actions}>
@@ -571,6 +582,9 @@ export default function ProposalCreatePage() {
                       </h3>
                       <ProposalActionQueue daoId={daoId} variant="review" />
                     </section>
+                    {urgent && fastTrack ? (
+                      <Callout variant="warning" title="Urgent proposal" description={urgentTerms(fastTrack)} />
+                    ) : null}
                     <Callout
                       title="Your wallet shows the exact transaction"
                       description="Check the contracts, recipients and amounts there before you sign. Proposing is free; your wallet pays a small network fee."
@@ -624,7 +638,7 @@ export default function ProposalCreatePage() {
         onConfirm={handleConfirmSubmit}
         onCancel={() => setConfirmDialogOpen(false)}
         title="Submit this proposal?"
-        message={`It goes to a vote with ${queuedActions.length === 1 ? 'one action' : `${queuedActions.length} actions`}. Your wallet shows the final transaction before you sign.`}
+        message={`It goes to ${urgent ? 'an urgent vote' : 'a vote'} with ${queuedActions.length === 1 ? 'one action' : `${queuedActions.length} actions`}. Your wallet shows the final transaction before you sign.`}
         confirmLabel="Submit proposal"
         busy={transactionBusy}
       />

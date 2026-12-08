@@ -4,6 +4,8 @@ import { Buffer } from 'buffer';
 import type { UpgradeModule } from '@/lib/admin-module-versions';
 import { artworkAdditionTitle, contractCallLabel } from '@/lib/contract-call-labels';
 import { parseProfile } from '@/lib/dao-profile';
+import { formatDuration } from '@/lib/duration';
+import { fromContractFastTrack, percentOfVotes } from '@/lib/fast-track';
 import { moduleLabelInSentence } from '@/lib/module-updates';
 import { encodeSupportedCall, type ProposalEncodingContext } from '@/lib/proposal-supported-calls';
 
@@ -52,6 +54,31 @@ export function inspectProposalAdminCall(
       title: `Close claim list ${listId + 1}`,
       risk: 'Stops claims on this list when the proposal runs. Tokens already claimed stay with their holders; the rest can no longer be minted from this list. The call fails if the list has already ended, or if the claims module is a release without close_list (0.5.0 and earlier).',
       fields: [{ label: 'List ID', value: String(listId) }]
+    };
+  }
+  if (target === config.governorContractId && fn === 'set_fast_track') {
+    const [value] = encodeSupportedCall(target, fn, args, config).map(scValToNative) as [
+      Parameters<typeof fromContractFastTrack>[0] | null | undefined
+    ];
+    if (!value)
+      return {
+        title: 'Turn the fast track off',
+        risk: 'Every proposal made after this runs takes the full voting and queue times. Proposals already open keep the rule they were made with, and cancelling a proposal by vote then needs a simple majority.',
+        fields: []
+      };
+    const fast = fromContractFastTrack(value);
+    const long = (seconds: number) => formatDuration(seconds, { style: 'long' });
+    return {
+      title: `Turn the fast track on at ${percentOfVotes(fast.thresholdBps)} of all votes`,
+      // Flagged whenever it turns the fast track on or changes it (design §7): compare it with the current one.
+      risk: 'High risk: proposals that reach this share of all votes For pass within hours, including ones that cancel another proposal or change the rules. Compare it with the tribe’s current fast track: a lower threshold or a shorter timing makes it easier to use.',
+      fields: [
+        { label: 'For votes needed', value: `${percentOfVotes(fast.thresholdBps)} of all votes` },
+        { label: 'Wait before an urgent vote opens', value: long(fast.votingDelay) },
+        { label: 'How long an urgent vote stays open', value: long(fast.votingPeriod) },
+        { label: 'Safety delay after passing early', value: long(fast.queueDelay) },
+        { label: 'Normal proposals can pass early', value: fast.earlyDecision ? 'Yes' : 'No' }
+      ]
     };
   }
   const modules = [

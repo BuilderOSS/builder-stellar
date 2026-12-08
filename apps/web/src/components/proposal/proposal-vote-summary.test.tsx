@@ -47,3 +47,32 @@ describe('ProposalVoteSummary quorum line', () => {
     expect(html).toContain('Missed quorum by 1 vote');
   });
 });
+
+describe('ProposalVoteSummary fast track', () => {
+  beforeEach(() => vi.stubGlobal('React', React));
+
+  it('shows progress towards passing early, beside the majority', () => {
+    const html = renderToStaticMarkup(
+      <ProposalVoteSummary
+        totals={{ for: '5', against: '1', abstain: '0' }}
+        quorumVotes="1"
+        fastTrack={{ fastVotes: '8', urgent: false }}
+      />
+    );
+    expect(html).toContain('For: 5 of 8 votes needed to pass early');
+    expect(html).toContain('More For than Against');
+  });
+
+  it('drops the majority line for an urgent proposal: only the threshold counts', () => {
+    const html = renderToStaticMarkup(
+      <ProposalVoteSummary
+        totals={{ for: '5', against: '1', abstain: '0' }}
+        quorumVotes="1"
+        fastTrack={{ fastVotes: '8', urgent: true }}
+        phase="closed"
+      />
+    );
+    expect(html).toContain('For: 5 of 8 votes needed to pass (urgent)');
+    expect(html).not.toContain('More For than Against');
+  });
+});

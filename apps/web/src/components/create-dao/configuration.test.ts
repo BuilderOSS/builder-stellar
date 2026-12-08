@@ -217,6 +217,36 @@ describe('one current creation configuration', () => {
     expect(() => normalizedCreationConfiguration(past)).not.toThrow();
     expect(creationConfigurationFingerprint(past)).toBe(before);
   });
+  it('creates the fast track off by default and on with its values, checking their bounds', () => {
+    const config = valid();
+    const params = () => formDataToCreationParams(config, wallet, 12n, 'testnet').initial_config.governance;
+    expect(params().fast_track).toEqual({ tag: 'Off', values: undefined });
+    config.governance = { ...config.governance, fastTrackEnabled: true };
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+    expect(params().fast_track).toEqual({
+      tag: 'On',
+      values: [
+        { threshold_bps: 7500, voting_delay: 3600, voting_period: 21600, queue_delay: 3600, early_decision: false }
+      ]
+    });
+    config.governance.fastTrack = { ...config.governance.fastTrack, thresholdBps: 5000, queueDelay: 60 };
+    const paths = createDaoSchema.safeParse(config).error?.issues.map((issue) => issue.path.join('.'));
+    expect(paths).toEqual(
+      expect.arrayContaining(['governance.fastTrack.thresholdBps', 'governance.fastTrack.queueDelay'])
+    );
+    // Off, bad values are not checked: they are never sent.
+    config.governance.fastTrackEnabled = false;
+    expect(createDaoSchema.safeParse(config).success).toBe(true);
+  });
+  it('keeps the fingerprint of a record frozen before the fast track, and changes it when the fast track is on', () => {
+    const config = valid();
+    const before = creationConfigurationFingerprint(config);
+    const { fastTrackEnabled: _e, fastTrack: _f, ...legacyGovernance } = config.governance;
+    expect(creationConfigurationFingerprint({ ...config, governance: legacyGovernance })).toBe(before);
+    expect(
+      creationConfigurationFingerprint({ ...config, governance: { ...config.governance, fastTrackEnabled: true } })
+    ).not.toBe(before);
+  });
   it('refuses NQG without locked memberships, a valid contract, or alongside an approved source', () => {
     const config = valid();
     const nqg = StrKey.encodeContract(Buffer.alloc(32, 2));

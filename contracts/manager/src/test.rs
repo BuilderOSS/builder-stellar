@@ -294,6 +294,7 @@ fn test_create_dao_when_paused_fails() {
                 proposal_threshold: 1,
                 quorum_bps: 1,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 &env,
@@ -694,7 +695,7 @@ fn register_stub_implementations(env: &Env, client: &ManagerContractClient) {
         ("Token", 8, ("register_module", 3)),
         ("Metadata", 10, ("initialize", 0)),
         ("Auction", 10, ("initialize", 0)),
-        ("Governor", 10, ("initialize", 0)),
+        ("Governor", 11, ("initialize", 0)),
         ("Treasury", 4, ("initialize", 0)),
         ("Marketplace", 7, ("initialize", 0)),
         ("ClaimMinter", 6, ("initialize", 0)),
@@ -762,6 +763,7 @@ fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
                 proposal_threshold: 1,
                 quorum_bps: 1000,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 env,
@@ -1271,6 +1273,7 @@ mod real_dao {
                 1_000_u32,
                 manager.clone(),
                 hash.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         env.register_at(
@@ -1961,6 +1964,82 @@ mod real_dao {
         let mut ok = dao_params(&env, &deployer, 2);
         ok.initial_config.governance.quorum_bps = common::MAX_QUORUM_BPS;
         client.create_dao(&ok);
+    }
+
+    /// The fast track at creation: `On` is checked against the same bounds as
+    /// the Governor (`common::fast_track::check`), `Off` is the default.
+    #[test]
+    fn create_dao_checks_the_fast_track() {
+        use crate::storage::{FastTrackConfig, FastTrackSetting};
+        let (env, client, _admin) = setup();
+        register_stub_implementations(&env, &client);
+        let deployer = Address::generate(&env);
+        let good = FastTrackConfig {
+            threshold_bps: 7_500,
+            voting_delay: 300,
+            voting_period: 3_600,
+            queue_delay: common::fast_track::FAST_QUEUE_DELAY_MIN,
+            early_decision: false,
+        };
+        let bad = [
+            FastTrackConfig {
+                threshold_bps: 5_000,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                threshold_bps: 10_001,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                voting_delay: 299,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                voting_period: common::MAX_GOVERNANCE_DELAY + 1,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                queue_delay: common::fast_track::FAST_QUEUE_DELAY_MIN - 1,
+                ..good.clone()
+            },
+        ];
+        for (nonce, config) in bad.into_iter().enumerate() {
+            let mut p = dao_params(&env, &deployer, nonce as u64);
+            p.initial_config.governance.fast_track = FastTrackSetting::On(config);
+            assert_eq!(
+                client.try_create_dao(&p),
+                Err(Ok(ManagerError::InvalidFastTrack))
+            );
+        }
+        let mut on = dao_params(&env, &deployer, 10);
+        on.initial_config.governance.fast_track = FastTrackSetting::On(FastTrackConfig {
+            threshold_bps: 5_001,
+            early_decision: true,
+            ..good.clone()
+        });
+        client.create_dao(&on);
+        let mut off = dao_params(&env, &deployer, 11);
+        off.initial_config.governance.fast_track = FastTrackSetting::Off;
+        client.create_dao(&off);
+    }
+
+    /// `FastTrackConfig` mirrors `common::fast_track::FastTrack` field for
+    /// field, so the Governor constructor decodes what the Manager sends.
+    #[test]
+    fn fast_track_config_encodes_like_the_shared_type() {
+        use crate::storage::FastTrackConfig;
+        use soroban_sdk::TryFromVal;
+        let env = Env::default();
+        let config = FastTrackConfig {
+            threshold_bps: 8_000,
+            voting_delay: 600,
+            voting_period: 7_200,
+            queue_delay: 3_600,
+            early_decision: true,
+        };
+        let val: soroban_sdk::Val = config.clone().into_val(&env);
+        let shared = common::fast_track::FastTrack::try_from_val(&env, &val).unwrap();
+        assert_eq!(shared, config.to_common());
     }
 
     /// Item 3: payment assets recorded at create_dao are asserted at launch.
@@ -2752,6 +2831,7 @@ mod real_dao {
                 1_000_u32,
                 dao.client.address.clone(),
                 native_hash(env),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         register_code(env, &dao.client, &[&governor]);

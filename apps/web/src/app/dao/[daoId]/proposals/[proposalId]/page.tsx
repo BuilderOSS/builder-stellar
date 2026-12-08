@@ -21,7 +21,7 @@ import { ProposalVoteHistory } from '@/components/proposal/proposal-vote-history
 import { ProposalVotePanel } from '@/components/proposal/proposal-vote-panel';
 import { ProposalVoteSummary } from '@/components/proposal/proposal-vote-summary';
 import type { ProposalDetail, ProposalVoteItem } from '@/components/proposal/types';
-import { Avatar, Button, ButtonLink, Callout, ConfirmAction, Skeleton } from '@/components/ui';
+import { Avatar, Badge, Button, ButtonLink, Callout, ConfirmAction, Skeleton } from '@/components/ui';
 import { type PendingConfirmation, UnconfirmedTransaction } from '@/components/unconfirmed-transaction';
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
@@ -783,6 +783,12 @@ export default function ProposalDetailPage() {
           <header className={header}>
             <div className={css({ display: 'flex', flexWrap: 'wrap', gap: '2', alignItems: 'center' })}>
               <ProposalStateBadge label={detail.label} />
+              {detail.fastTrack?.urgent ? (
+                <Badge tone="warning">Urgent</Badge>
+              ) : detail.fastTrack &&
+                (detail.state === ProposalState.Pending || detail.state === ProposalState.Active) ? (
+                <Badge tone="outline">Can pass early</Badge>
+              ) : null}
               <span className={css({ textStyle: 'mono', color: 'ink.muted' })}>Proposal {detail.proposalNumber}</span>
             </div>
             <h1
@@ -822,6 +828,7 @@ export default function ProposalDetailPage() {
                   celebrateViewer={justVoted}
                   phase={votePhase}
                   voteDecimals={voteDecimals}
+                  fastTrack={detail.fastTrack ?? null}
                 />
               </section>
               {detail.proposer === session.address &&

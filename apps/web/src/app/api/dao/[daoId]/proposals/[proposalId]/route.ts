@@ -92,7 +92,17 @@ export async function GET(_request: Request, context: { params: Promise<{ daoId:
         // Who vetoed it (indexed ProposalVetoed): the vetoer, or the Treasury for a veto by vote.
         vetoedBy: state === ProposalState.Canceled ? proposal.vetoed_by : null,
         // True when the members vetoed it by vote (a passed proposal called `veto`).
-        vetoedByTribe: state === ProposalState.Canceled && proposal.vetoed_by_tribe === true
+        vetoedByTribe: state === ProposalState.Canceled && proposal.vetoed_by_tribe === true,
+        // The fast-track record it was made with (migration 0021): the For votes it needs to pass
+        // early (an urgent one, to pass at all), and when it did.
+        fastTrack:
+          proposal.fast_votes === null
+            ? null
+            : {
+                fastVotes: proposal.fast_votes,
+                urgent: proposal.fast_track_urgent,
+                reachedAt: proposal.fast_track_reached_at
+              }
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

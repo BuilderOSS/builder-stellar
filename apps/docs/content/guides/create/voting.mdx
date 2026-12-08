@@ -53,11 +53,13 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 4. Choose who can stop a proposal before it runs. Members can always veto a proposal by vote, whatever you choose here. **No vetoer** is the default, and most tribes keep it. **Name a vetoer** asks for one address, such as a council account with several signers, and **Can veto until**, the end date of its power: required, and at most a year away. The vetoer isn't set when the tribe is created: you name it from the launch checklist during setup, and it accepts the role there or in **Manage → Voting rules** before launch. See [Veto](/concepts/proposals#veto).
 
-5. Select **Continue to review**.
+5. Choose whether proposals can pass early. **Off** is the default: every proposal takes the full voting and queue times. **On** lets a proposal pass within hours when members holding a large share of all votes, 75% unless you change it, vote For. Set the share, the wait and vote for urgent proposals, and the safety delay after passing early. Founder tokens and tokens no one votes with count against the threshold, so a tribe with few active voters may never reach it. See [Fast track](/concepts/proposals#fast-track).
+
+6. Select **Continue to review**.
 
    <Shot id="create/voting/04" alt="The Review and create section opening below a completed Voting section" />
 
-Every rule except the vote source can change later, including the vetoer: a vote can name one, or remove it. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
+Every rule except the vote source can change later, including the vetoer and the fast track: a vote can name a vetoer, remove it, or turn the fast track on or off. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
 
 Check the votes needed to propose against your founder tokens. If the founders hold fewer votes than this number, no one can make a proposal until more tokens exist. See [Set up: founders](/guides/setup/founders).
 

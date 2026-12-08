@@ -13,6 +13,7 @@
 use soroban_sdk::{contractevent, Address, BytesN, Env, String};
 
 use crate::storage::PendingVetoer;
+use common::fast_track::FastTrack;
 
 /// Emitted once, by the constructor, with every setting the Governor starts
 /// with. `token_contract` is the vote source (the Token or an adapter).
@@ -135,6 +136,80 @@ pub struct ProposalCommented {
 pub struct GovernorLaunched {
     #[topic]
     pub treasury: Address,
+}
+
+/// Emitted when the fast track changes: by the constructor when a tribe starts
+/// with one, and by `set_fast_track`. `None` is off.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FastTrackChanged {
+    #[topic]
+    pub changed_by: Address,
+    pub old: Option<FastTrack>,
+    pub new: Option<FastTrack>,
+}
+
+/// Emitted by `propose` and `propose_urgent` when they write a fast-track
+/// record: the For votes the proposal needs to pass early, and whether it is
+/// urgent (urgent proposals pass only at the threshold).
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProposalFastTracked {
+    #[topic]
+    pub proposal_id: BytesN<32>,
+    pub fast_votes: u128,
+    pub urgent: bool,
+}
+
+/// Emitted by the `cast_vote` that makes a proposal pass early: For reached
+/// its `fast_votes` and For plus Abstain its quorum. Voting closes with it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FastTrackReached {
+    #[topic]
+    pub proposal_id: BytesN<32>,
+    pub for_votes: u128,
+    pub at: u64,
+}
+
+/// Publishes `FastTrackChanged`.
+pub fn emit_fast_track_changed(
+    e: &Env,
+    changed_by: &Address,
+    old: Option<FastTrack>,
+    new: Option<FastTrack>,
+) {
+    FastTrackChanged {
+        changed_by: changed_by.clone(),
+        old,
+        new,
+    }
+    .publish(e);
+}
+
+/// Publishes `ProposalFastTracked`.
+pub fn emit_proposal_fast_tracked(
+    e: &Env,
+    proposal_id: &BytesN<32>,
+    fast_votes: u128,
+    urgent: bool,
+) {
+    ProposalFastTracked {
+        proposal_id: proposal_id.clone(),
+        fast_votes,
+        urgent,
+    }
+    .publish(e);
+}
+
+/// Publishes `FastTrackReached`.
+pub fn emit_fast_track_reached(e: &Env, proposal_id: &BytesN<32>, for_votes: u128) {
+    FastTrackReached {
+        proposal_id: proposal_id.clone(),
+        for_votes,
+        at: e.ledger().timestamp(),
+    }
+    .publish(e);
 }
 
 /// Publishes `GovernorInitialized` from the constructor, with the starting

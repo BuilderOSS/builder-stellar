@@ -1061,6 +1061,7 @@ impl ManagerContract {
                 governance.quorum_bps,
                 env.current_contract_address(),
                 governor_wasm.clone(),
+                governance.fast_track.to_common(),
             ),
         );
 
@@ -2641,6 +2642,11 @@ impl ManagerContract {
         }
         if config.governance.proposal_threshold == 0 {
             return Err(ManagerError::InvalidProposalThreshold);
+        }
+        if let Some(fast_track) = config.governance.fast_track.to_common() {
+            if common::fast_track::check(&fast_track).is_err() {
+                return Err(ManagerError::InvalidFastTrack);
+            }
         }
 
         // Every module is optional; each kind at most once.

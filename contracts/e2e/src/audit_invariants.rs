@@ -607,6 +607,7 @@ fn a_governor_constructed_with_a_voting_period_under_300_seconds_is_refused() {
             1_000_u32,
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
 }

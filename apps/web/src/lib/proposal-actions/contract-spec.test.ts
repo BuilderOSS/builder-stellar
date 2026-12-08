@@ -293,6 +293,36 @@ const FIXTURES: Fixture[] = [
     expected: { vetoer: null, until: null }
   },
   {
+    type: 'set-fast-track',
+    draft: {
+      mode: 'on',
+      thresholdBps: 7500,
+      votingDelay: 3600,
+      votingPeriod: 21600,
+      queueDelay: 3600,
+      earlyDecision: true
+    },
+    target: 'governor',
+    fn: 'set_fast_track',
+    expected: {
+      config: { threshold_bps: 7500, voting_delay: 3600, voting_period: 21600, queue_delay: 3600, early_decision: true }
+    }
+  },
+  {
+    type: 'set-fast-track',
+    draft: {
+      mode: 'off',
+      thresholdBps: 7500,
+      votingDelay: 3600,
+      votingPeriod: 21600,
+      queueDelay: 3600,
+      earlyDecision: false
+    },
+    target: 'governor',
+    fn: 'set_fast_track',
+    expected: { config: null }
+  },
+  {
     type: 'veto-proposal',
     draft: { proposalId: hash('cd'), title: 'Proposal 3: Drain' },
     target: 'governor',
@@ -1021,6 +1051,36 @@ describe('validators refuse what each contract rejects', () => {
     ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
     ['set-vetoer', { mode: 'name', vetoer: 'not-an-address', until: '' }, 'a vetoer that is not an address'],
     ['veto-proposal', { proposalId: '', title: '' }, 'no proposal chosen'],
+    // The Governor's bounds (common::fast_track::check): 5,001..=10,000 bp, timings 300 s (queue 3,600 s) to 30 days.
+    [
+      'set-fast-track',
+      {
+        mode: 'on',
+        thresholdBps: 5000,
+        votingDelay: 3600,
+        votingPeriod: 21600,
+        queueDelay: 3600,
+        earlyDecision: false
+      },
+      'a threshold of half'
+    ],
+    [
+      'set-fast-track',
+      {
+        mode: 'on',
+        thresholdBps: 7500,
+        votingDelay: 3600,
+        votingPeriod: 21600,
+        queueDelay: 3599,
+        earlyDecision: false
+      },
+      'a safety delay under an hour'
+    ],
+    [
+      'set-fast-track',
+      { mode: 'on', thresholdBps: 7500, votingDelay: 299, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false },
+      'a wait under 5 minutes'
+    ],
     ['set-vetoer', { mode: 'name', vetoer: alice, until: '' }, 'no end date'],
     [
       'set-vetoer',

@@ -17,6 +17,11 @@ type ProposalVoteSummaryProps = {
   phase?: 'upcoming' | 'open' | 'closed';
   /** Decimal places of the tribe's votes: 9 for NQG scores, 0 (the default) for token votes. */
   voteDecimals?: number;
+  /**
+   * Its fast-track record: the For votes it needs to pass early, and whether it is urgent (then it
+   * passes only at them, whatever the majority). Null for a proposal without one.
+   */
+  fastTrack?: { fastVotes: string; urgent: boolean } | null;
 };
 
 const wrap = css({ display: 'grid', gap: '4' });
@@ -81,7 +86,8 @@ export function ProposalVoteSummary({
   viewer,
   celebrateViewer,
   phase = 'open',
-  voteDecimals = 0
+  voteDecimals = 0,
+  fastTrack = null
 }: ProposalVoteSummaryProps) {
   const forVotes = toBigInt(totals.for);
   const againstVotes = toBigInt(totals.against);
@@ -90,6 +96,9 @@ export function ProposalVoteSummary({
   const participation = forVotes + abstainVotes;
   const quorumMet = quorum !== null && quorum > 0n && participation >= quorum;
   const approvalMet = forVotes > againstVotes;
+  const fastVotes = fastTrack ? toBigInt(fastTrack.fastVotes) : null;
+  const fastMet = fastVotes !== null && fastVotes > 0n && forVotes >= fastVotes;
+  const format = (value: bigint) => formatVoteCount(value, voteDecimals);
   const shownVoters = voters.slice(0, 8);
 
   return (
@@ -107,14 +116,25 @@ export function ProposalVoteSummary({
           {quorumLine(quorum, participation, quorumMet, phase, voteDecimals)}
           <GlossaryTerm term="quorum" />
         </li>
-        <li className={status} data-met={approvalMet ? '' : undefined}>
-          {approvalMet ? <CircleCheck aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
-          {approvalMet
-            ? 'More For than Against'
-            : phase === 'closed'
-              ? 'Not more For than Against'
-              : 'Needs more For than Against votes'}
-        </li>
+        {fastTrack?.urgent ? null : (
+          <li className={status} data-met={approvalMet ? '' : undefined}>
+            {approvalMet ? <CircleCheck aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
+            {approvalMet
+              ? 'More For than Against'
+              : phase === 'closed'
+                ? 'Not more For than Against'
+                : 'Needs more For than Against votes'}
+          </li>
+        )}
+        {fastVotes !== null ? (
+          <li className={status} data-met={fastMet ? '' : undefined}>
+            {fastMet ? <CircleCheck aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
+            {/* Counts, not shares: the voting supply at the snapshot isn't indexed, fast_votes is. */}
+            {fastTrack?.urgent
+              ? `For: ${format(forVotes)} of ${format(fastVotes)} ${votesWord(format(fastVotes))} needed to pass (urgent)`
+              : `For: ${format(forVotes)} of ${format(fastVotes)} ${votesWord(format(fastVotes))} needed to pass early`}
+          </li>
+        ) : null}
       </ul>
       {shownVoters.length ? (
         <div className={votersRow} aria-label={`${voters.length} members voted`}>

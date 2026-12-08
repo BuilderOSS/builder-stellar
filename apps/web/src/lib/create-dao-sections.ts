@@ -88,6 +88,7 @@ export function validateSection(id: FormSectionId, state: FormState): FieldError
 /** Which section a field key belongs to, so a field's own section revalidates it. */
 export function sectionOfKey(key: string): FormSectionId | null {
   if (key.startsWith('auction.') || key.startsWith('marketplace.')) return 'membership';
+  if (key.startsWith('fastTrack.')) return 'voting';
   if (
     [
       'votingDelay',

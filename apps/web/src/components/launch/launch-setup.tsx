@@ -30,6 +30,7 @@ import { useCreateDaoStore } from '@/stores/create-dao-store';
 import { LaunchCard, LaunchDriveCard, LaunchedCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
 import { NqgScoresAction } from './nqg-scores-action';
+import { SetupFastTrack } from './setup-fast-track';
 import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
 import { SetupVeto } from './setup-veto';
@@ -277,6 +278,7 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
             }
           />
           {session.address ? <SetupVeto config={config} address={session.address} /> : null}
+          <SetupFastTrack config={config} />
           {config.marketplaceContractId ? (
             <LaunchStepRow
               status="done"

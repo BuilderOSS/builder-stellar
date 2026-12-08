@@ -2,6 +2,7 @@ import { Asset, StrKey } from '@stellar/stellar-sdk';
 import { z } from 'zod';
 
 import { getNetworkConfig } from '@/config/networks';
+import { DEFAULT_FAST_TRACK, fastTrackErrors } from '@/lib/fast-track';
 
 import { getTreasuryAssets } from './assets-config';
 import { decimalToStroops, MIN_RESERVE_PRICE_STROOPS } from './auction-values';
@@ -195,7 +196,22 @@ const governanceObject = z.object({
   /** The vetoer: an account (G…) or a contract account (C…). Kept while no vetoer is chosen. */
   vetoer: z.string().trim().default(''),
   /** Unix seconds from which the vetoer can no longer veto; null for no end date. */
-  vetoerUntil: z.number().int().positive().nullable().default(null)
+  vetoerUntil: z.number().int().positive().nullable().default(null),
+  /**
+   * Start with the supermajority fast track (docs/designs/supermajority-fast-track.md): part of
+   * `create_dao` (`GovernanceConfig.fast_track`). Off by default; drafts saved before this have it off.
+   */
+  fastTrackEnabled: z.boolean().default(false),
+  /** Its values, kept while it is off so they aren't retyped. Checked only when it is on. */
+  fastTrack: z
+    .object({
+      thresholdBps: z.number().int(),
+      votingDelay: z.number().int(),
+      votingPeriod: z.number().int(),
+      queueDelay: z.number().int(),
+      earlyDecision: z.boolean()
+    })
+    .default(DEFAULT_FAST_TRACK)
 });
 /**
  * With NQG on, the Manager refuses a wait shorter than the wait before voting opens, the voting
@@ -203,6 +219,9 @@ const governanceObject = z.object({
  * vote to drop a bad round before it counts.
  */
 const governanceSchema = governanceObject.superRefine((governance, ctx) => {
+  if (governance.fastTrackEnabled)
+    for (const [field, message] of Object.entries(fastTrackErrors(governance.fastTrack)))
+      ctx.addIssue({ code: 'custom', path: ['fastTrack', field], message });
   if (governance.vetoerEnabled) {
     if (!StrKey.isValidEd25519PublicKey(governance.vetoer) && !StrKey.isValidContract(governance.vetoer))
       ctx.addIssue({

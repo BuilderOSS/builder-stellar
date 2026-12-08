@@ -250,7 +250,13 @@ export const ManagerError = {
    * adapter's `activation_delay`: no scores could activate before the
    * deadline, so a Met drive could never launch
    */
-  7154 : { message: "NqgDriveTooShort" }
+  7154 : { message: "NqgDriveTooShort" },
+  /**
+   * `governance.fast_track` is out of bounds (`common::fast_track::check`):
+   * a threshold outside 5,001 to 10,000 basis points, or a timing outside
+   * its bounds
+   */
+  7155 : { message: "InvalidFastTrack" }
 }
 
 export type ManagerError = typeof ManagerError[keyof typeof ManagerError];
@@ -769,10 +775,41 @@ export interface NqgVoteConfig {
 }
 
 /**
+ * The Manager's copy of `common::fast_track::FastTrack`, field for field
+ * (keep them in sync), so the Manager's own test conversions cover it.
+ */
+export interface FastTrackConfig {
+  early_decision: boolean;
+  queue_delay: number;
+  threshold_bps: number;
+  voting_delay: number;
+  voting_period: number;
+}
+
+/**
+ * Whether a new tribe starts with the fast track on.
+ */
+ export type FastTrackSetting =
+  /**
+   * No fast track: every proposal takes the normal timings.
+   */
+  { tag: "Off"; values: void } |
+  /**
+   * The fast track with these settings.
+   */
+  { tag: "On"; values: readonly [FastTrackConfig] };
+
+/**
  * The Governor's settings at creation. `create_dao` checks the bounds; the
  * launch admin may change them in Setup.
  */
 export interface GovernanceConfig {
+  /**
+   * The supermajority fast track: `Off` (the default) or `On` with its
+   * settings. The launch admin and, once live, a proposal can change it
+   * (docs/designs/supermajority-fast-track.md).
+   */
+  fast_track: FastTrackSetting;
   /**
    * Votes needed to propose; at least 1.
    */
