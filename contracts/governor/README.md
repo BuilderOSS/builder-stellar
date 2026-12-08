@@ -69,7 +69,7 @@ The fast track ([design](../../docs/designs/supermajority-fast-track.md)) is off
 
 `propose_urgent` takes the arguments and checks of `propose` and uses the fast voting delay and period. It fails `FastTrackOff` (7526) while the fast track is off, `UrgentNeedsProposer` (7531) unless the description ends with the `#proposer=` suffix, and `StorageVersionMismatch` (7518) while a migration is due (recovery proposals take the normal timings).
 
-`propose_urgent`, and `propose` while `early_decision` is on, write a persistent `ProposalFastTrack(id)` record (`proposal_fast_track(id)`): `fast_votes` (`max(1, ceil(supply * threshold_bps / 10_000))`), `urgent`, and `fast_queue_delay`. The record is fixed when the proposal is made, so a later `set_fast_track`, including turning it off, never changes an open proposal. With a record:
+`propose_urgent`, and `propose` while `early_decision` is on (except a recovery proposal made while a migration is due, which keeps the normal path), write a persistent `ProposalFastTrack(id)` record (`proposal_fast_track(id)`): `fast_votes` (`max(1, ceil(supply * threshold_bps / 10_000))`), `urgent`, and `fast_queue_delay`. The record is fixed when the proposal is made, so a later `set_fast_track`, including turning it off, never changes an open proposal. With a record:
 
 - the proposal is Succeeded as soon as For reaches `fast_votes` and For + Abstain reaches the quorum, while voting is still open; the vote that does it emits `FastTrackReached`;
 - an urgent proposal passes only that way: if For is below `fast_votes` when voting ends, it is Defeated, whatever the majority;
