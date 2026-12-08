@@ -90,7 +90,7 @@
 - Queue proposals that passed early from the keeper, so the safety delay starts at once.
 - **Urgent** and **Can pass early** badges on proposal lists and cards (the proposal page has them), activity feed lines for the three fast-track events (the indexer already writes the rows; `apps/web/src/lib/activity-feed.ts` has no case for them), and share cards for **Urgent** and **Passed early**.
 - On Manage, warn when supply that can never vote For (delegations to the Treasury, NQG members who have left since the epoch was staged) makes the threshold unreachable, and compare the founders' share with the threshold at launch (today the create flow and launch checklist only say it in general terms).
-- Flag a fast-track change in review only when it lowers the threshold or shortens a timing against the current value.
+- Say in review how a fast-track change compares with the current value (lower threshold, shorter timing). Every change stays flagged high risk, turning it off included (design §5.6, GOV-02).
 
 **Why:** part 1 makes the fast track usable; these make urgent votes hard to miss and keep the threshold reachable.
 

@@ -294,8 +294,9 @@ members can always cancel a proposal by vote, on every tribe, and this ships wit
 caller explicitly, because Soroban gives a contract no caller address: `caller == treasury` is the tribe's branch
 (`by_tribe`), with `caller.require_auth()` met when the Treasury is the direct invoker, no vetoer checks, and no
 sunset; any other caller must be the vetoer (`NotVetoer`, `VetoerExpired`). Until the fast track lands, any passed
-proposal may veto (its `TODO(fast-track)` comment). The rule is chosen at execution time by whether the fast track is
-on:
+proposal may veto (its `TODO(fast-track)` comment). The rule is chosen at execution time by whether the fast track
+is on, or was on when the running proposal was made (corrected after the December 2026 review, GOV-01: the first
+build read only the live setting, which the same proposal, or a parallel one, could turn off first):
 
 - **Fast track off:** any passed proposal may cancel another, by the tribe's normal rules (simple majority with
   quorum), exactly as the vetoer release does. Recommended to stay that way: the members' veto must exist on every
@@ -305,6 +306,12 @@ on:
 - **Fast track on:** the gate below applies. Turning the fast track off is itself a simple-majority proposal, so a
   majority can lower the bar for cancelling back to the simple-majority rule; that proposal takes a full normal cycle,
   is flagged in review, and can be cancelled meanwhile by a proposal at the threshold.
+- **Turned off since the proposal was made:** the gate still applies. `set_fast_track(None)` records the ledger
+  (`FastTrackOffLedger`), and the gate also covers a running proposal whose `vote_snapshot` is before it. So a
+  proposal that turns the fast track off and then calls `veto` or `set_vetoer(Some)`, or a proposal made in the same
+  cycle as one that turns it off, still needs the threshold. Only proposals made after the fast track was off may
+  cancel by simple majority. The app also refuses a draft that both changes the fast track and vetoes or names a
+  vetoer, and marks every fast-track change high risk in review.
 
 The same gate applies to `set_vetoer(Some)` called by the Treasury while the fast track is on (owner, 2026-12-06):
 naming a vetoer by proposal needs a proposal that reached the threshold; removing one (`set_vetoer(None)`) stays a
@@ -527,8 +534,9 @@ is the mitigation.
 
 ### 8.6 Cancelling by vote needs the threshold
 
-With the fast track off, cancelling by vote is a simple-majority action by design (§5.6). With it on, the gate stops
-a simple majority from cancelling a proposal directly. It does not make every power to cancel need the
+With the fast track off, cancelling by vote is a simple-majority action by design (§5.6). With it on, or on when the
+running proposal was made, the gate stops a simple majority from cancelling a proposal directly; turning the fast
+track off in the same proposal, or in a parallel one, does not lift it (GOV-01, fixed with `FastTrackOffLedger`). It does not make every power to cancel need the
 threshold. A simple majority keeps two indirect routes, found in the outside review:
 
 - **Installing a vetoer.** `set_vetoer(Some(x))` needs only the admin, so one normal proposal can name a vetoer, who
@@ -544,7 +552,10 @@ normal cycle, in which members at the threshold can cancel it. The design keeps 
   `set-fast-track`;
 - a release rule: the Manager never approves an upgrade from a fast-track Governor to one without the gate
   (the release promotion checklist in `docs/AGENT_WORKFLOW.md`, and `SECURITY_MODEL.md`);
-- the threshold gate on `set_vetoer(Some)` by the Treasury while the fast track is on (§5.6; owner, 2026-12-06).
+- the threshold gate on `set_vetoer(Some)` by the Treasury while the fast track is on, or was on when the proposal
+  was made (§5.6; owner, 2026-12-06; GOV-01);
+- clearing a pending nomination when a passed proposal turns the fast track on, so a vetoer named by simple majority
+  while it was off cannot accept once it is on (GOV-03).
 
 The `Running` key (§5.6) binds the check to the running proposal, so a normal proposal cannot borrow the threshold of
 an earlier fast one. Invariants for later releases, written into `SECURITY_MODEL.md`:

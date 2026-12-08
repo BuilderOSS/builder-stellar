@@ -190,6 +190,13 @@ pub enum GovernorKey {
     /// written by every `consume`. Read only by the fast-track gate in `veto`
     /// and `set_vetoer`; no getter.
     Running,
+    /// Instance: the ledger at which the fast track was last turned off
+    /// (`set_fast_track(None)` while it was on). The fast-track gate in `veto`
+    /// and `set_vetoer` also applies to a running proposal snapshotted before
+    /// it, so turning the fast track off (in the same proposal, or in another
+    /// made at the same time) never lets a proposal made while it was on
+    /// cancel or name a vetoer below the threshold. Absent: never turned off.
+    FastTrackOffLedger,
 }
 
 /// A proposal's fast-track record, fixed when it is made
@@ -305,7 +312,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 13;
+    pub const VARIANTS: usize = 14;
 
     pub fn index(key: &GovernorKey) -> usize {
         match key {
@@ -322,6 +329,7 @@ pub(crate) mod key_samples {
             GovernorKey::FastTrack => 10,
             GovernorKey::ProposalFastTrack(_) => 11,
             GovernorKey::Running => 12,
+            GovernorKey::FastTrackOffLedger => 13,
         }
     }
 
@@ -344,6 +352,7 @@ pub(crate) mod key_samples {
             GovernorKey::FastTrack,
             GovernorKey::ProposalFastTrack(id.clone()),
             GovernorKey::Running,
+            GovernorKey::FastTrackOffLedger,
         ];
         common::testutils::assert_every_variant_sampled(
             "GovernorKey",

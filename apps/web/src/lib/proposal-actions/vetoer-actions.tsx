@@ -48,6 +48,8 @@ function fieldError(props: Pick<ActionFormProps<unknown>, 'validationErrors'>, f
 }
 
 function VetoerForm(props: ActionFormProps<VetoerDraft>) {
+  // While the fast track is on, the Governor names a vetoer by vote only from a proposal that reached it.
+  const fast = useContext(SettingValuesContext).fastTrack?.effective ?? null;
   const { value, onChange, disabled } = props;
   const set = (patch: Partial<VetoerDraft>) => onChange({ ...value, ...patch });
   const vetoerError = fieldError(props, 'vetoer');
@@ -98,6 +100,12 @@ function VetoerForm(props: ActionFormProps<VetoerDraft>) {
               would remove it, so the end date is what limits the role. A later vote can renew it.
             </FieldHelperText>
           </Stack>
+          {fast ? (
+            <FieldHelperText>
+              It runs only if members holding {percentOfVotes(fast.thresholdBps)} of all votes vote For, so this
+              proposal is urgent.
+            </FieldHelperText>
+          ) : null}
         </>
       ) : (
         <Callout

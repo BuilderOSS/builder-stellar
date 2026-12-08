@@ -392,7 +392,11 @@ impl DaoGovernorContract {
     ///
     /// Applies to proposals made after the change: each proposal keeps the
     /// fast-track record it was made with, so turning it off never strands an
-    /// open urgent proposal. Emits `FastTrackChanged`.
+    /// open urgent proposal. Turning it off records the ledger, so the gate on
+    /// cancelling and naming a vetoer by vote still holds for proposals made
+    /// before then (`veto`, `set_vetoer`). A passed proposal that turns it on
+    /// clears a pending vetoer nomination (`VetoerNominationCleared`). Emits
+    /// `FastTrackChanged`.
     pub fn set_fast_track(e: &Env, config: Option<FastTrack>) {
         Self::require_current_layout(e);
         let admin = common::admin::require_admin(e);
@@ -404,8 +408,22 @@ impl DaoGovernorContract {
             Some(config) => {
                 Self::check_fast_track(e, config);
                 instance.set(&key, config);
+                // A vetoer nominated by vote while the fast track was off took
+                // a simple majority; once it is on, naming one needs the
+                // threshold, so a vote that turns it on clears the nomination.
+                if old.is_none() && admin == Self::treasury(e) {
+                    Self::clear_pending_vetoer(e);
+                }
             }
-            None => instance.remove(&key),
+            None => {
+                instance.remove(&key);
+                if old.is_some() {
+                    instance.set(
+                        &common::ns(e, GovernorKey::FastTrackOffLedger),
+                        &e.ledger().sequence(),
+                    );
+                }
+            }
         }
         emit_fast_track_changed(e, &admin, old, config);
     }
@@ -474,8 +492,8 @@ impl DaoGovernorContract {
     ///
     /// A missing sunset, one at or before now, or one more than
     /// `MAX_VETOER_TERM` ahead fails `InvalidVetoerSunset`. While the fast
-    /// track is on, `Some` from a passed proposal needs that proposal to have
-    /// reached its fast-track threshold (`VetoNotFastTrack`,
+    /// track is on, or was on when the passed proposal was made, `Some` from
+    /// that proposal needs it to have reached its fast-track threshold (`VetoNotFastTrack`,
     /// `VetoBelowThreshold`); removing a vetoer stays a normal proposal. A proposal that
     /// calls this can itself be vetoed while the vetoer is active: the sunset,
     /// not removal, is what bounds the role (see `docs/SECURITY_MODEL.md`).
@@ -488,8 +506,8 @@ impl DaoGovernorContract {
             Some(vetoer) => {
                 // While the fast track is on, naming a vetoer by vote needs the
                 // same agreement as cancelling by vote.
-                if admin == Self::treasury(e) && Self::fast_track(e).is_some() {
-                    Self::require_running_reached(e);
+                if admin == Self::treasury(e) {
+                    Self::require_fast_track_gate(e);
                 }
                 Self::check_vetoer_term(e, until);
                 let pending = PendingVetoer { vetoer, until };
@@ -557,8 +575,8 @@ impl DaoGovernorContract {
     /// - the Treasury, with its auth: a passed proposal whose action is
     ///   `veto` (the members cancel another proposal by vote). This works
     ///   whether or not a vetoer is set, and the sunset does not apply. While
-    ///   the fast track is on, the proposal now executing must have reached
-    ///   its fast-track threshold (`VetoNotFastTrack`, `VetoBelowThreshold`).
+    ///   the fast track is on, or was on when the proposal now executing was
+    ///   made, that proposal must have reached its fast-track threshold (`VetoNotFastTrack`, `VetoBelowThreshold`).
     ///
     /// The proposal must be Pending, Active, Succeeded or Queued
     /// (`ProposalNotVetoable` otherwise; `ProposalNotFound` for an unknown
@@ -579,9 +597,7 @@ impl DaoGovernorContract {
             // With the fast track on, cancelling by vote needs the proposal now
             // executing to have reached its threshold; with it off, any passed
             // proposal may cancel (the members' veto is always on).
-            if Self::fast_track(e).is_some() {
-                Self::require_running_reached(e);
-            }
+            Self::require_fast_track_gate(e);
         } else {
             let vetoer = Self::require_vetoer(e);
             if caller != vetoer {
@@ -1053,7 +1069,36 @@ impl DaoGovernorContract {
         counts.for_votes >= record.fast_votes && participation >= quorum
     }
 
-    /// The fast-track gate for the Treasury's `veto` and `set_vetoer(Some)`:
+    /// The fast-track gate for the Treasury's `veto` and `set_vetoer(Some)`.
+    /// It applies while the fast track is on, and also to a running proposal
+    /// snapshotted before the fast track was last turned off: the gate is
+    /// decided by whether the fast track was on when the proposal was made,
+    /// not by the live setting, which the same proposal (or a parallel one)
+    /// could have turned off first. A proposal made while it was off, and
+    /// still off, may cancel by simple majority (the members' veto is always on).
+    fn require_fast_track_gate(e: &Env) {
+        if Self::fast_track(e).is_some() {
+            return Self::require_running_reached(e);
+        }
+        let off: Option<u32> = e
+            .storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::FastTrackOffLedger));
+        let Some(off) = off else { return };
+        let running: Option<BytesN<32>> = e
+            .storage()
+            .temporary()
+            .get(&common::ns(e, GovernorKey::Running));
+        let made_while_on = match &running {
+            Some(running) => Self::get_proposal(e, running).vote_snapshot < off,
+            None => true,
+        };
+        if made_while_on {
+            Self::require_running_reached(e);
+        }
+    }
+
+    /// The fast-track threshold check for the gate:
     /// the proposal now executing (`Running`, written by `consume`) must have
     /// a fast-track record (`VetoNotFastTrack`) and have reached it
     /// (`VetoBelowThreshold`). Reads the record and the tally directly: the
@@ -1450,13 +1495,17 @@ impl DaoGovernorContract {
         }
         // The fast-track record, fixed now from the same supply as the quorum:
         // for every urgent proposal, and for a normal one when early decision
-        // is on. Renewed with the proposal (`extend_proposal_ttl`).
+        // is on, except a recovery proposal, which keeps the normal path.
+        // Renewed with the proposal (`extend_proposal_ttl`).
         let record = match &fast_track {
-            Some(config) if urgent || config.early_decision => Some(ProposalFastTrack {
-                fast_votes: Self::quorum_of(e, voting_supply, config.threshold_bps as u128).max(1),
-                urgent,
-                fast_queue_delay: config.queue_delay.min(Self::queue_delay(e)),
-            }),
+            Some(config) if urgent || (config.early_decision && !recovering) => {
+                Some(ProposalFastTrack {
+                    fast_votes: Self::quorum_of(e, voting_supply, config.threshold_bps as u128)
+                        .max(1),
+                    urgent,
+                    fast_queue_delay: config.queue_delay.min(Self::queue_delay(e)),
+                })
+            }
             _ => None,
         };
         if let Some(record) = &record {

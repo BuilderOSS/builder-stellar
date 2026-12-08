@@ -205,7 +205,7 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'set-nqg-source' ||
     action.type === 'set-vetoer' ||
     action.type === 'veto-proposal' ||
-    (action.type === 'set-fast-track' && action.mode !== 'off') ||
+    action.type === 'set-fast-track' ||
     action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
@@ -221,6 +221,8 @@ function highRiskMessage(action: ProposalQueuedAction) {
     return 'Lets a vote move any member’s token without their signature.';
   if (action.type === 'veto-proposal')
     return 'Stops another proposal for good when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
+  if (action.type === 'set-fast-track' && action.mode === 'off')
+    return 'Turns off the rule that cancelling a proposal or naming a vetoer by vote needs the fast-track threshold, for proposals made after this runs. Every proposal then takes the full voting and queue times.';
   if (action.type === 'set-fast-track')
     return 'Lets proposals that reach this share of all votes pass within hours, including ones that cancel another proposal or change the rules. Compare it with the current fast track: a lower threshold or a shorter timing makes it easier to use.';
   if (action.type === 'set-vetoer')
@@ -456,6 +458,21 @@ export function analyzeProposalAction(
 ) {
   const identity = getProposalActionIdentity(action);
   const findings: ProposalDraftFinding[] = prerequisiteFindings(action, existing, state);
+
+  // GOV-01: changing the fast track in the same proposal as a veto or a vetoer nomination is how the
+  // fast-track gate would be sidestepped. The Governor refuses it; say so before anyone votes on it.
+  const gateChange = (candidate: ProposalQueuedAction) => candidate.type === 'set-fast-track';
+  const gated = (candidate: ProposalQueuedAction) =>
+    candidate.type === 'veto-proposal' || (candidate.type === 'set-vetoer' && candidate.mode !== 'remove');
+  const partner = gateChange(action) ? existing.findIndex(gated) : gated(action) ? existing.findIndex(gateChange) : -1;
+  if (partner >= 0)
+    findings.push({
+      severity: 'error',
+      kind: 'conflict',
+      message:
+        'Changing the fast track and vetoing a proposal or naming a vetoer can’t share a proposal. Make them separate proposals.',
+      existingActionIndexes: [partner]
+    });
 
   // Pausing and resuming are ordered steps, not competing values: "pause → change → resume" is one
   // valid proposal. Only the same step twice in a row (with nothing undoing it in between) repeats.
