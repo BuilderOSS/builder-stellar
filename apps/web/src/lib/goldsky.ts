@@ -77,9 +77,15 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
   });
 }
 
-/** A list row; before migration 0020 it has no `vetoedBy`. */
-type ProposalListRow = Omit<AppProposalList, 'vetoedBy' | 'vetoedByTribe'> &
-  Partial<Pick<AppProposalList, 'vetoedBy' | 'vetoedByTribe'>>;
+/** Columns added by migration 0020 (who vetoed) and 0021 (the fast track). */
+type LateListColumns = 'vetoedBy' | 'vetoedByTribe' | 'fastVotes' | 'fastTrackUrgent' | 'fastTrackReachedAt';
+/** Reads without 0021's columns, for a database that has not run it yet. */
+const WITHOUT_FAST_TRACK = { fastVotes: true, fastTrackUrgent: true, fastTrackReachedAt: true } as const;
+/** Reads without 0020's and 0021's columns. */
+const WITHOUT_VETO_AND_FAST_TRACK = { ...WITHOUT_FAST_TRACK, vetoedBy: true, vetoedByTribe: true } as const;
+
+/** A list row; before migration 0020 it has no `vetoedBy`, before 0021 no fast-track columns. */
+type ProposalListRow = Omit<AppProposalList, LateListColumns> & Partial<Pick<AppProposalList, LateListColumns>>;
 
 function mapProposalList(row: ProposalListRow) {
   return {
@@ -106,13 +112,18 @@ function mapProposalList(row: ProposalListRow) {
     // by vote (vetoed_by_tribe); null otherwise and before migration 0020.
     vetoed_by: row.vetoedBy ?? null,
     // True when the members vetoed it by vote (the Treasury called `veto`).
-    vetoed_by_tribe: row.vetoedByTribe ?? false
+    vetoed_by_tribe: row.vetoedByTribe ?? false,
+    // The fast track (migration 0021): the For votes it needs to pass early (null without a
+    // record, and before 0021), whether it is urgent (passes only at them), and when it passed early.
+    fast_votes: row.fastVotes == null ? null : row.fastVotes.toFixed(0),
+    fast_track_urgent: row.fastTrackUrgent ?? false,
+    fast_track_reached_at: row.fastTrackReachedAt == null ? null : Number(row.fastTrackReachedAt)
   };
 }
 
-/** The detail row; before migration 0019 it has no `argsTyped`, before 0020 no `vetoedBy`. */
-type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | 'vetoedBy' | 'vetoedByTribe'> &
-  Partial<Pick<AppProposalDetail, 'argsTyped' | 'vetoedBy' | 'vetoedByTribe'>>;
+/** The detail row; before migration 0019 it has no `argsTyped`, before 0020 no `vetoedBy`, before 0021 no fast track. */
+type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | LateListColumns> &
+  Partial<Pick<AppProposalDetail, 'argsTyped' | LateListColumns>>;
 
 function mapProposalDetail(row: ProposalDetailRow) {
   const actions = Array.isArray(row.actions) ? row.actions : [];
@@ -139,8 +150,8 @@ function mapProposalDetail(row: ProposalDetailRow) {
  * @returns Token contract address (e.g., "CBGLIC3VDPNSXRQTHIHADJVL3WVM54ZIO7FV23SDC3DQTTDLO2NMYUK7")
  */
 async function getDaoIdFromUrl(daoId: string): Promise<string> {
-  // Import here to avoid circular dependency
-  const { getDaoNetworkConfigById } = require('@/lib/dao-config');
+  // Imported when called, to avoid a circular dependency at load.
+  const { getDaoNetworkConfigById } = await import('@/lib/dao-config');
 
   const config = await getDaoNetworkConfigById(daoId);
 
@@ -323,8 +334,8 @@ export async function getGoldskyProposalList(
   const statusFilter = statusWhere(status);
   const where = { deploymentId, daoId: daoIdFromUrl, ...statusFilter };
   const page = { where, orderBy: { proposalNumber: 'desc' as const }, take: limit, skip: offset };
-  // Before migration 0020 the view has no vetoed_by: nothing reads as vetoed, and a status filter
-  // falls back to the plain state.
+  // Before migration 0021 the view has no fast-track columns; before 0020 no vetoed_by either:
+  // nothing reads as vetoed, and a status filter falls back to the plain state.
   const legacyWhere = {
     deploymentId,
     daoId: daoIdFromUrl,
@@ -333,14 +344,18 @@ export async function getGoldskyProposalList(
   const [rows, total] = await beforeMigration<[ProposalListRow[], number]>(
     () => Promise.all([prisma.appProposalList.findMany(page), prisma.appProposalList.count({ where })]),
     () =>
-      Promise.all([
-        prisma.appProposalList.findMany({
-          ...page,
-          where: legacyWhere,
-          omit: { vetoedBy: true, vetoedByTribe: true }
-        }),
-        prisma.appProposalList.count({ where: legacyWhere })
-      ])
+      beforeMigration<[ProposalListRow[], number]>(
+        () =>
+          Promise.all([
+            prisma.appProposalList.findMany({ ...page, omit: WITHOUT_FAST_TRACK }),
+            prisma.appProposalList.count({ where })
+          ]),
+        () =>
+          Promise.all([
+            prisma.appProposalList.findMany({ ...page, where: legacyWhere, omit: WITHOUT_VETO_AND_FAST_TRACK }),
+            prisma.appProposalList.count({ where: legacyWhere })
+          ])
+      )
   );
 
   return {
@@ -375,14 +390,19 @@ export async function getGoldskyProposalDetail(daoId: string, proposalId: string
     ]
   };
   // Before migration 0019 the view has no args_typed: read without it, and the page re-encodes
-  // the calls it knows from their signatures instead. Before 0020 it has no vetoed_by either.
+  // the calls it knows from their signatures instead. Before 0020 it has no vetoed_by either, and
+  // before 0021 no fast-track columns.
   const row: ProposalDetailRow | null = await beforeMigration(
     () => prisma.appProposalDetail.findFirst({ where }),
     () =>
       beforeMigration<ProposalDetailRow | null>(
-        () => prisma.appProposalDetail.findFirst({ where, omit: { vetoedBy: true, vetoedByTribe: true } }),
+        () => prisma.appProposalDetail.findFirst({ where, omit: WITHOUT_FAST_TRACK }),
         () =>
-          prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true, vetoedBy: true, vetoedByTribe: true } })
+          beforeMigration<ProposalDetailRow | null>(
+            () => prisma.appProposalDetail.findFirst({ where, omit: WITHOUT_VETO_AND_FAST_TRACK }),
+            () =>
+              prisma.appProposalDetail.findFirst({ where, omit: { ...WITHOUT_VETO_AND_FAST_TRACK, argsTyped: true } })
+          )
       )
   );
 

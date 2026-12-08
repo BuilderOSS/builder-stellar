@@ -311,7 +311,7 @@ function buildScenario() {
   // from the clock, so windows are placed far in the past/future or relative to now.
   // Line breaks inside the JSON, a backslash and non-ASCII text: the description must come back
   // exactly as signed, or the proposal ID (which hashes it) no longer reproduces.
-  const created = (id, ledger, { voteStart = 1000000000, voteEnd = 1000000300, quorum = 1 } = {}) => {
+  const created = (id, ledger, { voteStart = 1000000000, voteEnd = 1000000300, quorum = 1, tx = 0 } = {}) => {
     emit('governor', d1.governor, 'proposal_created', {
       topics: [bytes(id), addr('GALICE')],
       data: {
@@ -320,12 +320,12 @@ function buildScenario() {
         args: vec(vec(addr('GBOB'), i128(5)), vec(addr('GBOB'))),
         vote_snapshot: u32(ledger - 1), vote_end: u32(voteEnd), description: str(proposalDescription(id))
       },
-      ledger
+      ledger, tx
     });
     emit('governor', d1.governor, 'proposal_scheduled', {
       topics: [bytes(id)],
       data: { vote_start: u64(voteStart), vote_end: u64(voteEnd), snapshot_ledger: u32(ledger - 1), quorum_votes: u128(quorum) },
-      ledger, evt: 5
+      ledger, tx, evt: 5
     });
   };
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -375,6 +375,46 @@ function buildScenario() {
   emit('governor', d1.governor, 'vetoer_changed', { data: { old_vetoer: VOID, new_vetoer: addr('GVETO'), until: u64(2000000000) }, ledger: 178 });
   // A nomination cleared without being accepted (launch, or the admin removing the vetoer).
   emit('governor', d1.governor, 'vetoer_nomination_cleared', { data: { vetoer: addr('GOTHER') }, ledger: 179 });
+
+  // Supermajority fast track (migration 0021). Turned on, then changed: the settings read the latest.
+  const fastTrack = (bps, early) => dataMap({
+    threshold_bps: u32(bps), voting_delay: u32(300), voting_period: u32(3600), queue_delay: u32(3600), early_decision: bool(early)
+  });
+  emit('governor', d1.governor, 'fast_track_changed', { topics: [addr('GOWNER')], data: { old: VOID, new: fastTrack(6000, false) }, ledger: 176, tx: 1 });
+  emit('governor', d1.governor, 'fast_track_changed', { topics: [addr(d1.treasury)], data: { old: fastTrack(6000, false), new: fastTrack(6667, true) }, ledger: 177, tx: 1 });
+  // `propose` / `propose_urgent` write the record in the same call as ProposalCreated.
+  const fastCreated = (id, ledger, { urgent = false, fastVotes = 5, ...opts }) => {
+    created(id, ledger, { ...opts, tx: 1 });
+    emit('governor', d1.governor, 'proposal_fast_tracked', { topics: [bytes(id)], data: { fast_votes: u128(fastVotes), urgent: bool(urgent) }, ledger, tx: 1, evt: 6 });
+  };
+  const fastVote = (id, ledger, voter, type, weight, evt = 0) =>
+    emit('governor', d1.governor, 'vote_cast', { topics: [addr(voter), bytes(id)], data: { vote_type: u32(type), weight: u128(weight), reason: str('') }, ledger, tx: 2, evt });
+  const reached = (id, ledger, forVotes, at) =>
+    emit('governor', d1.governor, 'fast_track_reached', { topics: [bytes(id)], data: { for_votes: u128(forVotes), at: u64(at) }, ledger, tx: 2, evt: 9 });
+  // Voting still open, For reached fast_votes and quorum -> succeeded (passed early).
+  fastCreated('p11', 178, { voteStart: nowSeconds - 600, voteEnd: 2000000000 });
+  fastVote('p11', 178, 'GALICE', 1, 5);
+  reached('p11', 178, 5, nowSeconds - 300);
+  // Passed early long ago and never queued -> expired 14 days after its vote end.
+  fastCreated('p12', 179, {});
+  fastVote('p12', 179, 'GALICE', 1, 5);
+  reached('p12', 179, 5, 1000000100);
+  // Passed early, then queued with its fast delay -> queued.
+  fastCreated('p13', 181, { voteStart: nowSeconds - 600, voteEnd: 2000000000 });
+  fastVote('p13', 181, 'GALICE', 1, 5);
+  reached('p13', 181, 5, nowSeconds - 500);
+  emit('governor', d1.governor, 'proposal_queued', { topics: [bytes('p13')], data: { eta: u64(nowSeconds + 3600) }, ledger: 181, tx: 3 });
+  // Urgent, ended with For > Against but below fast_votes -> defeated.
+  fastCreated('p14', 182, { urgent: true, voteStart: nowSeconds - 7200, voteEnd: nowSeconds - 3600 });
+  fastVote('p14', 182, 'GALICE', 1, 3);
+  fastVote('p14', 182, 'GBOB', 0, 1, 1);
+  // Urgent, ended with For at fast_votes -> succeeded.
+  fastCreated('p15', 183, { urgent: true, voteStart: nowSeconds - 7200, voteEnd: nowSeconds - 3600 });
+  fastVote('p15', 183, 'GALICE', 1, 5);
+  reached('p15', 183, 5, nowSeconds - 3000);
+  // A record, voting open, For reached fast_votes but For plus Abstain short of quorum -> active.
+  fastCreated('p16', 184, { voteStart: nowSeconds - 600, voteEnd: 2000000000, quorum: 9 });
+  fastVote('p16', 184, 'GALICE', 1, 5);
 
   // --- auction -----------------------------------------------------------------
   const auctionCreated = (id, ledger) => emit('auction', d1.auction, 'auction_created', {
@@ -780,8 +820,31 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
   assert.deepEqual(proposals.map((p) => [p.proposal_number, p.proposal_id, p.state]), [
     [1, 'p1', 'executed'], [2, 'p2', 'active'], [3, 'p3', 'canceled'], [4, 'p4', 'expired'],
     [5, 'p5', 'expired'], [6, 'p6', 'defeated'], [7, 'p7', 'succeeded'], [8, 'p8', 'pending'],
-    [9, 'p9', 'canceled'], [10, 'p10', 'canceled']
+    [9, 'p9', 'canceled'], [10, 'p10', 'canceled'], [11, 'p11', 'succeeded'], [12, 'p12', 'expired'],
+    [13, 'p13', 'queued'], [14, 'p14', 'defeated'], [15, 'p15', 'succeeded'], [16, 'p16', 'active']
   ]);
+  // Migration 0021: the fast-track record and when the proposal passed early.
+  assert.deepEqual(
+    rows(`SELECT proposal_id, fast_votes, fast_track_urgent, fast_track_reached_at IS NOT NULL AS reached FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p1', 'p11', 'p12', 'p14', 'p15', 'p16') ORDER BY proposal_number`),
+    [
+      { proposal_id: 'p1', fast_votes: null, fast_track_urgent: null, reached: false },
+      { proposal_id: 'p11', fast_votes: 5, fast_track_urgent: false, reached: true },
+      { proposal_id: 'p12', fast_votes: 5, fast_track_urgent: false, reached: true },
+      { proposal_id: 'p14', fast_votes: 5, fast_track_urgent: true, reached: false },
+      { proposal_id: 'p15', fast_votes: 5, fast_track_urgent: true, reached: true },
+      { proposal_id: 'p16', fast_votes: 5, fast_track_urgent: false, reached: false }
+    ]
+  );
+  assert.equal(one(`SELECT fast_track_reached_at FROM app.proposal_list WHERE proposal_id = 'p12'`).fast_track_reached_at, 1000000100);
+  assert.deepEqual(
+    one(`SELECT fast_track_bps, fast_voting_delay_seconds, fast_voting_period_seconds, fast_queue_delay_seconds, fast_track_early_decision, fast_track_updated_ledger FROM governance.settings WHERE dao_id = 'CTOK1'`),
+    { fast_track_bps: 6667, fast_voting_delay_seconds: 300, fast_voting_period_seconds: 3600, fast_queue_delay_seconds: 3600, fast_track_early_decision: true, fast_track_updated_ledger: 177 },
+    'the latest fast_track_changed is the fast track now'
+  );
+  assert.deepEqual(
+    rows(`SELECT kind FROM app.activity_feed WHERE event_name IN ('fast_track_changed', 'proposal_fast_tracked', 'fast_track_reached') GROUP BY kind ORDER BY kind`).map((r) => r.kind),
+    ['governance.fast_track_changed', 'governance.fast_track_reached', 'governance.proposal_fast_tracked']
+  );
   // A veto keeps the Governor's own state and names the vetoer; a proposer's cancel names no one.
   assert.deepEqual(
     rows(`SELECT proposal_id, vetoed_by, vetoed_by_tribe FROM app.proposal_detail WHERE dao_id = 'CTOK1' AND proposal_id IN ('p10', 'p3', 'p9') ORDER BY proposal_id`),
@@ -841,7 +904,7 @@ test('governance: proposals, votes, state, settings and comments', { skip }, () 
     0,
     'every proposal has its typed arguments'
   );
-  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 10);
+  assert.equal(one(`SELECT count(*)::int AS n FROM app.proposal_detail`).n, 16);
   assert.deepEqual(
     rows(`SELECT voter, support, weight FROM governance.proposal_votes WHERE proposal_id = 'p1' ORDER BY event_ledger, event_index`).map((v) => [v.voter, v.support, Number(v.weight)]),
     [['GALICE', 1, 5], ['GBOB', 0, 1], ['GCAROL', 2, 2]]

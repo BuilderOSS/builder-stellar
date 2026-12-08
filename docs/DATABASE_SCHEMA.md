@@ -143,8 +143,8 @@ in `inventory` and `members` (with `voting_power` 0) but never emit
 | View | Reads | Notes |
 | --- | --- | --- |
 | `proposal_votes` **Prisma** | `vote_cast` | `support` 0 against, 1 for, 2 abstain |
-| `proposals` | `proposal_created` + `proposal_scheduled` + `proposal_queued`/`executed`/`cancelled` + votes | `vote_start_seconds`, `vote_end_seconds`, `quorum_votes` (from the Governor's own `proposal_scheduled`, read through `chain.u64_bigint` and `chain.try_numeric`, migration 0016), `eta_seconds` (kept after execution), `state` (mirrors `Governor.proposal_state` from the clock, see below), `for_votes`/`against_votes`/`abstain_votes` |
-| `settings` **Prisma** | `governor_initialized` + the five `*_changed` setters + `admin_changed` | current Governor configuration per DAO: `admin`, `voting_delay_seconds`, `voting_period_seconds`, `queue_delay_seconds`, `proposal_threshold`, `quorum_bps`, `updated_ledger`, `vote_source` (the Governor's vote source from `governor_initialized.token_contract`; equals `dao_id` when token-weighted, migration 0011) |
+| `proposals` | `proposal_created` + `proposal_scheduled` + `proposal_queued`/`executed`/`cancelled` + votes | `vote_start_seconds`, `vote_end_seconds`, `quorum_votes` (from the Governor's own `proposal_scheduled`, read through `chain.u64_bigint` and `chain.try_numeric`, migration 0016), `eta_seconds` (kept after execution), `state` (mirrors `Governor.proposal_state` from the clock, see below), `for_votes`/`against_votes`/`abstain_votes`; with migration 0021, `fast_votes` (the For votes it needs to pass early, from `proposal_fast_tracked`; NULL without a fast-track record), `fast_track_urgent`, and `fast_track_reached_at` (unix seconds, from `fast_track_reached`) |
+| `settings` **Prisma** | `governor_initialized` + the five `*_changed` setters + `admin_changed` | current Governor configuration per DAO: `admin`, `voting_delay_seconds`, `voting_period_seconds`, `queue_delay_seconds`, `proposal_threshold`, `quorum_bps`, `updated_ledger`, `vote_source` (the Governor's vote source from `governor_initialized.token_contract`; equals `dao_id` when token-weighted, migration 0011); with migration 0021, the fast track now from the latest `fast_track_changed`: `fast_track_bps`, `fast_voting_delay_seconds`, `fast_voting_period_seconds`, `fast_queue_delay_seconds`, `fast_track_early_decision`, `fast_track_updated_ledger` (all NULL when it is off) |
 | `proposal_comments` **Prisma** | `proposal_commented` | event-only threads |
 
 Execution: `Treasury.execute` is permissionless; it consumes the proposal on the
@@ -158,7 +158,11 @@ event (`app.proposal_detail.actions`), matched by `call_index`. OpenZeppelin's
 needed, all from `proposal_scheduled` (quorum is fixed at proposal time). State:
 `executed` and `canceled` from events; queued until `eta + 14d`, then expired; otherwise
 pending before `vote_start`, active until `vote_end`, then succeeded (quorum met
-and for > against) until `vote_end + 14d` and expired after, or defeated.
+and for > against) until `vote_end + 14d` and expired after, or defeated. A proposal
+with a fast-track record (migration 0021) is succeeded while voting is open once For
+reaches `fast_votes` and For + Abstain the quorum (the vote that does so closes voting);
+an urgent one passes only that way, so after `vote_end` it is defeated below
+`fast_votes` whatever its majority (`Governor.proposal_state`, docs/designs/supermajority-fast-track.md).
 
 ### auction, metadata, treasury, marketplace
 
@@ -201,8 +205,8 @@ Not projected: `claim_minter_launched` (`manager.module_launches`).
 | View | Notes |
 | --- | --- |
 | `activity_feed` **Prisma** | activity rows with `dao_id` resolved, one `UNION ALL` branch per source so a per-DAO filter pushes down: DAO contract events by contract inside its window (`manager.event_identity`: the core four and every registered module, external ones included); per-DAO Manager events (`dao_created`, `dao_launched`, `slug_claimed`, `pending_slug_updated`, `slug_changed`, `slug_released`, `module_created`, `assurance_opened`, `claims_recovered`, `nqg_votes_deployed`) by their `token_address` topic; an NQG tribe's vote adapter's events (role `nqg_votes`) by the `nqg_votes_deployed` that created the adapter (0018); platform events (`upgrade_delay_changed`, `manager_upgraded`) fanned out to every DAO that existed at the time, and `implementation_revoked` to every DAO with a registered contract running that hash, with `activity_id` suffixed by the DAO; other Manager events with no DAO |
-| `proposal_list` **Prisma** | `governance.proposals` with `proposal_number`; with migration 0020, `vetoed_by` (the vetoer, or the Treasury when members vetoed it by vote) and `vetoed_by_tribe` for a vetoed proposal, whose `state` stays `canceled` |
-| `proposal_detail` **Prisma** | `proposal_list` plus `actions` (`[{action_index, target, function, args}]` from `proposal_created`), and `args_typed` (migration 0019): one array per action of the same arguments as XDR-JSON `ScVal`s with their types (`{"u32": 7}`, `{"i128": "5"}`, `{"bytes": "<hex>"}`, `"void"`; strings and symbols escape-bytes encoded), from the event's raw row, matched by event id, deployment, and contract; NULL when that row has no readable `args`. Migration 0020 adds `vetoed_by` and `vetoed_by_tribe` after it, as in `proposal_list`. The proposal page rebuilds every call from it and checks the proposal ID; votes come from `governance.proposal_votes` |
+| `proposal_list` **Prisma** | `governance.proposals` with `proposal_number`; with migration 0020, `vetoed_by` (the vetoer, or the Treasury when members vetoed it by vote) and `vetoed_by_tribe` for a vetoed proposal, whose `state` stays `canceled`; with migration 0021, `fast_votes`, `fast_track_urgent` and `fast_track_reached_at` |
+| `proposal_detail` **Prisma** | `proposal_list` plus `actions` (`[{action_index, target, function, args}]` from `proposal_created`), and `args_typed` (migration 0019): one array per action of the same arguments as XDR-JSON `ScVal`s with their types (`{"u32": 7}`, `{"i128": "5"}`, `{"bytes": "<hex>"}`, `"void"`; strings and symbols escape-bytes encoded), from the event's raw row, matched by event id, deployment, and contract; NULL when that row has no readable `args`. Migration 0020 adds `vetoed_by` and `vetoed_by_tribe` after it, and 0021 the three fast-track columns, as in `proposal_list`. The proposal page rebuilds every call from it and checks the proposal ID; votes come from `governance.proposal_votes` |
 | `feed_status` **Prisma** | per deployment: `latest_ledger` of the feed and `last_hour_count` (feed rows in the last 720 ledgers), from the `(deployment_id, ledger_sequence)` index; the health endpoint reads this instead of the whole feed |
 | `indexer_status` **Prisma** | latest ledger / event count / last ingestion, so the app never reads raw events |
 

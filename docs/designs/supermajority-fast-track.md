@@ -6,7 +6,9 @@ Governor and Manager unit tests (`contracts/governor/src/test_fast_track.rs`) an
 (`contracts/e2e/src/fast_track.rs`: a tribe created on the fast track, an urgent cancellation that beats a queued
 proposal, an NQG tribe, a 0.6.1 Governor upgraded and turned on in one proposal with a proposal in flight, the
 network's default budget on each step, and a randomised check of the rules in place of a `voting_invariant.rs` clause).
-Not yet built: the read model's state rule (§7 database, §12 step 4) and the web (§12 steps 5 and 6). A cancellation
+The read model is built too (§7 database, §12 step 4): migration `0021_fast_track` with fixtures for each rule in
+`packages/goldsky/test/read-model.integration.test.mjs`, and the web's proposal and settings reads carry the new
+columns. Not yet built: the web (§12 steps 5 and 6). A cancellation
 queued under the vetoer release is tested by turning the fast track on before it runs, not with that release's wasm,
 which has no fixture. Two departures from the text below, both forced by the SDK: the
 Manager's `GovernanceConfig.fast_track` is an enum, `FastTrackSetting::Off | On(FastTrackConfig)`, not an `Option`
