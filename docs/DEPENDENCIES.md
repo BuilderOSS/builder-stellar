@@ -53,7 +53,7 @@ Every minor and patch update outside the contracts in one pull request, then eac
 | `typescript` (every package) | 5.9.3 | 6.0.3 | Specifiers. TypeScript 6 deprecates `baseUrl`, so the web and docs tsconfigs drop it and web lists `styled-system/*` in `paths`, as docs already did. The bindings packages set `rootDir`, which TypeScript 6 needs to emit, and `scripts/generate-bindings.mjs` now writes it, TypeScript 6, and `@stellar/stellar-sdk` `^17.5.0` (it still wrote `^17.4.0`). TypeScript 7 waits for `typescript-eslint` |
 | Node (`.nvmrc`, CI), `@types/node` (web, docs, walkthrough) | 24, 24.19.4 | 26, 26.6.11 | `.nvmrc` and specifiers. The Vercel projects already build on Node 26.x, so CI and local development now match them |
 | `postcss`, `browserslist`, `postcss-selector-parser` overrides | | Removed | Next 16 pins `postcss` 8.5.23 and Panda CSS 2 no longer depends on these, so the tree resolves to `postcss` 8.5.23 and 8.5.34 and `browserslist` 4.29.6 without them, and `postcss-selector-parser` is gone. No installed version changes, and `pnpm audit` is unchanged |
-| pnpm (`packageManager`) | 10.34.9 | 11.29.0 | `package.json`. The lockfile format is unchanged. pnpm 11 waits a day before installing a new version (see How updates arrive), and fails an install whose packages want install scripts it hasn't been told about, so `allowBuilds` in `pnpm-workspace.yaml` names the nine and allows none, as pnpm 10 ran none |
+| pnpm (`packageManager`) | 10.34.9 | 12.26.0 | `package.json`, skipping 11. The lockfile stays format 9.0, with a first section that pins pnpm itself by checksum; pnpm 10 and 11 still read it, which matters for Vercel. pnpm waits a day before installing a new version (see How updates arrive), and fails an install whose packages want install scripts it hasn't been told about, so `allowBuilds` in `pnpm-workspace.yaml` names the nine and allows none, as pnpm 10 ran none |
 | `@playwright/test`, `playwright-core`, `prettier`, `@noble/hashes`, `eslint-config-next`, `lefthook`, `lucide-react`, `swr`, and other direct dependencies | | Latest within their major version | Specifiers, with `pnpm update -r` |
 
 No `Cargo.lock` change: `cargo update` would move 70 crates in the contracts' dependency graph and
@@ -61,7 +61,7 @@ so change every contract hash. Those wait for the next contract release.
 
 Held back, each needing its own change: TypeScript 7 (`typescript-eslint` and `eslint-config-next`
 accept TypeScript below 6.1, and TypeScript 7 has no JavaScript API for their type-aware rules),
-pnpm 12, Rust 1.100 (with a
+Rust 1.100 (with a
 contract release), `soroban-sdk` 30, and the Goldsky `stellar_testnet.events` dataset 3.0.0.
 
 ## Updated on 4 December 2026 (contracts 0.7.0)

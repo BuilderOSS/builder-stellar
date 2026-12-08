@@ -12,7 +12,7 @@ overrides:
   # The Panda CSS MCP server's @modelcontextprotocol/sdk allows cross-spawn ^7.0.5; 7.1.1 is the same major.
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 
-# pnpm 11 installs no package version until it is a day old (1,440 minutes), so a hijacked release
+# pnpm installs no package version until it is a day old (1,440 minutes), so a hijacked release
 # that is pulled within hours never reaches an install. pnpm's default; set here so it is visible.
 minimumReleaseAge: 1440
 
