@@ -24,7 +24,7 @@ import type { VetoerDraft } from '@/lib/proposal-actions/vetoer-actions';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
-import { useVetoer } from '@/lib/vetoer';
+import { useVetoer } from '@/lib/use-vetoer';
 import { formatVoteCount, votesWord } from '@/lib/vote-format';
 import { useVoteSource } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';

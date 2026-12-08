@@ -10,7 +10,7 @@ import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoAdminRoute } from '@/lib/dao-routes';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
-import { useVetoer } from '@/lib/vetoer';
+import { useVetoer } from '@/lib/use-vetoer';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
 
 import { LaunchStepRow } from './launch-step-row';

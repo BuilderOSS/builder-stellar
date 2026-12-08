@@ -158,6 +158,13 @@ The preparation API derives the actor from the authenticated session, checks ori
 
 ## Reads, RPC, and caching
 
+Client reads use SWR. Server code (routes, Server Components, and their imports) runs under React's
+`react-server` condition, where `swr` has no hooks, so a module that server code imports must not
+import `swr`. Keep a read's hook in its own `use-*.ts` or `hooks.ts` file, apart from the types and
+checks that server code shares (for example `lib/vetoer.ts` and `lib/use-vetoer.ts`).
+`src/lib/server-graph.test.ts` follows the imports from every server entry, stops at each
+`'use client'` file, and fails with the import chain if one reaches `swr`.
+
 Pages read the indexed database first. RPC is reserved for data the index lacks
 or for live checks right before signing. `lib/server-cache.ts` is a process-local
 TTL cache with in-flight de-duplication:
