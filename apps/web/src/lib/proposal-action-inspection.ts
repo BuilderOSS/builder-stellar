@@ -63,7 +63,7 @@ export function inspectProposalAdminCall(
     if (!value)
       return {
         title: 'Turn the fast track off',
-        risk: 'Every proposal made after this runs takes the full voting and queue times. Proposals already open keep the rule they were made with, and cancelling a proposal by vote then needs a simple majority.',
+        risk: 'High risk: proposals made after this runs no longer need the fast-track threshold to cancel another proposal or name a vetoer; a simple majority will do. Every proposal then takes the full voting and queue times. Proposals already open keep the rule they were made with.',
         fields: []
       };
     const fast = fromContractFastTrack(value);
@@ -78,6 +78,43 @@ export function inspectProposalAdminCall(
         { label: 'How long an urgent vote stays open', value: long(fast.votingPeriod) },
         { label: 'Safety delay after passing early', value: long(fast.queueDelay) },
         { label: 'Normal proposals can pass early', value: fast.earlyDecision ? 'Yes' : 'No' }
+      ]
+    };
+  }
+  if (target === config.governorContractId && fn === 'veto') {
+    const [proposalId, caller] = encodeSupportedCall(target, fn, args, config).map(scValToNative) as [
+      Uint8Array | string,
+      string
+    ];
+    const id = proposalId instanceof Uint8Array ? Buffer.from(proposalId).toString('hex') : String(proposalId);
+    const byTribe = Boolean(config.treasuryContractId) && caller === config.treasuryContractId;
+    return {
+      title: 'Veto a proposal',
+      risk: `High risk: stops proposal ${id.slice(0, 8)}… for good when this runs, even if members passed it.${byTribe ? ' If the tribe’s fast track is on, or was on when this proposal was made, this runs only if it reached the fast-track threshold.' : ''}`,
+      fields: [
+        { label: 'Proposal ID', value: id },
+        { label: 'Vetoed by', value: byTribe ? 'The members, by this vote (Treasury)' : caller }
+      ]
+    };
+  }
+  if (target === config.governorContractId && fn === 'set_vetoer') {
+    const [vetoer, until] = encodeSupportedCall(target, fn, args, config).map(scValToNative) as [
+      string | null | undefined,
+      bigint | number | null | undefined
+    ];
+    if (!vetoer)
+      return {
+        title: 'Remove the vetoer',
+        risk: 'Removes the vetoer and any pending nomination when this runs. Until then the vetoer can stop this proposal too.',
+        fields: []
+      };
+    const date = until === null || until === undefined ? 'None' : new Date(Number(until) * 1000).toUTCString();
+    return {
+      title: 'Name a vetoer',
+      risk: 'High risk: gives this address the power to stop any proposal before it runs, until the end date, once it accepts. Check the address and the date. If the fast track is on, or was on when this proposal was made, this runs only if it reached the fast-track threshold.',
+      fields: [
+        { label: 'Vetoer', value: vetoer },
+        { label: 'Can veto until', value: date }
       ]
     };
   }
@@ -123,7 +160,7 @@ export function inspectProposalAdminCall(
     const toHash = Buffer.from(scValToNative(encoded[1]!)).toString('hex');
     return {
       title: `Upgrade ${moduleLabelInSentence(moduleName as UpgradeModule)}`,
-      risk: 'Replaces the contract’s code. The contract checks on-chain that this upgrade is approved when the proposal runs; an unapproved one fails and changes nothing.',
+      risk: 'High risk: replaces the contract’s code. The contract checks on-chain that this upgrade is approved when the proposal runs; an unapproved one fails and changes nothing.',
       fields: [
         { label: 'Current WASM hash (32 bytes)', value: fromHash },
         { label: 'Target WASM hash (32 bytes)', value: toHash }

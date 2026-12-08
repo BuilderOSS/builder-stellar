@@ -75,4 +75,19 @@ describe('ProposalVoteSummary fast track', () => {
     expect(html).toContain('For: 5 of 8 votes needed to pass (urgent)');
     expect(html).not.toContain('More For than Against');
   });
+
+  it('marks the threshold met only once the quorum is met too, as the Governor decides (GOV-08)', () => {
+    const fastLine = (quorumVotes: string) => {
+      const html = renderToStaticMarkup(
+        <ProposalVoteSummary
+          totals={{ for: '8', against: '0', abstain: '0' }}
+          quorumVotes={quorumVotes}
+          fastTrack={{ fastVotes: '8', urgent: false }}
+        />
+      );
+      return html.match(/<li[^>]*>(?:(?!<li).)*needed to pass early/)?.[0] ?? '';
+    };
+    expect(fastLine('9')).not.toContain('data-met');
+    expect(fastLine('8')).toContain('data-met');
+  });
 });

@@ -484,3 +484,22 @@ remainder's share), and bound an NQG epoch's total when it is staged.
 
 Each fix should turn its PoC into a regular test: remove `#[ignore]` (Rust) or change `it.fails` to `it` (web).
 
+
+## 10. Fix status
+
+Fixed on `fix/governance-audit-2026-12` (2026-12-08), each PoC now a regular test:
+
+- **GOV-01:** `set_fast_track(None)` records `FastTrackOffLedger`; the gate in `veto` and `set_vetoer(Some)` by the
+  Treasury applies while the fast track is on, or when the running proposal's `vote_snapshot` is before that ledger.
+  The three PoCs pass, and a proposal made after the fast track is off still cancels by simple majority. Design §5.6
+  and §8.6 and `SECURITY_MODEL.md` are corrected.
+- **GOV-02:** review marks turning the fast track off, `veto`, `set_vetoer(Some)`, and `upgrade` as High risk;
+  every `set-fast-track` step is high risk in the composer; a draft that changes the fast track and vetoes or names a
+  vetoer is refused before review.
+- **GOV-03:** a passed proposal that turns the fast track on clears a pending nomination (`VetoerNominationCleared`);
+  the launch admin's nominations in setup are kept.
+- **GOV-04:** a recovery proposal gets no fast-track record, with early decision on or off.
+- **GOV-05:** the composer makes a proposal that names a vetoer urgent, and the form says why.
+- **GOV-08:** the progress line reads as met only when For reaches the threshold and For + Abstain the quorum.
+
+Open, for the owner's decision or a later release: VS-01, VS-02, VS-03, VS-04, GOV-06, GOV-07, and GOV-09.

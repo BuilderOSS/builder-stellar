@@ -1076,7 +1076,6 @@ mod audit_2026_12 {
     /// queued proposal by turning the fast track off, vetoing, and turning it
     /// back on, all in one execution.
     #[test]
-    #[ignore = "GOV-01: the fast-track gate reads the live setting; fails until fixed"]
     fn audit_gov01_one_proposal_turns_the_gate_off_to_veto() {
         let on = fast(7_500, false);
         let t = tribe(Some(on.clone()));
@@ -1106,7 +1105,6 @@ mod audit_2026_12 {
     /// owner's decision (design §11 Q11) reserves for the threshold. The vetoer
     /// can then cancel anything, with no threshold, until its sunset.
     #[test]
-    #[ignore = "GOV-01: the fast-track gate reads the live setting; fails until fixed"]
     fn audit_gov01_one_proposal_turns_the_gate_off_to_name_a_vetoer() {
         let on = fast(7_500, false);
         let t = tribe(Some(on.clone()));
@@ -1134,7 +1132,6 @@ mod audit_2026_12 {
     /// this one; deciding from the setting when the running proposal was made
     /// does.
     #[test]
-    #[ignore = "GOV-01: the fast-track gate reads the live setting; fails until fixed"]
     fn audit_gov01_a_parallel_proposal_turns_the_gate_off_first() {
         let t = tribe(Some(fast(7_500, false)));
         let target = queued_target(&t);
@@ -1162,7 +1159,6 @@ mod audit_2026_12 {
     /// off can still accept after the tribe turns the fast track on, for as
     /// long as the nomination's sunset allows (up to 365 days).
     #[test]
-    #[ignore = "GOV-03: a pending nomination survives turning the fast track on; fails until fixed"]
     fn audit_gov03_a_pending_vetoer_survives_turning_the_fast_track_on() {
         let t = tribe(None);
         let puppet = Address::generate(&t.e);
@@ -1184,7 +1180,6 @@ mod audit_2026_12 {
     /// passes as soon as it reaches the threshold and queues with the fast
     /// queue delay.
     #[test]
-    #[ignore = "GOV-04: early decision gives recovery proposals the fast path; fails until fixed"]
     fn audit_gov04_a_recovery_proposal_takes_the_fast_path_with_early_decision() {
         let t = tribe(Some(fast(7_500, true)));
         t.e.as_contract(&t.governor.address, || {
@@ -1207,6 +1202,32 @@ mod audit_2026_12 {
             ProposalState::Active,
             "a recovery proposal was decided early"
         );
+    }
+
+    /// GOV-01's fix keeps the members' veto: a proposal made after the fast
+    /// track was turned off still cancels by simple majority.
+    #[test]
+    fn a_proposal_made_after_the_fast_track_is_off_cancels_by_majority() {
+        let t = tribe(Some(fast(7_500, false)));
+        t.governor.set_fast_track(&None);
+        t.e.ledger()
+            .set_sequence_number(t.e.ledger().sequence() + 5);
+        let target = queued_target(&t);
+        let v = pass_by_one_vote(&t, t.veto_actions(&target.id), "Cancel after off");
+        t.execute(&v);
+        assert_eq!(t.state(&target), ProposalState::Canceled);
+    }
+
+    /// GOV-03's fix clears only a nomination made by vote: in setup, the
+    /// launch admin turning the fast track on keeps its own nomination.
+    #[test]
+    fn turning_it_on_in_setup_keeps_the_launch_admins_nomination() {
+        let t = tribe_with(None, MEMBERS, false);
+        let vetoer = Address::generate(&t.e);
+        let until = t.e.ledger().timestamp() + 300 * DAY as u64;
+        t.governor.set_vetoer(&Some(vetoer.clone()), &Some(until));
+        t.governor.set_fast_track(&Some(fast(7_500, false)));
+        assert_eq!(t.governor.pending_vetoer().map(|p| p.vetoer), Some(vetoer));
     }
 
     /// VS-01: votes are read at the ledger before `propose`, a ledger the
