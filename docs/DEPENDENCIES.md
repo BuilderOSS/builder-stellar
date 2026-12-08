@@ -27,6 +27,10 @@ docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.6.0 scan source 
   an urgent fix, list the package under `minimumReleaseAgeExclude` and remove it once the version is a
   day old. CI and local installs apply the wait. Vercel picks its pnpm version from the lockfile
   format rather than `packageManager`, so its builds may run pnpm 10 and skip it.
+- **No install scripts or agent skills.** `allowBuilds` in [`pnpm-workspace.yaml`](../pnpm-workspace.yaml)
+  names each package with an install script and allows none, and `permissions` denies the agent skills a
+  package ships (pnpm 12 would link them into the repository's agent folders). When an install reports a
+  package awaiting approval, run `pnpm approve '!<package>'` to deny it, which writes the entry, and commit it.
 - **Overrides.** [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) forces patched versions where a
   parent package pins a version with an advisory. Each override names a lower bound, so it stays within the same major version.
   Remove an override once its parent ships the fix itself.

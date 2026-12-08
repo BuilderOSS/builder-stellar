@@ -29,3 +29,9 @@ allowBuilds:
   prisma: false
   secp256k1: false
   utf-8-validate: false
+
+# What a dependency may add beyond its code. pnpm 12 can link the agent skills a package ships into
+# the repository's agent folders; none is linked, as the repository's agent setup is its own.
+permissions:
+  '@pandacss/dev':
+    skills: false
