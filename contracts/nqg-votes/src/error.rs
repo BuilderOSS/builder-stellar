@@ -36,7 +36,8 @@ pub enum NqgVotesError {
     /// The membership token no longer has transfers locked, so holding it
     /// is not a membership the DAO controls.
     MembershipUnlocked = 7912,
-    /// A scaled score or the total does not fit in `u128`.
+    /// A scaled score does not fit in `u128`, or the total is above
+    /// `MAX_EPOCH_TOTAL`.
     Overflow = 7913,
     /// `activate` before `activation_delay` has passed since staging ended.
     ActivationTooEarly = 7914,

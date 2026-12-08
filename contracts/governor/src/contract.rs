@@ -1021,14 +1021,20 @@ impl DaoGovernorContract {
         if quorum_bps == 0 || total_supply == 0 {
             return 0;
         }
-        // Ceiling division: never less than the intended percentage.
-        let Some(product) = total_supply.checked_mul(quorum_bps) else {
+        // `ceil(total_supply * quorum_bps / 10_000)`, never less than the
+        // intended percentage, without the full product (VS-04): the whole
+        // multiples of 10,000 first, then the remainder's share, rounded up.
+        // `quorum_bps` is at most 10,000, so the result is at most the supply
+        // and never overflows; a supply near `u128::MAX` still proposes.
+        let part = ((total_supply % BPS_DENOMINATOR) * quorum_bps + BPS_ROUNDING_ADJUSTMENT)
+            / BPS_DENOMINATOR;
+        let Some(required) = (total_supply / BPS_DENOMINATOR)
+            .checked_mul(quorum_bps)
+            .and_then(|whole| whole.checked_add(part))
+        else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };
-        let Some(adjusted) = product.checked_add(BPS_ROUNDING_ADJUSTMENT) else {
-            panic_with_error!(e, GovernorError::MathOverflow);
-        };
-        adjusted / BPS_DENOMINATOR
+        required
     }
 
     /// Panics `InvalidFastTrackBps` / `InvalidFastTrackTiming` unless the fast
@@ -1801,7 +1807,27 @@ impl Governor for DaoGovernorContract {
         if voter == Self::treasury(e) {
             panic_with_error!(e, CustomGovernorError::ZeroVotingWeight);
         }
-        let voter_weight = Self::votes(e).get_votes_at_checkpoint(&voter, &proposal.vote_snapshot);
+        // The voter's weight is the lesser of their votes at the proposal's
+        // snapshot and at the ledger before this vote (VS-01). Power held only
+        // around the snapshot (rented, borrowed, or delegated for one ledger
+        // and handed back) counts for nothing. Only these two ledgers are
+        // read, not every ledger between them: power borrowed again for the
+        // ledger before the vote still counts (an accepted limit, design
+        // §8.9). No single ledger decides the weight, and the sum of weights can
+        // never exceed the supply at the snapshot, so the quorum and the
+        // fast-track threshold fixed at `propose` stay sound.
+        let votes = Self::votes(e);
+        let at_snapshot = votes.get_votes_at_checkpoint(&voter, &proposal.vote_snapshot);
+        let voter_weight = if at_snapshot == 0 {
+            0
+        } else {
+            let before_vote = e
+                .ledger()
+                .sequence()
+                .saturating_sub(1)
+                .max(proposal.vote_snapshot);
+            at_snapshot.min(votes.get_votes_at_checkpoint(&voter, &before_vote))
+        };
 
         // Prevent voting with zero weight (spam/griefing protection)
         if voter_weight == 0 {

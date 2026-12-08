@@ -26,9 +26,10 @@ A snapshot keeps a vote fair:
 
 - **A token can't vote twice.** If you vote and then pass your token to someone else, the new holder has no votes on that proposal.
 - **Votes can't be bought for one decision.** Buying tokens after a proposal appears does not change its result.
+- **Votes are hard to rent for one decision.** Your vote counts the lower of the votes you held at the snapshot and the votes you hold when you vote. Votes borrowed just before a proposal and handed back afterwards count for nothing. Someone who borrows them again just before voting could still use them, so a tribe whose memberships are traded should lock transfers or name a vetoer.
 - **The quorum is fixed.** It is calculated once, from the votes that existed at the snapshot, and stored with the proposal.
 
-The wait before voting opens, called the voting delay, is a notice period. It gives members time to read the proposal. It does not move the snapshot.
+The wait before voting opens, called the voting delay, is a notice period. It gives members time to read the proposal. It does not move the snapshot, but you must still hold your votes when you cast them.
 
 Tokens held by the tribe's treasury, auction, or market carry no votes, so they are not part of the snapshot or the quorum.
 

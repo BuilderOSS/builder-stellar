@@ -692,7 +692,9 @@ export default function ProposalDetailPage() {
             ? `Your votes didn't load: ${votingPowerError.message}`
             : votingPower && votingPower.votes > 0n
               ? ''
-              : "You didn't hold any votes when this proposal was made, so you can't vote on it.";
+              : votingPower?.snapshotVotes && votingPower.snapshotVotes > 0n
+                ? "You've given up the votes you held when this proposal was made, so you can't vote on it. Votes count only if you still hold them when you vote."
+                : "You didn't hold any votes when this proposal was made, so you can't vote on it.";
   const canVote = Boolean(availability.vote && hasVoted === false && !voteUnavailableReason && !unconfirmed?.blocking);
 
   function voteLabelForSupport(support: number) {

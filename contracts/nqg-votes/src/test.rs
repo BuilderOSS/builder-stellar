@@ -8,7 +8,9 @@ use soroban_sdk::{
 use crate::testutils::{
     MembershipTokenMock, MembershipTokenMockClient, NqgSourceMock, NqgSourceMockClient,
 };
-use crate::{EpochState, NqgVotes, NqgVotesClient, NqgVotesError as E, MAX_STAGE_BATCH};
+use crate::{
+    EpochState, NqgVotes, NqgVotesClient, NqgVotesError as E, MAX_EPOCH_TOTAL, MAX_STAGE_BATCH,
+};
 
 const DELAY: u64 = crate::MIN_ACTIVATION_DELAY;
 /// 10^18: a score of 1.0 in NQG units.
@@ -487,6 +489,24 @@ fn batch_bounds() {
     assert_eq!(
         f.adapter.try_stage(&(id + 1), &1),
         Err(Ok(E::EpochNotPending))
+    );
+}
+
+#[test]
+fn an_epoch_total_above_the_bound_fails_to_stage() {
+    let f = setup_with(18);
+    let a = f.member();
+    f.publish(1, &[(&a, MAX_EPOCH_TOTAL as i128)]);
+    let id = f.adapter.open_epoch(&false);
+    assert_eq!(f.adapter.stage(&id, &MAX_STAGE_BATCH), 0);
+
+    let f = setup_with(18);
+    let (a, b) = (f.member(), f.member());
+    f.publish(1, &[(&a, MAX_EPOCH_TOTAL as i128), (&b, 1)]);
+    let id = f.adapter.open_epoch(&false);
+    assert_eq!(
+        f.adapter.try_stage(&id, &MAX_STAGE_BATCH),
+        Err(Ok(E::Overflow))
     );
 }
 

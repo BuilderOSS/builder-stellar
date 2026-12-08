@@ -201,7 +201,7 @@ const ERRORS: Record<number, string> = {
   7509: 'Voting delay cannot exceed 30 days.',
   7510: 'Voting period cannot exceed 30 days.',
   7511: 'Queue delay cannot exceed 30 days.',
-  7512: 'You had no voting power when this proposal was created. The Treasury cannot vote.',
+  7512: 'You had no votes when this proposal was made, or no longer hold them, so you can’t vote on it. The Treasury cannot vote.',
   7513: 'This proposal is queued but its execution time has not arrived yet.',
   7514: 'A comment cannot be empty (CommentEmpty).',
   7515: 'A comment can be at most 8,192 bytes (CommentTooLong).',

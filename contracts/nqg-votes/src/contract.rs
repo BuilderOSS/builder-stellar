@@ -27,6 +27,10 @@ pub const MAX_EXTEND_BATCH: u32 = 80;
 /// The most accounts one `prune` call checks. Like a `stage` batch, each
 /// account may cost a membership-token balance read and a `Power` removal.
 pub const MAX_PRUNE_BATCH: u32 = 40;
+/// The largest total an epoch may stage (VS-04): `u128::MAX / 10_000`, so a
+/// Governor's quorum or fast-track threshold over it (a share in basis points)
+/// never needs a product past `u128`. Far above any real score total.
+pub const MAX_EPOCH_TOTAL: u128 = u128::MAX / 10_000;
 
 /// The adapter's configuration. `decimals` and `membership_token` are fixed
 /// at deployment, so every epoch is in the same units and behind the same
@@ -305,7 +309,11 @@ impl NqgVotes {
             let key = ns(e, Key::Power(ep.id, account));
             e.storage().persistent().set(&key, &power);
             extend_persistent(e, &key);
-            ep.total = ep.total.checked_add(power).ok_or(NqgVotesError::Overflow)?;
+            ep.total = ep
+                .total
+                .checked_add(power)
+                .filter(|total| *total <= MAX_EPOCH_TOTAL)
+                .ok_or(NqgVotesError::Overflow)?;
             ep.members += 1;
         }
         ep.cursor = end;

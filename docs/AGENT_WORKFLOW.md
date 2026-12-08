@@ -29,6 +29,9 @@ Only when the user asks for a release, and only from a written plan
 
 1. Plan what ships: contract releases (`docs/CONTRACT_UPGRADES.md`), database migrations,
    the pipeline (`packages/goldsky/prod.env`), and Vercel variables on `builder-stellar-web`.
+   Check every upgrade approval in the plan against the release rule: the Manager never
+   approves an upgrade from a Governor with the fast-track gate to code without it
+   (`SECURITY_MODEL.md`, the fast-track gate; GOV-06 in the December 2026 review).
 2. Rehearse contract upgrades on a copy of production, then run the production steps in the
    plan's order. Each outward-facing step needs the user's go-ahead when it runs.
    Never approve an upgrade path from a Governor with the fast track to code without it: that

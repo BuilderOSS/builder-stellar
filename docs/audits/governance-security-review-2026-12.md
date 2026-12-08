@@ -502,4 +502,23 @@ Fixed on `fix/governance-audit-2026-12` (2026-12-08), each PoC now a regular tes
 - **GOV-05:** the composer makes a proposal that names a vetoer urgent, and the form says why.
 - **GOV-08:** the progress line reads as met only when For reaches the threshold and For + Abstain the quorum.
 
-Open, for the owner's decision or a later release: VS-01, VS-02, VS-03, VS-04, GOV-06, GOV-07, and GOV-09.
+Fixed on `fix/governance-audit-remaining` (2026-12-08), stacked on the above:
+
+- **VS-01 (reduced, not closed):** a vote counts the lesser of the voter's votes at the snapshot and at the ledger before
+  the vote, so power held for one ledger no longer counts. Power borrowed again for the ledger before the vote still
+  does: the attack needs two borrowings, the second visible during the voting delay. Requiring the power at every
+  ledger between them was weighed and not built (it needs a new vote-source function). The review's suggestion (a snapshot taken by the first call after
+  `vote_start`) was not built: the first caller would choose the ledger. Design §8.9 records the decision. The PoC
+  now asserts the rented vote is refused (`ZeroVotingWeight`); `vs01_votes_borrowed_again_before_the_vote_still_count`
+  records the accepted limit.
+- **VS-04:** `quorum_of` computes `ceil(supply × bps / 10,000)` without the full product; an NQG epoch's staged total
+  is at most `MAX_EPOCH_TOTAL`. The PoC passes; the old test asserting the overflow now asserts the exact quorum.
+- **VS-02:** documented as the adapter's deliberate rule (`governance-adapter.md` §1 rule 6, `SECURITY_MODEL.md`).
+
+Accepted (owner, 2026-12-08): GOV-06. The registry does not order versions; the release rule covers it instead: the
+Manager never approves an upgrade from a gated Governor to code without the gate. It is checked at every release
+promotion (`docs/AGENT_WORKFLOW.md`) and stated in `SECURITY_MODEL.md` and design §8.6.
+
+Open: VS-03 (a sound fix stages by token rather than by account, which needs a token interface the adapter lacks
+and reworks `stage` on live adapters; the impact only raises the total, and the keeper already prunes again just
+before activation; recorded in `SECURITY_MODEL.md`), GOV-07, and GOV-09.

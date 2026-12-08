@@ -38,7 +38,7 @@ You can let someone else vote with your tokens. They become your [delegate](/ref
 
 ## When the change counts
 
-Each proposal counts votes at a fixed point in time, called its snapshot: the ledger before the proposal was made. A delegation counts for proposals whose snapshot comes after it. It doesn't change votes on a proposal that has already been made, even during the wait before voting opens. See [Votes and delegation](/concepts/votes-and-delegation/).
+Each proposal counts votes at a fixed point in time, called its snapshot: the ledger before the proposal was made. A delegation counts for proposals whose snapshot comes after it. It doesn't add votes on a proposal that has already been made, even during the wait before voting opens. Delegating away, though, lowers your votes on open proposals you haven't voted on yet: a vote counts the lower of what you held at the snapshot and what you hold when you vote. See [Votes and delegation](/concepts/votes-and-delegation/).
 
 If the tribe has the [fast track](/concepts/proposals#fast-track) on, votes that nobody uses count against its threshold. If you don't plan to vote, delegating to someone who does helps urgent proposals, and vetoes by vote, reach the threshold.
 
