@@ -78,7 +78,7 @@ A tribe can choose a fast track, so that proposals most members support can pass
 - **Urgent proposals.** An urgent proposal has a shorter wait and a shorter vote, and passes only if its For votes reach the threshold. Below it, it doesn't pass, even with a majority. Voting closes as soon as the threshold is reached.
 - **Passing early (optional).** A tribe can also let normal proposals pass as soon as they reach the threshold. This is off by default, because it closes voting early.
 - **A shorter safety delay.** A proposal that reached the threshold waits the fast safety delay, at least one hour, before it can run.
-- **Cancelling by vote.** With the fast track on, **Veto a proposal** and naming a vetoer by vote need a proposal that reached the threshold.
+- **Cancelling by vote.** With the fast track on, **Veto a proposal** and naming a vetoer by vote need a proposal that reached the threshold. Turning the fast track off doesn't lift this for proposals made while it was on, and one proposal can't both change the fast track and veto or name a vetoer. A vote that turns the fast track on clears a vetoer who was named but hasn't accepted yet.
 - **Changing it.** The tribe sets it at creation or during setup, and changes or turns it off by vote. A proposal keeps the rules it was made with.
 
 - **What you see.** A proposal that can pass early shows **Can pass early**, an urgent one shows **Urgent**, and the vote summary shows the For votes it needs, for example "For: 40 of 75 votes needed to pass early". A proposal that reached the threshold shows **Passed early**.

@@ -1010,3 +1010,275 @@ fn a_cancellation_queued_while_off_fails_once_it_is_on() {
     );
     assert_eq!(t.state(&target), ProposalState::Queued);
 }
+
+// ---------------------------------------------------------------------------
+// Governance security review, 2026-12 (docs/audits/governance-security-review-2026-12.md).
+// Each test asserts the behaviour the design intends and fails on this code:
+// run with `cargo test -p governor -- --ignored audit_` to see the finding.
+// ---------------------------------------------------------------------------
+
+mod audit_2026_12 {
+    use super::*;
+
+    type Actions = (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>);
+
+    /// One action: `function(args)` on the Governor.
+    fn on_governor(t: &Tribe, function: &str, args: Vec<Val>) -> Actions {
+        let e = &t.e;
+        (
+            vec![e, t.governor.address.clone()],
+            vec![e, Symbol::new(e, function)],
+            vec![e, args],
+        )
+    }
+
+    fn set_fast_track(t: &Tribe, config: Option<FastTrack>) -> Actions {
+        on_governor(t, "set_fast_track", vec![&t.e, config.into_val(&t.e)])
+    }
+
+    fn name_vetoer(t: &Tribe, vetoer: &Address) -> Actions {
+        let until = t.e.ledger().timestamp() + 300 * DAY as u64;
+        on_governor(
+            t,
+            "set_vetoer",
+            vec![
+                &t.e,
+                Some(vetoer.clone()).into_val(&t.e),
+                Some(until).into_val(&t.e),
+            ],
+        )
+    }
+
+    /// The actions of `parts`, in order, as one proposal.
+    fn join(t: &Tribe, parts: &[Actions]) -> Actions {
+        let e = &t.e;
+        let (mut targets, mut functions, mut args) = (Vec::new(e), Vec::new(e), Vec::new(e));
+        for (ts, fs, a) in parts {
+            targets.append(ts);
+            functions.append(fs);
+            args.append(a);
+        }
+        (targets, functions, args)
+    }
+
+    /// A normal proposal passed by one member of ten: a simple majority at the
+    /// tribe's 10% quorum, far below the 75% fast-track threshold.
+    fn pass_by_one_vote(t: &Tribe, actions: Actions, text: &str) -> Proposal {
+        let p = t.make(actions, text, false);
+        t.open_voting(&p);
+        t.vote(&p, 0, 1, 1);
+        t.end_voting(&p);
+        t.queue(&p);
+        p
+    }
+
+    /// GOV-01: with the fast track on, a simple-majority proposal cancels a
+    /// queued proposal by turning the fast track off, vetoing, and turning it
+    /// back on, all in one execution.
+    #[test]
+    fn audit_gov01_one_proposal_turns_the_gate_off_to_veto() {
+        let on = fast(7_500, false);
+        let t = tribe(Some(on.clone()));
+        let target = queued_target(&t);
+        t.e.ledger().set_sequence_number(300);
+        let actions = join(
+            &t,
+            &[
+                set_fast_track(&t, None),
+                t.veto_actions(&target.id),
+                set_fast_track(&t, Some(on.clone())),
+            ],
+        );
+        let v = pass_by_one_vote(&t, actions, "Cancel without the threshold");
+        let result = t.execute_error(&v);
+        // Afterwards the setting reads as if it never changed.
+        assert_eq!(t.governor.fast_track(), Some(on));
+        assert_eq!(
+            result,
+            Some(CustomGovernorError::VetoNotFastTrack as u32),
+            "a simple-majority proposal cancelled another while the fast track was on"
+        );
+        assert_eq!(t.state(&target), ProposalState::Queued);
+    }
+
+    /// GOV-01: the same toggle names a vetoer by simple majority, which the
+    /// owner's decision (design §11 Q11) reserves for the threshold. The vetoer
+    /// can then cancel anything, with no threshold, until its sunset.
+    #[test]
+    fn audit_gov01_one_proposal_turns_the_gate_off_to_name_a_vetoer() {
+        let on = fast(7_500, false);
+        let t = tribe(Some(on.clone()));
+        let puppet = Address::generate(&t.e);
+        let actions = join(
+            &t,
+            &[
+                set_fast_track(&t, None),
+                name_vetoer(&t, &puppet),
+                set_fast_track(&t, Some(on)),
+            ],
+        );
+        let n = pass_by_one_vote(&t, actions, "Name a vetoer without the threshold");
+        assert_eq!(
+            t.execute_error(&n),
+            Some(CustomGovernorError::VetoNotFastTrack as u32),
+            "a simple-majority proposal named a vetoer while the fast track was on"
+        );
+        assert_eq!(t.governor.pending_vetoer(), None);
+    }
+
+    /// GOV-01, two-proposal form: both made while the fast track is on, in the
+    /// same cycle. The first turns it off; the second then cancels by simple
+    /// majority. A fix that snapshots the setting at `consume` does not stop
+    /// this one; deciding from the setting when the running proposal was made
+    /// does.
+    #[test]
+    fn audit_gov01_a_parallel_proposal_turns_the_gate_off_first() {
+        let t = tribe(Some(fast(7_500, false)));
+        let target = queued_target(&t);
+        t.e.ledger().set_sequence_number(300);
+        let off = t.make(set_fast_track(&t, None), "Turn the fast track off", false);
+        let cancel = t.make(t.veto_actions(&target.id), "Cancel", false);
+        for p in [&off, &cancel] {
+            t.open_voting(p);
+            t.vote(p, 0, 1, 1);
+        }
+        t.end_voting(&cancel);
+        t.queue(&off);
+        t.queue(&cancel);
+        t.execute(&off);
+        assert_eq!(t.governor.fast_track(), None);
+        assert_eq!(
+            t.execute_error(&cancel),
+            Some(CustomGovernorError::VetoNotFastTrack as u32),
+            "a proposal made while the fast track was on cancelled by simple majority"
+        );
+        assert_eq!(t.state(&target), ProposalState::Queued);
+    }
+
+    /// GOV-03: a vetoer nominated by simple majority while the fast track was
+    /// off can still accept after the tribe turns the fast track on, for as
+    /// long as the nomination's sunset allows (up to 365 days).
+    #[test]
+    fn audit_gov03_a_pending_vetoer_survives_turning_the_fast_track_on() {
+        let t = tribe(None);
+        let puppet = Address::generate(&t.e);
+        let n = pass_by_one_vote(&t, name_vetoer(&t, &puppet), "Name a vetoer while off");
+        t.execute(&n);
+        assert!(t.governor.pending_vetoer().is_some());
+        // Later the tribe turns the fast track on, so naming a vetoer needs 75%.
+        t.governor.set_fast_track(&Some(fast(7_500, false)));
+        assert!(
+            t.governor.try_accept_vetoer().is_err(),
+            "a vetoer named by simple majority took the role while the fast track was on"
+        );
+    }
+
+    /// GOV-04: while a migration is due, `propose_urgent` is refused so that a
+    /// recovery proposal (which can install new code, and which members cannot
+    /// cancel by vote) keeps the normal timings. With early decision on, a
+    /// recovery proposal made with `propose` still gets a fast-track record: it
+    /// passes as soon as it reaches the threshold and queues with the fast
+    /// queue delay.
+    #[test]
+    fn audit_gov04_a_recovery_proposal_takes_the_fast_path_with_early_decision() {
+        let t = tribe(Some(fast(7_500, true)));
+        t.e.as_contract(&t.governor.address, || {
+            t.e.storage().instance().set(
+                &common::ns(&t.e, common::upgrade::UpgradeKey::StorageVersion),
+                &(crate::STORAGE_VERSION + 1),
+            );
+        });
+        let recovery = on_governor(&t, "migrate", Vec::new(&t.e));
+        let p = t.make(recovery, "Recovery", false);
+        assert_eq!(
+            t.governor.proposal_fast_track(&p.id),
+            None,
+            "a recovery proposal got a fast-track record"
+        );
+        t.open_voting(&p);
+        t.vote(&p, 0, 8, 1);
+        assert_eq!(
+            t.state(&p),
+            ProposalState::Active,
+            "a recovery proposal was decided early"
+        );
+    }
+
+    /// GOV-01's fix keeps the members' veto: a proposal made after the fast
+    /// track was turned off still cancels by simple majority.
+    #[test]
+    fn a_proposal_made_after_the_fast_track_is_off_cancels_by_majority() {
+        let t = tribe(Some(fast(7_500, false)));
+        t.governor.set_fast_track(&None);
+        t.e.ledger()
+            .set_sequence_number(t.e.ledger().sequence() + 5);
+        let target = queued_target(&t);
+        let v = pass_by_one_vote(&t, t.veto_actions(&target.id), "Cancel after off");
+        t.execute(&v);
+        assert_eq!(t.state(&target), ProposalState::Canceled);
+    }
+
+    /// GOV-03's fix clears only a nomination made by vote: in setup, the
+    /// launch admin turning the fast track on keeps its own nomination.
+    #[test]
+    fn turning_it_on_in_setup_keeps_the_launch_admins_nomination() {
+        let t = tribe_with(None, MEMBERS, false);
+        let vetoer = Address::generate(&t.e);
+        let until = t.e.ledger().timestamp() + 300 * DAY as u64;
+        t.governor.set_vetoer(&Some(vetoer.clone()), &Some(until));
+        t.governor.set_fast_track(&Some(fast(7_500, false)));
+        assert_eq!(t.governor.pending_vetoer().map(|p| p.vetoer), Some(vetoer));
+    }
+
+    /// VS-01: votes are read at the ledger before `propose`, a ledger the
+    /// proposer chooses. On a tribe with transfers unlocked, an attacker who
+    /// holds tokens for that one ledger (bought, borrowed, or delegated) keeps
+    /// their full weight for the whole vote after handing the tokens back, while
+    /// the holders who got them back cannot vote on it. With the fast track,
+    /// renting the threshold for one ledger passes an urgent proposal, which may
+    /// cancel another proposal or name a vetoer.
+    #[test]
+    #[ignore = "VS-01: one-ledger rented power decides an urgent proposal; fails until the snapshot rule changes"]
+    fn audit_vs01_power_held_for_one_ledger_decides_an_urgent_proposal() {
+        let t = tribe(Some(fast(7_500, false)));
+        let e = &t.e;
+        let attacker = Address::generate(e);
+        let token_of = |holder: &Address| {
+            (0..32_u32)
+                .find(|id| {
+                    t.token.try_owner_of(id).ok().and_then(Result::ok).as_ref() == Some(holder)
+                })
+                .expect("member's token")
+        };
+        let lenders: std::vec::Vec<(Address, u32)> = t.members[2..10]
+            .iter()
+            .map(|m| (m.clone(), token_of(m)))
+            .collect();
+        // Ledger 250: the attacker holds eight of the ten votes...
+        e.ledger().set_sequence_number(250);
+        for (lender, id) in &lenders {
+            t.token.transfer(lender, &attacker, id);
+        }
+        // ...proposes in the next ledger, and hands every token back at once.
+        e.ledger().set_sequence_number(251);
+        let description = with_suffix(e, "Urgent, rented votes", &attacker);
+        let (targets, functions, args) = t.set_value_actions(13);
+        let id = t
+            .governor
+            .propose_urgent(&targets, &functions, &args, &description, &attacker);
+        for (lender, id) in &lenders {
+            t.token.transfer(&attacker, lender, id);
+        }
+        assert_eq!(t.token.balance(&attacker), 0);
+        e.ledger().set_sequence_number(300);
+        let start = t.governor.proposal(&id).vote_start;
+        e.ledger().set_timestamp(start);
+        t.governor
+            .cast_vote(&id, &1, &String::from_str(e, ""), &attacker);
+        assert_eq!(
+            t.governor.proposal_state(&id),
+            ProposalState::Active,
+            "votes held for one ledger, and already returned, decided an urgent proposal"
+        );
+    }
+}

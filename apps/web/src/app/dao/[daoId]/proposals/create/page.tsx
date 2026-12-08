@@ -116,8 +116,11 @@ export default function ProposalCreatePage() {
   const settingValues = useSettingValues();
   // The fast track as proposals made now use it; null when it is off or the Governor predates it.
   const fastTrack = settingValues.values.fastTrack?.effective ?? null;
-  // Cancelling another proposal by vote needs the threshold while the fast track is on, so it is urgent.
-  const vetoesAnother = queuedActions.some((action) => action.type === 'veto-proposal');
+  // Cancelling another proposal or naming a vetoer by vote needs the threshold while the fast track is
+  // on, so either makes the proposal urgent.
+  const vetoesAnother = queuedActions.some(
+    (action) => action.type === 'veto-proposal' || (action.type === 'set-vetoer' && action.mode !== 'remove')
+  );
   const urgent = Boolean(fastTrack && (draft.urgent || vetoesAnother));
   const [pickerOpen, setPickerOpen] = useState(false);
 

@@ -97,7 +97,9 @@ export function ProposalVoteSummary({
   const quorumMet = quorum !== null && quorum > 0n && participation >= quorum;
   const approvalMet = forVotes > againstVotes;
   const fastVotes = fastTrack ? toBigInt(fastTrack.fastVotes) : null;
-  const fastMet = fastVotes !== null && fastVotes > 0n && forVotes >= fastVotes;
+  // As the Governor decides it: For at the threshold and For + Abstain at the quorum (GOV-08).
+  const fastMet =
+    fastVotes !== null && fastVotes > 0n && forVotes >= fastVotes && (quorum === null || participation >= quorum);
   const format = (value: bigint) => formatVoteCount(value, voteDecimals);
   const shownVoters = voters.slice(0, 8);
 

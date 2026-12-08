@@ -4808,3 +4808,36 @@ mod error_paths {
         assert_eq!(governor.proposal_count(), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Governance security review, 2026-12 (docs/audits/governance-security-review-2026-12.md).
+// Run with `cargo test -p governor --lib -- --ignored audit_`.
+// ---------------------------------------------------------------------------
+
+/// VS-04: `quorum_of` multiplies the voting supply by the quorum (and by the
+/// fast-track threshold) before dividing, and panics `MathOverflow` once the
+/// product passes `u128::MAX`. A vote source whose supply is above about
+/// `u128::MAX / 10_000` (an NQG epoch built from a broken or hostile score
+/// source) makes every `propose` fail, including the proposal that would fix it.
+#[test]
+#[ignore = "VS-04: a large vote-source supply makes propose panic; fails until fixed"]
+fn audit_vs04_a_huge_vote_source_supply_blocks_every_proposal() {
+    let (e, adapter, _treasury, governor, target) = setup_with_adapter();
+    let alice = Address::generate(&e);
+    adapter.set_votes(&alice, &(u128::MAX / 1_000));
+    next_ledger(&e, 5);
+    let targets = vec![&e, target.address.clone()];
+    let functions = vec![&e, symbol_short!("set_value")];
+    let description = String::from_str(&e, "Fix the vote source");
+    let result = governor.try_propose(
+        &targets,
+        &functions,
+        &proposal_args(&e),
+        &description,
+        &alice,
+    );
+    assert!(
+        result.is_ok(),
+        "propose failed for a large but valid u128 supply: {result:?}"
+    );
+}
