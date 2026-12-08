@@ -1,10 +1,14 @@
 # Design: supermajority fast track
 
 Status: contracts built on `feat/supermajority-fast-track` (2026-12-08), off `dev` after the vetoer (#225) merged:
-Governor, Manager launch config, bindings, Goldsky decoding, `pnpm deploy:dao` presets, and the docs below. Not yet
-built: the read model's state rule (§7 database, §12 step 4), the web (§12 steps 5 and 6), and the e2e tests in §9 that
-need a release fixture (upgrade with a proposal in flight, one proposal that upgrades and turns it on), the invariant
-clause, the NQG source, and the budget tests. Two departures from the text below, both forced by the SDK: the
+Governor, Manager launch config, bindings, Goldsky decoding, `pnpm deploy:dao` presets, and the docs below, with
+Governor and Manager unit tests (`contracts/governor/src/test_fast_track.rs`) and e2e tests
+(`contracts/e2e/src/fast_track.rs`: a tribe created on the fast track, an urgent cancellation that beats a queued
+proposal, an NQG tribe, a 0.6.1 Governor upgraded and turned on in one proposal with a proposal in flight, the
+network's default budget on each step, and a randomised check of the rules in place of a `voting_invariant.rs` clause).
+Not yet built: the read model's state rule (§7 database, §12 step 4) and the web (§12 steps 5 and 6). A cancellation
+queued under the vetoer release is tested by turning the fast track on before it runs, not with that release's wasm,
+which has no fixture. Two departures from the text below, both forced by the SDK: the
 Manager's `GovernanceConfig.fast_track` is an enum, `FastTrackSetting::Off | On(FastTrackConfig)`, not an `Option`
 (an `Option` of a struct inside a contract type has no test conversions in this SDK); and the constructor emits
 `FastTrackChanged` for a tribe that starts with a fast track, rather than adding a field to `GovernorInitialized`.

@@ -851,3 +851,162 @@ fn veto_and_set_vetoer_by_the_treasury_outside_an_execution_are_refused_with_it_
     );
     let _ = (&t.token, &t.owner);
 }
+
+// ---------------------------------------------------------------------------
+// Who may set it
+// ---------------------------------------------------------------------------
+
+#[test]
+fn set_fast_track_is_admin_only() {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    let t = tribe(None);
+    let outsider = Address::generate(&t.e);
+    let config = Some(fast(7_500, false));
+    t.e.mock_auths(&[MockAuth {
+        address: &outsider,
+        invoke: &MockAuthInvoke {
+            contract: &t.governor.address,
+            fn_name: "set_fast_track",
+            args: (config.clone(),).into_val(&t.e),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.governor.try_set_fast_track(&config).is_err());
+    assert_eq!(t.governor.fast_track(), None);
+}
+
+#[test]
+fn set_fast_track_is_behind_the_layout_gate() {
+    let t = tribe(None);
+    t.e.as_contract(&t.governor.address, || {
+        t.e.storage().instance().set(
+            &common::ns(&t.e, common::upgrade::UpgradeKey::StorageVersion),
+            &(crate::STORAGE_VERSION + 1),
+        );
+    });
+    assert_eq!(
+        t.governor.try_set_fast_track(&Some(fast(7_500, false))),
+        Err(Ok(CustomGovernorError::StorageVersionMismatch.into()))
+    );
+}
+
+#[test]
+fn an_assurance_handoff_freezes_it_for_the_launch_admin() {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    let t = tribe_with(None, MEMBERS, false);
+    t.governor.handoff(&t.treasury.address);
+    let config = Some(fast(7_500, false));
+    t.e.mock_auths(&[MockAuth {
+        address: &t.owner,
+        invoke: &MockAuthInvoke {
+            contract: &t.governor.address,
+            fn_name: "set_fast_track",
+            args: (config.clone(),).into_val(&t.e),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.governor.try_set_fast_track(&config).is_err());
+    assert_eq!(t.governor.fast_track(), None);
+}
+
+// ---------------------------------------------------------------------------
+// Events, storage lifetimes and guards
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fast_track_reached_waits_for_a_legacy_quorum() {
+    let t = tribe(Some(fast(5_001, false)));
+    t.e.as_contract(&t.governor.address, || {
+        stellar_governance::governor::set_quorum(&t.e, 9_000);
+    });
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    // 6 For reach fast_votes (ceil(10 * 0.5001) = 6) but not the quorum of 9.
+    t.vote(&p, 0, 6, 1);
+    let reached_now = |t: &Tribe| {
+        t.last_events().iter().any(|ev| {
+            *ev == crate::events::FastTrackReached {
+                proposal_id: p.id.clone(),
+                for_votes: 6,
+                at: t.e.ledger().timestamp(),
+            }
+            .to_xdr(&t.e, &t.governor.address)
+        })
+    };
+    assert!(!reached_now(&t));
+    assert_eq!(t.state(&p), ProposalState::Active);
+    // Abstain completes the quorum: now it is decided, and the event fires.
+    t.vote(&p, 6, 9, 2);
+    assert!(reached_now(&t));
+}
+
+#[test]
+fn queue_renews_the_tally_and_the_record_for_the_gate() {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 8, 1);
+    t.queue(&p);
+    t.e.as_contract(&t.governor.address, || {
+        let persistent = t.e.storage().persistent();
+        let record = common::ns(
+            &t.e,
+            crate::storage::GovernorKey::ProposalFastTrack(p.id.clone()),
+        );
+        let tally =
+            stellar_governance::governor::storage::GovernorStorageKey::ProposalVote(p.id.clone());
+        assert_eq!(persistent.get_ttl(&record), crate::PROPOSAL_TTL_EXTEND_TO);
+        assert_eq!(persistent.get_ttl(&tally), crate::PROPOSAL_TTL_EXTEND_TO);
+    });
+}
+
+#[test]
+fn running_is_written_by_every_consume() {
+    let t = tribe(None);
+    let p = t.make(t.set_value_actions(7), "Normal", false);
+    t.open_voting(&p);
+    t.vote(&p, 0, 1, 1);
+    t.end_voting(&p);
+    t.queue(&p);
+    t.execute(&p);
+    t.e.as_contract(&t.governor.address, || {
+        let running: Option<BytesN<32>> =
+            t.e.storage()
+                .temporary()
+                .get(&common::ns(&t.e, crate::storage::GovernorKey::Running));
+        assert_eq!(running, Some(p.id.clone()));
+    });
+}
+
+/// The gate trusts that `Running` names the proposal now executing, which holds
+/// only while the Treasury can authorise a call as the direct invoker alone
+/// (docs/SECURITY_MODEL.md, "Supermajority fast track"). A custom-account
+/// Treasury would break that: this fails if one is added.
+#[test]
+fn the_treasury_has_no_custom_account_auth() {
+    let source = include_str!("../../treasury/src/contract.rs");
+    assert!(
+        !source.contains("__check_auth"),
+        "the Treasury gained __check_auth: redesign the fast-track gate (Running)"
+    );
+}
+
+/// A cancellation queued while the fast track was off (as under the vetoer
+/// release) fails if the tribe turns the fast track on before it runs.
+#[test]
+fn a_cancellation_queued_while_off_fails_once_it_is_on() {
+    let t = tribe(None);
+    let target = queued_target(&t);
+    let v = t.make(t.veto_actions(&target.id), "Cancel", false);
+    t.open_voting(&v);
+    t.vote(&v, 0, 1, 1);
+    t.end_voting(&v);
+    t.queue(&v);
+    t.governor.set_fast_track(&Some(fast(7_500, false)));
+    assert_eq!(
+        t.execute_error(&v),
+        Some(CustomGovernorError::VetoNotFastTrack as u32)
+    );
+    assert_eq!(t.state(&target), ProposalState::Queued);
+}
