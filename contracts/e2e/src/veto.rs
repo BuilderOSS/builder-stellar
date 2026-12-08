@@ -6,19 +6,8 @@
 
 use super::*;
 use governor::CustomGovernorError;
-use soroban_sdk::{contractevent, testutils::Events as _, Event as _};
+use soroban_sdk::{testutils::Events as _, TryFromVal};
 use stellar_governance::governor::GovernorError;
-
-/// Mirrors the Governor's `ProposalVetoed` event (its `events` module is
-/// private), so an emitted event can be matched by its XDR.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ProposalVetoed {
-    #[topic]
-    pub proposal_id: BytesN<32>,
-    pub vetoed_by: Address,
-    pub by_tribe: bool,
-}
 
 /// One proposal's actions and description.
 struct Actions {
@@ -160,19 +149,30 @@ fn pass(
     id
 }
 
-fn vetoed_event(
-    e: &Env,
-    governor: &Address,
-    id: &BytesN<32>,
-    by: &Address,
-    by_tribe: bool,
-) -> soroban_sdk::xdr::ContractEvent {
-    ProposalVetoed {
-        proposal_id: id.clone(),
-        vetoed_by: by.clone(),
-        by_tribe,
-    }
-    .to_xdr(e, governor)
+/// Whether the last invocation's events include the Governor's
+/// `ProposalVetoed { proposal_id, vetoed_by, by_tribe }`. Matched by topics
+/// and data, since the Governor's `events` module is private.
+fn vetoed(e: &Env, governor: &Address, id: &BytesN<32>, by: &Address, by_tribe: bool) -> bool {
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    let topics = [
+        ScVal::try_from_val(e, &Symbol::new(e, "proposal_vetoed").to_val()).unwrap(),
+        ScVal::from(id),
+    ];
+    let data: soroban_sdk::Map<Symbol, Val> = soroban_sdk::map![
+        e,
+        (Symbol::new(e, "by_tribe"), by_tribe.into_val(e)),
+        (Symbol::new(e, "vetoed_by"), by.into_val(e)),
+    ];
+    let data = ScVal::try_from_val(e, &data.to_val()).unwrap();
+    e.events()
+        .all()
+        .filter_by_contract(governor)
+        .events()
+        .iter()
+        .any(|ev| {
+            let ContractEventBody::V0(body) = &ev.body;
+            body.topics.as_slice() == topics && body.data == data
+        })
 }
 
 fn governor_error(
@@ -202,14 +202,21 @@ fn members_veto_a_queued_proposal_by_simple_majority() {
     assert_eq!(governor.proposal_state(&spend_id), ProposalState::Queued);
 
     assert_eq!(execute(&e, &treasury, &veto), Ok(veto_id.clone()));
-    let events = e.events().all();
-    assert!(events.events().contains(&vetoed_event(
+    assert!(vetoed(
         &e,
         &governor.address,
         &spend_id,
         &treasury.address,
         true
-    )));
+    ));
+    // The matcher tells the fields apart.
+    assert!(!vetoed(
+        &e,
+        &governor.address,
+        &spend_id,
+        &treasury.address,
+        false
+    ));
     assert_eq!(governor.proposal_state(&veto_id), ProposalState::Executed);
     assert_eq!(governor.proposal_state(&spend_id), ProposalState::Canceled);
     assert_eq!(governor.proposal(&spend_id).state, ProposalState::Canceled);
@@ -260,13 +267,7 @@ fn a_vetoer_named_by_proposal_accepts_vetoes_expires_and_renounces() {
     assert_eq!(governor.proposal_state(&a_id), ProposalState::Pending);
     governor.veto(&a_id, &first);
     assert_eq!(e.auths()[0].0, first);
-    assert!(e.events().all().events().contains(&vetoed_event(
-        &e,
-        &governor.address,
-        &a_id,
-        &first,
-        false
-    )));
+    assert!(vetoed(&e, &governor.address, &a_id, &first, false));
     assert_eq!(governor.proposal_state(&a_id), ProposalState::Canceled);
 
     // At its sunset the vetoer can no longer veto, though it keeps the role.
