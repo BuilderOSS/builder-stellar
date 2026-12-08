@@ -5,7 +5,8 @@ import { Button, ButtonLink } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoAdminRoute } from '@/lib/dao-routes';
-import { FAST_TRACK_WARN_BELOW_BPS, useFastTrack } from '@/lib/fast-track';
+import { FAST_TRACK_WARN_BELOW_BPS } from '@/lib/fast-track';
+import { useFastTrack } from '@/lib/use-fast-track';
 
 import { LaunchStepRow } from './launch-step-row';
 

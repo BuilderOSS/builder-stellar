@@ -1,9 +1,4 @@
-import { Client as GovernorClient } from '@builder-stellar/governor-bindings';
-import useSWR from 'swr';
-
-import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { MAX_GOVERNANCE_TIMING_SECONDS, MIN_GOVERNANCE_TIMING_SECONDS } from '@/lib/governance-limits';
-import { isMissingVetoerFunction } from '@/lib/vetoer';
 
 /**
  * The Governor's supermajority fast track (docs/designs/supermajority-fast-track.md): a proposal
@@ -121,47 +116,6 @@ export type FastTrackState = {
   /** As proposals made now use it (timings capped at the normal ones); null when off. */
   effective: FastTrackConfig | null;
 };
-
-type FastTrackKey = readonly ['governor-fast-track', string, string, string];
-
-/**
- * Reads the fast track and its effective values. Null when the Governor predates the fast track (it
- * has no `fast_track` function): the tribe needs a Governor upgrade first. Any other failure is
- * thrown, so it shows as an error, not as "off".
- */
-async function fetchFastTrack([, contractId, rpcUrl, passphrase]: FastTrackKey): Promise<FastTrackState | null> {
-  const governor = new GovernorClient({
-    contractId,
-    rpcUrl,
-    networkPassphrase: passphrase,
-    allowHttp: rpcUrl.startsWith('http://')
-  });
-  const [config, effective] = await Promise.allSettled([governor.fast_track(), governor.fast_track_effective()]);
-  if (config.status === 'rejected') {
-    if (isMissingVetoerFunction(config.reason)) return null;
-    throw config.reason;
-  }
-  if (effective.status === 'rejected') throw effective.reason;
-  const set = config.value.result;
-  const now = effective.value.result;
-  return {
-    config: set ? fromContractFastTrack(set) : null,
-    effective: now ? fromContractFastTrack(now) : null
-  };
-}
-
-/** The fast track does not depend on who is viewing, so every viewer shares one cache entry. */
-export function useFastTrack(config: DaoNetworkConfig) {
-  const key = config.governorContractId
-    ? ([
-        'governor-fast-track',
-        config.governorContractId,
-        config.rpcUrl,
-        config.passphrase
-      ] as const satisfies FastTrackKey)
-    : null;
-  return useSWR(key, fetchFastTrack, { keepPreviousData: true });
-}
 
 /** A proposal's fast-track record as the read model shows it (migration 0021). */
 export type ProposalFastTrackInfo = {

@@ -8,7 +8,8 @@ import type { ProposalListResponse } from '@/components/proposal/types';
 import { fastTrackSummary, FastTrackSummaryText } from '@/components/proposal-actions/fast-track-fields';
 import { Badge, Callout, Card, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { highestForShareBps, percentOfVotes, useFastTrack } from '@/lib/fast-track';
+import { highestForShareBps, percentOfVotes } from '@/lib/fast-track';
+import { useFastTrack } from '@/lib/use-fast-track';
 import { useVoteSource } from '@/lib/vote-source';
 
 /** How many recent proposals the turnout hint looks at. */
