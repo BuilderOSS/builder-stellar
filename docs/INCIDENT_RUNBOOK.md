@@ -1,9 +1,10 @@
 # Incident runbook
 
-What to do when a key or secret leaks, when a module misbehaves, or when the indexer receives an event the
-views can't read. Where each secret lives and how it is replaced is in [key custody](KEY_CUSTODY.md); the
-signals that should start an incident are in [monitoring](MONITORING.md#alerting-plan). The commands below
-change on-chain state or production configuration: run each one deliberately and record it.
+What to do when a key or secret leaks, when a tribe faces a hostile proposal, when a module misbehaves, or
+when the indexer receives an event the views can't read. Where each secret lives and how it is replaced is in
+[key custody](KEY_CUSTODY.md); the signals that should start an incident are in
+[monitoring](MONITORING.md#alerting-plan). The commands below change on-chain state or production
+configuration: run each one deliberately and record it.
 
 ## For every incident
 
@@ -108,6 +109,40 @@ A leaked writer password lets the holder insert rows into the landing tables. Ro
 matching event on chain; to check one, compare its `transaction_hash` and position with the RPC
 (`getTransaction`) or a ledger explorer. The tables are append-only, so a fabricated row can't be deleted in
 place. If you find one, reset and replay the database (below) after the password is replaced.
+
+## A hostile proposal in a tribe
+
+A launched tribe's proposals are its own: the platform has no admin power over them, and pausing the factory
+does not reach them. The platform's part is to notice, tell the tribe what it can do, and keep the upgrade
+registry from opening a way around the fast track.
+
+**Signs.** A proposal that upgrades code, moves most of the Treasury, names a vetoer, or turns the fast track on
+or lowers its threshold. On a tribe with the fast track on, watch for an urgent proposal (`proposal_fast_tracked`
+with `urgent` true), which can pass within hours, and for `fast_track_reached`, after which voting is closed. The
+signals are in [monitoring](MONITORING.md#protocol-signals). The app does not notify members of urgent
+proposals yet.
+
+**What the tribe can do.**
+
+1. **The vetoer**, if the tribe has one and its sunset has not passed, calls `veto` (Pending, Active, Succeeded
+   or Queued). This is the fastest stop and the only one against a group that holds the fast-track threshold
+   itself.
+2. **Cancel by vote.** Members propose **Veto a proposal**. With the fast track on, the composer makes it urgent,
+   and it runs only if its For votes reach the threshold. It must be executed in a ledger before the target's
+   ETA: anyone can run the target at its ETA. With the fast track off it is a normal proposal and usually
+   arrives after a queued target has run.
+3. A cancellation that fails when it runs (`VetoNotFastTrack`, 7529, or `VetoBelowThreshold`, 7530) stays
+   Queued until it expires. Don't retry it. Make an urgent proposal with the same cancellation before the
+   target's ETA. A cancellation queued before the fast track was turned on fails this way.
+
+**A captured supermajority.** A holder or delegate with the threshold can pass an urgent proposal on their own in
+the fast voting delay, voting period and queue delay (the queue delay is at least an hour, or the normal queue
+delay if that is shorter). Members cannot cancel it by vote, because the same group controls the threshold. Only
+the vetoer can stop it. Tell the tribe so while there is time ([security](SECURITY_MODEL.md#supermajority-fast-track)).
+
+**What the platform must not do.** Never approve an upgrade path from a Governor with the fast track to code
+without it ([rolling back](CONTRACT_UPGRADES.md#rolling-back)). A proposal that tries such a downgrade fails
+when it runs unless the Manager approved the path.
 
 ## A hostile module
 

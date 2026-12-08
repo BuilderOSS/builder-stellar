@@ -33,7 +33,7 @@ export function SetupFastTrack({ config }: { config: DaoNetworkConfig }) {
     set && set.thresholdBps < FAST_TRACK_WARN_BELOW_BPS
       ? 'Below two thirds of all votes: a smaller group can pass proposals within hours.'
       : set
-        ? 'Founder and unsold tokens count: if few members vote, the threshold may never be reached.'
+        ? 'Founder tokens count in the total: if few members vote, the threshold may never be reached.'
         : undefined;
   return (
     <LaunchStepRow

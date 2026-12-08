@@ -38,8 +38,13 @@ const governor = new Client({
 const { result } = await governor.proposal_count();
 ```
 
+For the supermajority fast track the client has `propose_urgent`,
+`set_fast_track`, `fast_track`, `fast_track_effective`, and
+`proposal_fast_track`, with the `FastTrack` and `ProposalFastTrack` types and
+the `FastTrackChanged`, `ProposalFastTracked`, and `FastTrackReached` events.
+
 Structs, enums, and events (`ContractEvent`) are exported from `src/types.ts`,
-with `CustomGovernorError` (block 7500), OpenZeppelin's `GovernorError` (5000s),
+with `CustomGovernorError` (block 7500), OpenZeppelin's `GovernorError` (4200s),
 and `CommonError`. Error codes are unique across
 contracts ([error codes](../../docs/SECURITY_MODEL.md#error-codes)), so a code
 identifies its crate.

@@ -75,7 +75,7 @@ export const NAV: DocSection[] = [
       {
         slug: 'concepts/proposals',
         title: 'Proposals',
-        summary: 'The lifecycle, threshold, quorum, voting period, and safety delay.'
+        summary: 'How a proposal passes, its timings, the veto, and the fast track.'
       },
       {
         slug: 'concepts/treasury',
@@ -105,7 +105,7 @@ export const NAV: DocSection[] = [
       {
         slug: 'concepts/upgrades',
         title: 'Upgrades',
-        summary: 'Upgradability, the Manager, upgrade notices, revocation, and who decides.'
+        summary: 'Who decides, where upgrades appear, withdrawn versions, and what to check.'
       },
       {
         slug: 'concepts/storage-and-renewal',
@@ -131,7 +131,12 @@ export const NAV: DocSection[] = [
     pages: [
       guide('create', 'identity', 'Create a tribe: identity', 'Name, symbol, link, image, and description.'),
       guide('create', 'membership', 'Create a tribe: membership', 'How people join: auctions, sales, or invites.'),
-      guide('create', 'voting', 'Create a tribe: voting rules', 'How long decisions take, and what can change later.'),
+      guide(
+        'create',
+        'voting',
+        'Create a tribe: voting rules',
+        'How long decisions take, the fast track, and what can change later.'
+      ),
       guide(
         'create',
         'review-and-deploy',
@@ -197,7 +202,12 @@ export const NAV: DocSection[] = [
       guide('members', 'approvals', 'Approvals', 'Let a contract or person move a token for you.'),
       guide('manage', 'profile', 'Manage: profile', 'Name, image, description, and links.'),
       guide('manage', 'token', 'Manage: token', 'Mint new tokens, and where the other token settings are.'),
-      guide('manage', 'governance', 'Manage: governance', 'Voting rules: directly in setup, by vote after launch.'),
+      guide(
+        'manage',
+        'governance',
+        'Manage: governance',
+        'Voting rules, the vetoer, and the fast track: directly in setup, by vote after launch.'
+      ),
       guide('manage', 'auction', 'Manage: auction', 'Auction settings: directly in setup, by vote after launch.'),
       guide(
         'manage',

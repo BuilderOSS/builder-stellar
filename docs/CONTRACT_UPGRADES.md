@@ -81,7 +81,7 @@ DAOs keep their addresses and history only through upgrades.
    build.
    Pushing the tag (with sign-off) runs the Contract release build workflow, which rebuilds the tag twice and
    fails unless both builds match `releases/hashes.json`.
-4. Know exactly what ships: the new code is everything since the deployed build, not just your change.
+4. Know exactly what ships: the new code is everything since the deployed build, not only your change.
    ```sh
    C=$(jq -r .sourceCommit deploys/<label>-<network>-manager.json)
    git diff --stat $C -- contracts/<module> contracts/common Cargo.lock
@@ -227,6 +227,13 @@ then each DAO.
      runs the proposal, so later calls in the same run would still use its old code. The Governor batches safely
      (it has finished with the proposal before the Treasury makes the calls); see
      `comment_modules_upgrade_by_proposal_keeps_live_state` in `contracts/e2e/src/test.rs`.
+   - **Turning on the fast track with the Governor upgrade.** A Governor upgrade followed by
+     `set_fast_track(Some(...))` works in one proposal: the new code runs from the next call, and the Governor's
+     `STORAGE_VERSION` does not change, so no migration is due. A proposal already in flight keeps the normal
+     rules. See `one_proposal_upgrades_a_0_6_1_governor_and_turns_the_fast_track_on` in
+     `contracts/e2e/src/fast_track.rs`. The app offers the **Change the fast track** action only once the Governor has
+     `fast_track`, so from the app it takes two proposals: the upgrade, then the setting. To do it in one, build the
+     proposal from the CLI or the bindings.
 
 ## 6. Verify
 
@@ -265,6 +272,10 @@ stellar contract invoke --id <module-address> --network <network> --source-accou
   without later fixes.
 - **Rolling back to a release before 0.6** also drops the sale gates (`Gate`, `ResaleGate`, `PoolGate`), which
   older code does not read: every gated sale becomes open. Do not approve such a path for a DAO that gates sales.
+- **Rolling a Governor back to code without the fast track** removes the gate on cancelling by vote and on
+  naming a vetoer: on such code a simple-majority proposal can name a vetoer and, where the code has the veto,
+  cancel another proposal. Never approve a
+  path from a Governor with the fast track to one without it ([security](SECURITY_MODEL.md#supermajority-fast-track)).
 - **Database**: `./db/rollback.sh --steps 1` runs the matching rollback file, after you type the database name.
 - Registry records cannot be edited or deleted; a mistaken version string needs a new build (new hash).
 

@@ -171,7 +171,7 @@ token only).
 
 - **Shared state (0002).** `rate_counters` (the API, sign-in, and upload limits, and
   the upload budget), `auth_challenges` (sign-in challenge replay), and
-  `session_revocations` (logout and `pnpm sessions`). Every row expires and the app
+  `session_revocations` (logout and `pnpm --dir apps/web sessions`). Every row expires and the app
   deletes expired rows as it goes, so nothing here needs keeping or a backup. The app
   keeps this state in each instance's memory until 0002 is applied and granted, then
   switches by itself within 5 minutes, with `APP_WRITER_DATABASE_URL` set

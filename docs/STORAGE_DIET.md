@@ -363,6 +363,7 @@ DAO-owned key can be **listed from chain state**.
 | Metadata `PropertyNames` (1 key), `Items(i, page)` (≤ 16 × pages keys; 16 for the reference DAO), `IpfsGroups` (1 key) | `property_headers()` (added) |
 | Metadata `AttributesPage(p)` (one per 64 minted tokens; every mint writes its record, so they all exist, D32) | `TokenIdCounter` in the token instance |
 | Governor `ProposalTime(id)`, `ProposalId(seq)`, OZ `ProposalVote(id)` | `proposal_count()`, `proposal_ids(start, limit)`, `proposal(id).state`; terminal proposals are skipped |
+| Governor `ProposalFastTrack(id)` (fast track on only) | not listed: the Governor renews it with `ProposalTime` (120 days at `propose`, again at `queue`), which covers the proposal's life |
 | Governor OZ `QuorumCheckpoint(n - 1)`, the latest only (D33) | `NumQuorumCheckpoints` in the governor instance (read with the instance entry) |
 | Token `MintAllowance(module)`, one per registry entry | `token.modules()` |
 | Token OZ `TotalSupplyCheckpoint(n - 1)`, the latest only (D33) | `NumTotalSupplyCheckpoints` in the token instance |

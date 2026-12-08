@@ -215,7 +215,7 @@ const ERRORS: Record<number, string> = {
   7523: "The vetoer's end date is required, must be in the future, and at most a year away (InvalidVetoerSunset).",
   7524: 'No vetoer is waiting to accept the role (NoPendingVetoer).',
   7525: 'Only the vetoer, or the tribe by vote, can veto a proposal (NotVetoer).',
-  7526: "The tribe's fast track is off. Turn it on with a Fast track proposal first, or make a normal proposal (FastTrackOff).",
+  7526: "The tribe's fast track is off. Turn it on with a Change the fast track proposal first, or make a normal proposal (FastTrackOff).",
   7527: 'The fast-track threshold must be more than 50% and at most 100% of all votes (InvalidFastTrackBps).',
   7528: 'A fast-track timing is out of range: notice and voting 5 minutes to 30 days, queue delay 1 hour to 30 days (InvalidFastTrackTiming).',
   7529: 'While the fast track is on, a proposal can cancel another or name a vetoer only if it reached the fast-track threshold. This one was made without the fast track (VetoNotFastTrack).',

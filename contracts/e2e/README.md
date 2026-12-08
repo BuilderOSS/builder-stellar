@@ -40,6 +40,8 @@ Coverage includes mint hooks, voting snapshots, ordered Treasury execution, fail
 - NQG (`src/nqg.rs`): a tribe voting through the `NqgVotes` adapter the Manager deploys.
 - Release 0.5.0 (`src/release_0_5_0.rs`): replays that release from the code production ran before it ([fixtures](fixtures/README.md)).
 - Release 0.6.0 (`src/release_0_6_0.rs`) and 0.6.1 (`src/release_0_6_1.rs`): replay each release from the code dev.tribes.build ran before it ([fixtures](fixtures/README.md)).
+- Release 0.7.0 (`src/release_0_7_0.rs`): replays that release from the 0.6.1 code both dev.tribes.build and tribes.build run ([fixtures](fixtures/README.md#devtribesbuild-and-tribesbuild-release-061)), on the built WASMs.
+- Supermajority fast track (`src/fast_track.rs`, [design](../../docs/designs/supermajority-fast-track.md)): a tribe the Manager creates with the fast track on passes an urgent proposal early and runs it about a day after proposing; an urgent cancellation by vote stops a queued proposal in time; an NQG tribe takes the threshold as a share of the epoch's total power, and an urgent proposal below it is Defeated whatever its majority; one proposal upgrades a 0.6.1 Governor and turns the fast track on, with a proposal made before the upgrade still running after it; and fixed-seed random votes check the safety rules (an early pass always has For above half the supply, an urgent proposal passes exactly at the threshold, a cancellation by vote runs exactly when its proposal reached the threshold).
 
 Some tests use mocks; see [test.rs](src/test.rs) for each fixture.
 

@@ -9,7 +9,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 ## Steps
 
-1. Under **How are votes counted?**, keep **Token-weighted** (Default): one membership, one vote, and members can delegate their votes. Or choose **Neural Quorum Governance (NQG)**, where each member's voting power is their NQG score. NQG is marked Soon on a network where the platform hasn't made it available yet. It can be chosen only when memberships change hands only with the tribe's approval, which you set on the Membership step.
+1. Under **How are votes counted?**, keep **Token-weighted** (Default): one membership, one vote, and members can delegate their votes. Or choose **Neural Quorum Governance (NQG)**, where each member's voting power is their NQG score. NQG is available on testnet only. On other networks you can't choose it yet. To choose it, memberships must change hands only with the tribe's approval, which you set on the Membership step.
 
    <Shot
      id="create/voting/01"
@@ -17,6 +17,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
    />
 
    If you choose NQG, fill in two more fields:
+
    - **NQG contract**: the address (starting with C) of the NQG governance contract that publishes scores. See [NQG: get an NQG contract](/guides/nqg/contract) to use one that someone else runs, or to run your own. Under the field, the app shows the contract's current round and how many accounts have a score, or says that this round's scores aren't published yet.
    - **Wait before new scores count**: how long a new round of scores waits after it is copied into your tribe before it counts, so members can check it first and vote to drop it. It must be at least the wait before voting opens, the voting period, and the safety delay together, plus 1 day, and at most 30 days.
 
@@ -27,7 +28,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 2. Under **How fast should decisions happen?**, choose a pace. Each pace sets five rules: the wait before voting opens, how long voting stays open, the [safety delay](/reference/glossary#safety-delay), the [quorum](/reference/glossary#quorum), and the votes needed to propose.
 
-   - **Super fast** (marked Testnet): votes open after 5 minutes and run 10 minutes, a 5-minute safety delay, 1% quorum, and 1 vote to propose. It also sets auctions to 5 minutes, with 1 minute added by a late bid. Use it to try the whole cycle on testnet.
+   - **Super fast** (testnet only): votes open after 5 minutes and run 10 minutes, a 5-minute safety delay, 1% quorum, and 1 vote to propose. It also sets auctions to 5 minutes, with 1 minute added by a late bid. Use it to try the whole cycle on testnet.
    - **Fast**: votes open after 5 minutes and run 1 hour, a 10-minute safety delay, 5% quorum, and 1 vote to propose.
    - **Balanced** (Recommended): votes open after 1 day and run 3 days, a 1-hour safety delay, 10% quorum, and 1 vote to propose.
    - **Deliberate**: votes open after 2 days and run 7 days, a 1-day safety delay, 20% quorum, and 2 votes to propose.
@@ -53,13 +54,22 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 4. Choose who can stop a proposal before it runs. Members can always veto a proposal by vote, whatever you choose here. **No vetoer** is the default, and most tribes keep it. **Name a vetoer** asks for one address, such as a council account with several signers, and **Can veto until**, the end date of its power: required, and at most a year away. The vetoer isn't set when the tribe is created: you name it from the launch checklist during setup, and it accepts the role there or in **Manage → Voting rules** before launch. See [Veto](/concepts/proposals#veto).
 
-5. Choose whether proposals can pass early. **Off** is the default: every proposal takes the full voting and queue times. **On** lets a proposal pass within hours when members holding a large share of all votes, 75% unless you change it, vote For. Set the share, the wait and vote for urgent proposals, and the safety delay after passing early. Founder tokens and tokens no one votes with count against the threshold, so a tribe with few active voters may never reach it. See [Fast track](/concepts/proposals#fast-track).
+5. Under **Fast track**, choose whether proposals can pass early. **Off** is the default: every proposal takes the full voting and queue times. **On** lets a member make a proposal urgent. An urgent proposal has a shorter vote, and it passes only if members holding a set share of all votes vote For. Its For and Abstain votes must also meet the quorum. With **On**, fill in:
+
+   - **For votes needed**: the share of all votes, not only of votes cast. It must be more than 50%. The default is 75%, and the app warns below two thirds.
+   - **Wait before an urgent vote opens** and **How long an urgent vote stays open**: each from 5 minutes to 30 days. The defaults are 1 hour and 6 hours.
+   - **Safety delay after passing early**: from 1 hour to 30 days. The default is 1 hour.
+   - **Let normal proposals pass early when they reach the threshold**: off by default. If you tick it, a normal proposal that reaches the share passes at once, and its vote closes early.
+
+   An urgent timing is never longer than the normal one. If you enter a longer value, proposals use the normal timing, and the app shows the values they will use.
+
+   Members who don't vote count against the share. With 75%, if more than 25% of votes are never cast, no proposal can use the fast track, and members can't cancel a proposal by vote. Founders who together hold at least that share can pass urgent proposals on their own. See [Fast track](/concepts/proposals#fast-track).
 
 6. Select **Continue to review**.
 
    <Shot id="create/voting/04" alt="The Review and create section opening below a completed Voting section" />
 
-Every rule except the vote source can change later, including the vetoer and the fast track: a vote can name a vetoer, remove it, or turn the fast track on or off. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
+Every rule except the vote source can change later, including the vetoer and the fast track: a vote can name a vetoer, remove it, or turn the fast track on, change it, or turn it off. Before launch, the [launch admin](/reference/glossary#launch-admin) changes them directly in **Manage**, under **Voting rules**. After launch, they change only by a proposal that members vote on.
 
 Check the votes needed to propose against your founder tokens. If the founders hold fewer votes than this number, no one can make a proposal until more tokens exist. See [Set up: founders](/guides/setup/founders).
 
@@ -68,7 +78,7 @@ Check the votes needed to propose against your founder tokens. If the founders h
 <Disclosure title="Contracts, fees, and waits">
   Nothing in this section is sent to the network yet. Your choices are saved in the draft in this browser.
 
-When you create the tribe, these rules are set on its Governor contract (the contract for proposals and votes): voting delay, voting period, queue delay (the safety delay), quorum in basis points (1,000 basis points is 10%), and the proposal threshold. The Governor reads voting power from the tribe's token, or from the vote source you chose.
+When you create the tribe, these rules are set on its Governor contract (the contract for proposals and votes): voting delay, voting period, queue delay (the safety delay), quorum in basis points (1,000 basis points is 10%), and the proposal threshold. If you turned the fast track on, it is set on the Governor in the same transaction. The Governor reads voting power from the tribe's token, or from the vote source you chose.
 
 With NQG, the same transaction creates the tribe's own NQG vote source (an `nqg-votes` contract), connected to the NQG contract you named, the tribe's token, and its treasury. It counts votes with 9 decimal places, so the threshold you enter is multiplied by 10<sup>9</sup>. The platform checks that the NQG contract answers before it creates anything.
 
@@ -81,7 +91,9 @@ The contracts accept each timing from 5 minutes (300 seconds) to 30 days (2,592,
 - **"Voting delay must be at least 5 minutes"**, or a similar message for the voting period or queue delay. Set the timing to at least 5 minutes and no more than 30 days.
 - **An error under Votes needed to propose.** Enter a whole number of 1 or more.
 - **Super fast is missing.** It is offered only on testnet.
-- **NQG can't be selected.** Either NQG isn't available on this network yet (marked Soon), or memberships can be sold freely. Go back to Membership and choose memberships that change hands only with the tribe's approval.
+- **NQG can't be selected.** Either you are not on testnet, where NQG is available, or memberships can be sold freely. Go back to Membership and choose memberships that change hands only with the tribe's approval.
+- **"Choose more than 50% and at most 100% of all votes."** under **For votes needed**. Enter a share above 50%.
+- **"Choose between 1 hour and 30 days."** under **Safety delay after passing early**. The safety delay after passing early can't be shorter than 1 hour.
 - **"NQG needs memberships that change hands only with the tribe's approval"**. You chose NQG and then unlocked memberships. Lock them again on the Membership step, or choose Token-weighted.
 - **"NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days."** The wait before new scores count must cover all three plus 1 day, within 30 days. Shorten them to use NQG.
 - **"This address doesn't answer as an NQG contract"**. Check the address with whoever runs the NQG contract. Creating the tribe would fail with it.

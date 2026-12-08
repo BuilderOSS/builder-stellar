@@ -78,7 +78,7 @@ file against its hash.
 ## dev.tribes.build and tribes.build, release 0.6.1
 
 Fetched from testnet on 4 December 2026 for `src/release_0_7_0.rs`, which upgrades them in place the way
-`docs/plans/release-dev-contracts-0.7.0.md` does. Both Managers run exactly this code since release 2: the
+`docs/plans/release-dev-contracts-0.7.0.md` does. `src/fast_track.rs` also upgrades the 0.6.1 Governor to turn the fast track on. Both Managers run exactly this code since release 2: the
 container build of `contracts-0.6.1`, the hashes in `releases/hashes.json` at that tag.
 `fixtures_are_0_6_1_code` checks each file against its hash.
 

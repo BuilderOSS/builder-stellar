@@ -126,13 +126,15 @@ until artwork exists, so the pages up to the minted count always exist and an ar
 
 | Key | Class | Holds | Size | Renewed by |
 |---|---|---|---|---|
-| `Treasury`, `QueueDelay`, `Manager`, `ProposalCount` | instance | Wiring, settings, the proposal counter | | instance |
+| `Treasury`, `QueueDelay`, `Manager`, `ProposalCount`, `Vetoer`, `VetoerUntil`, `PendingVetoer`, `FastTrack` | instance | Wiring, settings, the proposal counter, the vetoer, and the fast track (absent = off) | | instance |
 | `ProposalTime(id)` | persistent | `(proposer, 49 packed bytes)`: snapshot, window, eta, state, seq and the quorum fixed at creation (D38) | ~270 B | Sweep while live |
 | `ProposalId(seq)` | persistent | The id of proposal `seq`, so proposals are listable from chain | ~170 B | Sweep while live |
 | `RecoveryProposal(id)` | persistent | Present for a recovery proposal made while a migration is due; read only by `cast_vote` | ~170 B | 120 days at `propose` (covers the voting delay and period) |
+| `ProposalFastTrack(id)` | persistent | A proposal's fast-track record (`fast_votes`, `urgent`, `fast_queue_delay`), written by `propose_urgent`, and by `propose` when early decision is on, only while the fast track is on. Read by the state rule, `queue`, and the fast-track gate in `veto` and `set_vetoer` when the proposal runs | | 120 days at `propose`, then with `ProposalTime` by every contract call that renews it (always at `queue`). The storage sweep does not list it |
+| `Running` | temporary | The id of the proposal `treasury.execute` is running, written by every `consume`; read only by the fast-track gate | | Never: written with the network's minimum temporary TTL and overwritten by the next `consume`. An expired entry makes the gate fail closed |
 | OZ `VotingDelay`, `VotingPeriod`, `ProposalThreshold`, `NumQuorumCheckpoints`, `TokenContract` | instance | Governance settings | | instance |
 | OZ `QuorumCheckpoint(i)` | persistent | Quorum rate history | ~170 B each | Sweep: **the latest only** (D33) |
-| OZ `ProposalVote(id)` | persistent | Vote tallies; a vote renews it to the proposal's 120 days when fewer than 30 remain, so the first vote always does (it is read last at `queue`), the sweep to the full term while live | | Sweep while live, when present |
+| OZ `ProposalVote(id)` | persistent | Vote tallies; a vote renews it to the proposal's 120 days when fewer than 30 remain, so the first vote always does, and `queue` always renews it, since the fast-track gate reads it when the proposal runs; the sweep renews it to the full term while live | | Sweep while live, when present |
 | OZ `HasVoted(id, voter)` | persistent | One vote record; `cast_vote` gives it 38 days (`HAS_VOTED_TTL`). An archived record is restored when read, never read as absent, so a second vote stays refused | | Holder |
 
 Each proposal stores its quorum when it is created, from the voting supply at the previous ledger (the snapshot
@@ -141,7 +143,7 @@ ledger, read from the two latest checkpoints only) and the current rate, so `pro
 ledger then needs them restored. Ended proposals leave the sweep; the id list then has gaps. **A contract call
 that reads an archived key fails as a whole**, so `proposal_ids(start, limit)` fails for any page holding an
 archived id; chain-reading clients read the `ProposalId(seq)` entries raw with `getLedgerEntries` instead
-(`apps/web/src/lib/chain-reads/proposals.ts`), where an archived entry is simply absent.
+(`apps/web/src/lib/chain-reads/proposals.ts`), where an archived entry is absent.
 
 ### Treasury and modules
 

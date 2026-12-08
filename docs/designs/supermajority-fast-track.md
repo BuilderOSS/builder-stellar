@@ -1,6 +1,8 @@
 # Design: supermajority fast track
 
-Status: contracts built on `feat/supermajority-fast-track` (2026-12-08), off `dev` after the vetoer (#225) merged:
+Status: merged into `dev` in #255 (2026-12-08), after the vetoer (#225). Built: the contracts, the read model,
+and web part 1; not built: web part 2. The contracts are in no tagged release and are outside the contracts 0.7.0
+audit, so they need their own audit before mainnet (§12 step 7). The contract work:
 Governor, Manager launch config, bindings, Goldsky decoding, `pnpm deploy:dao` presets, and the docs below, with
 Governor and Manager unit tests (`contracts/governor/src/test_fast_track.rs`) and e2e tests
 (`contracts/e2e/src/fast_track.rs`: a tribe created on the fast track, an urgent cancellation that beats a queued
@@ -14,7 +16,9 @@ outcomes, the Manage card with its turnout hint, the `set-fast-track` action, an
 in it: progress shows counts ("For: 40 of 75 votes needed"), not percentages, because the supply at a proposal's
 snapshot isn't indexed; the turnout hint measures recent For votes against today's supply, labelled an estimate; and
 review flags every change that turns the fast track on as high risk, not only one that lowers it against the current
-value (`isSensitiveFastTrackChange` is ready for that). Not yet built: web part 2 (§12 step 6). A cancellation
+value (`isSensitiveFastTrackChange` is ready for that). Not yet built: web part 2 (§12 step 6, tracked in `TODOS.md`):
+notices when an urgent proposal opens, the keeper queueing proposals that passed early, feed lines and share cards,
+the warning about supply that can never vote, and the narrower review flag. A cancellation
 queued under the vetoer release is tested by turning the fast track on before it runs, not with that release's wasm,
 which has no fixture. Two departures from the text below, both forced by the SDK: the
 Manager's `GovernanceConfig.fast_track` is an enum, `FastTrackSetting::Off | On(FastTrackConfig)`, not an `Option`

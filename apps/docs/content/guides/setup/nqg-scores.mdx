@@ -15,7 +15,7 @@ To see a tribe that votes with NQG scores, visit Builder NQG on its own site, [n
 
 ## Before you start
 
-- NQG must be available on the network. On the Voting step, it is marked **Soon** until the platform has made it available.
+- Use testnet. NQG is available on testnet only. On other networks you can't choose it yet.
 - Have the address of the NQG contract that publishes the scores. It starts with C. Whoever runs that contract sets every score, so your members trust them with their voting power. To use a contract that someone else runs, or to run your own, see [NQG: get an NQG contract](/guides/nqg/contract).
 - Make sure the people who will hold the founder tokens have a score in the NQG contract's current round. A copy that gives no member voting power can never count.
 - Memberships must change hands only with the tribe's approval. On the Membership step, choose **Members-only club**, or **Approved wallets only** under **Who can join?**. Both lock memberships.
@@ -91,7 +91,7 @@ The vote source can't be upgraded. A tribe created before contracts 0.6.1 keeps 
 
 ## If something goes wrong
 
-- **NQG can't be selected.** It is marked **Soon** on this network, or memberships aren't locked. Lock them on the Membership step.
+- **NQG can't be selected.** You are not on testnet, or memberships aren't locked. Lock them on the Membership step.
 - **"NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days."** Shorten them, so that the wait before new scores count can cover them within 30 days.
 - **"None of your members has an NQG score yet."** No membership is held by an account NQG has scored. Mint a founder token to an account with a score, then try again.
 - **"NQG hasn’t published scores for its current round yet."** Try again once NQG has calculated the round.
