@@ -3,7 +3,10 @@
 This is the canonical reference for regenerating the TypeScript bindings. The SDK's
 `--overwrite` replaces each package's README with generic text, but the repository wrapper
 (`scripts/generate-bindings.mjs`) saves each existing package README and restores it after
-generation. Keep the authored READMEs current. Running the SDK directly skips this step.
+generation. Keep the authored READMEs current. It also names each package, pins its
+`@stellar/stellar-sdk` (`^17.5.0`) and TypeScript (`^6.0.3`) to the repository's versions, and
+sets `rootDir` in its `tsconfig.json`, which TypeScript 6 needs to emit. Running the SDK directly
+skips these steps.
 
 ## Regenerating the TypeScript bindings
 
