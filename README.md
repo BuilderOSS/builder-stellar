@@ -42,7 +42,7 @@ See [the web README](apps/web/README.md) for setup, routes, recovery behaviour, 
 
 You need:
 
-- **Node.js 26 LTS** (the version in [`.nvmrc`](.nvmrc)) and **pnpm 10.34.9** (`packageManager` in `package.json`).
+- **Node.js 26 LTS** (the version in [`.nvmrc`](.nvmrc)) and **pnpm 11.29.0** (`packageManager` in `package.json`).
 - **Rust 1.95.0** through rustup. [`rust-toolchain.toml`](rust-toolchain.toml) pins the version and the `wasm32v1-none` target, and rustup installs them on first use.
 - **Stellar CLI 28.0.0**, the version CI and the release build use. Install the release archive for your platform and check its sha256 (GitHub lists it with each archive), or build it with `cargo install --locked stellar-cli --version 28.0.0`. On a Mac with Apple silicon:
 
