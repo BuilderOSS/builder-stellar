@@ -93,6 +93,8 @@ const LIMITS = {
   maxGovernanceDelay: 2_592_000,
   maxQuorumBps: 5_000, // common::MAX_QUORUM_BPS (50%)
   maxVetoerTerm: 365 * 86_400, // governor::MAX_VETOER_TERM
+  minFastTrackBps: 5_001, // common::fast_track::FAST_TRACK_MIN_BPS
+  minFastQueueDelay: 3_600, // common::fast_track::FAST_QUEUE_DELAY_MIN
   maxFeeBps: 2_500, // common::MAX_FEE_BPS (25%)
   minAuctionDuration: 300,
   minReservePrice: 1000n,
@@ -209,6 +211,18 @@ function validateDaoConfig(config) {
   if (gov.voteSource !== undefined && gov.voteSource !== null) {
     if (typeof gov.voteSource !== 'string' || !/^C[A-Z2-7]{55}$/.test(gov.voteSource)) {
       err('governance.voteSource must be a contract address (C...) the Manager approved, or omitted');
+    }
+  }
+  // Optional: the supermajority fast track (docs/designs/supermajority-fast-track.md); omitted = off.
+  if (gov.fastTrack !== undefined && gov.fastTrack !== null) {
+    const ft = gov.fastTrack;
+    intRange('governance.fastTrack.thresholdBps', ft.thresholdBps, LIMITS.minFastTrackBps, 10_000);
+    for (const key of ['votingDelay', 'votingPeriod']) {
+      intRange(`governance.fastTrack.${key}`, ft[key], LIMITS.minGovernanceDelay, LIMITS.maxGovernanceDelay);
+    }
+    intRange('governance.fastTrack.queueDelay', ft.queueDelay, LIMITS.minFastQueueDelay, LIMITS.maxGovernanceDelay);
+    if (ft.earlyDecision !== undefined && typeof ft.earlyDecision !== 'boolean') {
+      err('governance.fastTrack.earlyDecision must be a boolean (default false)');
     }
   }
   // Optional: NQG scores through an adapter the Manager deploys (docs/designs/nqg-compatibility.md).
@@ -558,6 +572,21 @@ function writeArtifact({ status, addresses, transactions = {}, error, replaceTra
 }
 
 /** The VoteSource enum: "Token", { Approved: address }, or { Nqg: { source, decimals, activation_delay } }. */
+/** FastTrackSetting enum: 'Off', or { On: FastTrackConfig } from `governance.fastTrack`. */
+function fastTrackArg(governance) {
+  const ft = governance.fastTrack;
+  if (!ft) return 'Off';
+  return {
+    On: {
+      threshold_bps: { u32: Number(ft.thresholdBps) },
+      voting_delay: { u32: Number(ft.votingDelay) },
+      voting_period: { u32: Number(ft.votingPeriod) },
+      queue_delay: { u32: Number(ft.queueDelay) },
+      early_decision: ft.earlyDecision === true
+    }
+  };
+}
+
 function voteSourceArg(governance) {
   if (governance.nqg) {
     return {
@@ -588,7 +617,8 @@ function initialConfig() {
       queue_delay: u32(queueDelay),
       proposal_threshold: u128(daoConfig.governance.proposalThreshold),
       quorum_bps: u32(daoConfig.governance.quorumBps),
-      vote_source: voteSourceArg(daoConfig.governance)
+      vote_source: voteSourceArg(daoConfig.governance),
+      fast_track: fastTrackArg(daoConfig.governance)
     },
     // ModuleSpec enum: one { Variant: config } object per module, each kind at most once.
     modules: MODULE_KINDS.filter((kind) => modules[kind]).map((kind) => {

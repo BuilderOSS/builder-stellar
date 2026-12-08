@@ -68,4 +68,24 @@ pub enum CustomGovernorError {
     NoPendingVetoer = 7524,
     /// `veto` by an address that is neither the vetoer nor the Treasury
     NotVetoer = 7525,
+    /// `propose_urgent` while the fast track is off
+    FastTrackOff = 7526,
+    /// A fast track whose `threshold_bps` is outside
+    /// `common::fast_track::FAST_TRACK_MIN_BPS..=10_000`
+    InvalidFastTrackBps = 7527,
+    /// A fast track whose voting delay or period is outside the governance
+    /// timing bounds, or whose queue delay is outside
+    /// `common::fast_track::FAST_QUEUE_DELAY_MIN..=MAX_QUEUE_DELAY`
+    InvalidFastTrackTiming = 7528,
+    /// While the fast track is on, `veto` or `set_vetoer(Some)` by the
+    /// Treasury from a proposal made without a fast-track record (made while
+    /// the fast track was off, or a normal proposal with early decision off)
+    VetoNotFastTrack = 7529,
+    /// While the fast track is on, `veto` or `set_vetoer(Some)` by the
+    /// Treasury from a proposal whose For votes did not reach its threshold,
+    /// or whose For and Abstain votes did not reach its quorum
+    VetoBelowThreshold = 7530,
+    /// `propose_urgent` with a description that does not end with
+    /// `#proposer=<proposer>`
+    UrgentNeedsProposer = 7531,
 }

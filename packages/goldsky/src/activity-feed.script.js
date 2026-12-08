@@ -109,6 +109,9 @@ function invoke(data) {
     ProposalCreated: true, ProposalQueued: true, ProposalExecuted: true, ProposalCancelled: true, VoteCast: true,
     // A veto stops a proposal members voted on, and who holds the veto is who can stop the next one.
     ProposalVetoed: true, VetoerChanged: true,
+    // The fast track changes how fast proposals can pass; an urgent proposal or one that passed
+    // early needs members' attention now.
+    FastTrackChanged: true, ProposalFastTracked: true, FastTrackReached: true,
     // Event-only comments (governor/marketplace 0.2.0+).
     ProposalCommented: true, ListingCommented: true,
     DelegateChanged: true,
@@ -180,6 +183,9 @@ function invoke(data) {
     VetoerNominated: 'governance.vetoer_nominated',
     VetoerChanged: 'governance.vetoer_changed',
     VetoerNominationCleared: 'governance.vetoer_nomination_cleared',
+    FastTrackChanged: 'governance.fast_track_changed',
+    ProposalFastTracked: 'governance.proposal_fast_tracked',
+    FastTrackReached: 'governance.fast_track_reached',
     QueueDelayChanged: 'governance.queue_delay_changed',
     VotingDelayChanged: 'governance.voting_delay_changed',
     VotingPeriodChanged: 'governance.voting_period_changed',
@@ -311,6 +317,9 @@ function invoke(data) {
     VetoerNominated: 'Vetoer named',
     VetoerChanged: 'Vetoer changed',
     VetoerNominationCleared: 'Vetoer nomination cleared',
+    FastTrackChanged: 'Fast track changed',
+    ProposalFastTracked: 'Proposal can pass early',
+    FastTrackReached: 'Proposal passed early',
     QueueDelayChanged: 'Queue delay updated',
     VotingDelayChanged: 'Voting delay updated',
     VotingPeriodChanged: 'Voting period updated',
@@ -550,6 +559,20 @@ function invoke(data) {
     VetoerChanged: function() {
       var next = pick(data, ['new_vetoer']);
       return next ? 'Vetoer is now ' + next : 'Vetoer removed';
+    },
+    FastTrackChanged: function() {
+      var next = data && data['new'];
+      if (!next || typeof next !== 'object') return 'Fast track turned off';
+      var bps = Number(next.threshold_bps);
+      return 'Fast track on: proposals with ' + (isFinite(bps) ? bps / 100 : '?') + '% of all votes For can pass early';
+    },
+    ProposalFastTracked: function() {
+      var urgent = String(pick(data, ['urgent'])) === 'true';
+      var votes = pick(data, ['fast_votes']) || '?';
+      return (urgent ? 'Urgent proposal ' + (proposalId || '') + ': passes only with ' : 'Proposal ' + (proposalId || '') + ' can pass early with ') + votes + ' votes For';
+    },
+    FastTrackReached: function() {
+      return 'Proposal ' + (proposalId || '') + ' passed early with ' + (pick(data, ['for_votes']) || '?') + ' votes For';
     },
     BidRefunded: function() { return 'Bid of ' + (amount || 'unknown') + ' refunded for token ' + (tokenId || 'unknown'); },
     RefundDeferred: function() { return 'Refund of ' + (amount || 'unknown') + ' deferred for token ' + (tokenId || 'unknown') + '; claim it with withdraw_refund'; },

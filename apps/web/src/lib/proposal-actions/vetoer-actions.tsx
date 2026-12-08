@@ -171,7 +171,8 @@ export const setVetoerHandler: ActionHandler<VetoerDraft> = {
 /**
  * Veto another proposal by vote (`governor.veto(proposal_id, treasury)`). When this proposal runs,
  * the Treasury is the caller, so it works whether or not the tribe has a vetoer, and the vetoer's
- * end date does not apply. Until the supermajority fast track lands, a simple majority can pass it.
+ * end date does not apply. With the fast track off a simple majority can pass it; with it on, it runs
+ * only from a proposal that reached the fast-track threshold (`VetoNotFastTrack`, `VetoBelowThreshold`).
  * On the normal timings it usually runs too late to stop a proposal that is already queued.
  */
 export type VetoProposalDraft = {

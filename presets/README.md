@@ -30,5 +30,9 @@ No preset names a vetoer: a tribe has none unless it chooses one (members can al
 `governance.vetoer` and `governance.vetoerUntil` (unix seconds, required, at most 365 days ahead) to the copied `dao.json`
 ([docs/DAO_DEPLOYMENT.md](../docs/DAO_DEPLOYMENT.md)); `scripts/presets.test.mjs` checks that the presets name none.
 
+No preset turns on the fast track. To start with one, add `governance.fastTrack`: `thresholdBps` (5,001 to 10,000),
+`votingDelay` and `votingPeriod` (300 to 2,592,000 seconds), `queueDelay` (3,600 to 2,592,000 seconds), and
+`earlyDecision` (optional, `false` by default) ([docs/designs/supermajority-fast-track.md](../docs/designs/supermajority-fast-track.md)).
+
 The site tests (`apps/web/src/lib/site-config/registry.test.ts`) check every preset's site template.
 The showcase sites in `sites/` (`market`, `auctions`, `club`, and `nqg`) were made from these presets.

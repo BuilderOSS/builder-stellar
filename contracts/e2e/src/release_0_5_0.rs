@@ -356,6 +356,7 @@ fn release_0_5_0_upgrades_production_in_place() {
                 proposal_threshold: 1,
                 quorum_bps: 1000,
                 vote_source: manager::VoteSource::Token,
+                fast_track: manager::FastTrackSetting::Off,
             },
             modules: Vec::new(&e),
             token_settings: Default::default(),

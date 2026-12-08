@@ -98,7 +98,9 @@ export function formDataToCreationParams(
             }
           : data.governance.voteSource
             ? { tag: 'Approved', values: [data.governance.voteSource] as const }
-            : { tag: 'Token', values: undefined }
+            : { tag: 'Token', values: undefined },
+        // The create flow does not offer the fast track yet: tribes start with it off.
+        fast_track: { tag: 'Off', values: undefined }
       }
     }
   };

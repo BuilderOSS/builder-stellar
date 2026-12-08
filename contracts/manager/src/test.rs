@@ -294,6 +294,7 @@ fn test_create_dao_when_paused_fails() {
                 proposal_threshold: 1,
                 quorum_bps: 1,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 &env,
@@ -694,7 +695,7 @@ fn register_stub_implementations(env: &Env, client: &ManagerContractClient) {
         ("Token", 8, ("register_module", 3)),
         ("Metadata", 10, ("initialize", 0)),
         ("Auction", 10, ("initialize", 0)),
-        ("Governor", 10, ("initialize", 0)),
+        ("Governor", 11, ("initialize", 0)),
         ("Treasury", 4, ("initialize", 0)),
         ("Marketplace", 7, ("initialize", 0)),
         ("ClaimMinter", 6, ("initialize", 0)),
@@ -762,6 +763,7 @@ fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
                 proposal_threshold: 1,
                 quorum_bps: 1000,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 env,
@@ -1271,6 +1273,7 @@ mod real_dao {
                 1_000_u32,
                 manager.clone(),
                 hash.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         env.register_at(
@@ -2752,6 +2755,7 @@ mod real_dao {
                 1_000_u32,
                 dao.client.address.clone(),
                 native_hash(env),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         register_code(env, &dao.client, &[&governor]);

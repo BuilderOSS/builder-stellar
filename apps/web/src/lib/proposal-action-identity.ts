@@ -218,7 +218,7 @@ function highRiskMessage(action: ProposalQueuedAction) {
   if (action.type === 'set-dao-recovery' && action.enabled === true)
     return 'Lets a vote move any member’s token without their signature.';
   if (action.type === 'veto-proposal')
-    return 'Stops another proposal for good when this one runs, even if members passed it. Until the supermajority fast track exists, a simple majority can pass this.';
+    return 'Stops another proposal for good when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
   if (action.type === 'set-vetoer')
     return action.mode === 'remove'
       ? 'Removes the vetoer when it runs. Until then the vetoer can stop this proposal too.'

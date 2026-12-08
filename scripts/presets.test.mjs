@@ -64,3 +64,26 @@ test("presets leave the vetoer off, and deploy-dao validates an optional one", (
   assert.match(check({ vetoerUntil: future }).stderr, /vetoerUntil needs governance.vetoer/);
   assert.match(check({ vetoer: "not-an-address" }).stderr, /governance.vetoer must be a valid Stellar/);
 });
+
+test("presets leave the fast track off, and deploy-dao validates an optional one", () => {
+  for (const name of presets) {
+    const config = JSON.parse(readFileSync(join(root, "presets", name, "dao.json"), "utf8"));
+    assert.equal(config.governance.fastTrack ?? null, null, `${name}: fast track off by default`);
+  }
+  const base = JSON.parse(readFileSync(join(root, "presets/invite-only/dao.json"), "utf8"));
+  const dir = mkdtempSync(join(tmpdir(), "fast-track-"));
+  const check = (fastTrack) => {
+    const file = join(dir, "dao.json");
+    writeFileSync(file, JSON.stringify({ ...base, governance: { ...base.governance, fastTrack } }));
+    return spawnSync("node", [join(here, "deploy-dao.mjs"), "--validate-only", file], { cwd: root, encoding: "utf8" });
+  };
+  const ok = { thresholdBps: 7500, votingDelay: 3600, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false };
+  assert.equal(check(ok).status, 0);
+  // Above half the supply (common::fast_track::FAST_TRACK_MIN_BPS) and at most 100%.
+  assert.match(check({ ...ok, thresholdBps: 5000 }).stderr, /fastTrack.thresholdBps/);
+  assert.match(check({ ...ok, thresholdBps: 10001 }).stderr, /fastTrack.thresholdBps/);
+  // A one-hour floor on the fast queue delay (common::fast_track::FAST_QUEUE_DELAY_MIN).
+  assert.match(check({ ...ok, queueDelay: 3599 }).stderr, /fastTrack.queueDelay/);
+  assert.match(check({ ...ok, votingDelay: 299 }).stderr, /fastTrack.votingDelay/);
+  assert.match(check({ ...ok, earlyDecision: "yes" }).stderr, /earlyDecision must be a boolean/);
+});

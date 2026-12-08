@@ -200,6 +200,7 @@ fn setup_with(
             1_000_u32,
             manager.clone(),
             governor_hash,
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -1841,6 +1842,7 @@ fn test_governor_treasury_bidirectional_verification() {
             1_000_u32,
             Address::generate(&e),
             BytesN::from_array(&e, &[0u8; 32]),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let governor = DaoGovernorContractClient::new(&e, &governor_id);
@@ -3137,6 +3139,7 @@ fn slug_params_with(
                 proposal_threshold: 1,
                 quorum_bps: 1000,
                 vote_source: manager::VoteSource::Token,
+                fast_track: manager::FastTrackSetting::Off,
             },
             modules,
             token_settings: Default::default(),
@@ -3564,6 +3567,7 @@ fn system_held_tokens_and_votes_through_a_real_proposal() {
             5_000_u32, // 50% quorum
             manager.clone(),
             zero.clone(),
+            None::<common::fast_track::FastTrack>,
         ),
     );
     let pay = e

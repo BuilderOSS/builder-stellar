@@ -1,0 +1,853 @@
+//! The supermajority fast track (docs/designs/supermajority-fast-track.md).
+
+extern crate std;
+
+use common::fast_track::{FastTrack, FAST_QUEUE_DELAY_MIN};
+use soroban_sdk::{
+    symbol_short,
+    testutils::{Address as _, Events as _, Ledger},
+    vec, Address, BytesN, Env, Event as _, IntoVal, String, Symbol, Val, Vec,
+};
+use stellar_governance::governor::{GovernorError, ProposalState};
+use token::{DaoTokenContract, DaoTokenContractClient};
+use treasury::{DaoTreasuryContract, DaoTreasuryContractClient};
+
+use crate::{
+    error::CustomGovernorError,
+    test::{TargetContract, TargetContractClient},
+    DaoGovernorContract, DaoGovernorContractClient, ProposalFastTrack,
+};
+
+/// Normal timings: one day's notice, two days' vote, one day's queue delay.
+const DAY: u32 = 86_400;
+const VOTING_DELAY: u32 = DAY;
+const VOTING_PERIOD: u32 = 2 * DAY;
+const QUEUE_DELAY: u32 = DAY;
+/// Members, one vote each.
+const MEMBERS: usize = 10;
+/// The tests start here.
+const T0: u64 = 1_000_000;
+
+fn fast(threshold_bps: u32, early_decision: bool) -> FastTrack {
+    FastTrack {
+        threshold_bps,
+        voting_delay: 300,
+        voting_period: 3_600,
+        queue_delay: FAST_QUEUE_DELAY_MIN,
+        early_decision,
+    }
+}
+
+struct Tribe {
+    e: Env,
+    token: DaoTokenContractClient<'static>,
+    treasury: DaoTreasuryContractClient<'static>,
+    governor: DaoGovernorContractClient<'static>,
+    target: TargetContractClient<'static>,
+    owner: Address,
+    members: std::vec::Vec<Address>,
+}
+
+/// A tribe with `members` one-vote members, the normal timings above, and
+/// `fast_track` from its constructor. `launch` decides whether it is live.
+fn tribe_with(fast_track: Option<FastTrack>, members: usize, launch: bool) -> Tribe {
+    let e = Env::default();
+    e.mock_all_auths();
+    e.ledger().set_sequence_number(100);
+    e.ledger().set_timestamp(T0);
+
+    let owner = Address::generate(&e);
+    let token_id = e.register(
+        DaoTokenContract,
+        (
+            owner.clone(),
+            Address::generate(&e),
+            String::from_str(&e, "DAO Vote NFT"),
+            String::from_str(&e, "vDAO"),
+            Address::generate(&e),
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0u8; 32]),
+            common::modules::TokenSettings::default(),
+        ),
+    );
+    let token = DaoTokenContractClient::new(&e, &token_id);
+    let governor_id = Address::generate(&e);
+    let treasury_id = e.register(
+        DaoTreasuryContract,
+        (
+            owner.clone(),
+            governor_id.clone(),
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0u8; 32]),
+        ),
+    );
+    let treasury = DaoTreasuryContractClient::new(&e, &treasury_id);
+    e.register_at(
+        &governor_id,
+        DaoGovernorContract,
+        (
+            owner.clone(),
+            token_id.clone(),
+            treasury_id.clone(),
+            VOTING_DELAY,
+            VOTING_PERIOD,
+            QUEUE_DELAY,
+            1_u128,
+            1_000_u32,
+            Address::generate(&e),
+            BytesN::from_array(&e, &[0u8; 32]),
+            fast_track,
+        ),
+    );
+    let governor = DaoGovernorContractClient::new(&e, &governor_id);
+    let target_id = e.register(TargetContract, ());
+    let target = TargetContractClient::new(&e, &target_id);
+
+    let members: std::vec::Vec<Address> = (0..members)
+        .map(|_| {
+            let member = Address::generate(&e);
+            token.mint(&owner, &member);
+            member
+        })
+        .collect();
+    // Votes are read at the ledger before `propose`.
+    e.ledger().set_sequence_number(200);
+
+    if launch {
+        governor.launch(&treasury_id);
+        treasury.launch(&treasury_id);
+    }
+    Tribe {
+        e,
+        token,
+        treasury,
+        governor,
+        target,
+        owner,
+        members,
+    }
+}
+
+fn tribe(fast_track: Option<FastTrack>) -> Tribe {
+    tribe_with(fast_track, MEMBERS, true)
+}
+
+struct Proposal {
+    targets: Vec<Address>,
+    functions: Vec<Symbol>,
+    args: Vec<Vec<Val>>,
+    desc_hash: BytesN<32>,
+    id: BytesN<32>,
+    proposer: Address,
+}
+
+/// `text` with the `#proposer=` suffix naming `proposer`.
+fn with_suffix(e: &Env, text: &str, proposer: &Address) -> String {
+    let mut strkey = [0u8; 56];
+    proposer.to_string().copy_into_slice(&mut strkey);
+    let full = std::format!("{text}#proposer={}", core::str::from_utf8(&strkey).unwrap());
+    String::from_str(e, &full)
+}
+
+impl Tribe {
+    fn set_value_actions(&self, value: u32) -> (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>) {
+        let e = &self.e;
+        (
+            vec![e, self.target.address.clone()],
+            vec![e, symbol_short!("set_value")],
+            vec![e, vec![e, value.into_val(e)]],
+        )
+    }
+
+    fn veto_actions(&self, id: &BytesN<32>) -> (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>) {
+        let e = &self.e;
+        (
+            vec![e, self.governor.address.clone()],
+            vec![e, Symbol::new(e, "veto")],
+            vec![
+                e,
+                vec![
+                    e,
+                    id.clone().into_val(e),
+                    self.treasury.address.clone().into_val(e),
+                ],
+            ],
+        )
+    }
+
+    fn make(
+        &self,
+        actions: (Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>),
+        text: &str,
+        urgent: bool,
+    ) -> Proposal {
+        let e = &self.e;
+        let proposer = self.members[0].clone();
+        let description = with_suffix(e, text, &proposer);
+        let desc_hash = e.crypto().keccak256(&description.to_bytes()).to_bytes();
+        let (targets, functions, args) = actions;
+        let id = if urgent {
+            self.governor
+                .propose_urgent(&targets, &functions, &args, &description, &proposer)
+        } else {
+            self.governor
+                .propose(&targets, &functions, &args, &description, &proposer)
+        };
+        Proposal {
+            targets,
+            functions,
+            args,
+            desc_hash,
+            id,
+            proposer,
+        }
+    }
+
+    fn info(&self, p: &Proposal) -> crate::ProposalInfo {
+        self.governor.proposal(&p.id)
+    }
+
+    fn open_voting(&self, p: &Proposal) {
+        let start = self.info(p).vote_start;
+        self.e.ledger().set_timestamp(start);
+    }
+
+    fn end_voting(&self, p: &Proposal) {
+        let end = self.info(p).vote_end;
+        self.e.ledger().set_timestamp(end);
+    }
+
+    /// Members `from..to` vote `support` (0 Against, 1 For, 2 Abstain).
+    fn vote(&self, p: &Proposal, from: usize, to: usize, support: u32) {
+        for member in &self.members[from..to] {
+            self.governor
+                .cast_vote(&p.id, &support, &String::from_str(&self.e, ""), member);
+        }
+    }
+
+    fn queue(&self, p: &Proposal) {
+        self.governor.queue(
+            &p.targets,
+            &p.functions,
+            &p.args,
+            &p.desc_hash,
+            &0_u32,
+            &p.proposer,
+        );
+    }
+
+    fn execute(&self, p: &Proposal) {
+        let eta = self.info(p).eta;
+        self.e.ledger().set_timestamp(eta);
+        self.treasury
+            .execute(&p.targets, &p.functions, &p.args, &p.desc_hash);
+    }
+
+    /// Executes `p` at its ETA and returns the contract error code it fails
+    /// with, or `None` if it runs.
+    fn execute_error(&self, p: &Proposal) -> Option<u32> {
+        let eta = self.info(p).eta;
+        self.e.ledger().set_timestamp(eta);
+        match self
+            .treasury
+            .try_execute(&p.targets, &p.functions, &p.args, &p.desc_hash)
+        {
+            Ok(_) => None,
+            Err(Ok(error)) => {
+                assert!(
+                    error.is_type(soroban_sdk::xdr::ScErrorType::Contract),
+                    "{error:?}"
+                );
+                Some(error.get_code())
+            }
+            Err(Err(error)) => panic!("{error:?}"),
+        }
+    }
+
+    fn state(&self, p: &Proposal) -> ProposalState {
+        self.governor.proposal_state(&p.id)
+    }
+
+    /// The events the governor emitted in the last invocation.
+    fn last_events(&self) -> std::vec::Vec<soroban_sdk::xdr::ContractEvent> {
+        self.e.events().all().events().to_vec()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+#[test]
+fn off_by_default_and_urgent_proposals_are_refused() {
+    let t = tribe(None);
+    assert_eq!(t.governor.fast_track(), None);
+    assert_eq!(t.governor.fast_track_effective(), None);
+    let proposer = t.members[0].clone();
+    let (targets, functions, args) = t.set_value_actions(1);
+    let description = with_suffix(&t.e, "Urgent", &proposer);
+    assert_eq!(
+        t.governor
+            .try_propose_urgent(&targets, &functions, &args, &description, &proposer),
+        Err(Ok(CustomGovernorError::FastTrackOff.into()))
+    );
+    // A normal proposal gets no fast-track record.
+    let p = t.make(t.set_value_actions(1), "Normal", false);
+    assert_eq!(t.governor.proposal_fast_track(&p.id), None);
+}
+
+#[test]
+fn constructor_can_start_with_a_fast_track() {
+    let t = tribe(Some(fast(7_500, false)));
+    assert_eq!(t.governor.fast_track(), Some(fast(7_500, false)));
+}
+
+#[test]
+#[should_panic(expected = "#7527")]
+fn constructor_refuses_a_threshold_at_half() {
+    tribe(Some(fast(5_000, false)));
+}
+
+#[test]
+fn setter_bounds() {
+    let t = tribe(None);
+    let g = &t.governor;
+    let bps = |v: u32| FastTrack {
+        threshold_bps: v,
+        ..fast(7_500, false)
+    };
+    for bad in [0, 5_000, 10_001] {
+        assert_eq!(
+            g.try_set_fast_track(&Some(bps(bad))),
+            Err(Ok(CustomGovernorError::InvalidFastTrackBps.into()))
+        );
+    }
+    for good in [5_001, 10_000] {
+        g.set_fast_track(&Some(bps(good)));
+    }
+    let timing = [
+        FastTrack {
+            voting_delay: 299,
+            ..fast(7_500, false)
+        },
+        FastTrack {
+            voting_period: common::MAX_GOVERNANCE_DELAY + 1,
+            ..fast(7_500, false)
+        },
+        FastTrack {
+            queue_delay: FAST_QUEUE_DELAY_MIN - 1,
+            ..fast(7_500, false)
+        },
+        FastTrack {
+            queue_delay: common::MAX_GOVERNANCE_DELAY + 1,
+            ..fast(7_500, false)
+        },
+    ];
+    for bad in timing {
+        assert_eq!(
+            g.try_set_fast_track(&Some(bad)),
+            Err(Ok(CustomGovernorError::InvalidFastTrackTiming.into()))
+        );
+    }
+    g.set_fast_track(&Some(FastTrack {
+        voting_delay: 300,
+        voting_period: common::MAX_GOVERNANCE_DELAY,
+        queue_delay: FAST_QUEUE_DELAY_MIN,
+        ..fast(7_500, false)
+    }));
+    g.set_fast_track(&None);
+    assert_eq!(g.fast_track(), None);
+}
+
+#[test]
+fn setter_emits_fast_track_changed() {
+    let t = tribe(None);
+    t.governor.set_fast_track(&Some(fast(7_500, true)));
+    let expected = crate::events::FastTrackChanged {
+        changed_by: t.treasury.address.clone(),
+        old: None,
+        new: Some(fast(7_500, true)),
+    };
+    assert_eq!(
+        t.last_events().last().unwrap().clone(),
+        expected.to_xdr(&t.e, &t.governor.address)
+    );
+}
+
+#[test]
+fn launch_admin_can_set_it_before_launch() {
+    let t = tribe_with(None, MEMBERS, false);
+    t.governor.set_fast_track(&Some(fast(8_000, false)));
+    assert_eq!(t.governor.fast_track(), Some(fast(8_000, false)));
+    t.governor.set_fast_track(&None);
+    assert_eq!(t.governor.fast_track(), None);
+}
+
+#[test]
+fn effective_timings_are_capped_at_the_normal_ones() {
+    let t = tribe(None);
+    t.governor.set_fast_track(&Some(FastTrack {
+        threshold_bps: 7_500,
+        voting_delay: 3 * DAY,
+        voting_period: 300,
+        queue_delay: 5 * DAY,
+        early_decision: true,
+    }));
+    assert_eq!(
+        t.governor.fast_track_effective(),
+        Some(FastTrack {
+            threshold_bps: 7_500,
+            voting_delay: VOTING_DELAY,
+            voting_period: 300,
+            queue_delay: QUEUE_DELAY,
+            early_decision: true,
+        })
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Urgent proposals
+// ---------------------------------------------------------------------------
+
+#[test]
+fn urgent_proposal_uses_the_fast_timings_and_records_its_threshold() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    let info = t.info(&p);
+    assert_eq!(info.vote_start, T0 + 300);
+    assert_eq!(info.vote_end, T0 + 300 + 3_600);
+    // ceil(10 * 0.75) = 8.
+    assert_eq!(
+        t.governor.proposal_fast_track(&p.id),
+        Some(ProposalFastTrack {
+            fast_votes: 8,
+            urgent: true,
+            fast_queue_delay: FAST_QUEUE_DELAY_MIN,
+        })
+    );
+}
+
+#[test]
+fn urgent_proposal_emits_proposal_fast_tracked() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    let expected = crate::events::ProposalFastTracked {
+        proposal_id: p.id.clone(),
+        fast_votes: 8,
+        urgent: true,
+    };
+    assert_eq!(
+        t.last_events().last().unwrap().clone(),
+        expected.to_xdr(&t.e, &t.governor.address)
+    );
+}
+
+#[test]
+fn urgent_proposal_needs_the_proposer_suffix() {
+    let t = tribe(Some(fast(7_500, false)));
+    let proposer = t.members[0].clone();
+    let (targets, functions, args) = t.set_value_actions(1);
+    assert_eq!(
+        t.governor.try_propose_urgent(
+            &targets,
+            &functions,
+            &args,
+            &String::from_str(&t.e, "Urgent with no suffix"),
+            &proposer
+        ),
+        Err(Ok(CustomGovernorError::UrgentNeedsProposer.into()))
+    );
+}
+
+#[test]
+fn urgent_proposal_passes_early_at_the_threshold_and_runs_with_the_fast_queue_delay() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 7, 1);
+    assert_eq!(t.state(&p), ProposalState::Active);
+    t.vote(&p, 7, 8, 1);
+    assert_eq!(t.state(&p), ProposalState::Succeeded);
+    // Voting has closed.
+    assert_eq!(
+        t.governor
+            .try_cast_vote(&p.id, &0, &String::from_str(&t.e, ""), &t.members[9]),
+        Err(Ok(GovernorError::ProposalNotActive.into()))
+    );
+    let now = t.e.ledger().timestamp();
+    t.queue(&p);
+    assert_eq!(t.info(&p).eta, now + FAST_QUEUE_DELAY_MIN as u64);
+    t.execute(&p);
+    assert_eq!(t.target.get_value(), 7);
+}
+
+#[test]
+fn the_vote_that_decides_it_emits_fast_track_reached_once() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 7, 1);
+    let reached = |events: &std::vec::Vec<soroban_sdk::xdr::ContractEvent>| {
+        events
+            .iter()
+            .filter(|ev| {
+                **ev == crate::events::FastTrackReached {
+                    proposal_id: p.id.clone(),
+                    for_votes: 8,
+                    at: t.e.ledger().timestamp(),
+                }
+                .to_xdr(&t.e, &t.governor.address)
+            })
+            .count()
+    };
+    t.vote(&p, 7, 8, 1);
+    assert_eq!(reached(&t.last_events()), 1);
+}
+
+#[test]
+fn urgent_proposal_below_the_threshold_is_defeated_even_with_a_majority() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 7, 1);
+    t.vote(&p, 7, 8, 0);
+    t.end_voting(&p);
+    assert_eq!(t.state(&p), ProposalState::Defeated);
+}
+
+#[test]
+fn turning_it_off_does_not_strand_an_open_urgent_proposal() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.governor.set_fast_track(&None);
+    t.open_voting(&p);
+    t.vote(&p, 0, 8, 1);
+    assert_eq!(t.state(&p), ProposalState::Succeeded);
+    // It queues with the fast queue delay it was made with.
+    let now = t.e.ledger().timestamp();
+    t.queue(&p);
+    assert_eq!(t.info(&p).eta, now + FAST_QUEUE_DELAY_MIN as u64);
+
+    // And another, still needing its threshold, is Defeated below it.
+    t.governor.set_fast_track(&Some(fast(7_500, false)));
+    t.e.ledger().set_sequence_number(300);
+    let q = t.make(t.set_value_actions(8), "Urgent 2", true);
+    t.governor.set_fast_track(&None);
+    t.open_voting(&q);
+    t.vote(&q, 0, 6, 1);
+    t.end_voting(&q);
+    assert_eq!(t.state(&q), ProposalState::Defeated);
+}
+
+#[test]
+fn fast_queue_delay_is_capped_at_a_shorter_normal_one() {
+    let t = tribe(None);
+    t.governor.set_queue_delay(&300);
+    t.governor.set_fast_track(&Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    assert_eq!(
+        t.governor
+            .proposal_fast_track(&p.id)
+            .unwrap()
+            .fast_queue_delay,
+        300
+    );
+}
+
+#[test]
+fn urgent_proposal_is_refused_while_a_migration_is_due() {
+    let t = tribe(Some(fast(7_500, false)));
+    t.e.as_contract(&t.governor.address, || {
+        t.e.storage().instance().set(
+            &common::ns(&t.e, common::upgrade::UpgradeKey::StorageVersion),
+            &(crate::STORAGE_VERSION + 1),
+        );
+    });
+    let proposer = t.members[0].clone();
+    let e = &t.e;
+    let targets = vec![e, t.governor.address.clone()];
+    let functions = vec![e, Symbol::new(e, "migrate")];
+    let args: Vec<Vec<Val>> = vec![e, Vec::new(e)];
+    let description = with_suffix(e, "Recovery", &proposer);
+    assert_eq!(
+        t.governor
+            .try_propose_urgent(&targets, &functions, &args, &description, &proposer),
+        Err(Ok(CustomGovernorError::StorageVersionMismatch.into()))
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Early decision for normal proposals
+// ---------------------------------------------------------------------------
+
+#[test]
+fn early_decision_off_normal_proposals_run_their_full_vote() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Normal", false);
+    assert_eq!(t.governor.proposal_fast_track(&p.id), None);
+    t.open_voting(&p);
+    t.vote(&p, 0, 10, 1);
+    assert_eq!(t.state(&p), ProposalState::Active);
+    t.end_voting(&p);
+    let now = t.e.ledger().timestamp();
+    t.queue(&p);
+    assert_eq!(t.info(&p).eta, now + QUEUE_DELAY as u64);
+}
+
+#[test]
+fn early_decision_on_normal_proposals_pass_early_at_the_threshold() {
+    let t = tribe(Some(fast(7_500, true)));
+    let p = t.make(t.set_value_actions(7), "Normal", false);
+    assert_eq!(
+        t.governor.proposal_fast_track(&p.id).map(|r| r.urgent),
+        Some(false)
+    );
+    t.open_voting(&p);
+    t.vote(&p, 0, 7, 1);
+    assert_eq!(t.state(&p), ProposalState::Active);
+    t.vote(&p, 7, 8, 1);
+    assert_eq!(t.state(&p), ProposalState::Succeeded);
+}
+
+#[test]
+fn early_decision_normal_proposal_below_the_threshold_still_passes_by_majority() {
+    let t = tribe(Some(fast(7_500, true)));
+    let p = t.make(t.set_value_actions(7), "Normal", false);
+    t.open_voting(&p);
+    t.vote(&p, 0, 4, 1);
+    t.end_voting(&p);
+    assert_eq!(t.state(&p), ProposalState::Succeeded);
+    let now = t.e.ledger().timestamp();
+    t.queue(&p);
+    assert_eq!(t.info(&p).eta, now + QUEUE_DELAY as u64);
+}
+
+#[test]
+fn an_early_decided_proposal_cannot_be_cancelled_by_its_proposer() {
+    let t = tribe(Some(fast(7_500, false)));
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 8, 1);
+    assert_eq!(
+        t.governor
+            .try_cancel(&p.targets, &p.functions, &p.args, &p.desc_hash, &p.proposer),
+        Err(Ok(GovernorError::ProposalNotCancellable.into()))
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Rounding and quorum
+// ---------------------------------------------------------------------------
+
+#[test]
+fn threshold_rounds_up_and_is_at_least_one_vote() {
+    for (members, bps, expected) in [(1, 5_001, 1), (2, 5_001, 2), (3, 5_001, 2), (4, 7_500, 3)] {
+        let t = tribe_with(Some(fast(bps, false)), members, true);
+        let p = t.make(t.set_value_actions(1), "Urgent", true);
+        assert_eq!(
+            t.governor.proposal_fast_track(&p.id).unwrap().fast_votes,
+            expected
+        );
+    }
+}
+
+#[test]
+fn early_decision_also_needs_the_quorum() {
+    // A quorum stored by an earlier release above the threshold: 9 of 10 votes.
+    let t = tribe(Some(fast(5_001, false)));
+    t.e.as_contract(&t.governor.address, || {
+        stellar_governance::governor::set_quorum(&t.e, 9_000);
+    });
+    let p = t.make(t.set_value_actions(7), "Urgent", true);
+    t.open_voting(&p);
+    t.vote(&p, 0, 6, 1);
+    assert_eq!(t.state(&p), ProposalState::Active);
+    t.vote(&p, 6, 9, 2);
+    assert_eq!(t.state(&p), ProposalState::Succeeded);
+}
+
+// ---------------------------------------------------------------------------
+// Cancelling by vote, and naming a vetoer
+// ---------------------------------------------------------------------------
+
+/// A target proposal, queued on the normal path.
+fn queued_target(t: &Tribe) -> Proposal {
+    let p = t.make(t.set_value_actions(99), "Target", false);
+    t.open_voting(&p);
+    t.vote(&p, 0, 1, 1);
+    t.end_voting(&p);
+    t.queue(&p);
+    p
+}
+
+#[test]
+fn with_it_off_a_simple_majority_cancels_by_vote() {
+    let t = tribe(None);
+    let target = queued_target(&t);
+    let v = t.make(t.veto_actions(&target.id), "Cancel", false);
+    t.open_voting(&v);
+    t.vote(&v, 0, 1, 1);
+    t.end_voting(&v);
+    t.queue(&v);
+    t.execute(&v);
+    assert_eq!(t.state(&target), ProposalState::Canceled);
+}
+
+#[test]
+fn with_it_on_an_urgent_proposal_at_the_threshold_cancels_by_vote() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    t.e.ledger().set_sequence_number(300);
+    let v = t.make(t.veto_actions(&target.id), "Cancel", true);
+    t.open_voting(&v);
+    t.vote(&v, 0, 8, 1);
+    t.queue(&v);
+    t.execute(&v);
+    assert_eq!(t.state(&target), ProposalState::Canceled);
+}
+
+#[test]
+fn with_it_on_a_proposal_without_a_record_cannot_cancel() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    let v = t.make(t.veto_actions(&target.id), "Cancel", false);
+    t.open_voting(&v);
+    t.vote(&v, 0, 10, 1);
+    t.end_voting(&v);
+    t.queue(&v);
+    assert_eq!(
+        t.execute_error(&v),
+        Some(CustomGovernorError::VetoNotFastTrack as u32)
+    );
+    assert_eq!(t.state(&target), ProposalState::Queued);
+    assert_eq!(t.state(&v), ProposalState::Queued);
+}
+
+#[test]
+fn with_it_on_a_proposal_below_its_threshold_cannot_cancel() {
+    let t = tribe(Some(fast(7_500, true)));
+    let target = queued_target(&t);
+    t.e.ledger().set_sequence_number(300);
+    let v = t.make(t.veto_actions(&target.id), "Cancel", false);
+    t.open_voting(&v);
+    t.vote(&v, 0, 6, 1);
+    t.end_voting(&v);
+    t.queue(&v);
+    assert_eq!(
+        t.execute_error(&v),
+        Some(CustomGovernorError::VetoBelowThreshold as u32)
+    );
+    assert_eq!(t.state(&target), ProposalState::Queued);
+}
+
+#[test]
+fn a_running_entry_from_an_earlier_fast_proposal_cannot_be_borrowed() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    // A normal, record-less cancel proposal, queued...
+    let v = t.make(t.veto_actions(&target.id), "Cancel", false);
+    t.open_voting(&v);
+    t.vote(&v, 0, 10, 1);
+    t.end_voting(&v);
+    t.queue(&v);
+    // ...then an urgent proposal at the threshold runs first, in the same ledger.
+    t.e.ledger().set_sequence_number(400);
+    let fast_one = t.make(t.set_value_actions(5), "Urgent", true);
+    t.open_voting(&fast_one);
+    t.vote(&fast_one, 0, 8, 1);
+    t.queue(&fast_one);
+    let eta = t.info(&v).eta.max(t.info(&fast_one).eta);
+    t.e.ledger().set_timestamp(eta);
+    t.treasury.execute(
+        &fast_one.targets,
+        &fast_one.functions,
+        &fast_one.args,
+        &fast_one.desc_hash,
+    );
+    assert_eq!(
+        t.execute_error(&v),
+        Some(CustomGovernorError::VetoNotFastTrack as u32)
+    );
+    assert_eq!(t.state(&target), ProposalState::Queued);
+}
+
+#[test]
+fn the_vetoer_path_is_unchanged_with_it_on() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    let vetoer = Address::generate(&t.e);
+    // Named by a proposal at the threshold, the vetoer then vetoes on its own.
+    let until = t.e.ledger().timestamp() + 30 * DAY as u64;
+    let e = &t.e;
+    let name = (
+        vec![e, t.governor.address.clone()],
+        vec![e, Symbol::new(e, "set_vetoer")],
+        vec![
+            e,
+            vec![e, Some(vetoer.clone()).into_val(e), Some(until).into_val(e)],
+        ],
+    );
+    t.e.ledger().set_sequence_number(300);
+    let n = t.make(name, "Name a vetoer", true);
+    t.open_voting(&n);
+    t.vote(&n, 0, 8, 1);
+    t.queue(&n);
+    t.execute(&n);
+    t.governor.accept_vetoer();
+    t.governor.veto(&target.id, &vetoer);
+    assert_eq!(t.state(&target), ProposalState::Canceled);
+}
+
+#[test]
+fn with_it_on_naming_a_vetoer_needs_the_threshold() {
+    let t = tribe(Some(fast(7_500, false)));
+    let vetoer = Address::generate(&t.e);
+    let until = t.e.ledger().timestamp() + 30 * DAY as u64;
+    let e = &t.e;
+    let name = (
+        vec![e, t.governor.address.clone()],
+        vec![e, Symbol::new(e, "set_vetoer")],
+        vec![
+            e,
+            vec![e, Some(vetoer.clone()).into_val(e), Some(until).into_val(e)],
+        ],
+    );
+    let n = t.make(name, "Name a vetoer", false);
+    t.open_voting(&n);
+    t.vote(&n, 0, 10, 1);
+    t.end_voting(&n);
+    t.queue(&n);
+    assert_eq!(
+        t.execute_error(&n),
+        Some(CustomGovernorError::VetoNotFastTrack as u32)
+    );
+    assert_eq!(t.governor.pending_vetoer(), None);
+
+    // Removing a vetoer stays a normal proposal.
+    let remove = (
+        vec![e, t.governor.address.clone()],
+        vec![e, Symbol::new(e, "set_vetoer")],
+        vec![
+            e,
+            vec![e, None::<Address>.into_val(e), None::<u64>.into_val(e)],
+        ],
+    );
+    t.e.ledger().set_sequence_number(300);
+    let r = t.make(remove, "Remove the vetoer", false);
+    t.open_voting(&r);
+    t.vote(&r, 0, 1, 1);
+    t.end_voting(&r);
+    t.queue(&r);
+    t.execute(&r);
+}
+
+#[test]
+fn veto_and_set_vetoer_by_the_treasury_outside_an_execution_are_refused_with_it_on() {
+    let t = tribe(Some(fast(7_500, false)));
+    let target = queued_target(&t);
+    assert_eq!(
+        t.governor.try_veto(&target.id, &t.treasury.address),
+        Err(Ok(CustomGovernorError::VetoNotFastTrack.into()))
+    );
+    let _ = (&t.token, &t.owner);
+}

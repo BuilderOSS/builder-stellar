@@ -75,7 +75,8 @@ pub use contract::*;
 pub use error::*;
 pub use storage::{
     ArtworkIpfsGroup, Assurance, AssuranceListParams, AuctionConfig, ClaimsConfig,
-    CurrentImplementations, DaoAddresses, DaoCreationParams, DaoWasmHashes, GovernanceConfig,
-    ImplementationVersion, InitialDaoConfigValues, LaunchConfig, MarketplaceConfig, ModuleSpec,
-    NqgVoteConfig, PendingDao, UpgradeApproval, VoteSource,
+    CurrentImplementations, DaoAddresses, DaoCreationParams, DaoWasmHashes, FastTrackConfig,
+    FastTrackSetting, GovernanceConfig, ImplementationVersion, InitialDaoConfigValues,
+    LaunchConfig, MarketplaceConfig, ModuleSpec, NqgVoteConfig, PendingDao, UpgradeApproval,
+    VoteSource,
 };
