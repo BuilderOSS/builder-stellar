@@ -99,7 +99,8 @@ function vote(ctx, key, p, role) {
   const step = `vote_${role}`;
   if (!p.steps[step]) {
     const r = write(ctx, ctx.state.dao.governor, 'cast_vote', { proposal_id: p.id, vote_type: '1', reason: 'e2e governance rehearsal', voter: ctx.id(role) }, role, `${key}.${step}`);
-    p.steps[step] = { tx: r.txHash, weight: String(r.value) };
+    // The state right after the vote, kept so a resumed run still knows whether the proposal passed early.
+    p.steps[step] = { tx: r.txHash, weight: String(r.value), at: nowS(), stateAfter: stateOf(ctx, p.id) };
     ctx.save();
   }
   ctx.check(`${key}: ${role} voted For`, view(ctx, ctx.state.dao.governor, 'has_voted', { proposal_id: p.id, account: ctx.id(role) }) === true, `weight ${p.steps[step].weight}`);
@@ -135,6 +136,20 @@ async function queueAndExecute(ctx, key, p) {
   ctx.check(`${key}: Executed through treasury.execute`, stateOf(ctx, p.id) === 'Executed', stateOf(ctx, p.id));
 }
 
+/** Whether a recorded vote left the proposal Succeeded (or later) before `voteEnd`. */
+export const votedThrough = (steps, voteEnd) =>
+  Object.entries(steps).some(([step, v]) => step.startsWith('vote_') && v.stateAfter != null && atLeast(v.stateAfter, 'Succeeded') && v.at < voteEnd);
+
+/**
+ * Whether the proposal reached Succeeded the moment a vote was cast, before its vote ended. Read from the
+ * vote steps the state file records, not the clock now, so a run resumed after the vote ended still passes.
+ */
+function passedEarly(ctx, p) {
+  const voteEnd = Number(view(ctx, ctx.state.dao.governor, 'proposal', { proposal_id: p.id })?.vote_end);
+  const early = votedThrough(p.steps, voteEnd);
+  return { early, note: `state=${stateOf(ctx, p.id)} vote_end=${voteEnd} votes=${JSON.stringify(Object.fromEntries(Object.entries(p.steps).filter(([k]) => k.startsWith('vote_'))))}` };
+}
+
 const quorumAction = (ctx, bps) => ({ target: ctx.state.dao.governor, fn: 'set_quorum_bps', args: [val.u32(bps)] });
 
 async function veto(ctx) {
@@ -144,6 +159,10 @@ async function veto(ctx) {
   ctx.check('governor.fast_track is the configured one', Number(ft?.threshold_bps) === FAST_TRACK.thresholdBps && ft?.early_decision === true, JSON.stringify(ft));
   ctx.check('governor.vetoer == DAO_OWNER (accepted at setup)', view(ctx, dao.governor, 'vetoer') === owner);
   ctx.check('no pending vetoer after launch', view(ctx, dao.governor, 'pending_vetoer') == null);
+  if (ctx.state.quorumBefore == null) {
+    ctx.state.quorumBefore = Number(view(ctx, dao.governor, 'quorum_bps'));
+    ctx.save();
+  }
 
   // P1: vetoed by the vetoer while Pending.
   const p1 = proposal(ctx, 'P1', { actions: [quorumAction(ctx, 2000)], text: 'a proposal the vetoer vetoes', urgent: false });
@@ -183,13 +202,24 @@ async function veto(ctx) {
   for (const role of ['DAO_OWNER', 'BIDDER_A']) {
     if (stateOf(ctx, p3.id) === 'Active') vote(ctx, 'P3', p3, role);
   }
-  const info3 = view(ctx, dao.governor, 'proposal', { proposal_id: p3.id });
-  ctx.check('P3: Succeeded at its threshold, before its vote ends', atLeast(stateOf(ctx, p3.id), 'Succeeded') && (p3.steps.queue || nowS() < Number(info3.vote_end)), `state=${stateOf(ctx, p3.id)} vote_end=${info3.vote_end}`);
+  const early3 = passedEarly(ctx, p3);
+  ctx.check('P3: Succeeded at its threshold, before its vote ends', early3.early, early3.note);
+  // 1: P2 must have passed its vote before the members' veto runs, so the veto cancels a passed proposal.
+  if (!p3.steps.execute && !p2.steps.succeeded) {
+    await waitFor('P2 voting period', async () => {
+      const st = stateOf(ctx, p2.id);
+      return { done: st !== 'Active' && st !== 'Pending', note: `state=${st}` };
+    }, { timeoutS: 300 + 900 });
+    p2.steps.succeeded = { state: stateOf(ctx, p2.id), at: nowS() };
+    ctx.save();
+  }
+  ctx.check('P2: Succeeded (passed its vote) before the members\' veto ran', p2.steps.succeeded?.state === 'Succeeded', JSON.stringify(p2.steps.succeeded));
   await queueAndExecute(ctx, 'P3', p3);
   ctx.check('P2: Canceled by the members\' veto', stateOf(ctx, p2.id) === 'Canceled', stateOf(ctx, p2.id));
   const exec2 = expectFailure(ctx, dao.treasury, 'execute', { ...p2.enc, description_hash: p2.hash }, 'BIDDER_B');
   ctx.check('P2: treasury.execute is refused', exec2.unexpectedSuccess === false, `code ${exec2.code}`);
-  ctx.check('governor.quorum_bps unchanged by the vetoed proposals', ![2000, 3000].includes(Number(view(ctx, dao.governor, 'quorum_bps'))), String(view(ctx, dao.governor, 'quorum_bps')));
+  const quorum = Number(view(ctx, dao.governor, 'quorum_bps'));
+  ctx.check(`governor.quorum_bps unchanged by the vetoed proposals (${ctx.state.quorumBefore})`, quorum === ctx.state.quorumBefore, String(quorum));
 }
 
 async function fastTrack(ctx) {
@@ -213,8 +243,8 @@ async function fastTrack(ctx) {
       ctx.check(`${key}: still Active below the threshold (${p.fastVotes} For votes needed)`, stateOf(ctx, p.id) === 'Active', stateOf(ctx, p.id));
     }
     if (stateOf(ctx, p.id) === 'Active') vote(ctx, key, p, 'DAO_OWNER');
-    const info = view(ctx, dao.governor, 'proposal', { proposal_id: p.id });
-    ctx.check(`${key}: Succeeded at the threshold, before its vote ends`, atLeast(stateOf(ctx, p.id), 'Succeeded') && (p.steps.queue || nowS() < Number(info.vote_end)), `state=${stateOf(ctx, p.id)} vote_end=${info.vote_end}`);
+    const early = passedEarly(ctx, p);
+    ctx.check(`${key}: Succeeded at the threshold, before its vote ends`, early.early, early.note);
   }
   for (const [key, p, bps] of [['P4', p4, 2500], ['P5', p5, 1500]]) {
     await queueAndExecute(ctx, key, p);
