@@ -45,6 +45,7 @@ import {
 import { commentBytes, MAX_COMMENT_BYTES, toOneLine } from '@/lib/comments';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { GATE_LABEL } from '@/lib/sale-gates/gate';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
@@ -366,7 +367,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                   {state === 'active' ? (
                     <Countdown endsAt={endsAt} endedLabel="Ending" />
                   ) : (
-                    new Date(endsAt * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                    formatDateTime(new Date(endsAt * 1000))
                   )}
                 </p>
               </div>

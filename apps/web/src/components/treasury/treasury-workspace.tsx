@@ -24,6 +24,7 @@ import { findAsset } from '@/lib/assets-config';
 import { decimalToStroops } from '@/lib/auction-values';
 import { contractCallLabel } from '@/lib/contract-call-labels';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
 import { useTreasuryBalances } from '@/lib/treasury-queries';
 import { clientTreasuryScope, useTreasuryHistory } from '@/lib/treasury-service/hooks';
 import { displayTreasuryBalance } from '@/lib/treasury-service/values';
@@ -203,7 +204,7 @@ function ScopedTreasuryWorkspace() {
                         <p className={assetName}>{contractCallLabel(call.function)}</p>
                         <span className={muted}>
                           Action {call.index + 1}
-                          {call.at ? ` · ${new Date(call.at).toLocaleDateString()}` : ''}
+                          {call.at ? ` · ${formatDate(new Date(call.at))}` : ''}
                         </span>
                       </div>
                       <Address value={call.target} label="Contract" compact />

@@ -6,6 +6,7 @@ import { ButtonLink, Callout, Chip, ListRow, Section } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { estimateDate } from '@/lib/chain-reads/renewal';
 import { daoAdminRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import { memberNotice, type PlatformContractState, usePlatformUpgrades } from '@/lib/platform-upgrades';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
@@ -14,12 +15,7 @@ const rows = css({ display: 'grid' });
 const LABELS = { manager: 'Tribe Builder (registry and factory)' };
 
 function when(ledger: number, latestLedger: number) {
-  return estimateDate(ledger, latestLedger, Date.now()).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit'
-  });
+  return formatDateTime(estimateDate(ledger, latestLedger, Date.now()));
 }
 
 function Row({ state, latestLedger }: { state: PlatformContractState; latestLedger: number }) {

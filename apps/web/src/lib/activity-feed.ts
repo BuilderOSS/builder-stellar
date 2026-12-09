@@ -3,6 +3,7 @@ import { getTreasuryAssets } from '@/lib/assets-config';
 import { formatStroops } from '@/lib/auction-values';
 import { toOneLine } from '@/lib/comments';
 import { daoPathLabel, daoRoute, SITE_ROUTE_ID } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
 import type { DashboardFeedItem, GoldskyActivityItem } from '@/lib/goldsky-queries';
 import { markdownToText } from '@/lib/markdown-text';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
@@ -298,5 +299,5 @@ export function relativeTime(value: string | number | null, now = Date.now()) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
   if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d ago`;
-  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(date);
+  return formatDate(date);
 }

@@ -29,6 +29,7 @@ import { shortAddress } from '@/lib/activity-feed';
 import { commentBytes, type CommentItem, MAX_PROPOSAL_COMMENT_BYTES } from '@/lib/comments';
 import type { ContractName } from '@/lib/contract-errors';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import { keccak256Bytes } from '@/lib/keccak';
 import { usePendingModules } from '@/lib/modules/pending';
 import { proposalActionAvailability } from '@/lib/proposal-availability';
@@ -83,9 +84,7 @@ function descriptionHash(description: string) {
 function formatTimestamp(timestamp: number) {
   if (!timestamp) return '—';
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(timestamp * 1000)
-    );
+    return formatDateTime(new Date(timestamp * 1000));
   } catch {
     return String(timestamp);
   }

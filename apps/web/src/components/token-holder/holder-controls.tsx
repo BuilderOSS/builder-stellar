@@ -29,6 +29,7 @@ import { formatStroops } from '@/lib/auction-values';
 import { estimateDate } from '@/lib/chain-reads/renewal';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
 import { sellHref } from '@/lib/marketplace/sell';
 import { directoryFetch } from '@/lib/member-directory/hooks';
 import { holderTokenId, memberAddress } from '@/lib/member-directory/validation';
@@ -289,7 +290,7 @@ export function HolderControls({
   const endsAt = /^\d+$/.test(expiry) && position ? Number(expiry) : null;
   const endsAround =
     endsAt && position && endsAt > position.sequence
-      ? estimateDate(endsAt, position.sequence, position.at).toLocaleDateString(undefined, { dateStyle: 'medium' })
+      ? formatDate(estimateDate(endsAt, position.sequence, position.at))
       : null;
   if (!owner || owner !== session.address) return null;
 

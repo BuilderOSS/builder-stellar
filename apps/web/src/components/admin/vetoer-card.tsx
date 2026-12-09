@@ -7,6 +7,7 @@ import { Stack } from 'styled-system/jsx';
 
 import { Address, Badge, Button, Card, ConfirmAction, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { utcDate } from '@/lib/fast-track';
 import { walletClientOptions } from '@/lib/minter/direct';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
@@ -17,9 +18,7 @@ const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap' });
 
 function formatDate(seconds: number) {
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(seconds * 1000)
-    );
+    return utcDate(seconds);
   } catch {
     return String(seconds);
   }

@@ -8,6 +8,7 @@ import { Button, ButtonLink, Crest } from '@/components/ui';
 import type { NetworkName } from '@/config/networks';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import { getExplorerTxUrl } from '@/lib/explorer-links';
 import { formatMarketplaceAmount, marketplaceFee } from '@/lib/marketplace/amount';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
@@ -156,11 +157,11 @@ export function ListingCard({
             <dt>Price asset contract</dt>
             <dd className={styles.address}>{listing.paymentAsset}</dd>
             <dt>Created</dt>
-            <dd>{listing.createdAt ? new Date(listing.createdAt).toLocaleString() : 'Time not available yet'}</dd>
+            <dd>{listing.createdAt ? formatDateTime(new Date(listing.createdAt)) : 'Time not available yet'}</dd>
             {listing.closedAt ? (
               <>
                 <dt>Closed</dt>
-                <dd>{new Date(listing.closedAt).toLocaleString()}</dd>
+                <dd>{formatDateTime(new Date(listing.closedAt))}</dd>
               </>
             ) : null}
             {listing.seller ? (

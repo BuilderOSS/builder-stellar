@@ -5,17 +5,16 @@ import { css } from 'styled-system/css';
 import { Address, Countdown, Disclosure, Markdown, Section } from '@/components/ui';
 import { shortAddress } from '@/lib/activity-feed';
 import type { DaoNetworkName } from '@/lib/dao-config';
+import { formatDateTime } from '@/lib/dates';
 import { getExplorerLedgerUrl } from '@/lib/explorer-links';
 import { ProposalState } from '@/lib/proposal-state';
 
 import type { ProposalDetail } from './types';
 
-function formatDateTime(timestamp: number) {
+function formatTimestamp(timestamp: number) {
   if (!timestamp) return '—';
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(timestamp * 1000)
-    );
+    return formatDateTime(new Date(timestamp * 1000));
   } catch {
     return String(timestamp);
   }
@@ -40,7 +39,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           'Voting has not started yet'
         ),
         subline: hasValidTimestamp(detail.vote_start)
-          ? `Opens ${formatDateTime(detail.vote_start)}`
+          ? `Opens ${formatTimestamp(detail.vote_start)}`
           : 'Waiting for the voting schedule.'
       };
     case ProposalState.Active:
@@ -54,7 +53,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           'Voting is open'
         ),
         subline: hasValidTimestamp(detail.vote_end)
-          ? `Closes ${formatDateTime(detail.vote_end)}`
+          ? `Closes ${formatTimestamp(detail.vote_end)}`
           : 'The closing time is unavailable.'
       };
     case ProposalState.Succeeded:
@@ -97,7 +96,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
               Can run in <Countdown endsAt={detail.eta} endedLabel="a moment" />
             </>
           ),
-          subline: `Ready ${formatDateTime(detail.eta)}`
+          subline: `Ready ${formatTimestamp(detail.eta)}`
         };
       }
       return {
@@ -117,7 +116,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
       return {
         label: 'Closed',
         headline: "The vote didn't pass",
-        subline: hasValidTimestamp(detail.vote_end) ? `Voting closed ${formatDateTime(detail.vote_end)}` : 'Closed.'
+        subline: hasValidTimestamp(detail.vote_end) ? `Voting closed ${formatTimestamp(detail.vote_end)}` : 'Closed.'
       };
     case ProposalState.Canceled:
       return detail.vetoedBy
