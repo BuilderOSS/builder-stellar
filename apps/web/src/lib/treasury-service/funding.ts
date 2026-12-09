@@ -43,7 +43,7 @@ export function assertFundingFunds(
   native: boolean
 ) {
   if (!readiness.trustline || !readiness.authorized)
-    throw new TreasuryError('An authorized asset trustline is required. Add it in your wallet, then refresh.');
+    throw new TreasuryError('An authorised asset trustline is required. Add it in your wallet, then refresh.');
   if (BigInt(readiness.nativeAvailable) < fee)
     throw new TreasuryError('Add XLM above your account reserve for the simulated network fee.');
   if (BigInt(readiness.available) < amount + (native ? fee : 0n))

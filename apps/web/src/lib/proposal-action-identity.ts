@@ -350,13 +350,13 @@ function prerequisiteFindings(
   if (previous >= 0 && existing[previous].type === 'treasury-authorize' && isTreasuryCall(action))
     order(
       'error',
-      'The action before this authorizes the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorization.',
+      'The action before this authorises the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorisation.',
       [previous]
     );
   if (action.type === 'treasury-buy-listing' && (previous < 0 || existing[previous].type !== 'treasury-authorize'))
     order(
       'error',
-      'The treasury pays for a listing only with an authorization right before the purchase. Add it again from the Treasury page.'
+      'The treasury pays for a listing only with an authorisation right before the purchase. Add it again from the Treasury page.'
     );
 
   // Auction setters, cancel and recovering a token run only while auctions are paused (`when_paused`).

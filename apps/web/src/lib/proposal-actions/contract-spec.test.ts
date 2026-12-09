@@ -907,7 +907,7 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     expect(xdrs(typed[0]!)).toEqual(xdrs(encoded[0]!));
     expect(() =>
       encodeIndexedProposalCallArgs({ ...base, args: [encoded[0]!.map(decoded)], argsTyped: null }, config)
-    ).toThrow(/Untyped authorization arguments/);
+    ).toThrow(/Untyped authorisation arguments/);
   });
 
   it('types each transfer from the asset contract’s transfer(from, to, i128)', () => {
@@ -945,7 +945,7 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     const unknown = contract(42);
     const indexedNode = { args: [treasury, '5'], contract: unknown, fn_name: 'pay', sub: [] };
     expect(() => encodeProposalCallArgs([treasury], ['authorize'], [[[indexedNode]]], config)).toThrow(
-      /Untyped authorization arguments/
+      /Untyped authorisation arguments/
     );
   });
 });

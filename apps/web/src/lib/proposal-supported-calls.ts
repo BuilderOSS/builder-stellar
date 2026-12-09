@@ -225,11 +225,11 @@ function authorizedCallTypes(contract: string, fnName: string, config: ProposalE
 
 function typedAuthArg(value: unknown, type: AuthArgType): TypedAuthArg {
   if (type === 'bool') {
-    if (typeof value !== 'boolean') throw new Error('Expected a boolean authorization argument.');
+    if (typeof value !== 'boolean') throw new Error('Expected a boolean authorisation argument.');
     return { type, value };
   }
   if (type === 'address' || type === 'symbol' || type === 'string') {
-    if (typeof value !== 'string') throw new Error(`Expected a ${type} authorization argument.`);
+    if (typeof value !== 'string') throw new Error(`Expected a ${type} authorisation argument.`);
     return { type, value };
   }
   return { type, value: integer(value) };
@@ -253,7 +253,7 @@ function typeAuthNodes(nodes: unknown, config: ProposalEncodingContext): unknown
       typeof contract === 'string' && typeof fnName === 'string' ? authorizedCallTypes(contract, fnName, config) : null;
     if (!types || types.length !== args.length)
       throw new Error(
-        `Untyped authorization arguments for ${String(contract)}.${String(fnName)}; submission is disabled.`
+        `Untyped authorisation arguments for ${String(contract)}.${String(fnName)}; submission is disabled.`
       );
     return { ...node, args: args.map((arg, i) => typedAuthArg(arg, types[i]!)), sub: typedSub };
   });

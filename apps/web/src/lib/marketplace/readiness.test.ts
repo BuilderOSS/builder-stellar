@@ -97,7 +97,7 @@ describe('marketplace SAC and account readiness', () => {
     expect(result.trustline).toBe(true);
     expect(result.available).toBe('10000001');
     expect(result.authorized).toBe(false);
-    expect(result.issues[0]).toContain('not authorized');
+    expect(result.issues[0]).toContain('not authorised');
   });
   it('clamps reserve-deficient spendable funds to zero', () => {
     const result = accountReadiness(

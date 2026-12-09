@@ -247,7 +247,7 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
               : readiness.data.account.trustline
                 ? readiness.data.account.authorized
                   ? 'Your USDC trustline is ready.'
-                  : "Your USDC trustline isn't authorized by the issuer yet."
+                  : "Your USDC trustline isn't authorised by the issuer yet."
                 : 'Add a USDC trustline in your wallet, then refresh.'}
           </p>
           <div>

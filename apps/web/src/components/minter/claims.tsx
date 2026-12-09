@@ -775,7 +775,7 @@ function ClaimListCard({
         <Callout
           variant="warning"
           title="Claim list unavailable"
-          description={`${list.claimList.reason}${admin ? '' : ' You can still claim with a proof file from the organizer.'}`}
+          description={`${list.claimList.reason}${admin ? '' : ' You can still claim with a proof file from the organiser.'}`}
         />
       ) : list.claimList.status === 'verified' ? (
         <p className={styles.muted}>

@@ -31,7 +31,7 @@ export async function uploadFile(
     })
   );
   if (typeof authorization.signedUrl !== 'string' || typeof authorization.uploadId !== 'string')
-    throw new Error('Invalid upload authorization');
+    throw new Error('Invalid upload authorisation');
   const form = new FormData();
   form.append('file', file);
   form.append('network', 'public');
