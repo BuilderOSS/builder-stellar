@@ -114,9 +114,10 @@ async function proposeGroup(member: Member, group: PlannedUpgrade[], button: Loc
   await page.goto(tribe('/proposals/create'));
   const heading = `In this proposal (${group.length} action${group.length === 1 ? '' : 's'})`;
   await waitForVisible(page.getByRole('heading', { name: heading }), 'the upgrades in the draft');
-  await expect(page.getByRole('list', { name: 'Actions in this proposal' }).getByRole('listitem')).toHaveCount(
-    group.length
-  );
+  // Several upgrades show as one grouped item, with each upgrade in its own nested list.
+  const actions = page.getByRole('list', { name: 'Actions in this proposal' });
+  if (group.length === 1) await expect(actions.locator(':scope > li')).toHaveCount(1);
+  else await expect(actions.getByRole('listitem').getByRole('listitem')).toHaveCount(group.length);
   const title = page.getByRole('textbox', { name: 'Title (required)' });
   // The upgrades page names the proposal after what it changes ("Upgrade … to 0.8.0").
   if (!(await title.inputValue()).trim()) await title.fill(`E2E W16: upgrade ${group.map((u) => u.module).join(', ')}`);
@@ -136,12 +137,15 @@ async function voteFor(member: Member, id: string) {
   await page.goto(tribe(`/proposals/${id}`));
   const column = statusColumn(page);
   const voted = column.getByText('You voted For');
+  const forChoice = column.getByRole('radio', { name: 'For' });
+  // The button reads "Choose For, Against or Abstain" until a choice is made, then "Cast N votes For".
   const cast = column.getByRole('button', { name: /^Cast .+ For$/ });
-  await waitForUi('vote form or recorded vote', (timeout) => expect(cast.or(voted)).toBeVisible({ timeout }), {
+  await waitForUi('vote form or recorded vote', (timeout) => expect(forChoice.or(voted)).toBeVisible({ timeout }), {
     governingS: 60
   });
   if (await voted.isVisible()) return;
-  await column.getByRole('radio', { name: 'For' }).check({ force: true });
+  await forChoice.check({ force: true });
+  await waitForUi('Cast … For enabled', (timeout) => expect(cast).toBeEnabled({ timeout }), { governingS: 60 });
   const before = signedTransactions(wallet, name);
   await cast.click();
   await settleSend(page, 'Vote cast', `${name} votes For`, column);

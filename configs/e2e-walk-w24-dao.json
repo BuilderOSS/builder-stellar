@@ -1,0 +1,71 @@
+{
+  "$comment": "Fixture tribe \"E2E Fast Track\" for walkthrough W24 on the dev Manager, contracts 0.8.0. Deployed and launched by e2e-w24-founder with scripts/deploy-dao.mjs (apps/e2e/W23-W25-RUNBOOK-DRAFT.md, \"Fixtures\"). Founders: e2e-w24-founder x7, e2e-w24-member-a x1, e2e-w24-member-b x1 (9 votes). Fast track on at 75% with early decision: fast_votes = ceil(9 x 0.75) = 7, so the founder alone reaches it and a member never does. The fast timings are capped by the 300s normal ones. No vetoer. W24's composer cases read it and submit nothing. No auction or marketplace. Addresses are TODO placeholders: the e2e-w24-* keys don't exist yet. Create them (stellar keys generate e2e-w24-founder --fund, and the same for member-a, member-b, operator), then replace each TODO-… with `stellar keys address <name>` before deploying.",
+  "deployer": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+  "nonce": 2401,
+  "launchAdmin": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+  "slug": "e2e-w24",
+  "token": {
+    "name": "E2E Fast Track",
+    "symbol": "E2EF"
+  },
+  "metadata": {
+    "profile": {
+      "description": "Walkthrough fixture for the fast track (W24, testnet).",
+      "links": [
+        {
+          "label": "Website",
+          "url": "https://tribes.build"
+        }
+      ],
+      "image": "https://tribes.build/images/dao-logo.png"
+    },
+    "rendererBase": "https://tribes.build/api/render",
+    "artwork": {
+      "ipfs": {
+        "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+        "extension": ".png"
+      },
+      "properties": [
+        {
+          "name": "0-backgrounds",
+          "items": [
+            "bg-cool",
+            "bg-warm"
+          ]
+        }
+      ]
+    }
+  },
+  "governance": {
+    "queueDelay": 300,
+    "votingDelay": 300,
+    "votingPeriod": 300,
+    "quorumBps": 1000,
+    "proposalThreshold": 1,
+    "fastTrack": {
+      "thresholdBps": 7500,
+      "votingDelay": 3600,
+      "votingPeriod": 21600,
+      "queueDelay": 3600,
+      "earlyDecision": true
+    }
+  },
+  "founders": [
+    {
+      "address": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+      "amount": 7
+    },
+    {
+      "address": "GABTVZAN4355W2BWZKXHZJOYLNPJLWBNNVZFDAKFK7GXK2XY4GP5EFSO",
+      "amount": 1
+    },
+    {
+      "address": "GCGHXHODADR67I5PMXI3NISBATNH62HNNG4TPQB4HGBKPNJJMATTHHJV",
+      "amount": 1
+    }
+  ],
+  "launch": {
+    "launchAuction": false,
+    "launchMarketplace": false
+  }
+}

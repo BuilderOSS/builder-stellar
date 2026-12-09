@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { Keypair } from '@stellar/stellar-sdk';
+
 import { buildClaimTree, claimTreeJson } from '../../web/src/lib/minter/tree.ts';
 import { timelineKeyName } from './identities.ts';
 import { TESTNET_PASSPHRASE } from './network.ts';
@@ -190,7 +192,8 @@ function openAssurance(
 
 /**
  * Create a Setup tribe and open a drive on it: `claimers` may each claim one token at `price`;
- * the drive needs one more claimer than the list has, so it can only fail, `windowS` from now.
+ * the list also holds one address nobody holds the key to, and the drive needs every listed claimer
+ * (the Minter refuses a threshold above the list total, 7825), so it can only fail, `windowS` from now.
  */
 export function createFailingDrive({
   claimers,
@@ -204,7 +207,7 @@ export function createFailingDrive({
   const deployed = deployDriveTribe({}, Math.floor(Date.now() / 1000));
   return openAssurance(
     deployed,
-    { claimers, price, windowS, threshold: claimers.length + 1 },
+    { claimers: [...claimers, Keypair.random().publicKey()], price, windowS, threshold: claimers.length + 1 },
     (tree) => `ipfs://${rawCid(claimTreeJson(tree))}`
   );
 }

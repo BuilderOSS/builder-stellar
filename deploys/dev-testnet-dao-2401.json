@@ -1,0 +1,128 @@
+{
+  "status": "operational",
+  "network": "testnet",
+  "label": "dev",
+  "deployer": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+  "nonce": 2401,
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "versions": {
+    "manager": "0.4.0",
+    "token": "0.4.0",
+    "metadata": "0.4.0",
+    "auction": "0.4.0",
+    "governor": "0.4.0",
+    "treasury": "0.4.0",
+    "marketplace": "0.4.0",
+    "minter": "0.4.0"
+  },
+  "sourceCommit": "185983e793894833a0acdd84b62014bfbd54fcd7",
+  "addresses": {
+    "token": "CDKP5VS565C6B36IE3RENORAZ6W6VUDQXUVDALKD6EH2OBNTWKDLTTW4",
+    "metadata": "CC2YZHMVXNUBUX6JHW6JPT5KQEAGJLZY5TWAE2R3L4KQUCGHYQTXJP3G",
+    "governor": "CCGBCYNOCSQM2VVGSS7NU6UG3FOZB5JGKOAH372DKPCKUMDAOCT4MBQE",
+    "treasury": "CAD6SBSBEIJ2ASY5KVYVYG5NYJY44ET4QCHPB4EKAWMNDSABWDDPCRJL",
+    "auction": null,
+    "marketplace": null,
+    "claims": null
+  },
+  "config": {
+    "$comment": "Fixture tribe \"E2E Fast Track\" for walkthrough W24 on the dev Manager, contracts 0.8.0. Deployed and launched by e2e-w24-founder with scripts/deploy-dao.mjs (apps/e2e/W23-W25-RUNBOOK-DRAFT.md, \"Fixtures\"). Founders: e2e-w24-founder x7, e2e-w24-member-a x1, e2e-w24-member-b x1 (9 votes). Fast track on at 75% with early decision: fast_votes = ceil(9 x 0.75) = 7, so the founder alone reaches it and a member never does. The fast timings are capped by the 300s normal ones. No vetoer. W24's composer cases read it and submit nothing. No auction or marketplace. Addresses are TODO placeholders: the e2e-w24-* keys don't exist yet. Create them (stellar keys generate e2e-w24-founder --fund, and the same for member-a, member-b, operator), then replace each TODO-… with `stellar keys address <name>` before deploying.",
+    "deployer": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+    "nonce": 2401,
+    "launchAdmin": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+    "slug": "e2e-w24",
+    "token": {
+      "name": "E2E Fast Track",
+      "symbol": "E2EF"
+    },
+    "metadata": {
+      "profile": {
+        "description": "Walkthrough fixture for the fast track (W24, testnet).",
+        "links": [
+          {
+            "label": "Website",
+            "url": "https://tribes.build"
+          }
+        ],
+        "image": "https://tribes.build/images/dao-logo.png"
+      },
+      "rendererBase": "https://tribes.build/api/render",
+      "artwork": {
+        "ipfs": {
+          "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+          "extension": ".png"
+        },
+        "properties": [
+          {
+            "name": "0-backgrounds",
+            "items": [
+              "bg-cool",
+              "bg-warm"
+            ]
+          }
+        ]
+      }
+    },
+    "governance": {
+      "queueDelay": 300,
+      "votingDelay": 300,
+      "votingPeriod": 300,
+      "quorumBps": 1000,
+      "proposalThreshold": 1,
+      "fastTrack": {
+        "thresholdBps": 7500,
+        "votingDelay": 3600,
+        "votingPeriod": 21600,
+        "queueDelay": 3600,
+        "earlyDecision": true
+      }
+    },
+    "founders": [
+      {
+        "address": "GAKA5TK3F4G34NXAALOAR4JN67UWUPUYMXVUWNVKQF7TVOPVJMGXXP5F",
+        "amount": 7
+      },
+      {
+        "address": "GABTVZAN4355W2BWZKXHZJOYLNPJLWBNNVZFDAKFK7GXK2XY4GP5EFSO",
+        "amount": 1
+      },
+      {
+        "address": "GCGHXHODADR67I5PMXI3NISBATNH62HNNG4TPQB4HGBKPNJJMATTHHJV",
+        "amount": 1
+      }
+    ],
+    "launch": {
+      "launchAuction": false,
+      "launchMarketplace": false
+    }
+  },
+  "updatedAt": "2026-12-09T05:45:56.687Z",
+  "transactions": {
+    "createDao": {
+      "txHash": "7cb076307a3e90755490384970d183ad88d61219efa6e014dc89845ab5054d81",
+      "ledger": 6154295
+    },
+    "artworkBatches": [
+      {
+        "txHash": "1fe7acf2a5ff8a6a4f119b3e4e796465416619fbde89032a4ace077bafd2fd4f",
+        "batch": 1,
+        "items": 2,
+        "ledger": 6154297
+      }
+    ],
+    "founderMintBatches": [
+      {
+        "txHash": "91fb47ed55224046ddbb322bfe0da120c5e9eb2eba6c80ed07529fcd80d796a5",
+        "batch": 1,
+        "tokens": 9,
+        "ledger": 6154299
+      }
+    ],
+    "regenerated": [],
+    "launchDao": {
+      "txHash": "2336e6f2c0c53ab6a2d3862fe471d8797fad0032b70430987eb7f1fba28424e8",
+      "ledger": 6154301
+    }
+  },
+  "deploymentLedger": 6154295
+}
