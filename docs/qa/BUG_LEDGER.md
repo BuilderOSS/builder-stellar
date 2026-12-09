@@ -957,7 +957,11 @@ apart from two that were fixed or closed elsewhere:
 - **Steps:** choose a vetoer in the create flow and create the tribe. Once the tribe is indexed, the
   creation draft is retired, and the vetoer choice went with it (it isn't part of `create_dao`).
   Setup's Veto row read "No vetoer … Done" instead of offering to name the chosen vetoer.
-- **Fix:** retiring the draft keeps the choice in the saved launch record, and Setup reads it from
+  A second cause hid it sooner: Setup never loaded the creation store, which skips hydration, so a
+  Setup page opened directly (a reload or a link) saw no creation record at all. The private-sale
+  choices read from it went missing the same way.
+- **Fix:** Setup loads the creation and launch-preference stores (`components/launch/launch-setup.tsx`).
+  Retiring the draft keeps the vetoer choice in the saved launch record, and Setup reads it from
   there (`components/drafts/retire-created-draft.ts`, `components/launch/setup-veto.tsx`).
 - **Regression test:** `retire-created-draft.test.ts`; W23 chain walk.
 
@@ -1135,3 +1139,17 @@ apart from two that were fixed or closed elsewhere:
   - Wallet network: "Your wallet is on PUBLIC" names the network ("Mainnet"), and the banner no longer
     says "Switch" twice (`components/shell/wallet-session.tsx`, `components/shell/network-banner.tsx`).
 - **Regression test:** `lib/activity-feed.test.ts`; existing unit tests.
+
+### BUG-080-15 · Platform → Tribes: a badge that counted problems, and a future date beside Expired
+- **Flow:** W17, Platform → Tribes.
+- **Severity:** P3.
+- **Steps:** open Platform with tribes that need renewal. The Tribes badge read 3 (kinds of problem)
+  while the list read "Needs renewal (79)". A row read "Treasury holdings first expires about
+  19 December 2026 · 2 archived" beside an Expired chip.
+- **Fix:** the badge adds up the tribes each attention item covers (`lib/platform/attention.ts`,
+  `lib/platform/sections.ts`). A row leads with what is archived: "2 archived. Next to expire:
+  treasury holdings, about 19 December 2026 …" (`components/platform/platform-tribes.tsx`).
+- **Regression test:** `platform-model.test.ts`.
+- **Open:** a full pass checks every tribe's storage from the network, about 2 minutes for 79
+  tribes on testnet. Rows fill in as they are checked. Faster needs a server-side cache: a design
+  decision, not made here.
