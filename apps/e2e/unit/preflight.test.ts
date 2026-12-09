@@ -29,16 +29,19 @@ describe('compareHashes', () => {
 });
 
 describe('builtHashes', () => {
-  it('hashes target/wasm32v1-none/release/*.wasm and refuses a missing build', () => {
+  it('reads the published release hashes and refuses a missing file or contract', () => {
     const root = mkdtempSync(join(tmpdir(), 'preflight-'));
     try {
-      expect(() => builtHashes(root)).toThrow(/run stellar contract build/);
-      mkdirSync(join(root, 'target/wasm32v1-none/release'), { recursive: true });
-      for (const { name } of CONTRACTS) writeFileSync(join(root, 'target/wasm32v1-none/release', `${name}.wasm`), name);
+      expect(() => builtHashes(root)).toThrow(/hashes.json is missing/);
+      mkdirSync(join(root, 'releases'));
+      const contracts = Object.fromEntries(CONTRACTS.map(({ name }) => [name, { sha256: `${name}-hash`, bytes: 1 }]));
+      writeFileSync(join(root, 'releases/hashes.json'), JSON.stringify({ contracts }));
       const built = builtHashes(root);
-      // sha256("manager")
-      expect(built.manager).toBe('6ee4a469cd4e91053847f5d3fcb61dbcc91e8f0ef10be7748da4c4a1ba382d17');
+      expect(built.manager).toBe('manager-hash');
+      expect(built.minter).toBe('minter-hash');
       expect(Object.keys(built)).toHaveLength(CONTRACTS.length);
+      writeFileSync(join(root, 'releases/hashes.json'), JSON.stringify({ contracts: { manager: contracts.manager } }));
+      expect(() => builtHashes(root)).toThrow(/no hash for token/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

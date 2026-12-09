@@ -7,8 +7,7 @@ export default async function globalSetup() {
     console.info('Preflight skipped (E2E_SKIP_PREFLIGHT=1).');
     return;
   }
-  // Rebuilding contracts on every run is slow; the dedicated `pnpm preflight` builds them.
-  const result = await preflight({ build: process.env.E2E_BUILD_CONTRACTS === '1' });
+  const result = await preflight();
   writeRunJson('preflight.json', {
     funded: result.funded.map(({ name, address, action }) => ({ name, address, action })),
     manager: result.manager
