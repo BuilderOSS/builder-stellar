@@ -83,7 +83,8 @@ independent:
    (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay) is on `dev` since 4
    December 2026 and reaches `production` with release 3 (`docs/plans/release-main-3.md`). Until it runs, the
    web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
-   still verify); proposals that call other external contracts become votable once it runs.
+   still verify); proposals that call other external contracts become votable once it runs. **0020** (vetoed proposals) and **0021** (the fast track), views only, are on `dev` since 9 December
+   2026; until then the web on `dev` read proposal lists from the chain alone, without titles or vote totals.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.

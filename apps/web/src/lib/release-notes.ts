@@ -7,6 +7,8 @@ import type { UpgradeModule } from '@/lib/admin-module-versions';
  */
 export const RELEASE_NOTES: Partial<Record<UpgradeModule, Record<string, string>>> = {
   governor: {
+    '0.8.0':
+      'Adds two optional safeguards, both off until the tribe turns them on by vote. A vetoer: one address, with an end date at most a year away, that can stop any proposal before it runs once it has accepted the role. A fast track: an urgent proposal, or with early decision on any proposal, passes as soon as its For votes reach a threshold above 50% of all votes, and waits a shorter safety delay. Members can always stop a proposal by vote with Veto a proposal; while the fast track is on, that vote and naming a vetoer need the threshold. A vote now counts the lower of the voter’s power when the proposal was made and just before the vote, so power borrowed for a moment no longer counts. Proposals, votes and settings stay as they are, and a proposal made before the upgrade can still be voted on, queued and run.',
     '0.7.0':
       'Built on a newer, audited release of the shared governance library and the Stellar SDK. The shared library’s error codes move from the 5000s to the 4200s; the app shows the same messages for both. A proposal that changes the proposal threshold can no longer be stopped from running by members moving their tokens to the market or the treasury first. Vote records are kept a week longer, so they last the whole voting period on any network speed. Proposals, votes and settings stay as they are, and a proposal made before the upgrade can still be voted on, queued and run.',
     '0.6.1':
