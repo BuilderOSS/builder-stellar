@@ -6,7 +6,8 @@ import useSWR from 'swr';
 import { useGovernorSettings } from '@/lib/admin-queries';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { useGoldskyMember } from '@/lib/goldsky-queries';
-import { formatVotes, isMissingFunction } from '@/lib/vote-source';
+import { isMissingFunction } from '@/lib/missing-function';
+import { formatVotes } from '@/lib/vote-source';
 import { useVotingPower, type VotingPowerSnapshot } from '@/lib/voting-power';
 
 type VotesNeededKey = readonly ['votes-needed-to-propose', string, string, string];

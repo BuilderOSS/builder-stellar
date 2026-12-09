@@ -6,8 +6,8 @@
  * the chain's root before any proof is offered; the proof used is the rebuilt one.
  */
 import { fetchJson } from '@/lib/minter/claim-list';
+import { isMissingFunction } from '@/lib/missing-function';
 import { cached } from '@/lib/server-cache';
-import { isMissingFunction } from '@/lib/vote-source';
 
 import {
   type AllowlistTreeFile,

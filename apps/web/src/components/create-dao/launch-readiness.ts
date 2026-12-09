@@ -8,8 +8,8 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { MAX_VETOER_TERM_SECONDS } from '@/lib/governance-limits';
+import { isMissingFunction } from '@/lib/missing-function';
 import { readVoteSourceSupply } from '@/lib/nqg';
-import { isMissingFunction } from '@/lib/vote-source';
 
 export type LaunchReadiness = {
   pending: PendingDao | null;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatVotes, isMissingFunction, tokenVoteSource } from '@/lib/vote-source';
+import { isMissingFunction } from '@/lib/missing-function';
+import { formatVotes, tokenVoteSource } from '@/lib/vote-source';
 
 describe('vote source display', () => {
   it('shows token votes as whole numbers', () => {

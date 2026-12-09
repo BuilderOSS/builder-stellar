@@ -5,7 +5,7 @@ import { Client as MarketplaceClient } from '@builder-stellar/marketplace-bindin
 import useSWR from 'swr';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
-import { isMissingFunction } from '@/lib/vote-source';
+import { isMissingFunction } from '@/lib/missing-function';
 
 import { type ChainSaleGate, gateFromChain, OPEN_GATE, type SaleGateView } from './gate';
 
