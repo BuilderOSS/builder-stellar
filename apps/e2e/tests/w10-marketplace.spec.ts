@@ -492,7 +492,9 @@ test.describe('W10 market pages', { tag: '@matrix' }, () => {
     await expect(form.getByRole('button', { name: 'List for sale' })).toBeEnabled();
     await form.getByRole('radiogroup', { name: 'Listing ends' }).getByText('Custom', { exact: true }).click();
     await expect(form.locator('#sell-expiry')).toBeVisible();
-    await expect(form.getByText('Choose a date and time in the future, in your time.')).toBeVisible();
+    await expect(
+      form.getByText(/^Choose a date and time in the future, up to \d+ days from now, in your time\.$/)
+    ).toBeVisible();
     await expectNoHorizontalScroll(page);
     expect(wallet.calls.some((call) => call.method === 'signTransaction')).toBe(false);
   });

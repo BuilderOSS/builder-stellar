@@ -52,11 +52,14 @@ type TreeFile = { merkleRoot: string; list: number; claims: Record<string, { amo
  * the app published so the test can hand out its proofs.
  */
 async function answerUploads(page: Page) {
+  // A host the page's CSP allows (connect-src lists Pinata's upload hosts); the route answers it, so
+  // nothing reaches Pinata. A made-up host is blocked by CSP before Playwright sees the request.
+  const uploadUrl = 'https://uploads.pinata.cloud/v3/files/e2e';
   const published: { tree: TreeFile | null; cid: string } = { tree: null, cid: '' };
   await page.route('**/api/uploads/pinata-url', (route) =>
-    route.fulfill({ json: { signedUrl: 'https://e2e-uploads.invalid/files', uploadId: `e2e-${Date.now()}` } })
+    route.fulfill({ json: { signedUrl: uploadUrl, uploadId: `e2e-${Date.now()}` } })
   );
-  await page.route('https://e2e-uploads.invalid/**', async (route: Route) => {
+  await page.route(`${uploadUrl}**`, async (route: Route) => {
     const body = route.request().postDataBuffer()?.toString('utf8') ?? '';
     const json = body.slice(body.indexOf('{"format"'), body.lastIndexOf('}') + 1);
     published.tree = JSON.parse(json) as TreeFile;

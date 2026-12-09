@@ -1,75 +1,91 @@
 import { describe, expect, it } from 'vitest';
 
-import { feedShowsUpgrade, type ModuleState, type RegistryState, W16, w16Phase } from '../src/upgrades.ts';
+import { feedShowsUpgrade, type Offer, planUpgrades, proposalGroups, w16Target } from '../src/upgrades.ts';
 
-const onOld: ModuleState = { version: W16.from.version, hash: W16.from.hash, storageVersion: W16.from.storage };
-const ready: RegistryState = {
-  target: { name: 'Metadata', version: W16.to.version, revoked: false },
-  approved: true,
-  latest: W16.to.hash
-};
+const h = (c: string) => c.repeat(64);
+const on = (version: string, hash: string) => ({ version, hash });
+const offer = (hash: string, version: string, approved: boolean, revoked = false): Offer => ({
+  latest: { hash, version, revoked },
+  approved
+});
 
-describe('w16Phase', () => {
-  it('lists every admin step still missing, in order', () => {
-    expect(w16Phase({ target: null, approved: false, latest: W16.from.hash }, onOld)).toEqual({
-      phase: 'awaiting-admin',
-      missing: [
-        '1. register_implementation Metadata 0.4.1',
-        '2. approve_upgrade 0.4.0 -> 0.4.1',
-        '3. set_latest_implementation Metadata 0.4.1'
-      ]
+describe('planUpgrades', () => {
+  it('offers each module its latest release when the path there is approved, in the app’s order', () => {
+    const plan = planUpgrades({
+      treasury: { state: on('0.4.0', h('1')), offer: offer(h('2'), '0.7.0', true) },
+      token: { state: on('0.4.0', h('3')), offer: offer(h('4'), '0.7.0', true) },
+      governor: { state: on('0.4.0', h('5')), offer: offer(h('6'), '0.8.0', false) },
+      metadata: { state: on('0.7.0', h('7')), offer: offer(h('7'), '0.7.0', false) }
     });
-    expect(w16Phase({ ...ready, latest: W16.from.hash }, onOld)).toEqual({
-      phase: 'awaiting-admin',
-      missing: ['3. set_latest_implementation Metadata 0.4.1']
+    expect(plan.upgrades.map((u) => [u.module, u.from.version, u.to.version])).toEqual([
+      ['token', '0.4.0', '0.7.0'],
+      ['treasury', '0.4.0', '0.7.0']
+    ]);
+    expect(plan.unapproved).toEqual([{ module: 'governor', from: '0.4.0', latest: '0.8.0' }]);
+  });
+
+  it('skips a revoked latest and a module with no latest pointer', () => {
+    const plan = planUpgrades({
+      auction: { state: on('0.4.0', h('1')), offer: offer(h('2'), '0.7.0', true, true) },
+      claims: { state: on('0.4.0', h('3')), offer: { latest: null, approved: false } }
     });
+    expect(plan).toEqual({ upgrades: [], unapproved: [] });
+  });
+});
+
+describe('proposalGroups', () => {
+  it('puts everything but the Treasury in one proposal, and the Treasury in its own', () => {
+    const plan = planUpgrades({
+      token: { state: on('0.4.0', h('1')), offer: offer(h('2'), '0.7.0', true) },
+      treasury: { state: on('0.4.0', h('3')), offer: offer(h('4'), '0.7.0', true) },
+      marketplace: { state: on('0.4.0', h('5')), offer: offer(h('6'), '0.7.0', true) }
+    });
+    expect(proposalGroups(plan).map((group) => group.map((u) => u.module))).toEqual([
+      ['token', 'marketplace'],
+      ['treasury']
+    ]);
   });
 
-  it('is available once registered, approved and announced', () => {
-    expect(w16Phase(ready, onOld)).toEqual({ phase: 'available' });
+  it('makes only the Treasury proposal when nothing else is offered', () => {
+    const plan = planUpgrades({ treasury: { state: on('0.4.0', h('3')), offer: offer(h('4'), '0.7.0', true) } });
+    expect(proposalGroups(plan)).toHaveLength(1);
   });
+});
 
-  it('tells an upgrade without its migration from a finished run', () => {
-    const upgraded = { version: W16.to.version, hash: W16.to.hash, storageVersion: W16.from.storage };
-    expect(w16Phase(ready, upgraded)).toEqual({ phase: 'upgraded-not-migrated' });
-    expect(w16Phase(ready, { ...upgraded, storageVersion: W16.to.storage })).toEqual({ phase: 'done' });
-  });
-
-  it('refuses a wrong registration, a revoked candidate or an unknown running hash', () => {
-    expect(() => w16Phase({ ...ready, target: { name: 'Metadata', version: '0.5.0', revoked: false } }, onOld)).toThrow(
-      /registered as Metadata 0.5.0/
-    );
-    expect(() => w16Phase({ ...ready, target: { ...ready.target!, revoked: true } }, onOld)).toThrow(/revoked/);
-    expect(() => w16Phase(ready, { ...onOld, hash: 'f'.repeat(64) })).toThrow(/neither/);
+describe('w16Target', () => {
+  it('defaults to the e2e-w16 fixture and takes a tribe from the environment', () => {
+    expect(w16Target({})).toEqual({
+      slug: 'e2e-w16',
+      artifact: 'deploys/dev-testnet-dao-16.json',
+      signer: 'e2e-founder'
+    });
+    expect(
+      w16Target({ E2E_W16_SLUG: 'e2e-w11', E2E_W16_ARTIFACT: 'deploys/dev-testnet-dao-11.json', E2E_W16_SIGNER: 'x' })
+    ).toEqual({ slug: 'e2e-w11', artifact: 'deploys/dev-testnet-dao-11.json', signer: 'x' });
   });
 });
 
 describe('feedShowsUpgrade', () => {
-  // As the dev read model returned them after the W16 run (2026-11-19).
-  const upgraded = {
+  // As the dev read model returned one after the first W16 run (2026-11-19).
+  const item = {
     event_name: 'upgraded',
     kind: 'metadata.upgraded',
     summary: 'Contract upgraded to version 0.4.1 (a378c228 -> d243d792)'
   };
-  const migrated = {
-    event_name: 'migrated',
-    kind: 'metadata.migrated',
-    summary: 'Storage migrated from version 1 to 2'
+  const upgrade = {
+    module: 'metadata' as const,
+    from: { version: '0.4.0', hash: `a378c228${'0'.repeat(56)}` },
+    to: { version: '0.4.1', hash: `d243d792${'0'.repeat(56)}` }
   };
 
-  it('needs both the upgrade to the candidate and the migration', () => {
-    expect(feedShowsUpgrade([migrated, upgraded, { kind: 'metadata.launched' }])).toBe(true);
-    expect(feedShowsUpgrade([upgraded])).toBe(false);
-    expect(feedShowsUpgrade([migrated])).toBe(false);
+  it('finds the upgrade by its version and hashes', () => {
+    expect(feedShowsUpgrade([{ kind: 'metadata.launched' }, item], upgrade)).toBe(true);
   });
 
-  it('ignores another module or another release', () => {
-    expect(feedShowsUpgrade([{ ...upgraded, kind: 'token.upgraded' }, migrated])).toBe(false);
+  it('ignores another event or another release', () => {
+    expect(feedShowsUpgrade([{ ...item, kind: 'metadata.migrated' }], upgrade)).toBe(false);
     expect(
-      feedShowsUpgrade([
-        { ...upgraded, summary: 'Contract upgraded to version 0.4.2 (a378c228 -> 0000aaaa)' },
-        migrated
-      ])
+      feedShowsUpgrade([{ ...item, summary: 'Contract upgraded to version 0.4.2 (a378c228 -> 0000aaaa)' }], upgrade)
     ).toBe(false);
   });
 });
