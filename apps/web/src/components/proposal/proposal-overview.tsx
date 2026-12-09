@@ -131,7 +131,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
         : {
             label: 'Closed',
             headline: 'Cancelled',
-            subline: 'This proposal was cancelled before it ran. Nothing ran.'
+            subline: 'The proposer withdrew this proposal before anyone voted. Nothing ran.'
           };
     case ProposalState.Expired:
       // The Governor expires a proposal in two ways: passed but never queued (14 days after voting
