@@ -30,6 +30,7 @@ const FINDING_TITLE = {
   'high-risk': 'High-risk action',
   duplicate: 'Already in your proposal',
   conflict: 'Changes the same thing as another action',
+  separate: 'Can’t share a proposal',
   order: 'Check the order'
 } as const;
 
@@ -61,6 +62,8 @@ export function ProposeActionDialog() {
   const queued = (finding: ActionFinding) => finding.existingIds.some((id) => !incoming.has(id));
   const duplicate = findings.some((finding) => finding.kind === 'duplicate' && queued(finding));
   const conflict = findings.some((finding) => finding.kind === 'conflict' && queued(finding));
+  // GOV-01: it can't go in this proposal at all, so the only answer is Cancel.
+  const separate = findings.some((finding) => finding.kind === 'separate' && queued(finding));
   const bundle = pending?.request.bundle;
   const onlyUpgrades = actions.length > 0 && actions.every((action) => action.type === 'upgrade-dao-module');
   const repeatsOnly = duplicate && !conflict;
@@ -78,21 +81,27 @@ export function ProposeActionDialog() {
       onOpenChange={(open) => {
         if (!open) resolve('cancel');
       }}
-      title={conflict ? 'Replace the action already in your proposal?' : 'Add this to your proposal?'}
-      description="It is added to your proposal in this browser. Your wallet does not sign anything yet."
+      title={
+        separate
+          ? 'This needs its own proposal'
+          : conflict
+            ? 'Replace the action already in your proposal?'
+            : 'Add this to your proposal?'
+      }
+      description={
+        separate
+          ? 'Nothing is added. Submit or clear the current proposal first, then add this to a new one.'
+          : 'It is added to your proposal in this browser. Your wallet does not sign anything yet.'
+      }
       footer={
         pending ? (
           <>
             <Button variant="ghost" onClick={() => resolve('cancel')}>
               Cancel
             </Button>
-            {conflict ? (
-              <>
-                <Button variant="secondary" onClick={() => resolve('keep')}>
-                  Keep both
-                </Button>
-                <Button onClick={() => resolve('replace')}>Replace it</Button>
-              </>
+            {separate ? null : conflict ? (
+              // Two values for one setting can never be submitted together, so there is no "keep both".
+              <Button onClick={() => resolve('replace')}>Replace it</Button>
             ) : repeatsOnly ? (
               everyStepRepeats ? null : (
                 <Button onClick={() => resolve('skip')}>Add the new ones</Button>

@@ -176,3 +176,24 @@ export function utcDate(seconds: number) {
 /** What members can always do without a vetoer, said the same way wherever the veto is described. */
 export const VETO_BY_VOTE =
   'Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.';
+
+const ACCOUNT_OR_CONTRACT = /^[GC][A-Z2-7]{55}$/;
+
+/**
+ * Whether a proposal's calls veto a proposal or name a vetoer on `governor`: the actions the fast-track
+ * gate checks when the proposal runs. Removing the vetoer (`set_vetoer(None)`) stays a normal proposal.
+ */
+export function callsFastTrackGate(
+  calls: { targets: string[]; functions: string[]; args: unknown[][] },
+  governor: string | undefined
+) {
+  if (!governor) return false;
+  return calls.functions.some(
+    (fn, index) =>
+      calls.targets[index] === governor &&
+      (fn === 'veto' ||
+        (fn === 'set_vetoer' &&
+          typeof calls.args[index]?.[0] === 'string' &&
+          ACCOUNT_OR_CONTRACT.test(calls.args[index][0] as string)))
+  );
+}

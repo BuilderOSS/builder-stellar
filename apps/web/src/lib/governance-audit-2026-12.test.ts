@@ -47,7 +47,7 @@ describe('GOV-02: one proposal cannot change the fast track and veto or name a v
   const name = action({ id: 'n', type: 'set-vetoer', mode: 'name', vetoer: ALICE, until: 2_000_000_000 });
   const remove = action({ id: 'r', type: 'set-vetoer', mode: 'remove' });
   const clash = (actions: ProposalQueuedAction[]) =>
-    analyzeProposalDraft(actions).filter((finding) => finding.severity === 'error' && finding.kind === 'conflict');
+    analyzeProposalDraft(actions).filter((finding) => finding.severity === 'error' && finding.kind === 'separate');
 
   it('refuses the change with a veto or a nomination, in either order', () => {
     expect(clash([off, veto])).toHaveLength(1);

@@ -72,7 +72,8 @@ describe('ProposalVoteSummary fast track', () => {
         phase="closed"
       />
     );
-    expect(html).toContain('For: 5 of 8 votes needed to pass (urgent)');
+    // Closed: the line says whether it reached the threshold, not what it still needs.
+    expect(html).toContain('For: 5 of 8 votes needed (urgent): not reached');
     expect(html).not.toContain('More For than Against');
   });
 
@@ -85,9 +86,10 @@ describe('ProposalVoteSummary fast track', () => {
           fastTrack={{ fastVotes: '8', urgent: false }}
         />
       );
-      return html.match(/<li[^>]*>(?:(?!<li).)*needed to pass early/)?.[0] ?? '';
+      return html.match(/<li[^>]*>(?:(?!<li).)*needed to pass early[^<]*/)?.[0] ?? '';
     };
     expect(fastLine('9')).not.toContain('data-met');
+    expect(fastLine('9')).toContain('reached, waiting for the quorum');
     expect(fastLine('8')).toContain('data-met');
   });
 });

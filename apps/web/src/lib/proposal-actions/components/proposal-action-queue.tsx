@@ -315,6 +315,10 @@ export function ProposalActionQueue({
                   ) : null}
                 </p>
                 <div className={metaRow}>
+                  {/* The proposer's last check before signing: high-risk steps keep a quiet mark at Review. */}
+                  {variant === 'review' && entry.actions.some(isHighRiskProposalAction) ? (
+                    <Chip tone="warning">High risk</Chip>
+                  ) : null}
                   {source && source.surface !== 'composer' ? (
                     <Chip tone="outline">
                       {isPickable(getActionHandler(first.type)) ? source.label : `Prepared in ${source.label}`}

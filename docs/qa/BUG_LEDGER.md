@@ -1033,3 +1033,54 @@ apart from two that were fixed or closed elsewhere:
   - Platform upgrades: a tribe's contracts change only by its own vote "after launch".
 - **Regression test:** `components/create-dao/GovernanceStep.test.tsx`,
   `components/launch/launch-setup.test.tsx`, `components/create-dao/launch-readiness.test.ts`.
+
+### BUG-080-9 · A fast-track change beside a veto asked to "replace" one with the other
+- **Flow:** W23 and W24, the composer: a proposal with **Veto a proposal** or a vetoer nomination, then
+  **Change the fast track** (or the other way round). Any other clash too.
+- **Severity:** P2.
+- **Steps:** add both. The dialog asks "Replace the action already in your proposal?" with **Keep both**
+  and **Replace it**. Replace quietly swaps the veto for the fast-track change. Keep both adds it, but
+  every clash is an error, so Submit stays off and Review says "Some actions repeat or clash".
+- **Fix:** the GOV-01 rule is its own finding kind, `separate`: the dialog says "This needs its own
+  proposal", the callout "Can't share a proposal", and only Cancel is offered. **Keep both** is gone
+  for every clash, since two values for one setting can never be submitted together. Review says
+  "Some actions can't go in this proposal as they are" (`lib/proposal-action-identity.ts`,
+  `lib/proposal-actions/review.ts`, `components/proposal/propose-action-dialog.tsx`,
+  `app/dao/[daoId]/proposals/create/page.tsx`). A new **Start a separate proposal** button would be a
+  new flow and is not part of this fix.
+- **Regression test:** `lib/governance-audit-2026-12.test.ts` (the `separate` finding, in either order).
+
+### BUG-080-10 · Proposal pages hid why an action can't happen
+- **Flow:** W02 to W05 and W23, a proposal's page.
+- **Severity:** P2.
+- **Steps and fix:**
+  - A veto or vetoer proposal made as a normal proposal while the fast track is on (or on now) shows
+    "Ready to execute", then fails with 7529. The page now warns "This proposal can't run while the fast
+    track is on" (`callsFastTrackGate`, `lib/fast-track.ts`; the proposal page).
+  - Signed out, Queue and Execute were off with no reason: "Connect a wallet to queue it." / "Connect a
+    wallet to run it." (`components/proposal/proposal-queue-panel.tsx`, `proposal-execute-panel.tsx`).
+  - The proposer's Cancel was off once someone voted, with no reason: "You can't cancel after someone
+    has voted."
+  - In an NQG tribe the vote panel said "You have 0 votes" for a score below 0.0001; it now uses the
+    tally's format.
+  - After voting closed, the fast-track line still said "needed to pass"; it now says "reached" or "not
+    reached", and "reached, waiting for the quorum" when For is at the threshold but the quorum isn't
+    (`components/proposal/proposal-vote-summary.tsx`).
+  - The Review step dropped the High risk mark from rows; it now shows a **High risk** chip
+    (`lib/proposal-actions/components/proposal-action-queue.tsx`).
+- **Regression test:** `lib/fast-track.test.ts` (callsFastTrackGate),
+  `components/proposal/proposal-vote-summary.test.tsx`.
+
+### BUG-080-11 · Proposal copy: idioms, jargon, and "cancel" for a veto
+- **Flow:** the composer and the proposal page.
+- **Severity:** P3.
+- **Fix:** "for good" is "permanently"; "cancelling a proposal" by vote is "vetoing"; the fast-track
+  risk notes say "urgent proposals"; "Missing governor contract id", "Missing DAO contract ids in the
+  active network config" and "Indexed arguments do not reproduce this proposal ID" say what happened in
+  plain words; "Another action in this draft changes the same resource" is "Another action in this
+  proposal sets this to a different value"; "Fast track: a supermajority proposal (DAO)" is "Also
+  called a supermajority proposal"; "Proposal id" is "Proposal ID"; the vetoer end date in a proposal's
+  details uses the shared UTC format (`lib/proposal-action-identity.ts`,
+  `lib/proposal-action-inspection.ts`, `lib/proposal-actions/vetoer-actions.tsx`,
+  `components/proposal/urgent-choice.tsx`, `components/proposal/proposal-overview.tsx`, the proposal page).
+- **Regression test:** existing unit tests.

@@ -30,9 +30,10 @@ import { commentBytes, type CommentItem, MAX_PROPOSAL_COMMENT_BYTES } from '@/li
 import type { ContractName } from '@/lib/contract-errors';
 import { daoRoute } from '@/lib/dao-routes';
 import { formatDateTime } from '@/lib/dates';
+import { callsFastTrackGate } from '@/lib/fast-track';
 import { keccak256Bytes } from '@/lib/keccak';
 import { usePendingModules } from '@/lib/modules/pending';
-import { proposalActionAvailability } from '@/lib/proposal-availability';
+import { hasVotes, proposalActionAvailability } from '@/lib/proposal-availability';
 import { encodeIndexedProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
 import {
   decodeExecutionReceipt,
@@ -44,9 +45,11 @@ import { isRecentProposal } from '@/lib/recent-proposal';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { isConfirmationUnknown, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { useFastTrack } from '@/lib/use-fast-track';
 import { useVetoer } from '@/lib/use-vetoer';
 import { canVeto } from '@/lib/vetoer';
-import { formatVotes, useVoteDecimals, useWithNqgAdapter } from '@/lib/vote-source';
+import { formatVoteCount } from '@/lib/vote-format';
+import { useVoteDecimals, useWithNqgAdapter } from '@/lib/vote-source';
 import { useVotingPower } from '@/lib/voting-power';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -270,7 +273,9 @@ export default function ProposalDetailPage() {
       const encoded = encodeIndexedProposalCallArgs(detail, encodingConfig);
       const hash = proposalCallId(detail.targets, detail.functions, encoded, descriptionHash(detail.description));
       if (hash !== proposalIdToBuffer(detail.proposalId).toString('hex'))
-        throw new Error('Indexed arguments do not reproduce this proposal ID. Submission is disabled.');
+        throw new Error(
+          'This proposal’s actions couldn’t be checked, so voting actions are turned off. Reload to try again.'
+        );
       return '';
     } catch (error) {
       return error instanceof Error ? error.message : 'Unsupported proposal calls.';
@@ -286,6 +291,17 @@ export default function ProposalDetailPage() {
     ? proposalActionAvailability(detail, now, session.address)
     : { vote: false, cancel: false, queue: false, execute: false };
   const { data: vetoerState, mutate: refreshVetoer } = useVetoer(config);
+  // A veto or a vetoer nomination made without the fast track fails when it runs while the fast
+  // track is on (VetoNotFastTrack, 7529): say so before anyone queues or runs it.
+  const fastTrackOn = Boolean(useFastTrack(config).data?.config);
+  const failsFastTrackGate =
+    Boolean(detail) &&
+    fastTrackOn &&
+    !detail?.fastTrack &&
+    detail?.state !== null &&
+    detail?.state !== undefined &&
+    VETOABLE.includes(detail.state) &&
+    callsFastTrackGate(detail, config.governorContractId);
   const vetoable = detail?.state !== null && detail?.state !== undefined && VETOABLE.includes(detail.state);
   const vetoerActive = Boolean(vetoerState?.vetoer && canVeto(vetoerState, vetoerState.vetoer, now));
   const viewerCanVeto = vetoable && canVeto(vetoerState, session.address, now);
@@ -333,13 +349,15 @@ export default function ProposalDetailPage() {
     };
     const computed = (await governor.get_proposal_id(payload)).result;
     if (!proposalIdToBuffer(detail.proposalId).equals(Buffer.from(computed)))
-      throw new Error('Indexed arguments do not reproduce this proposal ID. Submission is disabled.');
+      throw new Error(
+        'This proposal’s actions couldn’t be checked, so voting actions are turned off. Reload to try again.'
+      );
     return payload;
   }
 
   async function getGovernor() {
     if (!session.address) throw new Error('Connect a wallet first.');
-    if (!config.governorContractId) throw new Error('Missing governor contract id.');
+    if (!config.governorContractId) throw new Error('This tribe’s voting contract couldn’t be found. Try again later.');
 
     return new GovernorClient({
       contractId: config.governorContractId,
@@ -398,7 +416,7 @@ export default function ProposalDetailPage() {
       return;
     }
     if (!config.governorContractId) {
-      setFormMessage('Missing governor contract id.');
+      setFormMessage('This tribe’s voting contract couldn’t be found. Try again later.');
       return;
     }
 
@@ -492,11 +510,11 @@ export default function ProposalDetailPage() {
       return;
     }
     if (!config.governorContractId) {
-      setFormMessage('Missing governor contract id.');
+      setFormMessage('This tribe’s voting contract couldn’t be found. Try again later.');
       return;
     }
     if (!config.treasuryContractId) {
-      setFormMessage('Missing treasury contract id.');
+      setFormMessage('This tribe’s treasury couldn’t be found. Try again later.');
       return;
     }
 
@@ -545,7 +563,7 @@ export default function ProposalDetailPage() {
       return;
     }
     if (!config.treasuryContractId || !config.tokenContractId) {
-      setFormMessage('Missing DAO contract ids in the active network config.');
+      setFormMessage('This tribe’s contracts couldn’t be found. Try again later.');
       return;
     }
     if (detail.eta && Date.now() < detail.eta * 1000) {
@@ -709,7 +727,7 @@ export default function ProposalDetailPage() {
         busy={busy}
         voteReason={voteReason}
         selectedVoteType={selectedVoteType}
-        votingPower={votingPower ? formatVotes(votingPower.votes, votingPower.decimals) : null}
+        votingPower={votingPower ? formatVoteCount(votingPower.votes, votingPower.decimals) : null}
         votingPowerLoading={votingPowerLoading}
         votingPowerError={votingPowerError?.message ?? ''}
         unavailableReason={
@@ -732,12 +750,14 @@ export default function ProposalDetailPage() {
       <ProposalQueuePanel
         busy={busy}
         disabled={actionsDisabled || !availability.queue}
+        reason={session.address ? undefined : 'Connect a wallet to queue it.'}
         onQueue={() => void queueProposal()}
       />
     ) : detail && actionMode === 'execute' ? (
       <ProposalExecutePanel
         busy={busy}
         disabled={actionsDisabled || !availability.execute}
+        reason={session.address ? undefined : 'Connect a wallet to run it.'}
         now={now}
         eta={detail.eta}
         expiresAt={detail.expiresAt}
@@ -806,6 +826,13 @@ export default function ProposalDetailPage() {
           <div className={layout}>
             <aside className={side} aria-label="Status and voting">
               {formMessage ? <Callout variant="warning" title={formMessage} /> : null}
+              {failsFastTrackGate ? (
+                <Callout
+                  variant="warning"
+                  title="This proposal can’t run while the fast track is on"
+                  description="It vetoes a proposal or names a vetoer, and it isn’t an urgent proposal. While the fast track is on, that needs an urgent proposal that reaches the fast-track threshold, so running it will fail. To try again, make a new urgent proposal."
+                />
+              ) : null}
               {unconfirmed ? (
                 <UnconfirmedTransaction
                   network={config.name}
@@ -851,6 +878,11 @@ export default function ProposalDetailPage() {
                   onConfirm={() => cancelProposal()}
                 />
               ) : null}
+              {detail.proposer === session.address &&
+              (detail.state === ProposalState.Pending || detail.state === ProposalState.Active) &&
+              hasVotes(detail) ? (
+                <p className={vetoNote}>You can’t cancel after someone has voted.</p>
+              ) : null}
               {vetoable && vetoerActive && vetoerState?.vetoer ? (
                 <p className={vetoNote}>
                   {viewerCanVeto ? 'You are' : `${shortAddress(vetoerState.vetoer)} is`} this tribe’s vetoer and can
@@ -870,7 +902,7 @@ export default function ProposalDetailPage() {
                     </Button>
                   }
                   title="Veto this proposal?"
-                  description="It stops for good and nothing in it runs. Members would need to propose it again. Everyone can see that you vetoed it."
+                  description="It stops permanently and nothing in it runs. Members would need to propose it again. Everyone can see that you vetoed it."
                   confirmLabel="Veto proposal"
                   busy={busy}
                   onConfirm={() => vetoProposal()}

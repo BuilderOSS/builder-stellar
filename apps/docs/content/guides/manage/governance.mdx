@@ -92,6 +92,7 @@ Each transaction costs a Stellar network fee in XLM. Tribe Builder takes no fee.
 ## If something goes wrong
 
 - **"Connect a wallet to change voting rules."** No wallet is connected. The current rules are still shown.
+- **"Only the launch admin can change voting rules."** During setup, a wallet other than the launch admin's is connected. The current rules are still shown.
 - **A card shows an error for the value.** The value is outside the rule's limits. Check the range above.
 - **"The safety delay can't be read from the contract yet, so enter the delay you want."** The app couldn't read the current safety delay. Enter the value you want.
 - **"This tribe's Governor release has no vetoer."** The tribe's Governor is from a release before the vetoer. Upgrade it in Manage → Contract upgrades first.

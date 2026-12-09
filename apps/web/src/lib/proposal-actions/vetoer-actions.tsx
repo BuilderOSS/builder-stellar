@@ -271,13 +271,13 @@ function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
       ) : null}
       {fast ? (
         <FieldHelperText>
-          When this proposal runs, the chosen one stops for good, even if it passed. It runs only if members holding{' '}
+          When this proposal runs, the chosen one stops permanently, even if it passed. It runs only if members holding{' '}
           {percentOfVotes(fast.thresholdBps)} of all votes vote For, so this proposal is urgent.
         </FieldHelperText>
       ) : (
         <FieldHelperText>
-          When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
-          usual timings this proposal often runs too late to stop one that is already queued.
+          When this proposal runs, the chosen one stops permanently, even if it passed. It must not have run yet. With
+          the usual timings this proposal often runs too late to stop one that is already queued.
         </FieldHelperText>
       )}
       <Callout

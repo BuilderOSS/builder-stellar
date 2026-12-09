@@ -560,8 +560,8 @@ export default function ProposalCreatePage() {
                       <Callout
                         variant="error"
                         badge="Fix before submitting"
-                        title="Some actions repeat or clash"
-                        description="Go back and remove or replace the flagged action."
+                        title="Some actions can’t go in this proposal as they are"
+                        description="Go back and fix the actions marked in red."
                       />
                     ) : null}
                     {orderWarnings.map((message) => (
