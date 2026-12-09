@@ -154,7 +154,7 @@ export function ListingCard({
           <dl className={styles.details}>
             <dt>{pool ? 'Closes' : 'Ends'}</dt>
             <dd>{formatListingEnd(listing.expiresAt) ?? (pool ? 'No closing date' : 'No end date')}</dd>
-            <dt>Price asset contract</dt>
+            <dt>Payment asset</dt>
             <dd className={styles.address}>{listing.paymentAsset}</dd>
             <dt>Created</dt>
             <dd>{listing.createdAt ? formatDateTime(new Date(listing.createdAt)) : 'Time not available yet'}</dd>

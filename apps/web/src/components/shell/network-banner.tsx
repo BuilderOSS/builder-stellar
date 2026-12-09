@@ -30,7 +30,7 @@ export function NetworkBanner() {
     <div className={banner} role="alert">
       <TriangleAlert aria-hidden="true" />
       <div>
-        <p className={title}>Switch your wallet to {wallet.network.label}</p>
+        <p className={title}>Your wallet is on a different network</p>
         <p className={body}>{wallet.networkIssue} You can keep browsing; transactions are paused until it matches.</p>
       </div>
     </div>

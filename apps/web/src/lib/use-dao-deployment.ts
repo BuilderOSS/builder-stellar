@@ -56,7 +56,7 @@ export async function confirmCreationTransaction(hash: string, rpcUrl: string, t
     const result = await server.getTransaction(hash);
     if (result.status === 'SUCCESS') return;
     if (result.status === 'FAILED')
-      throw new DefinitiveTransactionFailure('Transaction failed on-chain. This action was not confirmed.');
+      throw new DefinitiveTransactionFailure('The transaction failed on the network. This action was not confirmed.');
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   throw new Error('Confirmation is still unknown. Check the saved transaction again; do not create another DAO.');
@@ -199,9 +199,7 @@ export function useDaoDeployment(deployer: string, network: DaoNetworkName) {
         if (outcome === 'confirmed') return finish(record);
         if (outcome === 'failed' && record.status !== 'failed') {
           save({ ...record, status: 'failed' });
-          throw new DefinitiveTransactionFailure(
-            'Transaction failed on-chain. Explicitly retry the saved nonce after checking Setup.'
-          );
+          throw new DefinitiveTransactionFailure('The transaction failed on the network. Check Setup, then try again.');
         }
         if (outcome === 'expired' && !retryable(record.status)) {
           const created = await reconcilePending();
@@ -342,7 +340,7 @@ export function useDaoDeployment(deployer: string, network: DaoNetworkName) {
         }
         if (outcome === 'failed' && record.status !== 'failed') {
           save({ status: 'failed' });
-          throw new SubmissionFailed('Launch failed on-chain. Review Setup before explicitly retrying.');
+          throw new SubmissionFailed('Launch failed on the network. Check Setup, then try again.');
         }
         if (outcome === 'expired' && !retryable(record.status)) {
           await requirePending();

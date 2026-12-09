@@ -241,7 +241,7 @@ export function SellForm({
           asset before your listing confirms, the listing fails and nothing changes.
         </p>
         <Disclosure>
-          <Address value={config.paymentAsset} label="Price asset contract" compact />
+          <Address value={config.paymentAsset} label="Payment asset" compact />
         </Disclosure>
         {enabled
           ? readiness.data?.issues.map((issue) => <Callout key={issue} variant="warning" title={issue} />)

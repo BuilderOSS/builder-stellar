@@ -123,7 +123,8 @@ export async function tokenCard(routeId: string, tokenIdInput: string): Promise<
   ]);
   return {
     title: `${name} #${tokenId}`,
-    subtitle: 'One membership, one vote.',
+    // Not "one vote": NQG tribes vote by score, and a token the treasury, auction or market holds has none.
+    subtitle: `A membership of ${name}.`,
     stats: owned?.owner ? [{ label: 'holder', value: shortAddress(owned.owner) }] : [],
     art,
     crest: { name, seed: `${crest.seed}:${tokenId}` }

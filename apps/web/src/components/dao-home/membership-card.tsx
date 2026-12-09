@@ -78,7 +78,7 @@ export function MembershipCard({ config }: { config: DaoNetworkConfig }) {
         </h2>
         <p className={classes.body}>
           {membership.customVoteSource
-            ? 'Members hold a token and vote on what the tribe does and how it uses its treasury. Their voting power comes from the tribe’s vote source.'
+            ? 'Members hold a token and vote on what the tribe does and how it uses its treasury. Their votes come from another source the tribe chose, such as NQG scores, not one per token.'
             : 'Members hold a token. Each token is one vote on what the tribe does and how it uses its treasury.'}
         </p>
         {membership.customVoteSource ? <NqgEpochNote config={config} /> : null}

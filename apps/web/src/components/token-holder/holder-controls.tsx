@@ -360,7 +360,11 @@ export function HolderControls({
         ) : kind !== 'revoke' ? (
           <Field>
             <FieldLabel htmlFor="holder-destination">
-              {kind === 'delegate' ? 'Delegate address' : kind === 'approve' ? 'Spender address' : 'Recipient address'}
+              {kind === 'delegate'
+                ? 'Delegate address'
+                : kind === 'approve'
+                  ? 'Address allowed to move it'
+                  : 'Recipient address'}
             </FieldLabel>
             <AddressInput
               id="holder-destination"
@@ -374,7 +378,7 @@ export function HolderControls({
             />
             {kind === 'delegate' ? (
               <FieldHelperText>
-                Applies to every token you hold here, not just this one. You keep the tokens; only votes move. You can’t
+                Applies to every token you hold here, not only this one. You keep the tokens; only votes move. You can’t
                 delegate to the tribe Treasury or to a tribe contract that holds memberships without votes.
                 {membersOnly
                   ? ' This tribe only lets you delegate to members: someone who holds a token that isn’t listed for sale.'
@@ -389,10 +393,10 @@ export function HolderControls({
               {approval.isLoading
                 ? 'Checking this token’s approval…'
                 : approval.data
-                  ? 'Cancelling removes this approval right away. Collection-wide operator permissions don’t change.'
+                  ? 'Cancelling removes this approval right away. Permissions that cover all your tokens don’t change.'
                   : approval.data === null
-                    ? 'No one is approved to move this token right now. Collection-wide operator permissions aren’t shown here.'
-                    : 'We couldn’t read this token’s approval. Cancelling still removes it right away if there is one. Collection-wide operator permissions don’t change.'}
+                    ? 'No one is approved to move this token right now. Permissions that cover all your tokens aren’t shown here.'
+                    : 'We couldn’t read this token’s approval. Cancelling still removes it right away if there is one. Permissions that cover all your tokens don’t change.'}
             </p>
           </div>
         )}
@@ -468,7 +472,7 @@ export function HolderControls({
         <div className={reviewBox} aria-label="Transaction review">
           <p className={reviewTitle}>{review.prepared.summary}</p>
           <p className={muted}>
-            Network fee: {formatStroops(review.prepared.fee)} XLM. Nothing is signed until you press Sign.
+            Network fee: {formatStroops(review.prepared.fee)} XLM. Nothing is signed until you choose Sign and send.
           </p>
           <Disclosure title="Technical details">
             <Address value={review.prepared.address} label="Signer" />

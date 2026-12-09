@@ -9,6 +9,9 @@ import { markdownToText } from '@/lib/markdown-text';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
 import { LEDGERS_PER_DAY } from '@/lib/ttl-expiry';
 
+/** Stellar closes a ledger about every 5 seconds. */
+const SECONDS_PER_LEDGER = 86_400 / LEDGERS_PER_DAY;
+
 type ActivityItem =
   | Pick<
       GoldskyActivityItem,
@@ -235,15 +238,21 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
       // A shorter platform notice narrows the window members have to react to an upgrade.
       const from = Number(firstValue(args.from_ledgers));
       const to = Number(firstValue(args.to_ledgers));
-      const effective = firstValue(args.effective_ledger);
       const shorter = Number.isFinite(from) && Number.isFinite(to) && to < from;
-      const days = (ledgers: number) => `${Math.max(1, Math.round(ledgers / LEDGERS_PER_DAY))}d`;
+      const days = (ledgers: number) => {
+        const count = Math.max(1, Math.round(ledgers / LEDGERS_PER_DAY));
+        return `${count} ${count === 1 ? 'day' : 'days'}`;
+      };
+      // A shorter notice takes effect once the old notice has passed (`effective_ledger` is the
+      // change's ledger plus `from_ledgers`): the date is estimated from the event's time.
+      const at = eventTime((item as { timestamp?: string | number | null }).timestamp);
+      const inForce = shorter && at ? formatDate(new Date(at.getTime() + from * SECONDS_PER_LEDGER * 1000)) : '';
       return {
         category: 'DAO',
         title: item.title,
         detail:
           Number.isFinite(from) && Number.isFinite(to)
-            ? `${shorter ? 'Shortened' : 'Lengthened'} from ${days(from)} to ${days(to)} (${from} → ${to} ledgers)${shorter && effective ? `, in force from ledger ${effective}` : ''}`
+            ? `${shorter ? 'Shortened' : 'Lengthened'} from ${days(from)} to ${days(to)}${inForce ? `, from ${inForce}` : ''}.`
             : item.summary
       };
     }
@@ -286,14 +295,20 @@ export function formatActivitySummary(item: LinkableItem) {
 }
 
 /** "just now", "12m ago", "3h ago", "2d ago", then a date. */
-export function relativeTime(value: string | number | null, now = Date.now()) {
-  if (value === null || value === '') return '';
+/** An indexed timestamp (seconds, milliseconds, or ISO text) as a Date, or null. */
+export function eventTime(value: string | number | null | undefined): Date | null {
+  if (value === null || value === undefined || value === '') return null;
   const numeric = Number(value);
   const date = Number.isFinite(numeric)
     ? new Date(numeric > 1_000_000_000_000 ? numeric : numeric * 1000)
     : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function relativeTime(value: string | number | null, now = Date.now()) {
+  const date = eventTime(value);
+  if (!date) return '';
   const time = date.getTime();
-  if (Number.isNaN(time)) return '';
   const seconds = Math.max(0, Math.round((now - time) / 1000));
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;

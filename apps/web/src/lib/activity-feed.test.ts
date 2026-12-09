@@ -122,13 +122,15 @@ describe('activity feed rows', () => {
         item({
           event_name: 'upgrade_delay_changed',
           title: 'Minter upgrade notice changed',
-          args: JSON.stringify({ from_ledgers: 120960, to_ledgers: 17280, effective_ledger: 5000 })
-        })
+          args: JSON.stringify({ from_ledgers: 120960, to_ledgers: 17280, effective_ledger: 5000 }),
+          // Noon on 1 March 2027 (UTC): the shorter notice is in force 7 days later.
+          timestamp: Date.UTC(2027, 2, 1, 12) / 1000
+        } as never)
       )
     ).toMatchObject({
       category: 'DAO',
       title: 'Minter upgrade notice changed',
-      detail: 'Shortened from 7d to 1d (120960 → 17280 ledgers), in force from ledger 5000'
+      detail: 'Shortened from 7 days to 1 day, from 8 March 2027.'
     });
   });
 

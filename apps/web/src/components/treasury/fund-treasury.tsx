@@ -277,7 +277,7 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
           <Disclosure title="Technical details">
             <Address value={prepared.address} label="From" />
             <Address value={prepared.treasuryContractId} label="Treasury" />
-            <Address value={prepared.assetContractId} label="Asset contract" />
+            <Address value={prepared.assetContractId} label="Payment asset" />
           </Disclosure>
           <p className={muted}>Your wallet must sign exactly this. The review expires after three minutes.</p>
         </div>

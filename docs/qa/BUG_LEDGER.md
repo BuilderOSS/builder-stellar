@@ -1084,3 +1084,54 @@ apart from two that were fixed or closed elsewhere:
   `lib/proposal-action-inspection.ts`, `lib/proposal-actions/vetoer-actions.tsx`,
   `components/proposal/urgent-choice.tsx`, `components/proposal/proposal-overview.tsx`, the proposal page).
 - **Regression test:** existing unit tests.
+
+### BUG-080-12 · A confirmation timeout showed as a failure, with the raw hash and milliseconds
+- **Flow:** W06 bid and settle, W08 claims, W10 holder controls, W12 Add funds, and the market.
+- **Severity:** P1.
+- **Steps:** send a bid, a claim, a token action, or a treasury contribution while the network is slow.
+  After 60 seconds the toast says "Bid failed" or "Settlement failed", or the page shows "Transaction
+  <64 hex> is not confirmed yet (confirmation timeout after 60000ms)". A member could send Add funds twice.
+- **Fix:** `tx.fail` turns a `ConfirmationUnknownError` into the existing "Waiting for confirmation"
+  recovery toast (`lib/transaction-feedback.ts`). The error's own message is member copy: "This
+  transaction was sent but isn't confirmed yet. Check it before you try again." (the pages that keep the
+  hash still show it, with their check-again button). A failed transaction says "The transaction failed
+  on the network. None of its changes were made." instead of "Transaction <hash> failed on-chain"
+  (`lib/transaction-confirmation.ts`, `lib/use-dao-deployment.ts`, `lib/marketplace/transaction.ts`).
+- **Regression test:** `lib/transaction-confirmation.test.ts`, `lib/marketplace/transaction.test.ts`.
+
+### BUG-080-13 · Claim and holder checks hid the contract's reason
+- **Flow:** W08 claims, W10 holder controls.
+- **Severity:** P2.
+- **Steps:** claim twice from the same list, or list a token while memberships are locked. The prepare
+  route answers "Claim simulation did not pass…" or "Simulation could not complete…", never "You already
+  claimed your whole allocation" (7807) or "Memberships in this tribe are locked" (7216).
+- **Fix:** both routes describe a contract refusal with `describeContractError` first, and the generic
+  line says "check", not "simulation" (`app/api/dao/[daoId]/claims/prepare/route.ts`,
+  `app/api/dao/[daoId]/tokens/prepare/route.ts`).
+- **Regression test:** the routes' existing tests.
+
+### BUG-080-14 · Membership, market, treasury and auction copy
+- **Flow:** W06 to W12, the activity feed, the share cards, and the wallet network banner.
+- **Severity:** P3.
+- **Fix, by area:**
+  - Activity: an upgrade-notice change says "Shortened from 7 days to 1 day, from 8 March 2027." instead
+    of ledger numbers; each row's `<time>` has a `dateTime` (`lib/activity-feed.ts`,
+    `components/activity/activity-list.tsx`).
+  - Auction: "Bids near the end extend the auction" names the tribe's time buffer; "Invalid token id.",
+    "Not authorised.", "Arithmetic overflow." and "Invalid bid." say what to do.
+  - Market: "marketplace" is "market" in member copy; an ended listing is "ended", the filter "Ended and
+    returned"; archived-state and hash jargon is gone; "on-chain" is "on the network"
+    (`lib/marketplace/errors.ts`, `lib/marketplace/actions.ts`, `components/marketplace/*`).
+  - Treasury purchase: "buy an escrowed secondary listing through governance… authorisation tree" is
+    "Members can vote for the treasury to buy a token listed for resale…"
+    (`components/marketplace/treasury-purchase.tsx`).
+  - The payment asset is "Payment asset" on every screen (auction, history, listing card, sell form, Add
+    funds).
+  - Holder controls: "voting unit", "single-token approval", "collection-wide operator permissions",
+    "Spender address", "not just" and "until you press Sign" are plain
+    (`lib/token-holder/actions.ts`, `components/token-holder/*`).
+  - NQG tribes: "Votes come from the tribe's vote source" names NQG scores; a token's share card no longer
+    says "One membership, one vote" (`lib/og/cards.ts`).
+  - Wallet network: "Your wallet is on PUBLIC" names the network ("Mainnet"), and the banner no longer
+    says "Switch" twice (`components/shell/wallet-session.tsx`, `components/shell/network-banner.tsx`).
+- **Regression test:** `lib/activity-feed.test.ts`; existing unit tests.

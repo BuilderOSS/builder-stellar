@@ -378,7 +378,7 @@ export async function prepareMarketplaceAction(
       if (!launch?.isLive || config.paused)
         throw new MarketplaceError('Purchases require a launched, unpaused marketplace.');
       if (live.expires_at <= BigInt(Math.floor(Date.now() / 1000)))
-        throw new MarketplaceError('This listing has expired.');
+        throw new MarketplaceError('This listing has ended.');
       if (indexed.seller === actor.address) throw new MarketplaceError('You cannot buy your own secondary listing.');
       purchasePrice = live.price;
       const asset = marketplaceAsset(network.name, paymentAsset);
@@ -432,7 +432,7 @@ export async function prepareMarketplaceAction(
       summary = `Cancel your listing. Token #${id} comes back to you and no payment is made.`;
     } else {
       if (live.expires_at > BigInt(Math.floor(Date.now() / 1000)))
-        throw new MarketplaceError('The listing has not expired yet.');
+        throw new MarketplaceError('This listing hasn’t ended yet.');
       xdr = marketplaceTransactionXdr(await client.expire({ token_id: Number(id) }, options));
       summary = `Close the ended listing of token #${id}. The market returns the token to its seller, not to the account that signs this.`;
     }

@@ -104,7 +104,7 @@ export function AuctionHistory({ config, daoId }: { config: DaoNetworkConfig; da
       ) ? (
         <Address
           value={data.items.find((item) => item.paymentToken)?.paymentToken ?? ''}
-          label="Payment token"
+          label="Payment asset"
           compact
         />
       ) : null}

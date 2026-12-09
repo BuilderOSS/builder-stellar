@@ -46,6 +46,7 @@ import { commentBytes, MAX_COMMENT_BYTES, toOneLine } from '@/lib/comments';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
 import { formatDateTime } from '@/lib/dates';
+import { formatDuration } from '@/lib/duration';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { GATE_LABEL } from '@/lib/sale-gates/gate';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
@@ -427,8 +428,10 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                     Your bid{' '}
                     <HelpTip label="Your bid">
                       {minimum !== null ? `At least ${formatAuctionAmount(minimum)} ${paymentToken}. ` : ''}
-                      Your full bid is held until you&apos;re outbid, then it comes back to you. Bids near the end
-                      extend the auction.
+                      Your full bid is held until you&apos;re outbid, then it comes back to you.{' '}
+                      {Number(data?.config.time_buffer ?? 0) > 0
+                        ? `A bid in the last ${formatDuration(Number(data?.config.time_buffer ?? 0), { style: 'long' })} moves the end to ${formatDuration(Number(data?.config.time_buffer ?? 0), { style: 'long' })} after that bid.`
+                        : 'Bids near the end extend the auction.'}
                     </HelpTip>
                   </FieldLabel>
                   <AmountInput
@@ -539,7 +542,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
             </Section>
 
             <Disclosure title="Technical details">
-              {data.config.payment_token ? <Address value={data.config.payment_token} label="Payment token" /> : null}
+              {data.config.payment_token ? <Address value={data.config.payment_token} label="Payment asset" /> : null}
               <Address value={config.auctionContractId} label="Auction contract" />
             </Disclosure>
           </div>

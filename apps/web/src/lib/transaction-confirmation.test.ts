@@ -16,7 +16,7 @@ describe('transaction confirmation', () => {
   afterEach(() => vi.useRealTimers());
   it('surfaces terminal FAILED immediately, not as a later timeout', async () => {
     rpc.getTransaction.mockResolvedValue({ status: 'FAILED' });
-    await expect(waitForConfirmation('hash', 'https://rpc.test')).rejects.toThrow('failed on-chain');
+    await expect(waitForConfirmation('hash', 'https://rpc.test')).rejects.toThrow('failed on the network');
     expect(rpc.getTransaction).toHaveBeenCalledTimes(1);
   });
   it('retries transport errors/NOT_FOUND then returns a successful receipt', async () => {
@@ -33,7 +33,7 @@ describe('transaction confirmation', () => {
     rpc.getTransaction.mockResolvedValue({ status: 'NOT_FOUND' });
     const result = expect(
       waitForConfirmation('hash', 'https://rpc.test', { timeout: 20, pollInterval: 10 })
-    ).rejects.toThrow('timeout');
+    ).rejects.toThrow('isn’t confirmed yet');
     await vi.runAllTimersAsync();
     await result;
     await expect(waitForConfirmation('', 'https://rpc.test')).rejects.toThrow('hash is required');
@@ -48,6 +48,10 @@ describe('transaction confirmation', () => {
     expect(error).toBeInstanceOf(ConfirmationUnknownError);
     expect(isConfirmationUnknown(error)).toBe(true);
     expect((error as ConfirmationUnknownError).hash).toBe('abc');
+    // Members see the message as is: no raw hash, no milliseconds.
+    expect((error as Error).message).toBe(
+      'This transaction was sent but isn’t confirmed yet. Check it before you try again.'
+    );
     rpc.getTransaction.mockResolvedValue({ status: 'FAILED' });
     const failed = await waitForConfirmation('abc', 'https://rpc.test').catch((e: unknown) => e);
     expect(isConfirmationUnknown(failed)).toBe(false);

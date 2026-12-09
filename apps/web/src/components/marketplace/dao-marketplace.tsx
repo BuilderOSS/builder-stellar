@@ -231,7 +231,7 @@ export function DaoMarketplaceView({
                 <option value="all">Everything</option>
                 <option value="purchased">Sold</option>
                 <option value="cancelled">Cancelled</option>
-                <option value="expired">Expired and cleared</option>
+                <option value="expired">Ended and returned</option>
               </Select>
               {!canSell ? null : (
                 <div className={sellButton}>
