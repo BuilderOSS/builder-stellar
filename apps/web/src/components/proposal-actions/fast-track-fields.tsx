@@ -127,7 +127,7 @@ export function fastTrackSummary(config: FastTrackConfig) {
   const normal = config.earlyDecision
     ? ` Normal proposals that reach ${pct} pass early too.`
     : ' Normal proposals keep the full timings.';
-  return `Urgent proposals need ${pct} of all votes For to pass: ${long(config.votingDelay)} notice, ${long(config.votingPeriod)} to vote, then a ${long(config.queueDelay)} safety delay.${normal}`;
+  return `Urgent proposals need ${pct} of all votes For to pass. Voting opens ${long(config.votingDelay)} after one is made and stays open ${long(config.votingPeriod)}; a passed one waits ${long(config.queueDelay)} before it can run.${normal}`;
 }
 
 export function FastTrackSummaryText({ config }: { config: FastTrackConfig | null }) {
