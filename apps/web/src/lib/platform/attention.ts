@@ -9,6 +9,8 @@ export type AttentionItem = {
   tone: 'warning' | 'danger';
   /** The section to jump to. */
   section: 'storage' | 'tribes' | 'registry' | 'factory';
+  /** How many things the item covers (tribes, for the tribe items); 1 when absent. */
+  count?: number;
 };
 
 /**
@@ -59,7 +61,8 @@ export function attentionItems(input: {
       title: `${tribes(urgent)} expiring or archived`,
       detail: 'Their storage needs renewing now.',
       tone: 'danger',
-      section: 'tribes'
+      section: 'tribes',
+      count: urgent
     });
   if (soon)
     items.push({
@@ -67,7 +70,8 @@ export function attentionItems(input: {
       title: `${tribes(soon)} to renew soon`,
       detail: 'Within 45 days.',
       tone: 'warning',
-      section: 'tribes'
+      section: 'tribes',
+      count: soon
     });
   if (unread)
     items.push({
@@ -75,7 +79,8 @@ export function attentionItems(input: {
       title: `${tribes(unread)} couldn't be checked`,
       detail: 'Retry them in the list.',
       tone: 'warning',
-      section: 'tribes'
+      section: 'tribes',
+      count: unread
     });
   if (input.state?.factoryPaused)
     items.push({

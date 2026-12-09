@@ -81,7 +81,8 @@ function Row({ row, onRetry }: { row: TribeRow; onRetry: () => void }) {
   const meta = health.bootstrap
     ? 'Its contracts were archived. Restore them from its Renewal tab.'
     : health.earliestLiveUntil !== null && health.earliestClass
-      ? `${CLASS_LABELS[health.earliestClass]} first expires about ${whenLedger(health.earliestLiveUntil, health.latestLedger)}${health.missing ? ` · ${health.missing} archived` : ''}`
+      ? // Archived items come first: they are why a tribe reads Expired while its next date is ahead.
+        `${health.missing ? `${health.missing} archived. ` : ''}Next to expire: ${CLASS_LABELS[health.earliestClass].toLowerCase()}, about ${whenLedger(health.earliestLiveUntil, health.latestLedger)}`
       : 'Nothing to date';
   return (
     <ListRow
