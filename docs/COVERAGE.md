@@ -22,7 +22,7 @@ every test with instrumentation, and writes to `coverage/contracts/` (ignored by
 | `README.txt` | The commit, the toolchain, and what the report leaves out |
 
 The report covers contract source only. It leaves out the e2e harness, the test-only vote adapter
-mock, each crate's test modules (such as `src/test.rs`), and `common/src/testutils.rs`. Dependencies,
+mock, each crate's test modules (such as `src/test.rs` and `governor/src/test_fast_track.rs`), and `common/src/testutils.rs`. Dependencies,
 OpenZeppelin's crates included, are outside the workspace and never counted.
 
 The figures count each crate's native test runs. Code that runs inside the Soroban VM is not
@@ -30,21 +30,22 @@ instrumented, so the e2e tests that drive the built WASM exercise code these num
 
 ## Latest run
 
-25 November 2026, contract source as of `8cf1ac5` (the release 0.5.0 source; it predates `nqg-votes`
-and the 0.6.x changes, so it has no `nqg-votes` row), rustc 1.95.0, cargo-llvm-cov 0.9.2, on macOS on
-Apple silicon.
+8 December 2026, contract source as of `eca7cd1` (Governor 0.8.0 source, with the tests of the
+[December 2026 contract test pass](qa/contract-test-pass-2026-12.md)), rustc 1.95.0, cargo-llvm-cov 0.9.2, on
+macOS on Apple silicon.
 
 | Crate | Lines | Regions | Functions |
 | --- | ---: | ---: | ---: |
-| auction | 97.9% (644 of 658) | 95.6% | 85.5% |
-| common | 92.8% (233 of 251) | 92.1% | 70.2% |
-| governor | 91.9% (711 of 774) | 89.6% | 84.5% |
-| manager | 97.3% (1,530 of 1,573) | 95.9% | 85.0% |
-| marketplace | 96.5% (806 of 835) | 95.6% | 82.1% |
-| metadata | 96.7% (920 of 951) | 96.0% | 88.6% |
-| minter | 98.2% (445 of 453) | 97.5% | 87.5% |
-| token | 99.2% (760 of 766) | 99.1% | 98.9% |
-| treasury | 98.0% (251 of 256) | 97.4% | 90.6% |
-| **Total** | **96.7% (6,300 of 6,517)** | **95.6%** | **86.5%** |
+| auction | 98.2% (704 of 717) | 96.3% | 87.0% |
+| common | 95.4% (395 of 414) | 96.0% | 75.0% |
+| governor | 98.7% (1,378 of 1,396) | 97.9% | 94.7% |
+| manager | 98.1% (1,892 of 1,928) | 97.0% | 85.2% |
+| marketplace | 97.8% (1,031 of 1,054) | 96.3% | 88.5% |
+| metadata | 97.7% (1,143 of 1,170) | 97.2% | 91.1% |
+| minter | 99.2% (584 of 589) | 98.4% | 92.3% |
+| nqg-votes | 97.5% (501 of 514) | 97.6% | 86.8% |
+| token | 99.1% (844 of 852) | 99.3% | 99.0% |
+| treasury | 99.4% (331 of 333) | 99.6% | 95.0% |
+| **Total** | **98.2% (8,803 of 8,967)** | **97.5%** | **89.7%** |
 
 Rerun the script for the commit you send to auditors; these figures change with every contract change.

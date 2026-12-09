@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { enrichTransactionMetadata, runQuiet } from './lib.mjs';
+import { enrichTransactionMetadata, runQuiet, setVetoerParams } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const phase = args[0];
@@ -812,7 +812,7 @@ if (phase === 'admin_checklist') {
         const problem = vetoerTermProblem(until);
         if (problem) throw new Error(problem);
         console.log(`Naming the vetoer ${vetoer} until ${new Date(until * 1000).toISOString()}`);
-        const output = invoke(addresses.governor, 'set_vetoer', { vetoer, until: String(until) });
+        const output = invoke(addresses.governor, 'set_vetoer', setVetoerParams(vetoer, until));
         transactions.setVetoer = transaction(output);
         checkpoint();
       }

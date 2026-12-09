@@ -1165,3 +1165,99 @@ fn restage_abandons_a_staged_epoch() {
     f.advance_time(DELAY);
     assert_eq!(f.adapter.try_activate(&staged), Err(Ok(E::EpochNotPending)));
 }
+
+// ---------------------------------------------------------------------------
+// The contract-test pass of 2026-12: tests that kill the mutants the suite
+// above let survive (docs/qa/contract-test-pass-2026-12.md).
+// ---------------------------------------------------------------------------
+
+/// The rejected round only moves up: rejecting round 3 after round 2 keeps
+/// round 3 refused for anyone, and the admin restaging and rejecting round 2
+/// again does not lower it.
+#[test]
+fn the_rejected_round_keeps_the_newest() {
+    let f = setup();
+    let a = f.member();
+    f.token.set_live(&true);
+    f.publish(1, &[(&a, ONE)]);
+    f.sync();
+    for round in [2, 3] {
+        f.publish(round, &[(&a, round as i128 * ONE)]);
+        let id = f.adapter.open_epoch(&false);
+        f.adapter.abandon_epoch(&id);
+    }
+    f.e.set_auths(&[]);
+    assert_eq!(f.adapter.try_open_epoch(&false), Err(Ok(E::RoundNotNewer)));
+    f.e.mock_all_auths();
+    // The admin restages round 2 and rejects it again.
+    f.publish(2, &[(&a, 2 * ONE)]);
+    let again = f.adapter.open_epoch(&true);
+    assert_eq!(f.adapter.epoch(&again).unwrap().nqg_round, 2);
+    f.adapter.abandon_epoch(&again);
+    f.publish(3, &[(&a, 3 * ONE)]);
+    f.e.set_auths(&[]);
+    assert_eq!(f.adapter.try_open_epoch(&false), Err(Ok(E::RoundNotNewer)));
+    f.e.mock_all_auths();
+    f.publish(4, &[(&a, 4 * ONE)]);
+    f.e.set_auths(&[]);
+    let next = f.adapter.open_epoch(&false);
+    f.e.mock_all_auths();
+    assert_eq!(f.adapter.epoch(&next).unwrap().nqg_round, 4);
+}
+
+/// `prune` takes up to `MAX_PRUNE_BATCH` accounts and `extend_powers` up to
+/// `MAX_EXTEND_BATCH`, inclusive; a prune that removes nothing writes and
+/// emits nothing.
+#[test]
+fn prune_and_extend_batches_are_inclusive_and_an_empty_prune_is_silent() {
+    use soroban_sdk::{testutils::Events as _, Event as _, Vec};
+    let f = setup();
+    let a = f.member();
+    f.publish(1, &[(&a, ONE)]);
+    let id = f.adapter.open_epoch(&false);
+    f.adapter.stage(&id, &MAX_STAGE_BATCH);
+    let many = |n: u32| {
+        let mut v = Vec::new(&f.e);
+        for _ in 0..n {
+            v.push_back(Address::generate(&f.e));
+        }
+        v
+    };
+    assert_eq!(f.adapter.prune(&id, &many(crate::MAX_PRUNE_BATCH)), 0);
+    assert_eq!(
+        f.adapter.try_prune(&id, &many(crate::MAX_PRUNE_BATCH + 1)),
+        Err(Ok(E::InvalidBatch))
+    );
+    // The member still holds a token: nothing removed, no event.
+    let mut member = Vec::new(&f.e);
+    member.push_back(a.clone());
+    let epoch = f.adapter.epoch(&id).unwrap();
+    assert_eq!(f.adapter.prune(&id, &member), 0);
+    // Read before any other call: `events()` holds the last invocation's.
+    let silent = crate::EpochPruned {
+        epoch: id,
+        pruned: 0,
+        members: epoch.members,
+        total: epoch.total,
+    }
+    .to_xdr(&f.e, &f.adapter.address);
+    assert!(!f.e.events().all().events().contains(&silent));
+    assert!(f
+        .e
+        .events()
+        .all()
+        .filter_by_contract(&f.adapter.address)
+        .events()
+        .is_empty());
+
+    assert_eq!(
+        f.adapter.extend_powers(&id, &many(crate::MAX_EXTEND_BATCH)),
+        0
+    );
+    assert_eq!(
+        f.adapter
+            .try_extend_powers(&id, &many(crate::MAX_EXTEND_BATCH + 1)),
+        Err(Ok(E::InvalidBatch))
+    );
+    assert_eq!(f.adapter.extend_powers(&id, &member), 1);
+}

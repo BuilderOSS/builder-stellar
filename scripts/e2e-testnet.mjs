@@ -372,6 +372,8 @@ function prepareConfigs(ctx) {
     launch: { launchAuction: true, launchMarketplace: true }
   };
   delete config.$comment;
+  // A companion script (e2e-governance.mjs) may change the generated config, e.g. to add a fast track.
+  ctx.configOverrides?.(config, ctx);
   const e2eDir = join(ctx.root, '.e2e');
   mkdirSync(e2eDir, { recursive: true });
   s.daoConfigPath = join('.e2e', `dao-${s.nonce}.json`);
@@ -478,7 +480,9 @@ function loadDao(ctx) {
 
 async function createDao(ctx) {
   const s = ctx.state;
-  runScript(ctx, 'deploy-dao.mjs', ['create_dao', s.daoConfigPath, s.networkConfigPath], 'DAO_OWNER');
+  // Resume-safe: a tribe this run already created (its artifact records the Governor) is not created again.
+  const created = existsSync(daoArtifactPath(ctx)) && ADDRESS_RE.test(readJson(daoArtifactPath(ctx)).addresses?.governor ?? '');
+  if (!created) runScript(ctx, 'deploy-dao.mjs', ['create_dao', s.daoConfigPath, s.networkConfigPath], 'DAO_OWNER');
   const dao = loadDao(ctx);
   const modules = ['token', 'treasury', 'governor', 'metadata', 'auction', 'marketplace'];
   ctx.check('core + auction + marketplace addresses recorded', modules.every((m) => ADDRESS_RE.test(dao?.[m] ?? '')), modules.map((m) => `${m}=${dao?.[m]}`).join(' '));
@@ -505,7 +509,7 @@ async function createDao(ctx) {
   const proposeActions = encodeActions([{ target: dao.governor, fn: 'set_quorum_bps', args: [val.u32(2000)] }]);
   const guards = [
     ['auction.unpause', dao.auction, 'unpause', { caller: owner }, 'DAO_OWNER'],
-    ['marketplace.open_pool', dao.marketplace, 'open_pool', { price: '10000000', asset: s.nativeSac, expires_at: String(nowS() + 3600), size: '1', max_per_buyer: '1', max_sold_per_period: '1', period_secs: '3600' }, 'DAO_OWNER'],
+    ['marketplace.open_pool', dao.marketplace, 'open_pool', { price: '10000000', asset: s.nativeSac, expires_at: String(nowS() + 3600), size: '1', max_per_buyer: '1', max_sold_per_period: '1', period_secs: '3600', gate: 'Open' }, 'DAO_OWNER'],
     ['governor.propose', dao.governor, 'propose', { ...proposeActions, description: 'e2e pre-launch guard', proposer: owner }, 'DAO_OWNER']
   ];
   for (const [label, id, method, params, role] of guards) {
@@ -643,7 +647,7 @@ function governanceActions(ctx) {
     {
       target: dao.marketplace,
       fn: 'open_pool',
-      args: [val.i128(g.poolPrice), val.address(nativeSac), val.u64(g.poolExpiresAt), val.u32(1), val.u32(1), val.u32(1), val.u64(3600)]
+      args: [val.i128(g.poolPrice), val.address(nativeSac), val.u64(g.poolExpiresAt), val.u32(1), val.u32(1), val.u32(1), val.u64(3600), { vec: [val.symbol('Open')] }]
     }
   ];
 }
@@ -819,7 +823,7 @@ async function report(ctx) {
   console.log(`\nreport written to .e2e/report.json (elapsed ${elapsedS}s since the state file was created)`);
 }
 
-const PHASE_FNS = { preflight, 'deploy-manager': deployManager, 'create-dao': createDao, setup, launch, auction, governance, marketplace, report };
+export const PHASE_FNS = { preflight, 'deploy-manager': deployManager, 'create-dao': createDao, setup, launch, auction, governance, marketplace, report };
 
 // ---------------------------------------------------------------------------------------------
 // Main
@@ -847,10 +851,11 @@ export function selectPhases(target, phases = PHASES, script = 'scripts/e2e-test
 /**
  * The phase loop shared by the rehearsal scripts: select phases, load the state file, skip phases already
  * recorded as done, run the rest, record each phase's assertions, print the summary. Returns the exit code.
- * `valueOptions` maps extra `--flag value` options to keys of `ctx.options`.
+ * `valueOptions` maps extra `--flag value` options to keys of `ctx.options`. `configure(ctx)` runs once the
+ * context exists, before any phase (e2e-governance.mjs sets `ctx.configOverrides` there).
  */
 export async function runPhases({
-  argv, phases, phaseFns, script, defaultState = '.e2e/state.json', labelPrefix = 'e2e', valueOptions = {}, title = 'E2E rehearsal', viewRole = 'MANAGER_ADMIN'
+  argv, phases, phaseFns, script, defaultState = '.e2e/state.json', labelPrefix = 'e2e', valueOptions = {}, title = 'E2E rehearsal', viewRole = 'MANAGER_ADMIN', configure
 }) {
   const opts = parseArgs(argv, { defaultState, valueOptions });
   const selected = selectPhases(opts.target, phases, script);
@@ -859,6 +864,7 @@ export async function runPhases({
   const ctx = createContext({ root, statePath: resolve(root, opts.statePath), keepGoing: opts.keepGoing, redo: opts.redo, labelPrefix });
   ctx.options = opts.extra;
   ctx.viewRole = viewRole;
+  configure?.(ctx);
   ctx.load();
   let failed = false;
   console.log(`${title} on ${NETWORK}; run ${ctx.state.runId}; state ${opts.statePath}`);

@@ -52,6 +52,20 @@ impl MockGovernor {
         }
         BytesN::from_array(e, &[9u8; 32])
     }
+
+    /// Recovery-proposal target: records that it ran.
+    pub fn migrate(e: &Env) {
+        e.storage()
+            .instance()
+            .set(&symbol_short!("migrated"), &true);
+    }
+
+    pub fn migrated(e: &Env) -> bool {
+        e.storage()
+            .instance()
+            .get(&symbol_short!("migrated"))
+            .unwrap_or(false)
+    }
 }
 
 fn setup_live(
@@ -1117,4 +1131,184 @@ fn empty_or_mismatched_proposals_are_not_recovery_proposals() {
         &desc(&e),
     );
     assert_eq!(r.err().unwrap().unwrap(), mismatch);
+}
+
+// ---------------------------------------------------------------------------
+// The contract-test pass of 2026-12: tests that kill the mutants the suite
+// above let survive (docs/qa/contract-test-pass-2026-12.md).
+// ---------------------------------------------------------------------------
+
+/// While a migration is due, a recovery proposal is `upgrade` or `migrate`
+/// on this Treasury or its Governor, every action of it: `migrate` on the
+/// Treasury runs and brings the layout in step, `migrate` on the Governor
+/// runs, and `upgrade` on any other contract is refused.
+#[test]
+fn recovery_proposals_are_upgrade_or_migrate_on_the_treasury_or_governor_only() {
+    let e = Env::default();
+    let (treasury, governor) = setup_live(&e, Address::generate(&e));
+    let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
+    let mismatch: soroban_sdk::Error = crate::error::TreasuryError::StorageVersionMismatch.into();
+    let code = crate::storage::STORAGE_VERSION;
+    set_stored_layout(&e, &treasury.address, code - 1);
+    assert_eq!(treasury.storage_version(), code - 1);
+
+    let upgrade_args = vec![
+        &e,
+        BytesN::from_array(&e, &[1u8; 32]).into_val(&e),
+        BytesN::from_array(&e, &[2u8; 32]).into_val(&e),
+    ];
+    let r = treasury.try_execute(
+        &vec![&e, target.address.clone()],
+        &vec![&e, Symbol::new(&e, "upgrade")],
+        &vec![&e, upgrade_args],
+        &desc(&e),
+    );
+    assert_eq!(r.err().unwrap().unwrap(), mismatch);
+    // `set_value` on the Treasury itself is not a recovery action either.
+    let r = treasury.try_execute(
+        &vec![&e, treasury.address.clone()],
+        &vec![&e, symbol_short!("set_value")],
+        &vec![&e, vec![&e, 1_u32.into_val(&e)]],
+        &desc(&e),
+    );
+    assert_eq!(r.err().unwrap().unwrap(), mismatch);
+
+    treasury.execute(
+        &vec![&e, governor.address.clone()],
+        &vec![&e, Symbol::new(&e, "migrate")],
+        &vec![&e, Vec::<Val>::new(&e)],
+        &desc(&e),
+    );
+    assert!(governor.migrated());
+    assert_eq!(treasury.storage_version(), code - 1);
+    treasury.execute(
+        &vec![&e, treasury.address.clone()],
+        &vec![&e, Symbol::new(&e, "migrate")],
+        &vec![&e, Vec::<Val>::new(&e)],
+        &desc(&e),
+    );
+    assert_eq!(treasury.storage_version(), code);
+}
+
+/// `check_actions` refuses any length mismatch, whichever vector is short.
+#[test]
+fn check_actions_refuses_each_length_mismatch() {
+    let e = Env::default();
+    let (treasury, _gov) = setup_live(&e, Address::generate(&e));
+    let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
+    let two_targets = vec![&e, target.address.clone(), target.address.clone()];
+    let one_fn = vec![&e, symbol_short!("set_value")];
+    let two_fns = vec![&e, symbol_short!("set_value"), symbol_short!("set_value")];
+    let one_arg = vec![&e, vec![&e, 1_u32.into_val(&e)]];
+    let two_args = vec![
+        &e,
+        vec![&e, 1_u32.into_val(&e)],
+        vec![&e, 2_u32.into_val(&e)],
+    ];
+    let length: soroban_sdk::Error = crate::error::TreasuryError::InvalidProposalLength.into();
+    // More arguments than targets: the extra one would never run.
+    let three_args = vec![
+        &e,
+        vec![&e, 1_u32.into_val(&e)],
+        vec![&e, 2_u32.into_val(&e)],
+        vec![&e, 3_u32.into_val(&e)],
+    ];
+    for (f, a) in [
+        (&one_fn, &two_args),
+        (&two_fns, &one_arg),
+        (&two_fns, &three_args),
+    ] {
+        let r = treasury.try_check_actions(&two_targets, f, a);
+        assert_eq!(r.err().unwrap().unwrap(), length);
+    }
+    treasury.check_actions(&two_targets, &two_fns, &two_args);
+    assert_eq!(target.get_value(), 0);
+}
+
+/// An authorization tree is refused only for the Governor's own `consume`: a
+/// `consume` on another contract, and another function on the Governor, are
+/// authorized.
+#[test]
+fn only_the_governors_consume_is_refused_in_an_authorization_tree() {
+    let e = Env::default();
+    let (treasury, governor) = setup_live(&e, Address::generate(&e));
+    let elsewhere = e.register(MockGovernor, ());
+    let node = |contract: &Address, name: &str| crate::storage::AuthNode {
+        contract: contract.clone(),
+        fn_name: Symbol::new(&e, name),
+        args: Vec::new(&e),
+        sub: Vec::new(&e),
+    };
+    assert_eq!(
+        treasury.check_authorization(&vec![&e, node(&elsewhere, "consume")]),
+        1
+    );
+    assert_eq!(
+        treasury.check_authorization(&vec![&e, node(&governor.address, "migrate")]),
+        1
+    );
+    assert_eq!(
+        treasury
+            .try_check_authorization(&vec![&e, node(&governor.address, "consume")])
+            .err()
+            .unwrap()
+            .unwrap(),
+        crate::error::TreasuryError::CannotConsume.into()
+    );
+}
+
+/// The constructor emits `TreasuryInitialized`, `launch` emits
+/// `TreasuryLaunched`, and `execute` emits one `Execute` per action with its
+/// position, after the action ran.
+#[test]
+fn treasury_events_name_each_step() {
+    use soroban_sdk::{testutils::Events as _, Event as _};
+    let e = Env::default();
+    e.mock_all_auths();
+    let admin = Address::generate(&e);
+    let governor = MockGovernorClient::new(&e, &e.register(MockGovernor, ()));
+    let treasury_id = e.register(
+        DaoTreasuryContract,
+        (
+            admin.clone(),
+            governor.address.clone(),
+            Address::generate(&e),
+            BytesN::from_array(&e, &[1u8; 32]),
+        ),
+    );
+    let has = |ev: soroban_sdk::xdr::ContractEvent| e.events().all().events().contains(&ev);
+    assert!(has(crate::events::TreasuryInitialized {
+        admin: admin.clone(),
+        governor: governor.address.clone(),
+    }
+    .to_xdr(&e, &treasury_id)));
+    let treasury = DaoTreasuryContractClient::new(&e, &treasury_id);
+    treasury.launch(&treasury_id);
+    assert!(has(crate::events::TreasuryLaunched {
+        treasury: treasury_id.clone(),
+    }
+    .to_xdr(&e, &treasury_id)));
+
+    let target = TargetContractClient::new(&e, &e.register(TargetContract, ()));
+    let id = treasury.execute(
+        &vec![&e, target.address.clone(), target.address.clone()],
+        &vec![&e, symbol_short!("set_value"), symbol_short!("set_value")],
+        &vec![
+            &e,
+            vec![&e, 1_u32.into_val(&e)],
+            vec![&e, 2_u32.into_val(&e)],
+        ],
+        &desc(&e),
+    );
+    for index in 0..2 {
+        assert!(has(crate::events::Execute {
+            governor: governor.address.clone(),
+            target: target.address.clone(),
+            proposal_id: id.clone(),
+            function: symbol_short!("set_value"),
+            index,
+        }
+        .to_xdr(&e, &treasury_id)));
+    }
+    assert_eq!(target.get_value(), 2);
 }
