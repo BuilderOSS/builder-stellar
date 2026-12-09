@@ -950,3 +950,13 @@ apart from two that were fixed or closed elsewhere:
   reach 75% pass early too" or "Normal proposals keep the full timings"
   (`components/proposal-actions/fast-track-fields.tsx`, `lib/proposal-call.ts`).
 - **Regression test:** W24.
+
+### BUG-080-4 · A vetoer chosen at creation was lost before Setup could name it
+- **Flow:** W23, create a tribe with "Name a vetoer", then open Setup.
+- **Severity:** P1.
+- **Steps:** choose a vetoer in the create flow and create the tribe. Once the tribe is indexed, the
+  creation draft is retired, and the vetoer choice went with it (it isn't part of `create_dao`).
+  Setup's Veto row read "No vetoer … Done" instead of offering to name the chosen vetoer.
+- **Fix:** retiring the draft keeps the choice in the saved launch record, and Setup reads it from
+  there (`components/drafts/retire-created-draft.ts`, `components/launch/setup-veto.tsx`).
+- **Regression test:** `retire-created-draft.test.ts`; W23 chain walk.

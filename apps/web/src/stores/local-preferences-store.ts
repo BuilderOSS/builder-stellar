@@ -12,6 +12,11 @@ export type LocalLaunch = {
   marketplace: boolean;
   status?: SubmissionStatus;
   reviewedConfig?: LaunchConfig;
+  /**
+   * The vetoer chosen in the create flow, kept here when the creation draft is retired: the vetoer
+   * isn't part of `create_dao`, so the launch checklist still needs it to offer "Name it now".
+   */
+  vetoer?: { vetoer: string; until: number | null };
 } & SignedSubmission;
 let saveError = '';
 let readFailed = false;

@@ -8,10 +8,12 @@ import { Button, ButtonLink } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoAdminRoute } from '@/lib/dao-routes';
+import { getDeploymentConfig } from '@/lib/deployment-config';
 import { sendAndConfirm, walletClientOptions } from '@/lib/minter/direct';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useVetoer } from '@/lib/use-vetoer';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
+import { preferenceScopeKey, useLocalPreferencesStore } from '@/stores/local-preferences-store';
 
 import { LaunchStepRow } from './launch-step-row';
 
@@ -25,7 +27,11 @@ export function SetupVeto({ config, address }: { config: DaoNetworkConfig; addre
   const { routeId } = useDaoContext();
   const vetoer = useVetoer(config);
   const drafts = useCreateDaoStore((state) => state.drafts);
-  const intent = vetoIntentOf(drafts, config.tokenContractId);
+  // The creation draft holds the choice until the tribe is indexed; then the draft is retired and
+  // the choice lives on in the saved launch record (the launch card loads that store).
+  const key = `${preferenceScopeKey({ network: config.name, deployment: getDeploymentConfig().managerAddress, wallet: address || null })}:${config.tokenContractId}`;
+  const saved = useLocalPreferencesStore((state) => state.launches[key]?.vetoer);
+  const intent = vetoIntentOf(drafts, config.tokenContractId) ?? saved ?? null;
   const tx = useTransactionFeedback(config.name);
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => Date.now());
