@@ -104,6 +104,8 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
   const gateKind = bidGate.data?.gate.kind ?? 'open';
   // A wallet the gate refuses never gets a bid prepared; the contract checks again.
   const gateRefused = Boolean(session.address && bidGate.data && !bidGate.data.admitted);
+  // The bidder's gate check is still loading: Place waits for it instead of refusing the click.
+  const gateChecking = Boolean(session.address && !bidGate.data && !bidGate.error);
   const [amount, setAmount] = useState('');
   const [comment, setComment] = useState('');
   const [message, setMessage] = useState('');
@@ -459,14 +461,16 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                   block
                   size="lg"
                   onClick={() => void submit('bid')}
-                  disabled={Boolean(busy) || !walletReady || Boolean(error) || gateRefused}
+                  disabled={Boolean(busy) || !walletReady || Boolean(error) || gateRefused || gateChecking}
                   loading={busy === 'bid'}
                 >
                   {busy === 'bid'
                     ? 'Placing your bid'
-                    : bidReady
-                      ? `Place ${formatAuctionAmount(parsedAmount!)} ${paymentToken} bid`
-                      : 'Place bid'}
+                    : gateChecking
+                      ? 'Checking who can bid'
+                      : bidReady
+                        ? `Place ${formatAuctionAmount(parsedAmount!)} ${paymentToken} bid`
+                        : 'Place bid'}
                 </Button>
               </div>
             ) : null}
