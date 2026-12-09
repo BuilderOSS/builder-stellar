@@ -226,7 +226,7 @@ test.describe.serial('W11 pools and Treasury purchases', { tag: '@chain' }, () =
     await page.goto(settingsPath);
     await signInAs(page, wallet, FOUNDER);
     const purchase = panel(page, 'Propose a Treasury purchase');
-    await purchase.getByLabel('Listed token ID').fill(String(listedToken));
+    await purchase.getByLabel('Token ID').fill(String(listedToken));
     await purchase.getByRole('button', { name: 'Add the purchase to proposal' }).click();
     // Added at once (no high-risk check): the draft names the purchase as one item of two steps.
     await waitForVisible(page.getByText('Added to your proposal', { exact: true }), 'added toast');

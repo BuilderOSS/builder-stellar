@@ -358,7 +358,7 @@ test.describe('W09 proposal actions', { tag: '@chain' }, () => {
       /^Change the auction payment asset/,
       async (form) => {
         await form
-          .getByRole('combobox', { name: 'Payment token' })
+          .getByRole('combobox', { name: 'Payment asset' })
           .selectOption({ label: next.paymentToken === USDC_SAC ? 'USDC · USD Coin' : 'XLM · Lumens' });
       },
       { advanced: true }
@@ -466,7 +466,7 @@ test.describe('W09 proposal actions', { tag: '@chain' }, () => {
     await page.getByLabel('Closes at (local time)').fill(local);
     await page.getByRole('button', { name: 'Add the pool to proposal' }).click();
     await confirmAdd(page);
-    await fillText(page.locator('main'), 'Listed token ID', String(listed));
+    await fillText(page.locator('main'), 'Token ID', String(listed));
     const buy = page.getByRole('button', { name: 'Add the purchase to proposal' });
     await waitForUi('purchase ready', (timeout) => expect(buy).toBeEnabled({ timeout }), { governingS: 30 });
     await buy.click();

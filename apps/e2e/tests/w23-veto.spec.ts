@@ -109,16 +109,20 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
     const group = page.getByRole('radiogroup', { name: 'Who can stop a proposal before it runs?' });
     await expect(group.getByRole('radio', { name: /^No vetoer/ })).toBeChecked();
     await expect(
-      group.getByText('Members can always veto a proposal by vote. No single address can stop one on its own.')
+      group.getByText(
+        'No single address can stop a proposal on its own. Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.'
+      )
     ).toBeVisible();
     await expect(reviewRow(page, 'Veto')).toHaveText(
-      'No vetoer. Members can still veto a proposal by vote. A vote can name a vetoer later.'
+      'No vetoer. Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold. A vote can name a vetoer later.'
     );
     await expect(page.locator('#vetoer')).toHaveCount(0);
     await expectNoHorizontalScroll(page);
 
     await choose(page, 'Who can stop a proposal before it runs?', 'Name a vetoer');
-    await expect(page.getByText('It accepts the role from the launch checklist.', { exact: false })).toBeVisible();
+    await expect(
+      page.getByText('It accepts the role in Manage → Voting rules, with that wallet, before launch.', { exact: false })
+    ).toBeVisible();
     await page.locator('#vetoer').fill(memberA);
     const until = wholeMinute(Math.floor(Date.now() / 1000) + 30 * DAY);
     await page.locator('#vetoerUntil').fill(await dateTimeInput(page, until));
@@ -179,13 +183,13 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
           });
           await select.selectOption({ index: 1 });
           await expect(
-            form.getByText('When this proposal runs, the chosen one stops for good, even if it passed.', {
+            form.getByText('When this proposal runs, the chosen one stops permanently, even if it passed.', {
               exact: false
             })
           ).toBeVisible();
           await expect(form.getByText('Propose this on its own')).toBeVisible();
         },
-        risk: 'Stops another proposal for good when this one runs, even if members passed it.'
+        risk: 'Stops another proposal permanently when this one runs, even if members passed it.'
       },
       {
         entry: /^Name or remove the vetoer/,
@@ -201,7 +205,7 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
           await form.getByRole('radiogroup', { name: 'Fast track' }).getByText('Off', { exact: true }).click();
           await expect(form.getByText('Every proposal takes the full voting and queue times')).toBeVisible();
         },
-        risk: 'Turns off the rule that cancelling a proposal or naming a vetoer by vote needs the fast-track threshold'
+        risk: 'Turns off the rule that vetoing a proposal or naming a vetoer by vote needs the fast-track threshold'
       }
     ];
     for (const { entry, advanced, fill, risk } of cases) {
@@ -290,8 +294,7 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
     await page.goto(tribe.path('admin/governance'));
     await waitForVisible(page.getByRole('heading', { name: 'Vetoer' }), 'Vetoer card');
     await expect(page.getByText('No vetoer', { exact: true }).first()).toBeVisible();
-    if (!lapsed)
-      await expect(page.getByText('Named by the tribe and waiting to accept', { exact: false })).toBeVisible();
+    if (!lapsed) await expect(page.getByText('Named and waiting to accept', { exact: false })).toBeVisible();
     const change = page.getByRole('region', { name: 'Change the vetoer' });
     await expect(change.getByText('Setup: you apply this directly as the launch admin.')).toBeVisible();
     await expect(change.getByRole('button', { name: 'Apply now' })).toBeDisabled();
@@ -318,7 +321,7 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
       await waitForVisible(visitorPage.getByRole('heading', { name: 'Vetoer' }), 'Vetoer card for a visitor');
       await expect(
         visitorPage.getByText(
-          'Members can always veto a proposal that hasn’t run, by passing a proposal that vetoes it.',
+          'Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.',
           {
             exact: false
           }
@@ -550,7 +553,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     await expect(vetoCard.getByText('High risk', { exact: true })).toBeVisible();
     await expect(
       vetoCard.getByText(
-        `stops proposal ${tribeTarget.slice(0, 8)}… for good when this runs, even if members passed it.`,
+        `stops proposal ${tribeTarget.slice(0, 8)}… permanently when this runs, even if members passed it.`,
         {
           exact: false
         }
@@ -646,11 +649,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
       await waitForUi('No vetoer', (timeout) =>
         expect(member.page.getByText('No vetoer', { exact: true }).first()).toBeVisible({ timeout })
       );
-      await expect(
-        member.page.getByText(
-          'No single address can stop a proposal. A vote can name a vetoer, and remove it again later.'
-        )
-      ).toBeVisible();
+      await expect(member.page.getByText('No single address can stop a proposal. A vote can name one.')).toBeVisible();
       await expect(member.page.getByRole('button', { name: 'Give up the vetoer role' })).toHaveCount(0);
     } finally {
       await member.context.close();
@@ -697,10 +696,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     expect(chain.vetoer).toBeNull();
     expect(chain.pending?.vetoer).toBe(memberB);
     await page.goto(tribe.path('admin/governance'));
-    await waitForVisible(
-      page.getByText('Named by the tribe and waiting to accept', { exact: false }),
-      'pending vetoer'
-    );
+    await waitForVisible(page.getByText('Named and waiting to accept', { exact: false }), 'pending vetoer');
     await expect(
       page.getByText('Requires DAO governance: change one rule at a time. Each change goes up for a vote.')
     ).toBeVisible();
@@ -728,7 +724,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     await openSetup(page, ended.daoId);
     await waitForVisible(
       reviewRowOnSetup(page, 'Veto').getByText(
-        `No vetoer: ${shortId(memberB)}’s power to veto ended ${await utcDate(page, until)}. Members can still veto a proposal by vote.`
+        `No vetoer: ${shortId(memberB)}’s power to veto ended ${await utcDate(page, until)}. Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.`
       ),
       'checklist: the vetoer ended'
     );
@@ -752,7 +748,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     );
     await page.goto(lapsed.path('admin/governance'));
     await waitForVisible(
-      page.getByText('Named by the tribe, but its end date passed before it accepted, so it can no longer accept.', {
+      page.getByText('Named, but its end date passed before it accepted, so it can no longer accept.', {
         exact: false
       }),
       'Vetoer card: lapsed nomination'

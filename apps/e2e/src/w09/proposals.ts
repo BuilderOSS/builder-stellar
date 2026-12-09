@@ -98,7 +98,7 @@ export async function confirmAdd(page: Page, before?: number) {
     .catch(() => undefined);
   if (await dialog.isVisible()) {
     await dialog
-      .getByRole('button', { name: /^(Keep both|Add the new ones|Add to proposal)$/ })
+      .getByRole('button', { name: /^(Add the new ones|Add to proposal)$/ })
       .first()
       .click();
     await expect(dialog).toBeHidden();

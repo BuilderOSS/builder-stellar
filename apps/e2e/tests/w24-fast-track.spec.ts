@@ -173,7 +173,7 @@ test.describe('W24 fast-track forms', { tag: '@matrix' }, () => {
         /^This proposal passes only if members holding 75% of all votes vote For, and For and Abstain together meet the quorum\./
       )
     ).toBeVisible();
-    await expect(page.getByText('Fast track: a supermajority proposal (DAO).')).toBeVisible();
+    await expect(page.getByText('Also called a supermajority proposal.')).toBeVisible();
     await expectNoHorizontalScroll(page);
 
     // Naming a vetoer makes it urgent, and the choice locks (GOV-05).
@@ -201,26 +201,22 @@ test.describe('W24 fast-track forms', { tag: '@matrix' }, () => {
     await waitForVisible(form, 'Change the fast track form');
     await form.locator('#set-fast-track-threshold').fill('80');
     await form.getByRole('button', { name: 'Add to proposal' }).click();
-    const clash = page.getByRole('dialog', { name: 'Replace the action already in your proposal?' });
+    const clash = page.getByRole('dialog', { name: 'This needs its own proposal' });
     await waitForVisible(clash, 'the clash is named before it joins the draft');
     await expect(
+      clash.getByText('Nothing is added. Submit or clear the current proposal first, then add this to a new one.')
+    ).toBeVisible();
+    await expect(
       clash.getByText(
-        'Changing the fast track and vetoing a proposal or naming a vetoer can’t share a proposal. Make them separate proposals.'
+        'One proposal can’t both change the fast track and veto a proposal or name a vetoer. Make them separate proposals.'
       )
     ).toBeVisible();
+    // Only Cancel: clashing actions could never be submitted together.
+    await expect(clash.getByRole('button', { name: /^(Keep both|Replace it|Add to proposal)$/ })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
-    await clash.getByRole('button', { name: 'Keep both' }).click();
-    await expect(page.getByRole('heading', { name: 'In this proposal (2 actions)' })).toBeVisible();
-    await writeAndReview(page, {
-      title: 'W24 clash check (not submitted)',
-      why: 'Checks that a fast-track change and a vetoer nomination cannot share a proposal.',
-      actions: 2
-    });
-    await expect(page.getByText('Some actions repeat or clash')).toBeVisible();
-    await expect(page.getByText('Go back and remove or replace the flagged action.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Submit proposal' }).filter({ visible: true })).toBeDisabled();
-    await expect(page.getByText('Urgent proposal', { exact: true })).toBeVisible();
-    await expectNoHorizontalScroll(page);
+    await clash.getByRole('button', { name: 'Cancel' }).click();
+    await expect(clash).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'In this proposal (1 action)' })).toBeVisible();
     await discardDraft(page);
     expect(wallet.calls.filter((call) => call.method === 'signTransaction')).toHaveLength(0);
   });
