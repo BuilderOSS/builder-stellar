@@ -9,7 +9,9 @@
  *
  * Resumable: progress (addresses, tx hashes, proposal id, timestamps) lives in the state file; a phase
  * whose result is recorded as done is skipped (use --redo to force it again). Sub-steps inside a phase
- * are guarded by state too (e.g. a proposal that is already proposed is never proposed twice).
+ * are guarded by state too (e.g. a proposal that is already proposed is never proposed twice), so --redo
+ * re-runs a phase's checks, not its recorded steps: `create-dao --redo` checks the tribe already created and
+ * never creates another. Start a new state file (--state) for a fresh tribe.
  *
  * Identities (local `stellar keys` names; env overrides):
  *   E2E_MANAGER_ADMIN (testnet-admin)  deploys Manager, registers implementations, set_current_implementations

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectPhases } from './e2e-testnet.mjs';
-import { CODES, FAST_TRACK, GOVERNANCE_PHASES, VETOER_TERM_S, governanceOverrides, main, withProposer } from './e2e-governance.mjs';
+import { CODES, FAST_TRACK, GOVERNANCE_PHASES, VETOER_TERM_S, governanceOverrides, main, votedThrough, withProposer } from './e2e-governance.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const G_OWNER = 'GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU';
@@ -39,4 +39,12 @@ test('phase selection and usage for the governance script', async () => {
   assert.deepEqual(selectPhases('5', GOVERNANCE_PHASES), ['veto']);
   await assert.rejects(main(['bogus']), /Usage: node scripts\/e2e-governance\.mjs <preflight\|deploy-manager\|create-dao\|setup\|launch\|veto\|fast-track\|report\|all\|0\.\.7>/);
   await assert.rejects(main(['preflight', '--wat']), /unknown argument --wat/);
+});
+
+test('an early pass is read from the recorded votes, not the clock now', () => {
+  const steps = { propose: { at: 100 }, vote_BIDDER_A: { at: 700, stateAfter: 'Active' }, vote_DAO_OWNER: { at: 710, stateAfter: 'Succeeded' }, queue: { at: 2000 } };
+  assert.equal(votedThrough(steps, 1000), true);
+  assert.equal(votedThrough(steps, 710), false, 'a vote at vote_end is not before it');
+  assert.equal(votedThrough({ vote_DAO_OWNER: { at: 710, stateAfter: 'Active' } }, 1000), false);
+  assert.equal(votedThrough({ vote_DAO_OWNER: { at: 710 } }, 1000), false, 'a vote recorded without its state');
 });
