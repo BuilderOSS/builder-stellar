@@ -6,7 +6,7 @@ import { Disclosure, Input } from '@/components/ui';
 import { membershipRulesOf, membershipTypeOf, votingPaceOf } from '@/lib/create-dao-presets';
 import { configuredCreationNetwork, creationAssets } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
-import { effectiveFastTrack, utcDate } from '@/lib/fast-track';
+import { effectiveFastTrack, utcDate, VETO_BY_VOTE } from '@/lib/fast-track';
 import { nqgWaitPhrase } from '@/lib/nqg';
 import { useApprovedVoteSources } from '@/lib/vote-source';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
@@ -14,8 +14,8 @@ import { useCreateDaoStore } from '@/stores/create-dao-store';
 import { CreationField, fieldAccessibility } from './CreationField';
 import styles from './workspace-styles';
 
-/** C…XXXX for an address; 'not set' when empty. */
-const short = (address: string) => (address ? `${address.slice(0, 4)}…${address.slice(-4)}` : 'not set');
+/** C…XXXX for an address; 'not set yet' when empty (it sits mid-sentence). */
+const short = (address: string) => (address ? `${address.slice(0, 4)}…${address.slice(-4)}` : 'not set yet');
 
 export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) {
   const [metadataOpen, setMetadataOpen] = useState(false);
@@ -73,7 +73,7 @@ export function ReviewStep({ connectedAddress }: { connectedAddress?: string }) 
       'Veto',
       governance.vetoerEnabled && governance.vetoer
         ? `${short(governance.vetoer)} can stop any proposal before it runs${governance.vetoerUntil ? `, until ${utcDate(governance.vetoerUntil)}` : ''}. You name it from the launch checklist in Setup. It then accepts the role in Manage → Voting rules, with its own wallet, before launch. Members can also veto by vote.`
-        : 'No vetoer. Members can still veto a proposal by vote. A vote can name a vetoer later.'
+        : `No vetoer. ${VETO_BY_VOTE} A vote can name a vetoer later.`
     ],
     [
       'Fast track',

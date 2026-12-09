@@ -172,3 +172,7 @@ export function utcDate(seconds: number) {
   }).format(new Date(seconds * 1000));
   return `${formatted} UTC`;
 }
+
+/** What members can always do without a vetoer, said the same way wherever the veto is described. */
+export const VETO_BY_VOTE =
+  'Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.';

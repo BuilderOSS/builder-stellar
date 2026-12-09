@@ -217,7 +217,7 @@ describe('the veto on the launch checklist', () => {
   it('treats no vetoer as complete, and says members can still veto by vote', () => {
     expect(vetoSetupOf(none, null, ADMIN, 0)).toMatchObject({ status: 'done', next: null });
     expect(vetoSetupOf(none, null, ADMIN, 0).detail).toMatch(
-      /^No vetoer\. Members can still veto a proposal by vote\./
+      /^No vetoer\. Members can veto a proposal by vote\. With the fast track on, that vote needs the fast-track threshold\./
     );
     expect(vetoSetupOf(null, null, ADMIN, 0)).toMatchObject({ status: 'done' });
     expect(vetoSetupOf(undefined, null, ADMIN, 0)).toMatchObject({ status: 'loading' });
@@ -291,5 +291,26 @@ describe('the veto on the launch checklist', () => {
       until: 5
     });
     expect(vetoIntentOf([record({ vetoerEnabled: true, vetoer: VETOER })], 'COTHER')).toBeNull();
+  });
+});
+
+describe('the veto row beside an active vetoer', () => {
+  const VETOER = 'GVETOER0000000000000000000000000000000000000000000000000';
+  const OTHER = 'GOTHER00000000000000000000000000000000000000000000000000';
+
+  it('mentions a nomination that lapsed before it accepted', () => {
+    const step = vetoSetupOf(
+      { vetoer: VETOER, until: 9_000_000, pending: { vetoer: OTHER, until: 1_000 } },
+      null,
+      VETOER,
+      2_000_000_000
+    );
+    expect(step).toMatchObject({ kind: 'active', status: 'done' });
+    expect(step.detail).toContain('The nomination of GOTH…0000 lapsed before it accepted.');
+  });
+
+  it('says where a named vetoer accepts', () => {
+    const step = vetoSetupOf({ vetoer: null, until: null, pending: { vetoer: OTHER, until: null } }, null, VETOER, 0);
+    expect(step.detail).toContain('Manage → Voting rules');
   });
 });

@@ -37,7 +37,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
 3. Open **Advanced settings** to see or change each rule. If you change one, the pace shows as **Custom**.
 
-   - **Wait before voting opens**, **How long voting stays open**, and **Safety delay before a passed vote runs**: each from 5 minutes to 30 days.
+   - **Wait before voting opens**, **Voting period** (how long voting stays open), and **Safety delay before a passed vote runs**: each from 5 minutes to 30 days.
    - **Quorum: share of votes that must take part**: from 0.01% to 50%. For and Abstain votes count toward it. A higher quorum would let members who never vote block every proposal.
    - **Votes needed to propose**: a number of tokens, not a percentage, or whole votes from NQG scores with NQG. It must be at least 1.
    - **Vote source**: shown only when the platform has approved other vote sources. It lists "The tribe's token (token-weighted)" and each approved source.
@@ -52,7 +52,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
      description="If you choose an approved vote source, that contract decides every member's voting power. It is fixed when the tribe is created and can't be changed, even by a vote. Memberships still come from your tribe's token."
    />
 
-4. Choose who can stop a proposal before it runs. Members can always veto a proposal by vote, whatever you choose here. **No vetoer** is the default, and most tribes keep it. **Name a vetoer** asks for one address, such as a council account with several signers, and **Can veto until**, the end date of its power: required, and at most a year away. The vetoer isn't set when the tribe is created: you name it from the launch checklist during setup, and it accepts the role there or in **Manage → Voting rules** before launch. See [Veto](/concepts/proposals#veto).
+4. Choose who can stop a proposal before it runs. Members can veto a proposal by vote, whatever you choose here; with the fast track on, that vote needs the fast-track threshold. **No vetoer** is the default, and most tribes keep it. **Name a vetoer** asks for one address, such as a council account with several signers, and **Can veto until**, the end date of its power, in your local time: required, and at most a year away. The vetoer isn't set when the tribe is created: you name it from the launch checklist during setup, and it accepts the role in **Manage → Voting rules**, with its own wallet, before launch. See [Veto](/concepts/proposals#veto).
 
 5. Under **Fast track**, choose whether proposals can pass early. **Off** is the default: every proposal takes the full voting and queue times. **On** lets a member make a proposal urgent. An urgent proposal has a shorter vote, and it passes only if members holding a set share of all votes vote For. Its For and Abstain votes must also meet the quorum. With **On**, fill in:
 

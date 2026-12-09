@@ -49,11 +49,13 @@ export function FastTrackFields({
           value={String(value.thresholdBps)}
           disabled={disabled}
           min={50.01}
+          showSummary={false}
+          error={errors.thresholdBps}
+          rangeMessage="Enter more than 50% and at most 100%."
           helperAsTooltip
           helperText="Share of all votes, not only of votes cast, that must vote For. Members who don't vote count against it. More than 50%."
           onChange={(bps) => set({ thresholdBps: bps })}
         />
-        {errors.thresholdBps ? <FieldHelperText tone="error">{errors.thresholdBps}</FieldHelperText> : null}
         {!errors.thresholdBps && value.thresholdBps < FAST_TRACK_WARN_BELOW_BPS ? (
           <Callout
             variant="warning"

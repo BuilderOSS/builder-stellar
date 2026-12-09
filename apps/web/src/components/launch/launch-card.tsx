@@ -18,10 +18,14 @@ import { parseContractErrorCode } from '@/lib/contract-errors';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { formatDuration } from '@/lib/duration';
+import { percentOfVotes } from '@/lib/fast-track';
 import { launchDriveEnded } from '@/lib/launch-drive';
 import type { LaunchPlan } from '@/lib/launch-steps';
 import { formatClaimDate } from '@/lib/minter/display';
 import { useDaoDeployment } from '@/lib/use-dao-deployment';
+import { useFastTrack } from '@/lib/use-fast-track';
+import { useVetoer } from '@/lib/use-vetoer';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import {
   assertPreferencesSaved,
@@ -125,7 +129,7 @@ export function LaunchedCard({ name }: { name?: string }) {
         <p className={muted}>Members can now join, bid, and vote. Its Home may take a minute to show everything.</p>
       </div>
       <ul className={consequences}>
-        <li>Your setup admin rights now belong to the tribe treasury.</li>
+        <li>Your launch admin rights now belong to the tribe’s treasury.</li>
         <li>Changes now go through proposals that members vote on.</li>
       </ul>
       <div>
@@ -189,6 +193,9 @@ export function LaunchCard({
   const defaults = launchDefaults(config, readiness);
   const saved = launches[key];
   const choice: LocalLaunch = saved ?? defaults;
+  // Safeguards the confirm names: the fast track the tribe launches with, and a vetoer nomination launch clears.
+  const fastTrack = useFastTrack(config).data?.effective ?? null;
+  const pendingVetoer = useVetoer(config).data?.pending ?? null;
 
   useEffect(() => {
     let canceled = false;
@@ -308,7 +315,7 @@ export function LaunchCard({
           <div className={group}>
             <h3 className={subTitle}>What launching does</h3>
             <ul className={consequences}>
-              <li>Your setup admin rights pass to the tribe treasury.</li>
+              <li>Your launch admin rights pass to the tribe’s treasury.</li>
               <li>After this, changes go through proposals that members vote on.</li>
               {config.auctionContractId && choice.auction ? (
                 <li>The auction can mint one token per auction for as long as it runs.</li>
@@ -394,7 +401,7 @@ export function LaunchCard({
         }
       >
         <ul className={consequences}>
-          <li>Your setup admin rights pass to the tribe treasury.</li>
+          <li>Your launch admin rights pass to the tribe’s treasury.</li>
           <li>After this, changes go through proposals.</li>
           {config.auctionContractId ? (
             <li>
@@ -405,6 +412,21 @@ export function LaunchCard({
             <li>{choice.marketplace ? 'The market opens.' : 'The market stays closed until a vote opens it.'}</li>
           ) : null}
           {slug ? <li>/dao/{slug} is claimed. Changing it later takes a vote.</li> : null}
+          {fastTrack ? (
+            <li>
+              The fast track is on: an urgent proposal with {percentOfVotes(fastTrack.thresholdBps)} of all votes For
+              can run within{' '}
+              {formatDuration(fastTrack.votingDelay + fastTrack.votingPeriod + fastTrack.queueDelay, { style: 'long' })}{' '}
+              of being made. Until others join, the founders hold all the votes, so together they can pass urgent
+              proposals on their own.
+            </li>
+          ) : null}
+          {pendingVetoer ? (
+            <li>
+              {pendingVetoer.vetoer.slice(0, 4)}…{pendingVetoer.vetoer.slice(-4)} hasn’t accepted the vetoer role, so
+              launch clears the nomination.
+            </li>
+          ) : null}
         </ul>
       </Dialog>
     </section>

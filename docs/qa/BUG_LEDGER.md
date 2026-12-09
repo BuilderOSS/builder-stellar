@@ -960,3 +960,76 @@ apart from two that were fixed or closed elsewhere:
 - **Fix:** retiring the draft keeps the choice in the saved launch record, and Setup reads it from
   there (`components/drafts/retire-created-draft.ts`, `components/launch/setup-veto.tsx`).
 - **Regression test:** `retire-created-draft.test.ts`; W23 chain walk.
+
+### BUG-080-5 · Percentage fields dropped any value out of range without a word
+- **Flow:** `/create`, Voting step, fast track on; Manage → Voting rules, **Change the fast track** and
+  **Quorum**.
+- **Severity:** P2.
+- **Steps:** in **For votes needed**, delete the "7" of "75.00". The field refuses "5.00" and keeps 75:
+  it can only be changed with the spinner, and the "Choose more than 50%" error can never show.
+- **Root cause:** `PercentageInput` returned early for a value outside min and max, and the field is
+  controlled, so the typed text was thrown away.
+- **Fix:** the field keeps the typed text, passes every number on so the form's own validation refuses
+  it, and shows why under the field, with `aria-invalid` and `aria-describedby` so the create flow's
+  focus on the first invalid field finds it. The summary says "75% of all votes", not basis points
+  (`apps/web/src/components/admin/percentage-input.tsx`, `components/proposal-actions/fast-track-fields.tsx`,
+  `components/proposal-actions/setting-forms.tsx`).
+- **Regression test:** `components/admin/percentage-input.test.tsx`.
+
+### BUG-080-6 · The vetoer in Setup: proposal rules, a blank current value, and a missing lapse
+- **Flow:** W23, Setup, Manage → Voting rules and the launch checklist's Veto row.
+- **Severity:** P2.
+- **Steps:**
+  - In Setup, **Change the vetoer** applied the proposal rule to the end date ("Choose a date after this
+    proposal can run…") and said the change was an urgent proposal the vetoer could veto, though the
+    launch admin signs it at once. Its current value read "Now: —".
+  - With an active vetoer, the checklist didn't mention a nomination that had lapsed.
+  - The checklist and the create flow said the vetoer accepts "from the launch checklist", but only the
+    launch admin sees that checklist; a vetoer accepts in Manage → Voting rules.
+  - The **Can veto until** fields are in local time, while the checklist shows UTC, and didn't say so.
+- **Fix:** the setting card passes `direct` to the form and its validation: "Choose a date at least an
+  hour from now", with the urgent and veto-this-proposal lines hidden. The card shows the vetoer and
+  its end date. The checklist appends "The nomination of … lapsed before it accepted" and says where a
+  named vetoer accepts. The date fields say "In your local time." The Vetoer card's copy depends on
+  whether the tribe has launched, and it and the Fast track card show a loading line instead of nothing
+  (`lib/proposal-actions/vetoer-actions.tsx`, `lib/proposal-actions/types.ts`,
+  `components/proposal-actions/setting-action-card.tsx`, `app/dao/[daoId]/admin/governance/page.tsx`,
+  `components/admin/vetoer-card.tsx`, `components/admin/fast-track-card.tsx`,
+  `components/create-dao/launch-readiness.ts`, `components/create-dao/GovernanceStep.tsx`).
+- **Regression test:** `lib/proposal-actions/vetoer-actions.test.ts`,
+  `components/create-dao/launch-readiness.test.ts` (the veto row beside an active vetoer).
+
+### BUG-080-7 · Safeguards missing from the launch confirm and the fast-track form
+- **Flow:** W23 and W24, Setup → Launch; Manage → Voting rules after launch.
+- **Severity:** P2.
+- **Steps:** launch a tribe with the fast track on, or with a named vetoer that hasn't accepted. The
+  confirm lists neither, though launch clears the nomination and the founders hold every vote. After
+  launch, a proposal that turns the fast track on clears a pending vetoer nomination
+  (`set_fast_track`), and the form didn't say so.
+- **Fix:** the confirm says how fast an urgent proposal can run, that the founders hold all the votes
+  until others join, and that launch clears an unaccepted nomination
+  (`components/launch/launch-card.tsx`). The fast-track form warns "Turning it on clears the pending
+  vetoer nomination" (`lib/proposal-actions/fast-track-actions.tsx`).
+- **Regression test:** W23 and W24 walkthroughs.
+
+### BUG-080-8 · Create, launch and Manage copy: overstated veto, jargon, and two names for one role
+- **Flow:** W01 create, W23 and W24, Setup, Manage → Voting rules, Platform.
+- **Severity:** P3.
+- **Steps and fix, by string:**
+  - "Members can always veto a proposal by vote … This can't be turned off" overstated the veto by vote,
+    which needs the fast-track threshold while the fast track is on. One shared sentence now
+    (`VETO_BY_VOTE`, `lib/fast-track.ts`) in the create flow, Review, the checklist and the Vetoer card.
+  - "Your setup admin rights pass to the tribe treasury" and "Reconnect the setup admin on the DAO
+    network" now say "launch admin" and "this tribe's network" (`components/launch/launch-card.tsx`,
+    `app/dao/[daoId]/admin/founders/page.tsx`, `components/create-dao/ArtworkSetup.tsx`).
+  - Launch issues no longer say "Pending DAO admin rights could not be verified on this Manager", "Token
+    admin no longer belongs to the launch administrator" or "DAO network does not match the configured
+    Manager" (`components/create-dao/launch-readiness.ts`).
+  - Voting rules: the restricted view says "Only the launch admin can change voting rules" to a
+    connected wallet; **Current rules** lists the rules instead of only a Live values badge; "Missing
+    governor contract id…" and "—" are gone; the voting period is "Voting period" everywhere.
+  - Contract errors: basis points, "Treasury mismatch.", "Arithmetic overflow.", "Invalid bid.",
+    "marketplace" and the OpenZeppelin governor codes say what happened (`lib/contract-errors.ts`).
+  - Platform upgrades: a tribe's contracts change only by its own vote "after launch".
+- **Regression test:** `components/create-dao/GovernanceStep.test.tsx`,
+  `components/launch/launch-setup.test.tsx`, `components/create-dao/launch-readiness.test.ts`.

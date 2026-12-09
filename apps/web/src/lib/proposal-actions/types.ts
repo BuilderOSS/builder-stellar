@@ -134,6 +134,8 @@ export interface FormContext {
    * while the Governor's settings are read.
    */
   proposalRunDelaySeconds?: number;
+  /** A Setup change the launch admin signs now, not a proposal. */
+  direct?: boolean;
   // Allow custom extensions per action type
   [key: string]: any;
 }
@@ -166,6 +168,8 @@ export interface ActionFormProps<TData> {
   disabled: boolean;
   validationErrors?: ValidationResult;
   network?: DaoNetworkConfig['name'];
+  /** A Setup change the launch admin signs now, not a proposal: the form drops proposal wording. */
+  direct?: boolean;
 }
 
 /** The Manage sections (lib/manage-sections.ts), plus Treasury and Advanced: where a change lives. */

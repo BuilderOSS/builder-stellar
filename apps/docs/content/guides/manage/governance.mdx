@@ -17,7 +17,7 @@ Voting rules decide how proposals are timed and how they pass. You change them i
      alt="The Voting rules page with the Current rules card and the rule cards beneath it"
    />
 
-2. **Read the current rules.** Each rule has its own card showing its live value. **Refresh** in the **Current rules** card reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created. For a tribe that votes with NQG scores, the card also names the NQG contract and the wait before new scores count, says which NQG round counts and how long ago it was copied in, and has **Bring in new scores**: anyone with a connected wallet can bring in a new NQG round. Tribe Builder's keeper also brings in new rounds every 6 hours on testnet. NQG settings change by a proposal, not on this page. See [NQG: new rounds](/guides/nqg/new-rounds) and [NQG: change settings by vote](/guides/nqg/settings).
+2. **Read the current rules.** Each rule has its own card showing its live value. The **Current rules** card lists them all; **Refresh** reads them again from the chain. **How votes are counted** shows the tribe's vote source. It is fixed when the tribe is created. For a tribe that votes with NQG scores, the card also names the NQG contract and the wait before new scores count, says which NQG round counts and how long ago it was copied in, and has **Bring in new scores**: anyone with a connected wallet can bring in a new NQG round. Tribe Builder's keeper also brings in new rounds every 6 hours on testnet. NQG settings change by a proposal, not on this page. See [NQG: new rounds](/guides/nqg/new-rounds) and [NQG: change settings by vote](/guides/nqg/settings).
 
    <Shot
      id="manage/governance/02"
@@ -50,11 +50,11 @@ Voting rules decide how proposals are timed and how they pass. You change them i
 
 ### Name or remove the vetoer
 
-A tribe can have one [vetoer](/concepts/proposals#veto), who can stop any proposal before it runs. The **Vetoer** card says **No vetoer** or **Vetoer active**, with the vetoer's address and end date, and any address the tribe has named that has not yet accepted. No vetoer is the default. Either way, members can always veto a proposal by vote with **Veto a proposal**. During setup, the launch checklist also offers to name a vetoer you chose when creating the tribe.
+A tribe can have one [vetoer](/concepts/proposals#veto), who can stop any proposal before it runs. The **Vetoer** card says **No vetoer** or **Vetoer active**, with the vetoer's address and end date, and any address the tribe has named that has not yet accepted. No vetoer is the default. Either way, members can veto a proposal by vote with **Veto a proposal**; with the fast track on, that vote needs the fast-track threshold. During setup, the launch checklist also offers to name a vetoer you chose when creating the tribe.
 
-1. **Name a vetoer.** In the **Change the vetoer** card, choose **Name a vetoer**, enter the address, and choose **Can veto until**. During setup, choose **Apply now**. After launch, choose **Add to proposal** and submit the proposal. While the fast track is on, a proposal that names a vetoer is always urgent, and it runs only if it reaches the fast-track threshold. It can't also change the fast track. The end date is required, at most a year away, and, for a proposal, after the proposal can run (past the wait before voting, the voting period and the safety delay). The vetoer can veto its own removal, so the date is what ends its power. To keep a vetoer longer, name it again by vote before the date.
+1. **Name a vetoer.** In the **Change the vetoer** card, choose **Name a vetoer**, enter the address, and choose **Can veto until**. During setup, choose **Apply now**. After launch, choose **Add to proposal** and submit the proposal. While the fast track is on, a proposal that names a vetoer is always urgent, and it runs only if it reaches the fast-track threshold. It can't also change the fast track. The end date is in your local time. It is required, at most a year away, and at least an hour from now during setup. For a proposal, it must be after the proposal can run (past the wait before voting, the voting period and the safety delay). The vetoer can veto its own removal, so the date is what ends its power. To keep a vetoer longer, name it again by vote before the date.
 2. **Accept the role.** The named address connects its wallet, opens Manage → Voting rules, and chooses **Accept the vetoer role** on the **Vetoer** card. It becomes the vetoer only then. A vetoer named during setup must accept before launch: launching clears a nomination that hasn't been accepted.
-3. **Veto a proposal.** The vetoer opens the proposal and chooses **Veto proposal**. The proposal stops for good and shows **Vetoed**.
+3. **Veto a proposal.** The vetoer opens the proposal and chooses **Veto proposal**. The proposal stops permanently and shows **Vetoed**.
 4. **Give up the role.** The vetoer chooses **Give up the vetoer role** on the **Vetoer** card. It takes effect at once.
 5. **Remove the vetoer.** Choose **Remove the vetoer** in the **Change the vetoer** card and add it to a proposal. The vetoer can veto that proposal until its end date.
 
@@ -64,7 +64,7 @@ The [fast track](/concepts/proposals#fast-track) lets proposals that most member
 
 1. In the **Change the fast track** card, choose **On** or **Off**.
 2. With **On**, set **For votes needed** (more than 50% of all votes; the app warns below two thirds), **Wait before an urgent vote opens**, **How long an urgent vote stays open** (each from 5 minutes to 30 days), and **Safety delay after reaching the threshold** (from 1 hour to 30 days). Tick **Let normal proposals pass early when they reach the threshold** only if you want a normal proposal to pass, and its vote to close, as soon as it reaches the threshold.
-3. During setup, choose **Apply now** and sign. After launch, choose **Add to proposal** and submit the proposal.
+3. During setup, choose **Apply now** and sign. After launch, choose **Add to proposal** and submit the proposal. If a vetoer named by vote hasn't accepted yet, turning the fast track on by vote clears that nomination, and the form says so.
 
 When the fast track is on, the card also shows the best For turnout of the tribe's last ten proposals, as a share of all votes. If no recent proposal reached the threshold, it warns that urgent proposals and vetoing a proposal by vote may be out of reach. The share is measured against today's votes, so it is an estimate.
 

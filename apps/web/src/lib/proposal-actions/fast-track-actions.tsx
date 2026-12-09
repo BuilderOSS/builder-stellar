@@ -6,6 +6,7 @@ import { Stack } from 'styled-system/jsx';
 import { FastTrackFields } from '@/components/proposal-actions/fast-track-fields';
 import { SettingValuesContext } from '@/components/proposal-actions/setting-forms';
 import { Callout, SegmentedControl } from '@/components/ui';
+import { useOptionalDaoContext } from '@/contexts/dao-context';
 import {
   DEFAULT_FAST_TRACK,
   type FastTrackConfig,
@@ -13,6 +14,7 @@ import {
   type NormalTimings,
   toContractFastTrack
 } from '@/lib/fast-track';
+import { useVetoer } from '@/lib/use-vetoer';
 
 import type { ActionFormProps, ActionHandler, ProposalQueuedAction } from './types';
 
@@ -36,8 +38,11 @@ export function normalTimings(
 }
 
 function FastTrackForm(props: ActionFormProps<FastTrackDraft>) {
-  const { value, onChange, disabled } = props;
+  const { value, onChange, disabled, direct } = props;
   const values = useContext(SettingValuesContext);
+  // Turning the fast track on by vote clears a vetoer nomination that hasn't been accepted.
+  const pendingVetoer = useVetoer(useOptionalDaoContext()?.daoConfig).data?.pending ?? null;
+  const clearsNomination = !direct && value.mode === 'on' && values.fastTrack?.config === null && pendingVetoer;
   const errors = props.validationErrors && !props.validationErrors.valid ? (props.validationErrors.fields ?? {}) : {};
   return (
     <Stack gap="4">
@@ -60,7 +65,15 @@ function FastTrackForm(props: ActionFormProps<FastTrackDraft>) {
           normal={normalTimings(values.governor)}
           disabled={disabled}
         />
-      ) : (
+      ) : null}
+      {clearsNomination ? (
+        <Callout
+          variant="warning"
+          title="Turning it on clears the pending vetoer nomination"
+          description="The vetoer named by vote hasn’t accepted yet. When this proposal runs, that nomination ends, and a new vote must name a vetoer again."
+        />
+      ) : null}
+      {value.mode === 'on' ? null : (
         <Callout
           title="Every proposal takes the full voting and queue times"
           description="Proposals already open keep the rule they were made with: an urgent one still needs its threshold. Vetoing by vote then needs a simple majority, except from proposals made while it was on."

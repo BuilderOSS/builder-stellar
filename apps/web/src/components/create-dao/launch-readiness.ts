@@ -7,7 +7,7 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
-import { utcDate } from '@/lib/fast-track';
+import { utcDate, VETO_BY_VOTE } from '@/lib/fast-track';
 import { MAX_VETOER_TERM_SECONDS } from '@/lib/governance-limits';
 import { isMissingFunction } from '@/lib/missing-function';
 import { readVoteSourceSupply } from '@/lib/nqg';
@@ -87,7 +87,7 @@ async function readVoting(
 
 export async function readLaunchReadiness(daoId: string, config: DaoNetworkConfig): Promise<LaunchReadiness> {
   const deployment = getDeploymentConfig();
-  if (deployment.name !== config.name) throw new Error('DAO network does not match the configured Manager');
+  if (deployment.name !== config.name) throw new Error('This tribe is on a different network from this app.');
   const options = {
     rpcUrl: config.rpcUrl,
     networkPassphrase: config.passphrase,
@@ -160,8 +160,8 @@ export function launchReadinessIssues(readiness: LaunchReadiness, launchAdmin: s
     ];
   const issues: string[] = [];
   if (!readiness.pending || readiness.pending.launch_admin !== launchAdmin)
-    issues.push('Pending DAO admin rights could not be verified on this Manager.');
-  if (readiness.admin !== launchAdmin) issues.push('Token admin no longer belongs to the launch administrator.');
+    issues.push('Your launch admin rights couldn’t be confirmed. Check the connected wallet and try again.');
+  if (readiness.admin !== launchAdmin) issues.push('The launch admin no longer controls the membership token.');
   if (readiness.supply <= 0n)
     issues.push('Mint at least one founder token to a member (not the treasury) before launch.');
   if (readiness.voteSourceSupply === 0n)
@@ -238,8 +238,9 @@ export function vetoSetupOf(
     chain.pending && (chain.pending.until === null || chain.pending.until > nowSeconds) ? chain.pending : null;
   const lapsed = chain.pending && !pending ? chain.pending : null;
   const waiting = pending
-    ? ` ${shortId(pending.vetoer)} is named to take over and must accept before launch: launch clears a nomination that hasn’t been accepted.`
+    ? ` ${shortId(pending.vetoer)} is named to take over and must accept before launch, in Manage → Voting rules with that wallet: launch clears a nomination that hasn’t been accepted.`
     : '';
+  const lapsedNote = lapsed ? ` The nomination of ${shortId(lapsed.vetoer)} lapsed before it accepted.` : '';
   if (chain.vetoer) {
     const ended = chain.until !== null && nowMs >= chain.until * 1000;
     return {
@@ -247,9 +248,10 @@ export function vetoSetupOf(
       kind: ended ? 'none' : 'active',
       detail:
         (ended
-          ? `No vetoer: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}. Members can still veto a proposal by vote.`
+          ? `No vetoer: ${shortId(chain.vetoer)}’s power to veto ended ${utcDate(chain.until!)}. ${VETO_BY_VOTE}`
           : `Vetoer: ${shortId(chain.vetoer)} can stop any proposal before it runs${chain.until ? `, until ${utcDate(chain.until)}` : ''}.`) +
-        waiting,
+        waiting +
+        lapsedNote,
       next: pending && viewer === pending.vetoer ? 'accept' : null
     };
   }
@@ -257,7 +259,7 @@ export function vetoSetupOf(
     return {
       status: 'todo',
       kind: 'pending',
-      detail: `Waiting for ${shortId(pending.vetoer)} to accept. It must accept before launch: launch clears a nomination that hasn’t been accepted, and launch doesn’t wait for it.`,
+      detail: `Waiting for ${shortId(pending.vetoer)} to accept. It accepts in Manage → Voting rules, with that wallet, and must accept before launch: launch clears a nomination that hasn’t been accepted, and launch doesn’t wait for it.`,
       next: viewer && viewer === pending.vetoer ? 'accept' : null
     };
   if (lapsed)
@@ -283,13 +285,13 @@ export function vetoSetupOf(
     return {
       status: 'todo',
       kind: 'none',
-      detail: `You chose ${shortId(intent.vetoer)} as vetoer, until ${utcDate(intent.until!)}. Name it now; it then accepts the role before launch. Or keep no vetoer: members can still veto by vote.`,
+      detail: `You chose ${shortId(intent.vetoer)} as vetoer, until ${utcDate(intent.until!)}. Name it now; it then accepts the role in Manage → Voting rules, with that wallet, before launch. Or keep no vetoer: members can still veto by vote.`,
       next: 'name'
     };
   return {
     status: 'done',
     kind: 'none',
-    detail: 'No vetoer. Members can still veto a proposal by vote. You can name a vetoer now, or later by vote.',
+    detail: `No vetoer. ${VETO_BY_VOTE} You can name a vetoer now, or later by vote.`,
     next: null
   };
 }

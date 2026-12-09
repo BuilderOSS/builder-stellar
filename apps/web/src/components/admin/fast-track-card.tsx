@@ -68,7 +68,16 @@ export function FastTrackCard({ config, daoId }: { config: DaoNetworkConfig; dao
           <Text size="sm">The fast track couldn’t be read right now. Try again in a moment.</Text>
         </Stack>
       </Card>
-    ) : null;
+    ) : (
+      <Card p="5">
+        <Stack gap="2">
+          <Heading size="heading">Fast track</Heading>
+          <Text size="sm" tone="muted">
+            Reading the fast track…
+          </Text>
+        </Stack>
+      </Card>
+    );
 
   const config_ = state.config;
   const effective = state.effective;

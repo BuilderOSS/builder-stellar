@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Stack } from 'styled-system/jsx';
 
 import { FieldHelperText, FieldLabel, HelpTip, Input, Text } from '@/components/ui';
@@ -15,6 +16,10 @@ type PercentageInputProps = {
   disabled?: boolean;
   min?: number;
   max?: number;
+  /** An error from the form's own validation, shown under the field and announced with it. */
+  error?: string;
+  /** What to say when the typed value is out of range. Defaults to "Enter from {min}% to {max}%." */
+  rangeMessage?: string;
 };
 
 const bpsToPercent = (bps: number): string => {
@@ -30,6 +35,22 @@ function parseValue(value: number | string | null | undefined): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
 
+/** Why the typed text can't be used, or undefined. Null text: nothing typed yet, the stored value shows. */
+export function percentInputError(text: string | null, min: number, max: number, rangeMessage?: string) {
+  if (text === null) return undefined;
+  const typed = text.trim() === '' ? Number.NaN : Number(text);
+  if (Number.isNaN(typed)) return 'Enter a percentage.';
+  if (typed < min || typed > max) return rangeMessage ?? `Enter from ${min}% to ${max}%.`;
+  return undefined;
+}
+
+/** "75%", "12.5%": the share without trailing zeros. */
+const plainPercent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
+
+/**
+ * A percentage field stored as basis points. The member can type anything: a value out of range
+ * is still passed on, so the form's validation refuses it, and the field says why and is marked invalid.
+ */
 export function PercentageInput({
   id,
   label,
@@ -40,19 +61,23 @@ export function PercentageInput({
   showSummary = true,
   disabled,
   min = 0,
-  max = 100
+  max = 100,
+  error,
+  rangeMessage
 }: PercentageInputProps) {
   const bps = parseValue(value);
-  const percentageValue = bpsToPercent(bps);
+  // The typed text, kept while it doesn't match the stored value, so a half-typed number survives.
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? bpsToPercent(bps);
+  const localError = percentInputError(text, min, max, rangeMessage);
+  const message = localError ?? error;
+  const errorId = `${id}-error`;
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const percentage = Number(event.target.value);
+    const next = event.target.value;
+    setText(next);
+    const percentage = next.trim() === '' ? Number.NaN : Number(next);
     if (Number.isNaN(percentage)) return;
-
-    if (percentage < min || percentage > max) {
-      return;
-    }
-
     onChange(percentToBps(percentage));
   }
 
@@ -73,14 +98,23 @@ export function PercentageInput({
           min={String(min)}
           max={String(max)}
           step="0.01"
-          value={percentageValue}
+          value={shown}
           onChange={handleChange}
+          onBlur={() => {
+            if (!localError) setText(null);
+          }}
           disabled={disabled}
           placeholder="0.00"
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? errorId : undefined}
         />
-        {showSummary ? (
+        {message ? (
+          <FieldHelperText id={errorId} tone="error">
+            {message}
+          </FieldHelperText>
+        ) : showSummary ? (
           <Text size="sm" tone="muted">
-            {percentageValue}% ({bps} basis points)
+            {plainPercent(bps)} of all votes
           </Text>
         ) : null}
       </Stack>

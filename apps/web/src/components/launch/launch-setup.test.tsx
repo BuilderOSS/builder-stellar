@@ -168,7 +168,9 @@ describe('LaunchSetup', () => {
     state.readiness = readiness({ supply: 3n });
     state.artwork = artwork(2);
     const html = render().replace(/<!-- -->/g, '');
-    expect(html).toContain('No vetoer. Members can still veto a proposal by vote.');
+    expect(html).toContain(
+      'No vetoer. Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.'
+    );
     expect(html).toContain('Ready to launch.');
   });
 

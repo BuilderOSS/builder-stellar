@@ -193,8 +193,8 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     currentValue: governorValue((g) => g.votingPeriod, long),
     Form: durationSettingForm({
       id: 'setting-voting-period',
-      label: 'Voting stays open for',
-      helper: 'Between 5 minutes and 30 days. 3 to 7 days is common.'
+      label: 'Voting period',
+      helper: 'How long voting stays open. Between 5 minutes and 30 days. 3 to 7 days is common.'
     }),
     keywords: 'voting period'
   },
