@@ -71,12 +71,12 @@ export function inspectProposalAdminCall(
     return {
       title: `Turn the fast track on at ${percentOfVotes(fast.thresholdBps)} of all votes`,
       // Flagged whenever it turns the fast track on or changes it (design §7): compare it with the current one.
-      risk: 'High risk: proposals that reach this share of all votes For pass within hours, including ones that cancel another proposal or change the rules. Compare it with the tribe’s current fast track: a lower threshold or a shorter timing makes it easier to use.',
+      risk: 'High risk: urgent proposals that reach this share of all votes For pass within hours, including ones that veto another proposal or change the rules. Compare it with the tribe’s current fast track: a lower threshold or a shorter timing makes it easier to use.',
       fields: [
         { label: 'For votes needed', value: `${percentOfVotes(fast.thresholdBps)} of all votes` },
         { label: 'Wait before an urgent vote opens', value: long(fast.votingDelay) },
         { label: 'How long an urgent vote stays open', value: long(fast.votingPeriod) },
-        { label: 'Safety delay after passing early', value: long(fast.queueDelay) },
+        { label: 'Safety delay after reaching the threshold', value: long(fast.queueDelay) },
         { label: 'Normal proposals can pass early', value: fast.earlyDecision ? 'Yes' : 'No' }
       ]
     };

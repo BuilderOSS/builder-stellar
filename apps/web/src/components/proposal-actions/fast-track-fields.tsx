@@ -91,7 +91,7 @@ export function FastTrackFields({
       <Stack gap="1">
         <DurationInput
           id={`${id}-queue-delay`}
-          label="Safety delay after passing early"
+          label="Safety delay after reaching the threshold"
           value={value.queueDelay}
           disabled={disabled}
           invalid={Boolean(errors.queueDelay)}
@@ -118,9 +118,16 @@ export function FastTrackFields({
   );
 }
 
-/** One line on what the fast track does, for summaries: "75% of all votes For; urgent: 1 hour notice, 6 hours to vote". */
+/**
+ * What the fast track does, for summaries. An urgent proposal passes only when For reaches the
+ * threshold; a normal one passes early at the threshold only with early decision on.
+ */
 export function fastTrackSummary(config: FastTrackConfig) {
-  return `${percentOfVotes(config.thresholdBps)} of all votes For passes a proposal early. Urgent proposals: ${long(config.votingDelay)} notice, ${long(config.votingPeriod)} to vote, then a ${long(config.queueDelay)} safety delay.${config.earlyDecision ? ' Normal proposals can pass early too.' : ''}`;
+  const pct = percentOfVotes(config.thresholdBps);
+  const normal = config.earlyDecision
+    ? ` Normal proposals that reach ${pct} pass early too.`
+    : ' Normal proposals keep the full timings.';
+  return `Urgent proposals need ${pct} of all votes For to pass: ${long(config.votingDelay)} notice, ${long(config.votingPeriod)} to vote, then a ${long(config.queueDelay)} safety delay.${normal}`;
 }
 
 export function FastTrackSummaryText({ config }: { config: FastTrackConfig | null }) {

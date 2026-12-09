@@ -58,7 +58,7 @@ Voting is section 3 of **Build a tribe**. You choose how votes are counted and h
 
    - **For votes needed**: the share of all votes, not only of votes cast. It must be more than 50%. The default is 75%, and the app warns below two thirds.
    - **Wait before an urgent vote opens** and **How long an urgent vote stays open**: each from 5 minutes to 30 days. The defaults are 1 hour and 6 hours.
-   - **Safety delay after passing early**: from 1 hour to 30 days. The default is 1 hour.
+   - **Safety delay after reaching the threshold**: from 1 hour to 30 days. The default is 1 hour.
    - **Let normal proposals pass early when they reach the threshold**: off by default. If you tick it, a normal proposal that reaches the share passes at once, and its vote closes early.
 
    An urgent timing is never longer than the normal one. If you enter a longer value, proposals use the normal timing, and the app shows the values they will use.
@@ -93,7 +93,7 @@ The contracts accept each timing from 5 minutes (300 seconds) to 30 days (2,592,
 - **Super fast is missing.** It is offered only on testnet.
 - **NQG can't be selected.** Either you are not on testnet, where NQG is available, or memberships can be sold freely. Go back to Membership and choose memberships that change hands only with the tribe's approval.
 - **"Choose more than 50% and at most 100% of all votes."** under **For votes needed**. Enter a share above 50%.
-- **"Choose between 1 hour and 30 days."** under **Safety delay after passing early**. The safety delay after passing early can't be shorter than 1 hour.
+- **"Choose between 1 hour and 30 days."** under **Safety delay after reaching the threshold**. The safety delay after reaching the threshold can't be shorter than 1 hour.
 - **"NQG needs memberships that change hands only with the tribe's approval"**. You chose NQG and then unlocked memberships. Lock them again on the Membership step, or choose Token-weighted.
 - **"NQG needs the voting delay, voting period, and safety delay to add up to at most 29 days."** The wait before new scores count must cover all three plus 1 day, within 30 days. Shorten them to use NQG.
 - **"This address doesn't answer as an NQG contract"**. Check the address with whoever runs the NQG contract. Creating the tribe would fail with it.

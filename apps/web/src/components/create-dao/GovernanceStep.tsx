@@ -502,7 +502,8 @@ function FastTrackSettings() {
           {
             value: 'on',
             label: 'On',
-            description: 'Proposals that most members support can pass within hours. A supermajority rule (DAO).',
+            description:
+              'Urgent proposals can pass within hours when enough of all votes are For. A supermajority rule.',
             icon: <FastForward aria-hidden="true" strokeWidth={1.75} />
           }
         ]}
@@ -526,7 +527,7 @@ function FastTrackSettings() {
           <Callout
             variant="warning"
             title="Members who don’t vote count against the threshold"
-            description={`If more than ${(10_000 - value.thresholdBps) / 100}% of votes are never cast, no proposal can use the fast track, and cancelling a proposal by vote is out of reach. Founders who hold more than the threshold can pass urgent proposals on their own.`}
+            description={`If more than ${(10_000 - value.thresholdBps) / 100}% of votes are never cast, no urgent proposal can pass, and vetoing a proposal by vote is out of reach. Founders who hold more than the threshold can pass urgent proposals on their own.`}
           />
         </>
       ) : null}

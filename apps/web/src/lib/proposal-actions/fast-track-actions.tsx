@@ -63,7 +63,7 @@ function FastTrackForm(props: ActionFormProps<FastTrackDraft>) {
       ) : (
         <Callout
           title="Every proposal takes the full voting and queue times"
-          description="Proposals already open keep the rule they were made with: an urgent one still needs its threshold. Cancelling a proposal by vote then needs a simple majority."
+          description="Proposals already open keep the rule they were made with: an urgent one still needs its threshold. Vetoing by vote then needs a simple majority, except from proposals made while it was on."
         />
       )}
     </Stack>
@@ -91,7 +91,7 @@ export function fastTrackDraftFrom(action: Partial<ProposalQueuedAction> | Parti
 export const setFastTrackHandler: ActionHandler<FastTrackDraft> = {
   type: 'set-fast-track',
   label: 'Change the fast track',
-  description: 'Let proposals that most members support pass within hours',
+  description: 'Let urgent proposals pass within hours when enough of all votes are For',
   group: 'Rules',
   FormComponent: FastTrackForm,
   getDefaultValues: () => ({ ...DEFAULT_FAST_TRACK, mode: 'on' }),

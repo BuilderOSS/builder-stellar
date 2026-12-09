@@ -162,3 +162,13 @@ export function supermajorityActionNote(
   if (action.type === 'set-vetoer' && action.mode !== 'remove') return `Naming a vetoer needs ${share}.`;
   return null;
 }
+
+/** "3 Mar 2027, 14:00 UTC": one date format for the vetoer's end date wherever it shows. */
+export function utcDate(seconds: number) {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC'
+  }).format(new Date(seconds * 1000));
+  return `${formatted} UTC`;
+}

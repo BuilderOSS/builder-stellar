@@ -309,7 +309,7 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
   if (action.type === 'set-fast-track') {
     if (action.mode === 'off') return 'Turn the fast track off: every proposal takes the full voting and queue times';
     const draft = fastTrackDraftFrom(action);
-    return `Turn the fast track on: ${percentOfVotes(draft.thresholdBps)} of all votes For passes a proposal early; urgent proposals get ${seconds(draft.votingDelay)} notice and ${seconds(draft.votingPeriod)} to vote, then a ${seconds(draft.queueDelay)} safety delay${draft.earlyDecision ? '; normal proposals can pass early too' : ''}`;
+    return `Turn the fast track on: urgent proposals need ${percentOfVotes(draft.thresholdBps)} of all votes For to pass, with ${seconds(draft.votingDelay)} notice and ${seconds(draft.votingPeriod)} to vote, then a ${seconds(draft.queueDelay)} safety delay${draft.earlyDecision ? `; normal proposals that reach ${percentOfVotes(draft.thresholdBps)} pass early too` : ''}`;
   }
   if (action.type === 'set-vetoer') {
     if (action.mode === 'remove') return 'Remove the vetoer';

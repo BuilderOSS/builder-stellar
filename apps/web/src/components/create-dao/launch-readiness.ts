@@ -7,6 +7,7 @@ import { Client as TokenClient } from '@builder-stellar/token-bindings';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { utcDate } from '@/lib/fast-track';
 import { MAX_VETOER_TERM_SECONDS } from '@/lib/governance-limits';
 import { isMissingFunction } from '@/lib/missing-function';
 import { readVoteSourceSupply } from '@/lib/nqg';
@@ -203,8 +204,6 @@ export type VetoSetup = {
 };
 
 const shortId = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
-const utcDate = (seconds: number) =>
-  `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(seconds * 1000))} UTC`;
 
 /**
  * The veto row of the launch checklist. "No vetoer" is a complete answer (members can always veto by
