@@ -114,6 +114,17 @@ other six modules keep this code. `fixtures_are_0_7_0_code` checks each file aga
 | `minter-0.7.0-727f8ddf.wasm` | ClaimMinter | 0.7.0 | `727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534` |
 | `nqg_votes-0.7.0-60a0c929.wasm` | NqgVotes | 0.7.0 | `60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998` |
 
+## Governor 0.8.0 from older builds
+
+`src/release_0_8_0_paths.rs` reuses the 0.4.0, 0.6.0, and 0.6.1 fixtures above, with no new files, to prove the
+Governor upgrades in place to 0.8.0 from each earlier build, not only from 0.7.0. Each test creates a tribe on the
+Manager and seven modules of one release (for `governor-0.4.0-41ad48e8.wasm`, production's Manager
+`manager-0.4.0-f5b32ab1.wasm` and Metadata `metadata-0.4.0-44a0c4b6.wasm` with the dev Manager's other 0.4.0 modules,
+which production ran byte for byte), then upgrades its Manager through each later Manager fixture in turn to this
+checkout's build, with a short notice. `nqg_votes-0.6.1-51183a4e.wasm` is the adapter of the NQG tribe created on
+0.6.1. `path_fixtures_are_the_released_code` checks the Managers, Governors, and adapter it adds against their
+hashes.
+
 ## Recovery releases (test-only, never deployed)
 
 Built from `fix/governance-hardening` (the recovery-path change on top of `3b7130c`) for
