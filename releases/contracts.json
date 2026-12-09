@@ -1,11 +1,11 @@
 {
-  "manager": "0.7.0",
+  "manager": "0.8.0",
   "token": "0.7.0",
   "metadata": "0.7.0",
   "auction": "0.7.0",
-  "governor": "0.7.0",
+  "governor": "0.8.0",
   "treasury": "0.7.0",
   "marketplace": "0.7.0",
   "minter": "0.7.0",
-  "nqg_votes": "0.7.0"
+  "nqg_votes": "0.8.0"
 }
