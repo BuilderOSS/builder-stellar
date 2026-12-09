@@ -22,7 +22,7 @@ describe('urgentTerms', () => {
 describe('UrgentChoice', () => {
   it('says why a locked proposal is urgent, naming vetoes and vetoer nominations', () => {
     const html = renderToStaticMarkup(<UrgentChoice fast={fast} urgent={false} locked onChange={() => {}} />);
-    expect(html).toContain('cancels another or names a vetoer is always urgent');
+    expect(html).toContain('vetoes another or names a vetoer is always urgent');
   });
 
   it('gives no lock reason when the member chooses', () => {

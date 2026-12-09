@@ -146,3 +146,19 @@ export function highestForShareBps(forVotes: Array<string | bigint>, supply: big
   const bps = (best * 10_000n) / supply;
   return Number(bps > 10_000n ? 10_000n : bps);
 }
+
+/**
+ * Why a queued action makes its proposal urgent while the fast track is on, in one line with the
+ * tribe's threshold: vetoing another proposal and naming a vetoer run only if they reach it (the
+ * Governor's fast-track gate). Null for every other action, or when the fast track is off.
+ */
+export function supermajorityActionNote(
+  action: { type: string; mode?: unknown },
+  fast: Pick<FastTrackConfig, 'thresholdBps'> | null | undefined
+): string | null {
+  if (!fast) return null;
+  const share = `${percentOfVotes(fast.thresholdBps)} of all votes For while the fast track is on`;
+  if (action.type === 'veto-proposal') return `Vetoing needs ${share}.`;
+  if (action.type === 'set-vetoer' && action.mode !== 'remove') return `Naming a vetoer needs ${share}.`;
+  return null;
+}

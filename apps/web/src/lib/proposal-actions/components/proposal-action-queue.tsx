@@ -11,6 +11,7 @@ import { ProposalActionConfirmDialog } from '@/components/proposal/proposal-acti
 import { Button, Chip, IconButton } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
+import { supermajorityActionNote } from '@/lib/fast-track';
 import { isHighRiskProposalAction } from '@/lib/proposal-action-identity';
 import { actionEditHref, type ActionSource } from '@/lib/proposal-actions/action-request';
 import { showRemovedToast } from '@/lib/proposal-actions/action-toast';
@@ -18,6 +19,7 @@ import { isPickable } from '@/lib/proposal-actions/catalog';
 import { type QueueItem, queueItems, removeFromQueue } from '@/lib/proposal-actions/queue';
 import { analyzeQueue } from '@/lib/proposal-actions/review';
 import { getProposalActionSummary } from '@/lib/proposal-call';
+import { useFastTrack } from '@/lib/use-fast-track';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { normalizeWalletAddress, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
@@ -101,6 +103,8 @@ const finding = css({
   '&[data-severity=error]': { color: 'danger' },
   '& svg': { width: '3.5', height: '3.5', flexShrink: '0', mt: '0.5' }
 });
+/** Why a veto or a vetoer nomination makes the proposal urgent: plain information, not a warning. */
+const note = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const buttons = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -164,6 +168,7 @@ export function ProposalActionQueue({
 
   const items = queueItems(queuedActions);
   const findings = analyzeQueue(queuedActions, daoConfig);
+  const fastTrack = useFastTrack(daoConfig).data?.effective ?? null;
   const editingIndex = editingState?.mode === 'edit' ? editingState.index : undefined;
   const reorderable = variant === 'composer' && items.length > 1;
 
@@ -336,6 +341,13 @@ export function ProposalActionQueue({
                     ))}
                   </ol>
                 ) : null}
+                {[...new Set(entry.actions.map((action) => supermajorityActionNote(action, fastTrack)))]
+                  .filter((text): text is string => Boolean(text))
+                  .map((text) => (
+                    <p key={text} className={note}>
+                      {text}
+                    </p>
+                  ))}
                 {shown.map((found) => (
                   <p key={found.message} className={finding} data-severity={found.severity}>
                     <TriangleAlert aria-hidden="true" />
