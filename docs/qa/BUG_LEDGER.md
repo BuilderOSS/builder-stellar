@@ -912,3 +912,41 @@ apart from two that were fixed or closed elsewhere:
 - **Fix:** a wait at the old minimum, or now too short, moves to the new minimum (`nqgDelayForTimings`,
   `apps/web/src/lib/nqg.ts`); a failed read says so (`components/create-dao/GovernanceStep.tsx`).
 - **Regression test:** `lib/nqg-activation-delay.test.ts`, `components/create-dao/GovernanceStep.test.tsx`.
+
+### BUG-080-1 · Bidding closed on every auction from before sale gates
+- **Flow:** W06, a member bids on a tribe whose Auction predates sale gates (0.4.0 to 0.6.x).
+- **Viewport and theme:** all.
+- **Severity:** P1.
+- **Steps:** open the auction of a tribe on a pre-0.7.0 Auction and connect a wallet. The page says "We
+  couldn't check who can bid" and the bid button does nothing; the server logs "Attempted to call
+  isMissingFunction() from the server".
+- **Root cause:** the gate route imported `isMissingFunction` from `lib/vote-source.ts`, a `'use client'`
+  module. On the server that import is a client reference that throws when called, which happens exactly
+  when the Auction has no `gate()`.
+- **Fix:** the helper moves to `apps/web/src/lib/missing-function.ts`, a plain module, for the gate route,
+  the sale-gate client, `close-list.ts`, and the launch checklist.
+- **Regression test:** `lib/server-client-boundary.test.ts` fails if an API route or server module imports
+  from a client module; W06 on chain.
+
+### BUG-080-2 · Errors raised inside a proposal's actions showed as raw contract codes
+- **Flow:** W23 and W24, executing a veto or vetoer proposal that the fast-track gate refuses; any action
+  that fails inside `treasury.execute` or `propose`.
+- **Severity:** P2.
+- **Steps:** execute a normal veto proposal while the fast track is on. The toast reads
+  `Error(Contract, #7529)` with no explanation.
+- **Root cause:** `getContractErrorMessage` dropped a code owned by a contract other than the one the app
+  called, but a proposal's actions run in other contracts (the Governor's 7529 and 7530 arrive through
+  the Treasury).
+- **Fix:** codes are unique across contracts, so the code alone picks the message
+  (`apps/web/src/lib/contract-errors.ts`). The messages also lose their Rust enum names.
+- **Regression test:** `lib/contract-errors.test.ts` (nested-call codes, and no enum name in any message).
+
+### BUG-080-3 · The fast-track summary said every proposal could pass early
+- **Flow:** W24, the create flow's Review step, Setup, and Manage → Voting rules with early decision off.
+- **Severity:** P2.
+- **Steps:** turn the fast track on with early decision off. The summary reads "75% of all votes For
+  passes a proposal early", but only urgent proposals use the threshold.
+- **Fix:** "Urgent proposals need 75% of all votes For to pass", then either "Normal proposals that
+  reach 75% pass early too" or "Normal proposals keep the full timings"
+  (`components/proposal-actions/fast-track-fields.tsx`, `lib/proposal-call.ts`).
+- **Regression test:** W24.
