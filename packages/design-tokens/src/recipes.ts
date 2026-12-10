@@ -74,10 +74,11 @@ const button = defineRecipe({
         '@media (hover: hover) and (pointer: fine)': { _hover: { bg: 'danger.wash' } }
       }
     },
+    // Label sizes sit on the DESIGN.md type scale: 13 (small), 15 (medium), and 17 (large).
     size: {
-      sm: { minH: '9', px: '3', fontSize: '0.875rem', '@media (pointer: coarse)': { minH: 'touch' } },
+      sm: { minH: '9', px: '3', fontSize: '0.8125rem', '@media (pointer: coarse)': { minH: 'touch' } },
       md: { minH: 'touch', px: '4' },
-      lg: { minH: '12', px: '5', fontSize: '1rem' }
+      lg: { minH: '12', px: '5', fontSize: '1.0625rem' }
     },
     iconOnly: {
       true: { px: '0', minW: 'touch', aspectRatio: '1' }
