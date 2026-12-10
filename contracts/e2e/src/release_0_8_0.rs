@@ -1051,3 +1051,7 @@ fn built(name: &str) -> std::vec::Vec<u8> {
         panic!("missing {path} ({err}); run stellar contract build before dao-e2e")
     })
 }
+
+/// Governor 0.8.0 from the 0.4.0, 0.6.0, and 0.6.1 builds, with this file's helpers.
+#[path = "release_0_8_0_paths.rs"]
+mod paths;

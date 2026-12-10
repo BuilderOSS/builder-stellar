@@ -1,0 +1,123 @@
+{
+  "status": "checklist_complete",
+  "network": "testnet",
+  "label": "dev",
+  "deployer": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+  "nonce": 2302,
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "versions": {
+    "manager": "0.4.0",
+    "token": "0.4.0",
+    "metadata": "0.4.0",
+    "auction": "0.4.0",
+    "governor": "0.4.0",
+    "treasury": "0.4.0",
+    "marketplace": "0.4.0",
+    "minter": "0.4.0"
+  },
+  "sourceCommit": "185983e793894833a0acdd84b62014bfbd54fcd7",
+  "addresses": {
+    "token": "CCOS66MEHZ3LNYNACNQWN5VFTERIGCC6AMNHGGUR7O6ZGN5GW4ESGB22",
+    "metadata": "CBBCMYURITDBFRBOIYZTB6ODY74XMMSF4YQ4FADY5JUPB7HWSMUM44A7",
+    "governor": "CBNNM2R7IEOCLVWI5DUFY3Y3I6ZIHLQQZ2PR5URBCNW74BRY373S4XOQ",
+    "treasury": "CBZ2ID2AGYO67CGTX6LJUQ7TMTSFZ422L5I6WV2SHMK7VCAPVMGSH2A7",
+    "auction": null,
+    "marketplace": null,
+    "claims": null
+  },
+  "config": {
+    "$comment": "Fixture tribe \"E2E Veto Setup\" for walkthrough W23 on the dev Manager, contracts 0.8.0. Run only the create_dao and admin_checklist phases with e2e-w23-founder: it stays in setup and is never launched. admin_checklist names e2e-w23-member-a as vetoer, and member A never accepts, so W23 reads the waiting (later lapsed) nomination, the Fast track row (off), and Manage's Change the vetoer card with Apply now. vetoerUntil is unix seconds, at most 365 days after the run: set it to about 300 days ahead when deploying (deploy-dao.mjs checks it against the clock). Addresses are TODO placeholders: the e2e-w23-* keys don't exist yet. Create them (stellar keys generate e2e-w23-founder --fund, and the same for member-a, member-b, operator), then replace each TODO-… with `stellar keys address <name>` before deploying.",
+    "deployer": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+    "nonce": 2302,
+    "launchAdmin": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+    "slug": "e2e-w23-2",
+    "token": {
+      "name": "E2E Veto Setup",
+      "symbol": "E2EW"
+    },
+    "metadata": {
+      "profile": {
+        "description": "Walkthrough fixture for a vetoer named in setup (W23, testnet).",
+        "links": [
+          {
+            "label": "Website",
+            "url": "https://tribes.build"
+          }
+        ],
+        "image": "https://tribes.build/images/dao-logo.png"
+      },
+      "rendererBase": "https://tribes.build/api/render",
+      "artwork": {
+        "ipfs": {
+          "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+          "extension": ".png"
+        },
+        "properties": [
+          {
+            "name": "0-backgrounds",
+            "items": [
+              "bg-cool",
+              "bg-warm"
+            ]
+          }
+        ]
+      }
+    },
+    "governance": {
+      "queueDelay": 300,
+      "votingDelay": 300,
+      "votingPeriod": 300,
+      "quorumBps": 1000,
+      "proposalThreshold": 1,
+      "vetoer": "GCC6VWZYYUGFJHPLU7BT24JKWCNCGVTTUG2QHKXTJAJ4L6V7ZBRXZZCD",
+      "vetoerUntil": 1822710884
+    },
+    "founders": [
+      {
+        "address": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+        "amount": 3
+      },
+      {
+        "address": "GCC6VWZYYUGFJHPLU7BT24JKWCNCGVTTUG2QHKXTJAJ4L6V7ZBRXZZCD",
+        "amount": 2
+      },
+      {
+        "address": "GDLXFE766RD5HNZI664J3ZEPYZEEHPEL7G3MC5QDPQZ3MOATBIQPI3LD",
+        "amount": 2
+      }
+    ],
+    "launch": {
+      "launchAuction": false,
+      "launchMarketplace": false
+    }
+  },
+  "updatedAt": "2026-12-09T05:45:16.785Z",
+  "transactions": {
+    "createDao": {
+      "txHash": "cdb8baf580e810ec9046d36a6aba366279a6c0fadda8061eb933bfdb9090f2f9",
+      "ledger": 6154287
+    },
+    "artworkBatches": [
+      {
+        "txHash": "6c332074180413f753eac0256b6f4e36bdde76eea6df8fd89041bc87cf81c47c",
+        "batch": 1,
+        "items": 2,
+        "ledger": 6154289
+      }
+    ],
+    "founderMintBatches": [
+      {
+        "txHash": "13b06414d11ab2550d7aa47d7791cbd73d8d4d12a638f199a30d927abbc11922",
+        "batch": 1,
+        "tokens": 7,
+        "ledger": 6154291
+      }
+    ],
+    "regenerated": [],
+    "setVetoer": {
+      "txHash": "4583acaf71bfbfcf466a4e554f9c6d4661707d7e945d46c6bd29087e47bbc8f4",
+      "ledger": 6154293
+    }
+  },
+  "deploymentLedger": 6154287
+}

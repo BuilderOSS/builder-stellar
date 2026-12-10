@@ -1162,4 +1162,55 @@ apart from two that were fixed or closed elsewhere:
 - **Regression test:** `platform-model.test.ts`.
 - **Open:** a full pass checks every tribe's storage from the network, about 2 minutes for 79
   tribes on testnet. Rows fill in as they are checked. Faster needs a server-side cache: a design
-  decision, not made here.
+  decision, not made here. Later in the round the user chose a five-minute server cache with
+  **Check again** (`lib/server/platform-tribe-health.ts`).
+
+### BUG-080-16 · A proposal could set a rule to the value it already had, and then never run
+- **Flow:** W25, the proposal composer on an NQG tribe.
+- **Severity:** P2.
+- **Steps:** with members-only delegation already on, add **Members-only delegation** to a proposal
+  and switch it on. The composer added it, the proposal passed and was queued, and **Execute now**
+  failed every time: "That setting already has this value. (code 7217)". The token refuses an
+  unchanged setting (`SettingUnchanged`), so the proposal could only expire.
+- **Fix:** saving a switch (lock memberships, members-only delegation, DAO recovery) set to the value
+  it will already have when that step runs (the live value, after the draft's earlier steps) shows
+  "Members-only delegation is already on. Switch it off to propose a change." and adds nothing
+  (`unchangedSwitchMessage` in `lib/proposal-actions/catalog.ts`, used by
+  `components/action-form-wrapper.tsx`).
+- **Regression test:** `catalog.test.ts`.
+
+### BUG-080-17 · A page that failed on the server showed "Minified React error #441"
+- **Flow:** W14, a member profile on a phone, while the server was busy.
+- **Severity:** P3.
+- **Steps:** open a member profile while the server can't reach its database in time. The error
+  screen read "Something went wrong. Minified React error #441; visit https://react.dev/errors/441
+  for the full message …" (in production React replaces a server error's message with that text).
+- **Fix:** an error with a server digest, or one of React's generic messages, now reads "The server
+  couldn't load this page just now. Try again in a moment. (ref …)"; other errors keep their own
+  message (`routeErrorCause` in `components/route-error.tsx`). The troubleshooting reference lists it.
+- **Regression test:** `route-error.test.ts`.
+- **Cause of the failure itself:** the walkthrough server's database pool timed out under parallel
+  runs (`timeout exceeded when trying to connect`); not an app fault.
+
+### BUG-080-18 · UTC dates used a second style: "10 Dec 2026, 05:53 UTC"
+- **Flow:** W23, the vetoer card, the Setup checklist, and proposal summaries.
+- **Severity:** P3.
+- **Steps:** a vetoer's end date, a claim list's or pool's close, and a vetoer proposal's summary read
+  "10 Dec 2026, 05:53 UTC", while every other date reads "10 December 2026" or "10 December 2026 at
+  11:23 GMT+5:30".
+- **Fix:** one formatter, `formatUtcDateTime` in `lib/dates.ts` ("10 December 2026 at 05:53 UTC"),
+  used by `utcDate` (`lib/fast-track.ts`) and the proposal summaries (`lib/proposal-call.ts`). The
+  times stay in UTC, where the contract compares them, so every voter reads the same moment.
+- **Regression test:** `dates.test.ts`, `proposal-call.test.ts`, `admin-actions.test.ts`.
+
+### BUG-080-19 · Every pool trade failed to prepare: "The transaction could not be prepared"
+- **Flow:** W11, Market → a pool → Stock this pool (and Buy, which reads the pool the same way).
+- **Severity:** P1 (on `dev` before this round).
+- **Steps:** open a quick-buy pool's details and press Stock this pool. The dialog reads "The
+  transaction could not be prepared. Refresh the listing and check your balance, wallet network, and
+  ownership." The server log shows Prisma's P2019: "`orderBy` definition must not be empty when
+  querying views without unique fields". `marketplaceListing` read the pool with `orderBy: []`.
+- **Fix:** single-row reads of the pool and secondary-listing views order by event id
+  (`VIEW_ROW_ORDER` in `lib/marketplace/service.ts`).
+- **Regression test:** `service.test.ts`, "reads one pool with an explicit order".
+

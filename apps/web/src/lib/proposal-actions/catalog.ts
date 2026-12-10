@@ -606,6 +606,25 @@ export function valuesAfterDraft(values: SettingValues, draft: readonly DraftSte
   return next;
 }
 
+/**
+ * A switch set to the value it will already have when this step runs (the live value, after the draft's
+ * earlier steps) can never run: the token refuses it (`SettingUnchanged`, 7217) when the proposal executes.
+ * Returns the sentence to show instead of adding it, or null.
+ */
+export function unchangedSwitchMessage(
+  type: ProposalActionType,
+  label: string,
+  enabled: unknown,
+  values: SettingValues,
+  earlierSteps: readonly DraftStep[]
+): string | null {
+  const key = SWITCHES[type];
+  if (!key || typeof enabled !== 'boolean') return null;
+  const before = valuesAfterDraft(values, earlierSteps).membership?.settings[key];
+  if (before !== enabled) return null;
+  return `${label} is already ${enabled ? 'on' : 'off'}${earlierSteps.length ? ' by this point in the proposal' : ''}. Switch it ${enabled ? 'off' : 'on'} to propose a change.`;
+}
+
 /** Every pickable action, in its picker section and tribe part. */
 export function pickerEntries() {
   return getAllActionHandlers()

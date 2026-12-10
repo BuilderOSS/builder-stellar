@@ -1,13 +1,13 @@
 {
   "ready": {
-    "daoId": "CABVLFLML3RBP6ZPMMXNM3IP4KTLJBS6IMO44KE775GLZNB6J536I5DG",
-    "name": "E2E W03 Drive Ready 307",
-    "slug": "e2e-w03-drive-ready-307",
-    "nonce": 307,
-    "config": "configs/e2e-walk-e2e-w03-drive-ready-307-dao.json",
-    "artifact": "deploys/dev-testnet-dao-307.json",
+    "daoId": "CCEFTDU7AHI7VPF6OL6BNOIBKPZ74EEEIZEFUJPW36CEHJ4LDEVKLUAJ",
+    "name": "E2E W03 Drive Ready 309",
+    "slug": "e2e-w03-drive-ready-309",
+    "nonce": 309,
+    "config": "configs/e2e-walk-e2e-w03-drive-ready-309-dao.json",
+    "artifact": "deploys/dev-testnet-dao-309.json",
     "root": "49b8440b39595260c648554335c652943a4a4f8747ebaca8f17b51beac233639",
-    "deadline": 1795232883,
+    "deadline": 1796968080,
     "priceStroops": "10000000",
     "threshold": 2,
     "proofs": {
@@ -24,14 +24,14 @@
     }
   },
   "fail": {
-    "daoId": "CDNNMB22OHCHTMMUY6MDHHKZWHADP3WC66FB5SIQVS6ILOAPVHC22QZG",
-    "name": "E2E W03 Drive Fail 308",
-    "slug": "e2e-w03-drive-fail-308",
-    "nonce": 308,
-    "config": "configs/e2e-walk-e2e-w03-drive-fail-308-dao.json",
-    "artifact": "deploys/dev-testnet-dao-308.json",
+    "daoId": "CCZEK7KTR6I5QV2TW3XCPWMY5O3NOE7GWMLDLJ64U5GD7V5GASRVHF73",
+    "name": "E2E W03 Drive Fail 312",
+    "slug": "e2e-w03-drive-fail-312",
+    "nonce": 312,
+    "config": "configs/e2e-walk-e2e-w03-drive-fail-312-dao.json",
+    "artifact": "deploys/dev-testnet-dao-312.json",
     "root": "49b8440b39595260c648554335c652943a4a4f8747ebaca8f17b51beac233639",
-    "deadline": 1795148028,
+    "deadline": 1796891773,
     "priceStroops": "10000000",
     "threshold": 2,
     "proofs": {

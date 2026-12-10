@@ -6,31 +6,74 @@ import { timelineKeyName } from './identities.ts';
 import { E2E_MANAGER_ARTIFACT, REPO_ROOT } from './preflight.ts';
 
 /**
- * W16 (contract upgrades) fixture and chain reads. The candidate is a throwaway Metadata build
- * (docs/qa/WALKTHROUGHS.md, "W16"): same code as the dev Manager's Metadata 0.4.0, plus a cargo
- * feature that sets the storage version to 2 (no data rewrite) and a contract-meta marker.
+ * W16 (contract upgrades): a member brings a tribe up to the dev Manager's latest approved releases by
+ * proposal (docs/qa/WALKTHROUGHS.md, "W16"). The target is any tribe on the dev Manager, chosen by
+ * environment; the default is the `e2e-w16` fixture. The expected upgrades come from the chain (the
+ * Manager's latest pointers and approved paths), the same rule the app's Contract upgrades page uses.
  */
-export const W16 = {
-  slug: 'e2e-w16',
-  artifact: 'deploys/dev-testnet-dao-16.json',
-  module: 'metadata',
-  implementationName: 'Metadata',
-  from: { version: '0.4.0', hash: 'a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da', storage: 1 },
-  to: { version: '0.4.1', hash: 'd243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29', storage: 2 }
-} as const;
+export const W16_MODULES = ['token', 'governor', 'treasury', 'auction', 'marketplace', 'metadata', 'claims'] as const;
+export type W16Module = (typeof W16_MODULES)[number];
+
+/** The Manager's implementation name for each module (`latest_pointer`). */
+export const IMPLEMENTATION_NAMES: Record<W16Module, string> = {
+  token: 'Token',
+  governor: 'Governor',
+  treasury: 'Treasury',
+  auction: 'Auction',
+  marketplace: 'Marketplace',
+  metadata: 'Metadata',
+  claims: 'ClaimMint'
+};
+
+/** How the app labels each module (apps/web/src/lib/module-updates.ts, MODULE_LABELS). */
+export const MODULE_LABELS: Record<W16Module, string> = {
+  token: 'Membership token',
+  governor: 'Proposals and votes',
+  treasury: 'Treasury',
+  auction: 'Auction',
+  marketplace: 'Market',
+  metadata: 'Artwork and profile',
+  claims: 'Claims'
+};
+
+/** The Treasury runs proposals, so it upgrades in a proposal of its own (SELF_UPGRADING in the app). */
+export const SELF_UPGRADING: readonly W16Module[] = ['treasury'];
+
+export type W16Target = {
+  slug: string;
+  artifact: string;
+  /** A `stellar keys` name, or a walkthrough role (e2e-founder) that maps to the timeline's key. */
+  signer: string;
+};
+
+export function w16Target(env: NodeJS.ProcessEnv = process.env): W16Target {
+  return {
+    slug: env.E2E_W16_SLUG?.trim() || 'e2e-w16',
+    artifact: env.E2E_W16_ARTIFACT?.trim() || 'deploys/dev-testnet-dao-16.json',
+    signer: env.E2E_W16_SIGNER?.trim() || 'e2e-founder'
+  };
+}
 
 type DaoArtifact = { addresses: Record<string, string | null>; manager: string };
 
-export function w16Addresses() {
-  const dao = JSON.parse(readFileSync(resolve(REPO_ROOT, W16.artifact), 'utf8')) as DaoArtifact;
+export type W16Addresses = {
+  manager: string;
+  token: string;
+  governor: string;
+  modules: Partial<Record<W16Module, string>>;
+};
+
+export function w16Addresses(target = w16Target()): W16Addresses {
+  const dao = JSON.parse(readFileSync(resolve(REPO_ROOT, target.artifact), 'utf8')) as DaoArtifact;
   const manager = (JSON.parse(readFileSync(E2E_MANAGER_ARTIFACT, 'utf8')) as { manager: string }).manager;
-  if (dao.manager !== manager) throw new Error(`${W16.artifact} was made on ${dao.manager}, not ${manager}`);
-  const need = (name: string) => {
-    const value = dao.addresses[name];
-    if (!value) throw new Error(`${W16.artifact} has no ${name} address`);
-    return value;
-  };
-  return { manager, token: need('token'), metadata: need('metadata'), governor: need('governor') };
+  if (dao.manager !== manager) throw new Error(`${target.artifact} was made on ${dao.manager}, not ${manager}`);
+  const modules: Partial<Record<W16Module, string>> = {};
+  for (const module of W16_MODULES) {
+    const address = dao.addresses[module];
+    if (address) modules[module] = address;
+  }
+  if (!modules.token || !modules.governor) throw new Error(`${target.artifact} has no token or governor address`);
+  return { manager, token: modules.token, governor: modules.governor, modules };
 }
 
 /** A read-only `stellar contract invoke --send no`, from the timeline's operator key. Returns parsed JSON. */
@@ -57,65 +100,84 @@ export function view(contract: string, fn: string, args: Record<string, string> 
   return out === '' ? null : JSON.parse(out);
 }
 
-export type RegistryState = {
-  /** `get_implementation(to)`, null until the admin registers it. */
-  target: { name: string; version: string; revoked: boolean } | null;
-  approved: boolean;
-  latest: string | null;
+export type ModuleState = { version: string; hash: string };
+
+export function readModule(contract: string): ModuleState {
+  return { version: view(contract, 'version') as string, hash: view(contract, 'wasm_hash') as string };
+}
+
+/** What the Manager offers one module: its latest release, and whether this module's path to it is approved. */
+export type Offer = { latest: { hash: string; version: string; revoked: boolean } | null; approved: boolean };
+
+export function readOffer(manager: string, module: W16Module, from: string): Offer {
+  const pointer = view(manager, 'latest_pointer', { name: IMPLEMENTATION_NAMES[module] }) as {
+    wasm_hash: string;
+  } | null;
+  if (!pointer) return { latest: null, approved: false };
+  const record = view(manager, 'get_implementation', { wasm_hash: pointer.wasm_hash }) as {
+    version: string;
+    revoked: boolean;
+  } | null;
+  const latest = { hash: pointer.wasm_hash, version: record?.version ?? '?', revoked: Boolean(record?.revoked) };
+  const approved =
+    latest.hash !== from && view(manager, 'is_upgrade_approved', { from_hash: from, to_hash: latest.hash }) === true;
+  return { latest, approved };
+}
+
+export type PlannedUpgrade = { module: W16Module; from: ModuleState; to: { hash: string; version: string } };
+
+export type W16Plan = {
+  /** Upgrades the app should offer, in the app's module order. */
+  upgrades: PlannedUpgrade[];
+  /** Newer releases this tribe can't take: the Manager hasn't approved its path (the app says so too). */
+  unapproved: { module: W16Module; from: string; latest: string }[];
 };
 
-export type ModuleState = { version: string; hash: string; storageVersion: number };
-
-export function readRegistry(manager: string): RegistryState {
-  const target = view(manager, 'get_implementation', { wasm_hash: W16.to.hash }) as RegistryState['target'];
-  const approved = view(manager, 'is_upgrade_approved', { from_hash: W16.from.hash, to_hash: W16.to.hash }) === true;
-  const latest = (view(manager, 'latest_pointer', { name: W16.implementationName }) as { wasm_hash: string } | null)
-    ?.wasm_hash;
-  return { target, approved, latest: latest ?? null };
+/** The upgrades on offer, by the app's rule (classifyModule): latest, not revoked, path approved. Pure. */
+export function planUpgrades(states: Partial<Record<W16Module, { state: ModuleState; offer: Offer }>>): W16Plan {
+  const plan: W16Plan = { upgrades: [], unapproved: [] };
+  for (const module of W16_MODULES) {
+    const entry = states[module];
+    if (!entry?.offer.latest || entry.offer.latest.revoked || entry.offer.latest.hash === entry.state.hash) continue;
+    if (entry.offer.approved)
+      plan.upgrades.push({
+        module,
+        from: entry.state,
+        to: { hash: entry.offer.latest.hash, version: entry.offer.latest.version }
+      });
+    else plan.unapproved.push({ module, from: entry.state.version, latest: entry.offer.latest.version });
+  }
+  return plan;
 }
 
-export function readModule(metadata: string): ModuleState {
-  return {
-    version: view(metadata, 'version') as string,
-    hash: view(metadata, 'wasm_hash') as string,
-    storageVersion: Number(view(metadata, 'storage_version'))
-  };
+export function readPlan(addresses: W16Addresses): W16Plan {
+  const states: Partial<Record<W16Module, { state: ModuleState; offer: Offer }>> = {};
+  for (const [module, contract] of Object.entries(addresses.modules) as [W16Module, string][]) {
+    const state = readModule(contract);
+    states[module] = { state, offer: readOffer(addresses.manager, module, state.hash) };
+  }
+  return planUpgrades(states);
 }
 
-export type W16Phase =
-  /** The admin steps haven't all run: nothing to see in the app yet. */
-  | { phase: 'awaiting-admin'; missing: string[] }
-  /** Registered, approved and announced: the app offers the upgrade. */
-  | { phase: 'available' }
-  /** The tribe runs the candidate but hasn't migrated (a proposal that ran upgrade without migrate). */
-  | { phase: 'upgraded-not-migrated' }
-  /** The walkthrough's proposal has run. */
-  | { phase: 'done' };
-
-/** Where the fixture stands, from the registry and the module. Pure, so it is unit-tested. */
-export function w16Phase(registry: RegistryState, module: ModuleState): W16Phase {
-  if (module.hash === W16.to.hash)
-    return module.storageVersion >= W16.to.storage ? { phase: 'done' } : { phase: 'upgraded-not-migrated' };
-  if (module.hash !== W16.from.hash)
-    throw new Error(`The W16 Metadata runs ${module.hash}, neither ${W16.from.hash} nor the candidate`);
-  const missing: string[] = [];
-  if (!registry.target) missing.push(`1. register_implementation Metadata ${W16.to.version}`);
-  else if (registry.target.name !== W16.implementationName || registry.target.version !== W16.to.version)
-    throw new Error(`The candidate is registered as ${registry.target.name} ${registry.target.version}`);
-  else if (registry.target.revoked) throw new Error('The candidate was revoked; W16 needs a new candidate build');
-  if (!registry.approved) missing.push(`2. approve_upgrade ${W16.from.version} -> ${W16.to.version}`);
-  if (registry.latest !== W16.to.hash) missing.push(`3. set_latest_implementation Metadata ${W16.to.version}`);
-  return missing.length ? { phase: 'awaiting-admin', missing } : { phase: 'available' };
+/** The proposals the app makes for a plan: one batch, then each self-upgrading module on its own. */
+export function proposalGroups(plan: W16Plan): PlannedUpgrade[][] {
+  const batch = plan.upgrades.filter((u) => !SELF_UPGRADING.includes(u.module));
+  const separate = plan.upgrades.filter((u) => SELF_UPGRADING.includes(u.module)).map((u) => [u]);
+  return [...(batch.length ? [batch] : []), ...separate];
 }
+
+/** "1 upgrade" / "3 upgrades", as the app counts them. */
+export const upgradesCount = (n: number) => `${n} ${n === 1 ? 'upgrade' : 'upgrades'}`;
 
 export type ProposalInfo = { id: string; vote_start: number; vote_end: number; eta: number; state: number };
 
-/** The governor's newest proposal, or null before the first one (the W16 tribe only ever has its own). */
-export function latestProposal(governor: string): ProposalInfo | null {
+/** The governor's newest proposals, newest last (at most `limit`). */
+export function recentProposals(governor: string, limit = 3): ProposalInfo[] {
   const count = Number(view(governor, 'proposal_count'));
-  if (!count) return null;
-  const [id] = view(governor, 'proposal_ids', { start: String(count - 1), limit: '1' }) as string[];
-  return proposal(governor, id);
+  if (!count) return [];
+  const start = Math.max(0, count - limit);
+  const ids = view(governor, 'proposal_ids', { start: String(start), limit: String(count - start) }) as string[];
+  return ids.map((id) => proposal(governor, id));
 }
 
 export function proposal(governor: string, id: string): ProposalInfo {
@@ -133,22 +195,16 @@ export function proposal(governor: string, id: string): ProposalInfo {
 export type FeedItem = { event_name?: unknown; kind?: unknown; summary?: unknown };
 
 /**
- * Whether the Metadata feed shows the W16 upgrade and its migration. The feed names events in snake
- * case by the emitting module (`metadata.upgraded`, `metadata.migrated`), not by the contract struct.
+ * Whether a module's feed shows its upgrade to `to`. The feed's kind is `<contract role>.upgraded`
+ * (the role is the indexer's name for the module), with "version X (from8 -> to8)" in the summary.
  */
-export function feedShowsUpgrade(items: FeedItem[]) {
+export function feedShowsUpgrade(items: FeedItem[], upgrade: PlannedUpgrade) {
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
-  const upgraded = items.some(
+  return items.some(
     (item) =>
-      item.kind === 'metadata.upgraded' &&
+      text(item.kind).endsWith('.upgraded') &&
       text(item.summary).includes(
-        `version ${W16.to.version} (${W16.from.hash.slice(0, 8)} -> ${W16.to.hash.slice(0, 8)})`
+        `version ${upgrade.to.version} (${upgrade.from.hash.slice(0, 8)} -> ${upgrade.to.hash.slice(0, 8)})`
       )
   );
-  const migrated = items.some(
-    (item) =>
-      item.kind === 'metadata.migrated' &&
-      text(item.summary) === `Storage migrated from version ${W16.from.storage} to ${W16.to.storage}`
-  );
-  return upgraded && migrated;
 }

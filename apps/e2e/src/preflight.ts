@@ -98,7 +98,7 @@ export async function fundIdentities(
 
 // ---------------------------------------------------------------- contract hashes
 
-/** Manager artifact keys → `target/wasm32v1-none/release/<file>.wasm`, and the current_implementations field. */
+/** Manager artifact keys → `releases/hashes.json` contract names, and the current_implementations field. */
 export const CONTRACTS = [
   { name: 'manager', field: null },
   { name: 'token', field: 'token' },
@@ -121,14 +121,35 @@ export function compareHashes(onChain: Record<string, string | null>, built: Rec
   }));
 }
 
+/**
+ * The published release hashes (`releases/hashes.json`, the pinned-container build;
+ * docs/REPRODUCIBLE_BUILDS.md). The dev Manager runs that build, not a local one: a native build on
+ * another platform gives other bytes, so it can never match.
+ */
 export function builtHashes(root = REPO_ROOT): Record<string, string> {
+  const path = join(root, 'releases/hashes.json');
+  if (!existsSync(path)) throw new Error(`${path} is missing`);
+  const published = JSON.parse(readFileSync(path, 'utf8')) as { contracts: Record<string, { sha256: string }> };
   const hashes: Record<string, string> = {};
   for (const { name } of CONTRACTS) {
-    const path = join(root, 'target/wasm32v1-none/release', `${name}.wasm`);
-    if (!existsSync(path)) throw new Error(`${path} is missing; run stellar contract build`);
-    hashes[name] = createHash('sha256').update(readFileSync(path)).digest('hex');
+    const hash = published.contracts[name]?.sha256;
+    if (!hash) throw new Error(`${path} has no hash for ${name}`);
+    hashes[name] = hash;
   }
   return hashes;
+}
+
+/**
+ * Contract source files changed since `releases/hashes.json` was last committed: between a contract
+ * merge and its release, the published hashes (and so the Manager check) describe older code.
+ */
+export function unreleasedContractChanges(root = REPO_ROOT): string[] {
+  const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const published = git(['log', '-1', '--format=%H', '--', 'releases/hashes.json']);
+  if (!published) return [];
+  return git(['diff', '--name-only', published, 'HEAD', '--', 'contracts', 'Cargo.lock'])
+    .split('\n')
+    .filter((file) => file && !/^contracts\/e2e\//.test(file) && !/(^|\/)test[^/]*\.rs$|\.md$/.test(file));
 }
 
 function invokeView(managerId: string, method: string, source: string): unknown {
@@ -167,18 +188,14 @@ export type ManagerCheck =
   | { status: 'mismatch'; manager: string; mismatches: HashMismatch[] };
 
 /**
- * Compare the dev Manager on testnet with `stellar contract build` output (§13.1): a walkthrough
- * against older contracts tests the wrong code. `build: false` reuses the current target/ output.
+ * Compare the dev Manager on testnet with this checkout's published release hashes (§13.1): a
+ * walkthrough against older contracts tests the wrong code.
  */
-export function checkManager({ build = true, log = console.info }: { build?: boolean; log?: Log } = {}): ManagerCheck {
+export function checkManager(): ManagerCheck {
   if (!existsSync(E2E_MANAGER_ARTIFACT)) return { status: 'no-manager', artifact: E2E_MANAGER_ARTIFACT };
   const artifact = JSON.parse(readFileSync(E2E_MANAGER_ARTIFACT, 'utf8')) as { manager: string; network: string };
   if (artifact.network !== 'testnet')
     throw new Error(`${E2E_MANAGER_ARTIFACT} is for ${artifact.network}, not testnet`);
-  if (build) {
-    log('  stellar contract build ...');
-    execFileSync('stellar', ['contract', 'build'], { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
-  }
   const mismatches = compareHashes(onChainHashes(artifact.manager), builtHashes());
   return mismatches.length
     ? { status: 'mismatch', manager: artifact.manager, mismatches }
@@ -200,23 +217,29 @@ export function describeMismatch(check: Extract<ManagerCheck, { status: 'mismatc
 export type PreflightResult = { funded: FundingResult[]; manager: ManagerCheck };
 
 export async function preflight({
-  build = true,
   requireManager = false,
   log = console.info
-}: { build?: boolean; requireManager?: boolean; log?: Log } = {}): Promise<PreflightResult> {
+}: { requireManager?: boolean; log?: Log } = {}): Promise<PreflightResult> {
   log('Preflight: funding identities (public addresses only)');
   const identities = FUNDED_IDENTITIES.map((name) => loadIdentity(name, undefined, { create: true }));
   const funded = await fundIdentities(identities, { log });
 
   log('Preflight: dev Manager contracts');
-  const manager = checkManager({ build, log });
+  const manager = checkManager();
   if (manager.status === 'mismatch') throw new Error(describeMismatch(manager));
   if (manager.status === 'no-manager') {
     const message = `No dev Manager artifact at ${manager.artifact} (docs/qa/WALKTHROUGHS.md, "The dev Manager").`;
     if (requireManager) throw new Error(message);
     log(`  ${message} Chain flows will refuse to run; auth and read-only flows go ahead.`);
   } else {
-    log(`  ${manager.manager}: every hash matches the local build`);
+    log(`  ${manager.manager}: every hash matches releases/hashes.json`);
+    const unreleased = unreleasedContractChanges();
+    if (unreleased.length)
+      log(
+        `  Warning: ${unreleased.length} contract file(s) changed since releases/hashes.json, so the Manager runs the last ` +
+          `release, not this checkout (${unreleased.slice(0, 4).join(', ')}${unreleased.length > 4 ? ', …' : ''}). ` +
+          'Flows that need the new code fail on chain until the release.'
+      );
   }
   return { funded, manager };
 }

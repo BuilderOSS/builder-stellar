@@ -21,3 +21,19 @@ export function formatDateTime(date: Date): string {
     timeZoneName: 'short'
   }).format(date);
 }
+
+/**
+ * "3 March 2026 at 14:05 UTC": for a time the contracts compare in UTC (a vetoer's end date, a claim
+ * list's close), so everyone reads the same moment. Same style as `formatDateTime`.
+ */
+export function formatUtcDateTime(date: Date): string {
+  if (!valid(date)) return '';
+  const day = new Intl.DateTimeFormat('en-GB', { ...DATE, timeZone: 'UTC' }).format(date);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC'
+  }).format(date);
+  return `${day} at ${time} UTC`;
+}

@@ -180,7 +180,7 @@ test.describe('W07 and W08 proposals', { tag: '@chain' }, () => {
       expect(lifecycleHeading(page)).toHaveText('Cancelled', { timeout })
     );
     await expect(stateChip(page).getByText('Cancelled', { exact: true })).toBeVisible();
-    await expect(statusColumn(page).getByText('The proposer withdrew this proposal.')).toBeVisible();
+    await expect(statusColumn(page).getByText(/^The proposer withdrew this proposal/)).toBeVisible();
     await expect(page.getByText('It was cancelled before anyone voted.')).toBeVisible();
     await expect(statusColumn(page).getByRole('button', { name: 'Cancel proposal' })).toHaveCount(0);
     await expectNoHorizontalScroll(page);

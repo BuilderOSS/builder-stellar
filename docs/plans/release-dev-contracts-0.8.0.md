@@ -56,6 +56,7 @@ mainnet ([audit package](../audit/README.md#contract-changes-on-dev-after-070)).
    release against it: the Manager upgrade after its notice, the Governor approved from 0.7.0, a live tribe
    upgrading its Governor by proposal with a proposal open across the upgrade, then turning the fast track on and
    naming a vetoer by vote, NqgVotes 0.8.0, and new tribes created with the fast track on and off.
+   `contracts/e2e/src/release_0_8_0_paths.rs` proves the same Governor upgrade from the older builds (see phase 5).
 
 ## Phase 2: tag (approval)
 
@@ -91,6 +92,17 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
 2. After the notice, the same command upgrades the Manager. Tribe creation keeps working throughout.
 3. Governor from 0.7.0, with `e2e-w09`'s config: uploads, registers 0.8.0, approves `d59ccab1… → f9eda63d…`, and
    writes a proposal payload to `deploys/dev-release-0.8.0/`, sending nothing to the tribe.
+   **Older Governors.** `release_0_8_0_paths.rs` also proves Governor 0.8.0 in place from every earlier build:
+   0.4.0 (`8bc3a922…`, the dev Manager's, and `41ad48e8…`, production's before release 0.5.0), 0.6.0
+   (`4e9764a2…`), and 0.6.1 (`0772f78c…`), including an NQG tribe created on 0.6.1. Each test builds a tribe on its
+   release's code with an executed proposal, a defeated one, and one open with votes cast, walks its Manager through
+   every later release to 0.8.0, and upgrades only the Governor by proposal through the tribe's own Treasury. The
+   old proposals keep their state and tally, the open one passes on 0.8.0, the settings hold, the fast track and
+   the vetoer read as unset, and the tribe then turns the fast track on, passes an urgent proposal, and names a
+   vetoer who vetoes. So these can be approved as additional `approve_upgrade` steps, each into `f9eda63d…`:
+   `8bc3a922… → f9eda63d…`, `4e9764a2… → f9eda63d…`, and `0772f78c… → f9eda63d…` on the dev Manager, and
+   `41ad48e8… → f9eda63d…` only on a Manager that registers `41ad48e8…` (`approve_upgrade` needs both hashes
+   registered). They change no other step, and like the 0.7.0 path they lead only into 0.8.0 (GOV-06).
 4. `set_latest_implementation` for the Governor, then `set_current_implementations` with the 0.8.0 Governor and
    the six unchanged 0.7.0 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-dev-manager.json`.
@@ -110,5 +122,5 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
 | ---------------------------------------------- | -------- |
 | Manager upgrade fails before `upgrade_manager` | Nothing changed on chain. Fix, then retry |
 | Manager misbehaves after the upgrade           | Approve the reverse path to `71213cf3…` and upgrade back (no storage change). Tribes created with the fast track on keep it: the Governor holds it |
-| A bad Governor release                         | `set_latest_implementation` and `set_current_implementations` back to `d59ccab1…`, then `revoke_implementation` the 0.8.0 hash. Never approve 0.8.0 → 0.7.0 (GOV-06): a tribe already on 0.8.0 waits for a fixed 0.8.x |
+| A bad Governor release                         | `set_latest_implementation` and `set_current_implementations` back to `d59ccab1…`, then `revoke_implementation` the 0.8.0 hash, which also closes any older path approved into it (phase 5, step 3). Never approve 0.8.0 → 0.7.0 or any older Governor (GOV-06): a tribe already on 0.8.0 waits for a fixed 0.8.x |
 | A bad NqgVotes release                         | `set_current_nqg_votes` back to `60a0c929…` and `revoke_implementation` the 0.8.0 hash |

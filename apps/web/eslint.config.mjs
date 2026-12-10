@@ -10,7 +10,9 @@ import unusedImports from 'eslint-plugin-unused-imports';
 
 // DESIGN.md type scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. A raw fontSize must be one of these
 // steps in rem; prefer a textStyle (micro, caption, label, mono, body, subheading, heading, title, display).
-const OFF_SCALE_FONT_SIZE = '/^(?!(?:0\\.75|0\\.8125|0\\.9375|1\\.0625|1\\.25|1\\.5|2|2\\.5|3)rem$)/';
+// `inherit` and an `em` size follow the text around them (inline code in a heading), so they stay on the scale.
+const OFF_SCALE_FONT_SIZE =
+  '/^(?!(?:(?:0\\.75|0\\.8125|0\\.9375|1\\.0625|1\\.25|1\\.5|2|2\\.5|3)rem|inherit|0?\\.\\d+em)$)/';
 const offScaleFontSize = [
   {
     selector: `Property[key.name='fontSize'] Literal[value=${OFF_SCALE_FONT_SIZE}]`,
