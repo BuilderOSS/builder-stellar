@@ -1162,4 +1162,19 @@ apart from two that were fixed or closed elsewhere:
 - **Regression test:** `platform-model.test.ts`.
 - **Open:** a full pass checks every tribe's storage from the network, about 2 minutes for 79
   tribes on testnet. Rows fill in as they are checked. Faster needs a server-side cache: a design
-  decision, not made here.
+  decision, not made here. Later in the round the user chose a five-minute server cache with
+  **Check again** (`lib/server/platform-tribe-health.ts`).
+
+### BUG-080-16 · A proposal could set a rule to the value it already had, and then never run
+- **Flow:** W25, the proposal composer on an NQG tribe.
+- **Severity:** P2.
+- **Steps:** with members-only delegation already on, add **Members-only delegation** to a proposal
+  and switch it on. The composer added it, the proposal passed and was queued, and **Execute now**
+  failed every time: "That setting already has this value. (code 7217)". The token refuses an
+  unchanged setting (`SettingUnchanged`), so the proposal could only expire.
+- **Fix:** saving a switch (lock memberships, members-only delegation, DAO recovery) set to the value
+  it will already have when that step runs (the live value, after the draft's earlier steps) shows
+  "Members-only delegation is already on. Switch it off to propose a change." and adds nothing
+  (`unchangedSwitchMessage` in `lib/proposal-actions/catalog.ts`, used by
+  `components/action-form-wrapper.tsx`).
+- **Regression test:** `catalog.test.ts`.

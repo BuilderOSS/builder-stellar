@@ -12,6 +12,7 @@ import {
   pickerEntries,
   settingForm,
   type SettingValues,
+  unchangedSwitchMessage,
   valuesAfterDraft
 } from './catalog';
 import { config } from './test-fixtures';
@@ -138,6 +139,21 @@ describe('action catalog', () => {
       draft: { mode: 'on', thresholdBps: 7500 }
     });
     expect(current({})).toBeNull();
+  });
+
+  it('refuses a switch set to the value it will already have, which could never run (BUG-080-16)', () => {
+    const live = values.membership!.settings.daoRecovery;
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', live, values, [])).toBe(
+      `DAO recovery is already ${live ? 'on' : 'off'}. Switch it ${live ? 'off' : 'on'} to propose a change.`
+    );
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', !live, values, [])).toBeNull();
+    // An earlier step in the draft changes it first: the same value is now a change back, or no change.
+    const earlier = [{ type: 'set-dao-recovery' as const, enabled: !live }];
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', live, values, earlier)).toBeNull();
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', !live, values, earlier)).toBe(
+      `DAO recovery is already ${!live ? 'on' : 'off'} by this point in the proposal. Switch it ${!live ? 'off' : 'on'} to propose a change.`
+    );
+    expect(unchangedSwitchMessage('pause-auction', 'Pause auctions', true, values, [])).toBeNull();
   });
 
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {
