@@ -534,7 +534,10 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     const toggle = (setting: string) => () =>
       pickAction(page, new RegExp(`^${setting} Now: (On|Off)$`), async (form) => {
         const box = form.getByRole('checkbox', { name: new RegExp(`^${setting}`) });
-        await box.click({ force: true });
+        // The form starts at the opposite of the live value: a change that can run. Saving the live
+        // value again is refused (BUG-080-16), so this leaves the switch as the form offers it.
+        const live = (await form.getByText(/^Now: (On|Off)$/).textContent())?.endsWith('On');
+        await expect(box).toBeChecked({ checked: !live });
       });
 
     await propose('vetoerTarget', 'W23 the vetoer stops this', toggle('Members-only delegation'));

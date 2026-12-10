@@ -154,7 +154,11 @@ async function propose(member: Member, tribe: TribeRef, draft: Draft) {
 
 const delegationToggle = (page: Page) =>
   pickAction(page, /^Members-only delegation Now: (On|Off)$/, async (form) => {
-    await form.getByRole('checkbox', { name: /^Members-only delegation/ }).click({ force: true });
+    const box = form.getByRole('checkbox', { name: /^Members-only delegation/ });
+    // The form starts at the opposite of the live value: a change that can run. Saving the live
+    // value again is refused (BUG-080-16), so this leaves the switch as the form offers it.
+    const live = (await form.getByText(/^Now: (On|Off)$/).textContent())?.endsWith('On');
+    await expect(box).toBeChecked({ checked: !live });
   });
 
 test.describe('W25 NQG veto and fast-track walk', { tag: '@chain' }, () => {

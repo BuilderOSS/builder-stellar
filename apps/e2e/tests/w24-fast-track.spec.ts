@@ -384,7 +384,10 @@ test.describe('W24 fast-track walk', { tag: '@chain' }, () => {
     await signInAs(page, wallet, FOUNDER);
     const toggle = (setting: string) => () =>
       pickAction(page, new RegExp(`^${setting} Now: (On|Off)$`), async (form) => {
-        await form.getByRole('checkbox', { name: new RegExp(`^${setting}`) }).click({ force: true });
+        // The form starts at the opposite of the live value; saving the live value is refused (BUG-080-16).
+        const box = form.getByRole('checkbox', { name: new RegExp(`^${setting}`) });
+        const live = (await form.getByText(/^Now: (On|Off)$/).textContent())?.endsWith('On');
+        await expect(box).toBeChecked({ checked: !live });
       });
 
     note('delegationBefore', simulate(tribe.token, ['members_only_delegation']));
