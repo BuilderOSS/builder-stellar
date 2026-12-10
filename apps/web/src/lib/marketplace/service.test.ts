@@ -258,8 +258,20 @@ describe('read-only marketplace services and DTO isolation', () => {
         contractId: 'market-dao-b',
         tokenId: 7n,
         eventId: 'cycle-two'
-      }
+      },
+      orderBy: [{ eventId: 'asc' }]
     });
+  });
+  it('reads one pool with an explicit order, which Prisma needs for a view (BUG-080-19)', async () => {
+    const community = await marketplaceDao('dao-a');
+    db.marketplacePool.findMany.mockResolvedValue([
+      { ...pool('dao-a'), gateKind: 'open', gateRoot: null, gateTreeUri: null }
+    ]);
+    const listing = await marketplaceListing(community, 'pool', '99', 'event-dao-a');
+    expect(listing.id).toBe('99');
+    const args = db.marketplacePool.findMany.mock.calls[0][0];
+    expect(args.orderBy).toEqual([{ eventId: 'asc' }]);
+    expect(args.take).toBe(1);
   });
   it('rejects invalid ids/missing module instead of querying more broadly', async () => {
     const community = await marketplaceDao('dao-a');

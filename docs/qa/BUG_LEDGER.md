@@ -1203,3 +1203,14 @@ apart from two that were fixed or closed elsewhere:
   times stay in UTC, where the contract compares them, so every voter reads the same moment.
 - **Regression test:** `dates.test.ts`, `proposal-call.test.ts`, `admin-actions.test.ts`.
 
+### BUG-080-19 · Every pool trade failed to prepare: "The transaction could not be prepared"
+- **Flow:** W11, Market → a pool → Stock this pool (and Buy, which reads the pool the same way).
+- **Severity:** P1 (on `dev` before this round).
+- **Steps:** open a quick-buy pool's details and press Stock this pool. The dialog reads "The
+  transaction could not be prepared. Refresh the listing and check your balance, wallet network, and
+  ownership." The server log shows Prisma's P2019: "`orderBy` definition must not be empty when
+  querying views without unique fields". `marketplaceListing` read the pool with `orderBy: []`.
+- **Fix:** single-row reads of the pool and secondary-listing views order by event id
+  (`VIEW_ROW_ORDER` in `lib/marketplace/service.ts`).
+- **Regression test:** `service.test.ts`, "reads one pool with an explicit order".
+
