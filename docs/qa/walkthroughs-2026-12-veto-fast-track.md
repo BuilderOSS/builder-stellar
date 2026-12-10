@@ -17,19 +17,21 @@ of the same chain walk (`E2E_RESUME=1`).
 
 | Walkthrough | `@chain` | `@matrix` | Notes |
 | --- | --- | --- | --- |
+| W01 connect and sign in | n/a | Passed (24) | Rerun with the follow-ups (#274) |
 | W02 discover, W13 treasury, W17 renewal | Passed | Passed | W17's platform-page cases timed out on the slow Platform → Tribes check before the cache in #271, then passed on their own |
-| W03 create a tribe | Not rerun | Passed (24) | The chain case deploys new tribes; unchanged since the last round |
-| W04 setup and launch | Not rerun | n/a | Unchanged since the last round |
+| W03 create a tribe | Passed (2) | Passed (24) | The chain cases ran with the follow-ups (#274) |
+| W04 setup and launch | Passed (1) | n/a | Ran with the follow-ups (#274) |
 | W05 launch drive | Passed | n/a | Each drive is single use: recreate it just before the run (`scripts/w05-drive-fixtures.mjs`) |
 | W06 auction, W12 claims | Passed (5 and 4) | Passed (24) | |
 | W07 and W08 proposals | Passed | Passed (18) | |
 | W09 proposal actions, W15 | Passed | Passed (6 and 6) | Includes members and round 2 |
-| W10 market | Not rerun | Passed (12) | |
+| W10 market | Passed (7) | Passed (12) | The chain cases ran with the follow-ups (#274) |
 | W11 pools, W14 members | Passed | Passed | Rerun after W16 brought E2E Pools to the latest releases. Stocking a pool failed until the BUG-080-19 fix |
 | W16 upgrades | Passed | Passed | `release-070-nqg` from 0.7.0 to 0.8.0, and E2E Pools from 0.4.0 to the latest approved releases |
-| W18 to W21 white-label sites, W22 NQG | Not rerun | Not rerun | No change in this round touches them |
+| W18 to W21 white-label sites | n/a | Partly run (9 of 34) | Site colours and the platform 404s passed. Every case that loads a showcase tribe answered 404: those tribes are on the builder Manager, which only the production read model indexes, and the walk was run with the dev read model. See "Not covered" |
+| W22 NQG | n/a | Passed (42) | Against dev.tribes.build. The members case read the note's old wording; the spec now follows #271 (#274) |
 | W23 vetoer and veto by vote | Passed | Passed (24) | The end-date case passed once the vetoer's end had passed on chain |
-| W24 fast track | Passed | Passed (18) | The VS-01 case passed on the polish build before its last change; see "Not covered" |
+| W24 fast track | Passed | Passed (18) | Rerun with the follow-ups (#274) after member B's token was moved back: VS-01 and the four early passes passed. The spec now reads the status line's "needed (urgent): reached" wording from #271 |
 | W25 NQG with a vetoer and the fast track | Passed (15) | n/a | `w25-setup` passed: `testnet-dev` is vetoer and the fast track is 60%. The proposals that must pass are voted on first: twelve votes in a row can outlast a five-minute window |
 
 ## What the round found
@@ -70,20 +72,18 @@ proposal text is unique so an earlier cancelled proposal can't block it (error 5
 
 ## Not covered
 
-- W24's VS-01 case (a member who gives up their vote after a proposal starts can't vote on it) passed on the
-  polish build, but was not rerun after the GOV-01 change: the walk moves member B's token away, so a rerun
-  needs it moved back first. The change doesn't touch that page.
-- W01, the W03 and W04 chain cases, the W10 chain case, and W18 to W22 were not rerun: nothing in this round
-  changes what they cover.
+- W18 to W21's tribe pages (25 of 34 site cases). The showcase tribes are on the builder testnet Manager,
+  and only the production read model indexes it. A run with the dev read model passes the site colours and
+  the platform 404s, but answers 404 for each showcase tribe. To run the rest, point the sites build at a
+  read model that indexes the builder Manager (`APP_DATABASE_URL`, read only). Nothing in this round changes
+  the site pages.
 - Machine sleep and heavy load caused timeouts that were not app faults (a blank page, a sign-in that never
   finished). With four or more lanes at once, the local server's database pool ran out of connections
   (`timeout exceeded when trying to connect`). Each was rerun with fewer lanes.
 
 ## Follow-ups
 
-- The Platform → Tribes cache is per server instance: a reload that lands on another instance checks again.
-  A shared cache would need a table or the shared store.
-- Activity rows for claims and launch-drive payments show amounts without a currency where the event doesn't
-  carry its asset.
-- The Members page's "1–N of N" range still counts the tribe's own contracts as rows (they are labelled).
-- A check before Execute, so a proposal whose action would fail on chain says so before the member signs.
+All four from this round are fixed in #274 (BUG-080-20 to 080-23): a Platform → Tribes cache shared by
+every server instance (appdata migration 0004, which must be applied on each database before it takes
+effect), the currency on claim and launch-drive payment rows, a Members range that counts members only,
+and a check before Execute that names the action that would fail and why.

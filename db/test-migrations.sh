@@ -160,6 +160,10 @@ as_role app_writer "INSERT INTO appdata.chosen_names (address, token_id) VALUES 
 as_role app_writer "INSERT INTO appdata.chosen_names (address, token_id) VALUES ('$tester', 2)
   ON CONFLICT (address) DO UPDATE SET token_id = EXCLUDED.token_id, chosen_at = now()" \
   || { echo "app_writer cannot change a chosen name" >&2; exit 1; }
+for sql in "INSERT INTO appdata.shared_cache (key, value, expires_at) VALUES ('k', '{}', now())" \
+  "UPDATE appdata.shared_cache SET value = '{\"a\":1}'" "SELECT value FROM appdata.shared_cache" "DELETE FROM appdata.shared_cache"; do
+  as_role app_writer "$sql" || { echo "app_writer cannot use the shared cache: $sql" >&2; exit 1; }
+done
 for sql in "DELETE FROM appdata.feedback_reports" "UPDATE appdata.audit SET target = 'y'" "DELETE FROM appdata.audit" \
   "DELETE FROM appdata.chosen_names" \
   "SELECT * FROM appdata.schema_migrations" "SELECT * FROM chain.raw_events" "SELECT * FROM manager.settings" \
@@ -169,7 +173,7 @@ done
 for role in app_server goldsky_writer; do
   for sql in "SELECT * FROM appdata.feedback_reports" "SELECT * FROM appdata.feedback_screenshots" "SELECT * FROM appdata.audit" \
     "SELECT * FROM appdata.rate_counters" "SELECT * FROM appdata.session_revocations" \
-    "SELECT * FROM appdata.chosen_names" \
+    "SELECT * FROM appdata.chosen_names" "SELECT * FROM appdata.shared_cache" \
     "INSERT INTO appdata.feedback_testers (address, granted_by) VALUES ('$tester', '$tester')"; do
     if as_role "$role" "$sql"; then echo "$role was allowed to: $sql" >&2; exit 1; fi
   done
@@ -194,10 +198,10 @@ on_appdata "$DB_DIR/rollback.sh" --confirm-database "$(confirm_target_name "$scr
 on_appdata "$DB_DIR/migrate.sh" > /dev/null
 on_scratch "$DB_DIR/grant-permissions.sh" > /dev/null
 
-echo "→ Flag it, shared-store and chosen names store tests, connected as app_writer"
+echo "→ Flag it, shared-store, shared-cache and chosen names store tests, connected as app_writer"
 # The URL's role logs in and switches to app_writer at connect (role=), so the tests
 # use exactly app_writer's grants. apps/web needs its dependencies and codegen.
 case "$scratch_url" in *\?*) writer_url="$scratch_url&options=-c%20role%3Dapp_writer" ;; *) writer_url="$scratch_url?options=-c%20role%3Dapp_writer" ;; esac
-(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts src/lib/shared-store/shared-store.db.test.ts src/lib/names/chosen-names.db.test.ts > /dev/null) \
-  || { echo "the Flag it, shared-store or chosen names store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
+(cd "$DB_DIR/../apps/web" && TEST_APPDATA_DATABASE_URL="$writer_url" pnpm exec vitest run src/lib/feedback/feedback.db.test.ts src/lib/shared-store/shared-store.db.test.ts src/lib/shared-cache.db.test.ts src/lib/names/chosen-names.db.test.ts > /dev/null) \
+  || { echo "the Flag it, shared-store, shared-cache or chosen names store tests failed (run them in apps/web with TEST_APPDATA_DATABASE_URL to see why)" >&2; exit 1; }
 echo "✓ database checks passed"

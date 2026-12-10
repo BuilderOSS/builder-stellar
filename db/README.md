@@ -167,7 +167,8 @@ replay can rebuild: [Flag it](../docs/FLAG_IT.md) reports, their screenshots, th
 tester list, and an audit trail of every admin change (migration 0001); the shared
 state every web server instance reads (migration 0002); and the `.xlm` name each
 account chose to show (migration 0003: `chosen_names`, the account and the name NFT's
-token only).
+token only); and a short-lived cache every instance shares (migration 0004:
+`shared_cache`).
 
 - **Shared state (0002).** `rate_counters` (the API, sign-in, and upload limits, and
   the upload budget), `auth_challenges` (sign-in challenge replay), and
@@ -178,6 +179,13 @@ token only).
   ([THREAT_MODEL §5](../docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)).
   Rolling it back returns the app to memory, and revoked sessions that have not
   expired work again.
+
+- **Shared cache (0004).** `shared_cache`: results that are slow to work out and the
+  same for everyone, kept a few minutes so every instance reuses them. Today that is
+  Platform → Tribes' storage check for each tribe (5 minutes, public chain data only).
+  Every row expires and the app deletes expired rows as it goes. Until 0004 is applied
+  and granted, each instance keeps its own results in memory; it checks for the table
+  every 5 minutes. Rolling it back changes nothing but that.
 
 - **A second migration track.** `db/appdata/migrations` and `db/appdata/rollback`,
   applied by `db/appdata/migrate.sh` (and rolled back by `db/appdata/rollback.sh`),

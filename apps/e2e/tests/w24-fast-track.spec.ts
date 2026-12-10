@@ -275,7 +275,7 @@ async function compose(
 }
 
 /** The voting column's fast-track line: against the threshold (GOV-08), beside the quorum line. */
-const fastLine = (page: Page) => statusColumn(page).getByText(/^For: [\d.]+ of [\d.]+ votes? needed to pass/);
+const fastLine = (page: Page) => statusColumn(page).getByText(/^For: [\d.]+ of [\d.]+ votes? needed/);
 
 async function voteNoted(actor: Actor, tribe: ReturnType<typeof tribeRef>, key: string) {
   const voted = (notes()[`voted:${key}`] as string[] | undefined) ?? [];

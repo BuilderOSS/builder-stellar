@@ -14,18 +14,21 @@ import {
   Field,
   FieldHelperText,
   FieldLabel,
+  Heading,
   IconButton,
   Input,
   ListRow,
   OptionSelect,
   Pagination,
-  Skeleton
+  Skeleton,
+  Text
 } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { shortAddress } from '@/lib/activity-feed';
 import { daoRoute } from '@/lib/dao-routes';
 import { useDirectoryMembers } from '@/lib/member-directory/hooks';
 import { systemHolderName } from '@/lib/member-directory/system-holders';
+import type { DirectoryMember } from '@/lib/member-directory/types';
 import { memberAddress } from '@/lib/member-directory/validation';
 import { useVoteSource } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -37,6 +40,7 @@ const finder = css({
   alignItems: 'end'
 });
 const summary = css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '3' });
+const list = css({ listStyle: 'none', m: '0', p: '0' });
 const stats = css({ display: 'flex', alignItems: 'center', gap: '2', flexWrap: 'wrap', justifyContent: 'flex-end' });
 
 function formatCount(value: string) {
@@ -58,11 +62,49 @@ function MemberDirectory({ daoId }: { daoId: string }) {
   const [page, setPage] = useState(0);
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const [address, setAddress] = useState('');
+
   const [message, setMessage] = useState('');
   const [lookup, setLookup] = useState('');
   const { data, error, isLoading, isValidating, mutate } = useDirectoryMembers(daoId, page, order);
   // A tribe voting through another source: the directory's token votes and delegation don't apply.
   const custom = useVoteSource(daoConfig).voteSource?.isToken === false;
+  const renderMember = (member: DirectoryMember) => {
+    const system = systemHolderName(daoConfig, member.address);
+    const isViewer = Boolean(viewer && viewer === member.address);
+    const delegation = system
+      ? 'Held by the tribe, no votes'
+      : custom || !member.delegated_to
+        ? ''
+        : member.delegated_to === member.address
+          ? ''
+          : `Votes go to ${shortAddress(member.delegated_to)}`;
+    return (
+      <ListRow
+        key={member.address}
+        as="li"
+        href={daoRoute(routeId, `members/${member.address}`)}
+        media={<Avatar address={member.address} yours={isViewer} />}
+        title={
+          <span title={member.address}>
+            {isViewer ? 'You' : system ? `${system} (tribe contract)` : shortAddress(member.address)}
+          </span>
+        }
+        meta={delegation}
+        trailing={
+          <span className={stats}>
+            <Chip tone={isViewer ? 'yours' : 'neutral'}>
+              {formatCount(member.owned_token_count)} {member.owned_token_count === '1' ? 'token' : 'tokens'}
+            </Chip>
+            {custom ? null : (
+              <Chip tone="outline">
+                {formatCount(member.voting_power)} {member.voting_power === '1' ? 'vote' : 'votes'}
+              </Chip>
+            )}
+          </span>
+        }
+      />
+    );
+  };
 
   return (
     <PageSection
@@ -180,46 +222,7 @@ function MemberDirectory({ daoId }: { daoId: string }) {
             </IconButton>
           </div>
           {data.items.length ? (
-            <ul className={css({ listStyle: 'none', m: '0', p: '0' })}>
-              {data.items.map((member) => {
-                const system = systemHolderName(daoConfig, member.address);
-                const isViewer = Boolean(viewer && viewer === member.address);
-                const delegation = system
-                  ? 'Held by the tribe, no votes'
-                  : custom || !member.delegated_to
-                    ? ''
-                    : member.delegated_to === member.address
-                      ? ''
-                      : `Votes go to ${shortAddress(member.delegated_to)}`;
-                return (
-                  <ListRow
-                    key={member.address}
-                    as="li"
-                    href={daoRoute(routeId, `members/${member.address}`)}
-                    media={<Avatar address={member.address} yours={isViewer} />}
-                    title={
-                      <span title={member.address}>
-                        {isViewer ? 'You' : system ? `${system} (tribe contract)` : shortAddress(member.address)}
-                      </span>
-                    }
-                    meta={delegation}
-                    trailing={
-                      <span className={stats}>
-                        <Chip tone={isViewer ? 'yours' : 'neutral'}>
-                          {formatCount(member.owned_token_count)}{' '}
-                          {member.owned_token_count === '1' ? 'token' : 'tokens'}
-                        </Chip>
-                        {custom ? null : (
-                          <Chip tone="outline">
-                            {formatCount(member.voting_power)} {member.voting_power === '1' ? 'vote' : 'votes'}
-                          </Chip>
-                        )}
-                      </span>
-                    }
-                  />
-                );
-              })}
-            </ul>
+            <ul className={list}>{data.items.map(renderMember)}</ul>
           ) : (
             <EmptyState title="No members here">Nobody holds a token or votes on this page yet.</EmptyState>
           )}
@@ -237,6 +240,17 @@ function MemberDirectory({ daoId }: { daoId: string }) {
             onNext={() => setPage(page + 1)}
             disabled={isValidating}
           />
+          {data.tribeHolders?.length ? (
+            <section aria-labelledby="tribe-holders" className={css({ display: 'grid', gap: '2', mt: '4' })}>
+              <Heading size="subheading" id="tribe-holders">
+                Held by the tribe
+              </Heading>
+              <Text size="sm" color="ink.muted">
+                Tokens in the tribe’s own contracts. They have no votes and aren’t counted as members.
+              </Text>
+              <ul className={list}>{data.tribeHolders.map(renderMember)}</ul>
+            </section>
+          ) : null}
         </>
       ) : null}
     </PageSection>

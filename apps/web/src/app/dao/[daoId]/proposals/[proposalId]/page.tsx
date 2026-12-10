@@ -12,7 +12,7 @@ import useSWR from 'swr';
 import { CommentThread } from '@/components/comments/comment-thread';
 import { NqgResyncNotice } from '@/components/proposal/nqg-resync-notice';
 import { ProposalActionPreview } from '@/components/proposal/proposal-action-preview';
-import { ProposalExecutePanel } from '@/components/proposal/proposal-execute-panel';
+import { ProposalExecutePanel, ready as executionReady } from '@/components/proposal/proposal-execute-panel';
 import { ProposalExecutionReceipt } from '@/components/proposal/proposal-execution-receipt';
 import { ProposalLifecyclePanel, ProposalOverview } from '@/components/proposal/proposal-overview';
 import { ProposalQueuePanel } from '@/components/proposal/proposal-queue-panel';
@@ -35,6 +35,7 @@ import { keccak256Bytes } from '@/lib/keccak';
 import { usePendingModules } from '@/lib/modules/pending';
 import { hasVotes, proposalActionAvailability } from '@/lib/proposal-availability';
 import { encodeIndexedProposalCallArgs, proposalCallId } from '@/lib/proposal-call';
+import { useExecutionCheck } from '@/lib/proposal-execution-check';
 import {
   decodeExecutionReceipt,
   type ProposalExecutionReceipt as ExecutionReceipt
@@ -281,6 +282,26 @@ export default function ProposalDetailPage() {
       return error instanceof Error ? error.message : 'Unsupported proposal calls.';
     }
   }, [detail, typedArgs, encodingConfig, pending.loading, pending.error]);
+  // A test run of Execute once it can run, so a failing action shows before anyone signs.
+  const executionInput = useMemo(() => {
+    if (!detail || encodingError || (!typedArgs && pending.loading)) return null;
+    try {
+      return {
+        proposalId: detail.proposalId,
+        targets: detail.targets,
+        functions: detail.functions,
+        args: encodeIndexedProposalCallArgs(detail, encodingConfig),
+        descriptionHash: descriptionHash(detail.description)
+      };
+    } catch {
+      return null;
+    }
+  }, [detail, encodingError, typedArgs, pending.loading, encodingConfig]);
+  const executionCheck = useExecutionCheck(
+    config,
+    executionInput,
+    detail?.state === ProposalState.Queued && executionReady(detail.eta, detail.expiresAt, now)
+  );
   const actionsDisabled =
     !session.address ||
     detail?.stateSource !== 'chain' ||
@@ -762,6 +783,7 @@ export default function ProposalDetailPage() {
         eta={detail.eta}
         expiresAt={detail.expiresAt}
         actionCount={detail.functions.length}
+        check={executionCheck.data}
         onExecute={() => void executeProposal()}
       />
     ) : null;

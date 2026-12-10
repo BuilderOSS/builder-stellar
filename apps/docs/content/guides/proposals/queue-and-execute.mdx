@@ -29,7 +29,7 @@ A proposal that passes doesn't run by itself. Someone queues it, which starts th
      alt="The side panel showing the safety delay countdown and the disabled Waiting for the safety delay button"
    />
 
-4. **Execute it.** When the delay ends, the panel says "Ready to execute". Choose **Execute now**. Your wallet opens to show the transaction. Review it, then sign. The page reports **Proposal executed** once the network confirms it.
+4. **Execute it.** When the delay ends, the panel says "Ready to execute". The app first runs the proposal's actions in a test run, which costs nothing. If an action would fail, a warning above the button says which, such as "Action 2 of 3 would fail if it were executed now", and why. Choose **Execute now**. Your wallet opens to show the transaction. Review it, then sign. The page reports **Proposal executed** once the network confirms it.
 
    <Shot id="proposals/queue-and-execute/04" alt="The side panel showing Ready to execute and the Execute now button" />
 
@@ -69,6 +69,7 @@ The wallet that submits each step pays the Stellar network fee in XLM. Tribe Bui
 - **"Indexed arguments do not reproduce this proposal ID" or "Untyped Val argument; submission is disabled."** The app couldn't rebuild the proposal's actions exactly, so it won't submit them. Nothing was signed. The second message can appear on proposals that include a Treasury purchase. See [Troubleshooting](/reference/troubleshooting/).
 - **"This proposal changed since you opened it. Refresh and try again."** Someone else may have queued or executed it first. Refresh the page.
 - **"The safety delay isn't over yet."** Wait until the countdown ends.
+- **"Action N of M would fail if it were executed now."** The test run found that this action would fail, for the reason shown. Executing now would fail too, so nothing would change and your wallet would still pay the network fee. Fix the cause if you can, then reload the page to run the test again.
 - **Execution failed.** One of the actions couldn't run, for example because the Treasury doesn't hold enough funds or a setting is already at that value. The proposal stays queued. Fix the cause if you can, for example by adding funds, then execute again before it expires. Otherwise a new proposal is needed.
 - **"Queue deadline passed" or "Execution window closed".** The proposal is about to show **Expired**. It can no longer run.
 - **The transaction was signed but the page shows an error.** Check the transaction in the notification before you try again. If it was confirmed, the page updates shortly.

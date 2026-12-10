@@ -357,7 +357,10 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
       return {
         category: 'Membership',
         title: `${shortAddress(firstValue(topics.claimer))} claimed ${tokens ?? 'tokens'}`,
-        detail: paid && paid !== '0' && amount(paid) ? `Paid ${amount(paid)}` : undefined,
+        detail:
+          paid && paid !== '0' && amount(paid, item.payment_asset)
+            ? `Paid ${amount(paid, item.payment_asset)}`
+            : undefined,
         href: claimsHref
       };
     }
@@ -379,6 +382,13 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         category: 'Membership',
         title: 'Launch drive payments moved to the treasury',
         detail: value ? `${value} in total` : undefined
+      };
+    case 'refunded':
+      return {
+        category: 'Membership',
+        title: `${shortAddress(firstValue(topics.claimer))} was refunded`,
+        detail: value ? `${value} back from a launch drive that ended without a launch` : undefined,
+        href: claimsHref
       };
     case 'assuranceopened': {
       const until = dateOf(firstValue(args.deadline));

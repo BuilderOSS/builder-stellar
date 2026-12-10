@@ -1214,3 +1214,48 @@ apart from two that were fixed or closed elsewhere:
   (`VIEW_ROW_ORDER` in `lib/marketplace/service.ts`).
 - **Regression test:** `service.test.ts`, "reads one pool with an explicit order".
 
+### BUG-080-20 · Platform → Tribes checked again on every server instance
+- **Flow:** W17, Platform → Tribes, reloaded so the request reaches another instance.
+- **Severity:** P3.
+- **Steps:** open Platform → Tribes, wait for the checks, and reload on a deployment with more than one
+  server instance. The cache from BUG-080-15 was per instance, so another instance read every tribe
+  from chain again.
+- **Fix:** each check also goes to `appdata.shared_cache` (appdata migration 0004, `lib/shared-cache.ts`),
+  which every instance reads before the chain; each instance switches to it once the table is applied
+  and granted, and keeps its own until then.
+- **Regression test:** `platform-tribe-health.test.ts` (another instance reuses a check for what is left
+  of its 5 minutes; Check again replaces it); `shared-cache.db.test.ts` and `db/test-migrations.sh`
+  (the table, its grants, and its rollback).
+
+### BUG-080-21 · Claim and launch-drive payments showed amounts without a currency
+- **Flow:** W12 and W05, the tribe's and the dashboard's activity.
+- **Severity:** P3.
+- **Steps:** claim a priced token, or finish a launch drive. The activity row read "Paid 20" and
+  "Launch drive payments moved to the treasury · 100 in total": those events don't carry their asset.
+  A refund from a failed drive showed the indexer's raw title.
+- **Fix:** the feed takes a claims event's asset from its claim list (`feedPaymentAssets` in
+  `lib/goldsky.ts`), so the rows read "Paid 20 XLM" and "100 XLM in total"; a refund reads
+  "GCLG…U6CO was refunded · 5 XLM back from a launch drive that ended without a launch".
+- **Regression test:** `goldsky-feed-assets.test.ts`, `activity-feed.test.ts`.
+
+### BUG-080-22 · The Members range counted the tribe's own contracts
+- **Flow:** W14, Members.
+- **Severity:** P3.
+- **Steps:** open Members for a tribe whose Treasury or Auction holds tokens. The range read "1–5 of 5"
+  with two of the five rows being the tribe's contracts, while the share card and the composer said 3
+  members.
+- **Fix:** the list pages members only, so its range does too; the first page lists the tribe's own
+  contracts apart, under **Held by the tribe** (`directoryMembers` in `lib/member-directory/query.ts`).
+- **Regression test:** `query.test.ts`, "pages members only".
+
+### BUG-080-23 · Execute gave no warning before a proposal that would fail
+- **Flow:** W25, a queued proposal whose action could no longer run (BUG-080-16's 7217).
+- **Severity:** P2.
+- **Steps:** open a queued proposal whose action would fail on chain, and choose Execute now. The
+  wallet signs, the transaction fails, and the member pays the fee to learn it.
+- **Fix:** once a proposal can run, the page simulates Treasury.execute and, from the simulation's
+  diagnostic events, names the action that failed and why ("Action 2 of 3 would fail if it were
+  executed now.", with the contract's plain message), above the button
+  (`lib/proposal-execution-check.ts`). Execute stays available, since the cause may change.
+- **Regression test:** `proposal-execution-check.test.ts`, `proposal-execute-panel.test.ts`.
+

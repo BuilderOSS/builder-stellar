@@ -21,6 +21,11 @@ function mapMember(row: TokenMember): DirectoryMember {
     last_activity_ledger: row.lastActivityLedger === null ? null : Number(row.lastActivityLedger)
   };
 }
+/**
+ * One page of members, ranked: holders of the tribe's token other than its own Treasury, Auction, and
+ * Marketplace, so the page's range and its paging count members only. The first page also brings
+ * those contracts' own holdings (`tribeHolders`), which the page lists apart.
+ */
 export async function directoryMembers(
   daoId: string,
   page: { limit: number; offset: number },
@@ -28,9 +33,10 @@ export async function directoryMembers(
   by: MemberRank = 'votes'
 ): Promise<DirectoryPage<DirectoryMember>> {
   const { deploymentId, daoId: token, config } = await directoryScope(daoId);
-  const where = { deploymentId, daoId: token, contractId: token };
+  const scope = { deploymentId, daoId: token, contractId: token };
   const own = systemHolderAddresses(config);
-  const [rows, total, memberCount] = await Promise.all([
+  const where = own.length ? { ...scope, address: { notIn: own } } : scope;
+  const [rows, total, tribeRows] = await Promise.all([
     prisma.tokenMember.findMany({
       where,
       orderBy: [by === 'tokens' ? { ownedTokenCount: order } : { votingPower: order }, { address: 'asc' }],
@@ -38,14 +44,20 @@ export async function directoryMembers(
       skip: page.offset
     }),
     prisma.tokenMember.count({ where }),
-    own.length ? prisma.tokenMember.count({ where: { ...where, address: { notIn: own } } }) : null
+    own.length && page.offset === 0
+      ? prisma.tokenMember.findMany({
+          where: { ...scope, address: { in: own } },
+          orderBy: [{ ownedTokenCount: 'desc' }, { address: 'asc' }]
+        })
+      : null
   ]);
   return {
     deploymentId,
     daoId: token,
     items: rows.map(mapMember),
     total,
-    memberCount: memberCount ?? total,
+    memberCount: total,
+    ...(tribeRows ? { tribeHolders: tribeRows.map(mapMember) } : {}),
     ...page,
     hasMore: page.offset + rows.length < total,
     generatedAt: new Date().toISOString()
