@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const tribes = await indexedTribes();
     return NextResponse.json(
-      { tribes, checks: cachedTribeChecks(tribes) },
+      { tribes, checks: await cachedTribeChecks(tribes) },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {

@@ -133,6 +133,12 @@ DO $$ BEGIN
     GRANT SELECT, INSERT, UPDATE ON appdata.chosen_names TO app_writer;
   END IF;
 END $$;
+-- Shared cache (0004), when it has been applied
+DO $$ BEGIN
+  IF to_regclass('appdata.shared_cache') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON appdata.shared_cache TO app_writer;
+  END IF;
+END $$;
 SQL
 else
   echo -e "${YELLOW}No appdata schema yet: run ./db/appdata/migrate.sh, then this script again${NC}"

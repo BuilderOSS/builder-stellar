@@ -212,7 +212,10 @@ describe('vetoed proposals in the feed', () => {
 describe('every public indexed event reads as a sentence', () => {
   const BOB = 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H';
   const MODULE = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
-  const row = (event_name: string, fields: { topics?: object; args?: object; token_id?: string } = {}) =>
+  const row = (
+    event_name: string,
+    fields: { topics?: object; args?: object; token_id?: string; payment_asset?: string } = {}
+  ) =>
     formatActivity(
       item({
         event_name,
@@ -221,6 +224,7 @@ describe('every public indexed event reads as a sentence', () => {
         topics: JSON.stringify(fields.topics ?? {}),
         args: JSON.stringify(fields.args ?? {}),
         token_id: fields.token_id ?? null,
+        payment_asset: fields.payment_asset ?? null,
         proposal_id: 'p1'
       }),
       'dao'
@@ -326,6 +330,25 @@ describe('every public indexed event reads as a sentence', () => {
     expect(row('claimed', { topics: { claimer: ALICE }, args: { amount: 1, paid: '0' } })).toMatchObject({
       title: 'GCLG…U6CO claimed 1 token',
       detail: undefined
+    });
+    // The feed fills the claim list's asset in, so a payment names its currency.
+    expect(
+      row('claimed', {
+        topics: { list_id: 0, claimer: ALICE },
+        args: { amount: 2, paid: '200000000' },
+        payment_asset: MODULE
+      }).detail
+    ).toBe('Paid 20 XLM');
+    expect(row('escrow_released', { args: { amount: '1000000000' }, payment_asset: MODULE }).detail).toBe(
+      '100 XLM in total'
+    );
+    expect(
+      row('refunded', { topics: { list_id: 0, claimer: ALICE }, args: { amount: '50000000' }, payment_asset: MODULE })
+    ).toEqual({
+      category: 'Membership',
+      title: 'GCLG…U6CO was refunded',
+      detail: '5 XLM back from a launch drive that ended without a launch',
+      href: '/dao/dao/claims'
     });
     expect(row('list_closed', { args: { minted: 3, total: 10 } }).detail).toBe('3 of 10 tokens were claimed.');
     expect(row('escrow_released', { args: { amount: '1000000000' } })).toEqual({

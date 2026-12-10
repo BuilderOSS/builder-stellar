@@ -436,6 +436,13 @@ shares one count. Client-supplied `X-Forwarded-For`, `X-Real-IP` and
 `CF-Connecting-IP` are otherwise ignored, and a production request with no trusted
 address is refused with 503.
 
+Platform → Tribes' storage checks are cached the same way: in each instance's memory, and in
+`appdata.shared_cache` (appdata migration 0004) once it is applied and granted, so every instance
+reuses a check for its 5 minutes. A row holds only public chain data (a tribe's storage status and
+when it was read), at most 64 KB, and expires; `app_writer` reads, writes, and deletes it, and no
+other role sees it. When the table can't be reached, a read finds nothing and a write is skipped,
+so the page reads the chain as before.
+
 Marketplace preparation checks same origin, session network, tenant/module/listing
 identity, live wiring/terms, ownership, and relevant account funds/trustlines. It
 returns unsigned XDR; the server does not sign/submit a trade. The wallet path

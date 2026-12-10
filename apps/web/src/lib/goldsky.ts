@@ -44,14 +44,34 @@ const FEED_ORDER = [
   { activityId: 'desc' as const }
 ];
 
-type FeedRowForAsset = { daoId: string | null; contractRole: string; tokenId: string | null; args: string };
+type FeedRowForAsset = {
+  daoId: string | null;
+  contractId: string;
+  contractRole: string;
+  tokenId: string | null;
+  topics: string;
+  args: string;
+};
+
+/** The claim list a claims-contract event names in its topics (`list_id`), if any. */
+function claimListOf(row: FeedRowForAsset) {
+  if (row.contractRole !== 'claims') return null;
+  try {
+    const topics = JSON.parse(row.topics) as { list_id?: unknown };
+    const id = String(topics?.list_id ?? '');
+    return /^\d+$/.test(id) ? BigInt(id) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The payment asset (SAC contract id) behind each feed row's amount, so amounts can carry a unit.
  * Market events name it in their args; auction events take it from the auction for that token,
- * which stays right even if the community later changes the auction's payment asset.
+ * which stays right even if the community later changes the auction's payment asset. Claims and
+ * launch-drive events (claimed, escrow released, refunded) take it from their claim list.
  */
-async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) {
+export async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) {
   const auctionRows = rows.filter(
     (row) => row.contractRole === 'auction' && row.daoId && /^\d+$/.test(row.tokenId ?? '')
   );
@@ -66,8 +86,23 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
       })
     : [];
   const byAuction = new Map(auctions.map((row) => [`${row.daoId}:${row.tokenId}`, row.paymentToken]));
-  return rows.map((row) => {
+  const listIds = rows.map(claimListOf);
+  const claimRows = rows.filter((_, index) => listIds[index] !== null);
+  const lists = claimRows.length
+    ? await prisma.claimsList.findMany({
+        where: {
+          deploymentId,
+          contractId: { in: [...new Set(claimRows.map((row) => row.contractId))] },
+          listId: { in: [...new Set(listIds.filter((id): id is bigint => id !== null))] }
+        },
+        select: { contractId: true, listId: true, asset: true }
+      })
+    : [];
+  const byList = new Map(lists.map((row) => [`${row.contractId}:${row.listId}`, row.asset]));
+  return rows.map((row, index) => {
     if (row.contractRole === 'auction') return byAuction.get(`${row.daoId}:${row.tokenId}`) ?? null;
+    const listId = listIds[index];
+    if (listId !== null) return byList.get(`${row.contractId}:${listId}`) ?? null;
     try {
       const args = JSON.parse(row.args) as { payment_asset?: unknown };
       return typeof args?.payment_asset === 'string' ? args.payment_asset : null;
