@@ -87,16 +87,39 @@ test.describe('W25 setup: the NQG tribe gets a vetoer and the fast track', { tag
         return id;
       };
 
-      if (!veto.vetoer || veto.vetoer !== owner.address)
-        await propose('vetoer', 'W25 setup: name the vetoer', () =>
-          pickAction(page, /^Name or remove the vetoer/, async (form) => {
-            await form.locator('#vetoer-address').fill(owner.address);
-            await form
-              .locator('#vetoer-until')
-              .fill(await dateTimeInput(page, wholeMinute(Math.floor(Date.now() / 1000) + 300 * DAY)));
-          })
+      const everyoneFor = members.map((member) => ({ actor: actorOf(member), choice: 'For' as const }));
+      const run = (key: string) =>
+        drive(SPEC, tribe, actorOf(members[0]!), [{ key, goal: 'executed' as const, votes: everyoneFor }], (line) =>
+          console.info(`W25 setup ${line}`)
         );
-      if (!fast || fast.thresholdBps !== 6000)
+
+      // The vetoer first, and it accepts before the fast track turns on: a passed proposal that
+      // turns the fast track on clears a nomination that hasn't been accepted.
+      if (chainVeto(tribe).vetoer !== owner.address) {
+        if (!chainVeto(tribe).pending) {
+          // A nomination cleared earlier (by the fast track) needs a new proposal. With the fast
+          // track on, the app makes it urgent: it needs 60% of all votes For.
+          const key = runState(SPEC).proposals.vetoer && chainFastTrack(tribe).config ? 'vetoerAgain' : 'vetoer';
+          await propose(key, 'W25 setup: name the vetoer', () =>
+            pickAction(page, /^Name or remove the vetoer/, async (form) => {
+              await form.locator('#vetoer-address').fill(owner.address);
+              await form
+                .locator('#vetoer-until')
+                .fill(await dateTimeInput(page, wholeMinute(Math.floor(Date.now() / 1000) + 300 * DAY)));
+            })
+          );
+          await run(key);
+        }
+        // testnet-dev accepts the role in Manage → Voting rules.
+        await page.goto(tribe.path('admin/governance'));
+        const accept = page.getByRole('button', { name: 'Accept the vetoer role' });
+        await waitForVisible(accept, `${OWNER} is offered the role`, { governingS: 60 });
+        await accept.click();
+        await settleSend(page, 'You are now the vetoer', `${OWNER} accepts`);
+      }
+
+      const now = chainFastTrack(tribe).config;
+      if (!now || now.thresholdBps !== 6000 || !now.earlyDecision) {
         await propose('fastTrack', 'W25 setup: turn the fast track on', () =>
           pickAction(page, /^Change the fast track/, async (form) => {
             await form.getByRole('radiogroup', { name: 'Fast track' }).getByText('On', { exact: true }).click();
@@ -104,28 +127,7 @@ test.describe('W25 setup: the NQG tribe gets a vetoer and the fast track', { tag
             await setCheckbox(form, /^Let normal proposals pass early/, true);
           })
         );
-
-      // The vetoer's proposal first in the plan: drive queues and executes in plan order.
-      const keys = ['vetoer', 'fastTrack'].filter((key) => runState(SPEC).proposals[key]);
-      await drive(
-        SPEC,
-        tribe,
-        actorOf(members[0]!),
-        keys.map((key) => ({
-          key,
-          goal: 'executed' as const,
-          votes: members.map((member) => ({ actor: actorOf(member), choice: 'For' as const }))
-        })),
-        (line) => console.info(`W25 setup ${line}`)
-      );
-
-      // testnet-dev accepts the role in Manage → Voting rules.
-      if (chainVeto(tribe).vetoer !== owner.address) {
-        await page.goto(tribe.path('admin/governance'));
-        const accept = page.getByRole('button', { name: 'Accept the vetoer role' });
-        await waitForVisible(accept, `${OWNER} is offered the role`, { governingS: 60 });
-        await accept.click();
-        await settleSend(page, 'You are now the vetoer', `${OWNER} accepts`);
+        await run('fastTrack');
       }
       await waitForUi('the chain has the vetoer and the fast track', (timeout) =>
         expect
