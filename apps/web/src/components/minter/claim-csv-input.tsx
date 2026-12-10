@@ -108,7 +108,7 @@ export function ClaimCsvInput({
         <>
           <Textarea
             id={`${id}-paste`}
-            className={css({ textStyle: 'mono', fontSize: '0.8125rem' })}
+            className={css({ textStyle: 'mono' })}
             rows={8}
             value={text}
             disabled={disabled}

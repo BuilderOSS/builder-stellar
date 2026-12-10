@@ -80,7 +80,7 @@ const reviewList = css({
     fontVariantNumeric: 'tabular-nums'
   }
 });
-const mono = css({ textStyle: 'mono', fontSize: '0.875rem' });
+const mono = css({ textStyle: 'mono' });
 const tools = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1' });
 const skipped = css({ m: '0', mt: '2', pl: '4', display: 'grid', gap: '1', textStyle: 'caption', color: 'ink' });
 const SHOWN_SKIPPED = 6;

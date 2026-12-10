@@ -56,7 +56,7 @@ const rowHead = css({
   flexWrap: 'wrap'
 });
 const name = css({ textStyle: 'body', fontWeight: '600', color: 'ink', m: '0' });
-const version = css({ textStyle: 'mono', fontSize: '0.8125rem', color: 'ink.muted', minW: '12', textAlign: 'right' });
+const version = css({ textStyle: 'mono', color: 'ink.muted', minW: '12', textAlign: 'right' });
 const note = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const hashes = css({
   display: 'grid',

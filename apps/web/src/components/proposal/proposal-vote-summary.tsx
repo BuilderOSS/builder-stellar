@@ -31,7 +31,6 @@ const status = css({
   alignItems: 'center',
   gap: '2',
   textStyle: 'caption',
-  fontSize: '0.875rem',
   color: 'ink.muted',
   '& > svg': { width: '4', height: '4', flexShrink: '0' },
   '&[data-met] > svg': { color: 'success' }

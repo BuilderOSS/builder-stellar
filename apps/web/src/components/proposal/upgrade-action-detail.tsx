@@ -10,7 +10,7 @@ import { useUpgradeRelease } from '@/lib/upgrade-release';
 
 const stack = css({ display: 'grid', gap: '2.5' });
 const row = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2' });
-const versions = css({ textStyle: 'mono', fontSize: '0.8125rem', color: 'ink.muted' });
+const versions = css({ textStyle: 'mono', color: 'ink.muted' });
 const body = css({ textStyle: 'body', color: 'ink', m: '0' });
 const muted = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const hashes = css({ display: 'grid', gap: '2', m: '0' });

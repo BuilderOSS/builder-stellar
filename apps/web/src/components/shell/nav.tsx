@@ -42,7 +42,7 @@ const badgeClass = css({
   borderRadius: 'full',
   bg: 'signal',
   color: 'primary.fg',
-  fontSize: '0.625rem',
+  textStyle: 'micro',
   fontWeight: '700',
   lineHeight: '4',
   textAlign: 'center',
@@ -165,7 +165,6 @@ const rail = sva({
       pr: '3',
       whiteSpace: 'nowrap',
       textStyle: 'label',
-      fontSize: '0.875rem',
       opacity: '0',
       transform: 'translateX(-4px)',
       transitionProperty: 'opacity, transform',
@@ -377,7 +376,7 @@ const tabbar = sva({
       '@media (prefers-reduced-motion: reduce)': { _active: { scale: '1' } }
     },
     icon: { position: 'relative', display: 'inline-flex', '& svg': { width: '5.5', height: '5.5' } },
-    label: { fontSize: '0.6875rem', fontWeight: '600', lineHeight: '1' }
+    label: { textStyle: 'micro', lineHeight: '1' }
   }
 });
 

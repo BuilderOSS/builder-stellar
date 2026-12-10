@@ -18,7 +18,7 @@ const styles = {
     borderRadius: 'card',
     boxShadow: 'raised',
     color: 'ink',
-    '& h1': { textStyle: 'title', fontSize: { base: '1.625rem', md: '2rem' }, m: '0' },
+    '& h1': { textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, m: '0' },
     '& h2': { textStyle: 'heading', m: '0' },
     '& p': { m: '0', textStyle: 'body', color: 'ink.muted' },
     ...controls

@@ -27,7 +27,7 @@ const card = sva({
     title: { textStyle: 'heading', m: '0' },
     stats: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '3' },
     stat: { display: 'grid', gap: '0.5', p: '3', borderRadius: 'control', bg: 'brass.wash' },
-    value: { textStyle: 'title', fontSize: '1.375rem', color: 'brass', fontVariantNumeric: 'tabular-nums' },
+    value: { textStyle: 'title', color: 'brass', fontVariantNumeric: 'tabular-nums' },
     label: { textStyle: 'caption', color: 'ink.muted' },
     body: { textStyle: 'body', color: 'ink.muted', m: '0' }
   },

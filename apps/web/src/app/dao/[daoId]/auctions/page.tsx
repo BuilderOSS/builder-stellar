@@ -81,7 +81,6 @@ const figures = css({ display: 'flex', flexWrap: 'wrap', gap: { base: '6', md: '
 const figureLabel = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const figureValue = css({
   textStyle: 'title',
-  fontSize: '1.5rem',
   m: '0',
   mt: '0.5',
   fontVariantNumeric: 'tabular-nums'

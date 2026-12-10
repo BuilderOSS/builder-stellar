@@ -17,7 +17,7 @@ const banner = css({
   '& svg': { width: '5', height: '5', color: 'warning', flexShrink: '0', mt: '0.5' }
 });
 const title = css({ textStyle: 'subheading', fontSize: '0.9375rem', m: '0' });
-const body = css({ textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', m: '0', mt: '0.5' });
+const body = css({ textStyle: 'caption', color: 'ink.muted', m: '0', mt: '0.5' });
 
 /**
  * Wallet on the wrong network: say so once, at the top. Reading stays

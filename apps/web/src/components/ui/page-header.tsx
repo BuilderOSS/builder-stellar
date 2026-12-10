@@ -6,7 +6,7 @@ import { GuideLink } from './guide-link';
 
 const header = css({ display: 'grid', gap: '2', mb: { base: '5', md: '7' } });
 const row = css({ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '4' });
-const titleClass = css({ textStyle: 'title', fontSize: { base: '1.625rem', md: '2rem' }, margin: '0', color: 'ink' });
+const titleClass = css({ textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, margin: '0', color: 'ink' });
 const metaClass = css({ textStyle: 'body', color: 'ink.muted', margin: '0', maxW: '65ch' });
 const desktopActions = css({ display: { base: 'none', md: 'flex' }, gap: '2', flexShrink: '0' });
 const inlineActions = css({ display: 'flex', gap: '2', flexShrink: '0' });

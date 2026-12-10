@@ -190,7 +190,6 @@ const action = sva({
       borderRadius: 'control',
       bg: 'warning.wash',
       textStyle: 'caption',
-      fontSize: '0.875rem',
       color: 'ink',
       '& svg': { width: '4.5', height: '4.5', color: 'warning', mt: '0.5' }
     },

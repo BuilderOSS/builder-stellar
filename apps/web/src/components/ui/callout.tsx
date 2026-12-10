@@ -18,7 +18,7 @@ const callout = sva({
     icon: { width: '5', height: '5', mt: '0.5', flexShrink: '0' },
     body: { display: 'grid', gap: '1', minW: '0' },
     title: { textStyle: 'subheading', fontSize: '0.9375rem', color: 'ink', margin: '0' },
-    description: { textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', margin: '0' },
+    description: { textStyle: 'caption', color: 'ink.muted', margin: '0' },
     label: { textStyle: 'micro', color: 'ink.muted' }
   },
   variants: {

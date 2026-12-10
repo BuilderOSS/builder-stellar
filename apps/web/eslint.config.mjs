@@ -8,6 +8,20 @@ import react from 'eslint-plugin-react';
 import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import unusedImports from 'eslint-plugin-unused-imports';
 
+// DESIGN.md type scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. A raw fontSize must be one of these
+// steps in rem; prefer a textStyle (micro, caption, label, mono, body, subheading, heading, title, display).
+const OFF_SCALE_FONT_SIZE = '/^(?!(?:0\\.75|0\\.8125|0\\.9375|1\\.0625|1\\.25|1\\.5|2|2\\.5|3)rem$)/';
+const offScaleFontSize = [
+  {
+    selector: `Property[key.name='fontSize'] Literal[value=${OFF_SCALE_FONT_SIZE}]`,
+    message: 'Font sizes come from the DESIGN.md type scale: use a textStyle or a scale step in rem.'
+  },
+  {
+    selector: `JSXAttribute[name.name='fontSize'] Literal[value=${OFF_SCALE_FONT_SIZE}]`,
+    message: 'Font sizes come from the DESIGN.md type scale: use a textStyle or a scale step in rem.'
+  }
+];
+
 const config = [
   ...nextVitals,
   prettierConfig,
@@ -78,13 +92,21 @@ const config = [
         {
           selector: 'Literal[value=/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/]',
           message: 'Use a colour token (colors.*) instead of a hex literal (DESIGN.md).'
-        }
+        },
+        ...offScaleFontSize
       ],
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ['*.module.css'], message: 'CSS modules are retired; use Panda (DESIGN.md).' }] }
       ]
     }
+  },
+  {
+    // The type-scale guard for files the block above doesn't cover: ui primitives and .ts style modules.
+    // OG renderers (satori) need pixel sizes and are left out.
+    files: ['src/components/ui/**/*.tsx', 'src/**/*.ts'],
+    ignores: ['src/lib/og/**', 'src/app/api/**'],
+    rules: { 'no-restricted-syntax': ['error', ...offScaleFontSize] }
   },
   {
     // Server-only code (the keeper's signing key, cron auth) never reaches a client bundle. `server-only`

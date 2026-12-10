@@ -77,7 +77,7 @@ const topRow = css({ display: 'flex', justifyContent: 'space-between', alignItem
 const stack = css({ display: 'grid', gap: '5' });
 const actions = css({ display: 'flex', justifyContent: 'space-between', gap: '2', pt: '2' });
 const review = css({ display: 'grid', gap: '3', p: '5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
-const reviewTitle = css({ textStyle: 'title', fontSize: '1.375rem', m: '0' });
+const reviewTitle = css({ textStyle: 'title', m: '0' });
 const reviewLink = css({ textStyle: 'label', color: 'signal', overflowWrap: 'anywhere' });
 const reviewHeading = css({ textStyle: 'label', color: 'ink.muted', m: '0', mt: '2' });
 // A suggested title can hold an address; let it wrap anywhere so it can't widen the page on phones (BUG-W02-7).

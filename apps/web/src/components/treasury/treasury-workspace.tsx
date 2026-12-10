@@ -65,7 +65,7 @@ const assetIcon = css({
 const assetName = css({ textStyle: 'body', fontWeight: '600', m: '0' });
 const assetBalance = css({
   textStyle: 'title',
-  fontSize: { base: '1.125rem', md: '1.375rem' },
+  fontSize: { base: '1.25rem', md: '1.5rem' },
   m: '0',
   textAlign: 'right'
 });

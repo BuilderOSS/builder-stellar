@@ -142,7 +142,7 @@ const page = css({ display: 'grid', gap: '5' });
 const back = css({ justifySelf: 'start', ml: '-3' });
 const loading = css({ display: 'grid', gap: '4' });
 const header = css({ display: 'grid', gap: '3' });
-const title = css({ textStyle: 'title', fontSize: { base: '1.625rem', md: '2.125rem' }, m: '0', textWrap: 'balance' });
+const title = css({ textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, m: '0', textWrap: 'balance' });
 const byline = css({
   display: 'flex',
   alignItems: 'center',

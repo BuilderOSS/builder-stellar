@@ -35,7 +35,7 @@ const stack = css({ display: 'grid', gap: '5' });
 const rows = css({ display: 'grid' });
 const quoteBox = css({ display: 'grid', gap: '2', textStyle: 'body' });
 const muted = css({ textStyle: 'body', color: 'ink.muted', m: '0' });
-const mono = css({ textStyle: 'mono', fontSize: '0.8125rem' });
+const mono = css({ textStyle: 'mono' });
 const uncoveredList = css({ display: 'grid', gap: '1' });
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap', alignItems: 'center' });
 

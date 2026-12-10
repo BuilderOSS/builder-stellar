@@ -26,7 +26,7 @@ const nativeControls = {
     borderColor: 'rule',
     borderRadius: 'control',
     fontWeight: '600',
-    fontSize: '0.875rem',
+    fontSize: '0.9375rem',
     cursor: 'pointer',
     _hover: { bg: 'hover' },
     _disabled: { opacity: '0.5', cursor: 'not-allowed' },
@@ -82,7 +82,7 @@ const styles = {
     gap: '2.5',
     m: '0',
     textStyle: 'title',
-    '& > span': { textStyle: 'mono', fontSize: '0.875rem', color: 'ink.muted' }
+    '& > span': { textStyle: 'mono', color: 'ink.muted' }
   }),
   header: css({ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '4' }),
   actions: css({
@@ -135,10 +135,9 @@ const styles = {
   field: css({ display: 'grid', gap: '1.5', minW: '0', '& label': { textStyle: 'label', color: 'ink' } }),
   label: css({ textStyle: 'label', color: 'ink' }),
   sectionTitle: css({ textStyle: 'heading', m: '0' }),
-  muted: css({ textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', m: '0' }),
+  muted: css({ textStyle: 'caption', color: 'ink.muted', m: '0' }),
   error: css({
     textStyle: 'caption',
-    fontSize: '0.875rem',
     color: 'danger',
     fontWeight: '600',
     m: '0',

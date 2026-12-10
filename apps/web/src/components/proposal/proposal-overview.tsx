@@ -209,7 +209,7 @@ export function ProposalOverview({ detail, network }: { detail: ProposalDetail; 
 
 const panel = css({ display: 'grid', gap: '4', p: '5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
 const label = css({ textStyle: 'label', color: 'ink.muted', m: '0' });
-const headline = css({ textStyle: 'title', fontSize: '1.375rem', m: '0', fontVariantNumeric: 'tabular-nums' });
+const headline = css({ textStyle: 'title', m: '0', fontVariantNumeric: 'tabular-nums' });
 const subline = css({ textStyle: 'caption', color: 'ink.muted', m: '0', mt: '1' });
 const slot = css({ borderTopWidth: '1px', borderColor: 'rule', pt: '4' });
 

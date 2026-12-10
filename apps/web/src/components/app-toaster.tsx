@@ -37,7 +37,7 @@ const toast = sva({
     actions: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '4', rowGap: '1' },
     title: { display: 'flex', alignItems: 'center', gap: '2', textStyle: 'subheading', fontSize: '0.9375rem' },
     icon: { width: '4.5', height: '4.5', flexShrink: '0' },
-    description: { textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', overflowWrap: 'anywhere' },
+    description: { textStyle: 'caption', color: 'ink.muted', overflowWrap: 'anywhere' },
     action: {
       justifySelf: 'start',
       display: 'inline-flex',

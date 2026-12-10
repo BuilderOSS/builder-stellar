@@ -631,7 +631,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
               <FieldLabel htmlFor="claim-proof-text">Or paste it</FieldLabel>
               <Textarea
                 id="claim-proof-text"
-                className={css({ textStyle: 'mono', fontSize: '0.8125rem' })}
+                className={css({ textStyle: 'mono' })}
                 value={proofText}
                 placeholder={'{"amount":"5","proof":[]}'}
                 disabled={busy || Boolean(hash)}
