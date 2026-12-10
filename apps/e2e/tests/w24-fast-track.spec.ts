@@ -204,14 +204,17 @@ test.describe('W24 fast-track forms', { tag: '@matrix' }, () => {
     const clash = page.getByRole('dialog', { name: 'This needs its own proposal' });
     await waitForVisible(clash, 'the clash is named before it joins the draft');
     await expect(
-      clash.getByText('Nothing is added. Submit or clear the current proposal first, then add this to a new one.')
+      clash.getByText(
+        'Nothing is added to your current proposal. You can start a separate proposal with only this action. Your current proposal stays saved as it is.'
+      )
     ).toBeVisible();
+    await expect(clash.getByRole('button', { name: 'Start a separate proposal' })).toBeVisible();
     await expect(
       clash.getByText(
         'One proposal can’t both change the fast track and veto a proposal or name a vetoer. Make them separate proposals.'
       )
     ).toBeVisible();
-    // Only Cancel: clashing actions could never be submitted together.
+    // Never added beside the veto: clashing actions could never be submitted together.
     await expect(clash.getByRole('button', { name: /^(Keep both|Replace it|Add to proposal)$/ })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await clash.getByRole('button', { name: 'Cancel' }).click();

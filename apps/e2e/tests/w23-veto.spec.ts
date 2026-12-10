@@ -539,7 +539,8 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
 
     await propose('vetoerTarget', 'W23 the vetoer stops this', toggle('Members-only delegation'));
     const tribeTarget = await propose('tribeTarget', 'W23 the members stop this', toggle('DAO recovery'));
-    await waitForProposalState(page.request, tribe, tribeTarget, [ProposalState.Pending, ProposalState.Active]);
+    // Indexed before the veto names it (a resumed walk finds it already vetoed).
+    await waitForProposalState(page.request, tribe, tribeTarget, Object.values(ProposalState));
     const veto = await propose('vetoByVote', 'W23 veto by vote', () =>
       pickAction(
         page,

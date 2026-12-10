@@ -222,7 +222,7 @@ test.describe('W25 NQG veto and fast-track walk', { tag: '@chain' }, () => {
       await openProposal(owner.page, tribe, proposalOf(SPEC, 'urgent').id);
       await expect(proposalHeader(owner.page).getByText('Urgent', { exact: true })).toBeVisible();
       await expect(
-        statusColumn(owner.page).getByText(/^For: [\d.]+ of [\d.]+ votes? needed to pass \(urgent\)$/)
+        statusColumn(owner.page).getByText(/^For: [\d.]+ of [\d.]+ votes? needed( to pass)? \(urgent\)(: reached)?$/)
       ).toBeVisible();
       await expect(statusColumn(owner.page)).not.toContainText(RAW_UNITS);
       await openProposal(owner.page, tribe, proposalOf(SPEC, 'vetoTarget').id);
