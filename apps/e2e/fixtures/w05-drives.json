@@ -28,14 +28,14 @@
     }
   },
   "fail": {
-    "daoId": "CA7VORR7P7DH3ERYLX2QF3G7H5KRU4QBKLEEECZ5AKDHRXV3AYZQRLFQ",
-    "name": "E2E W03 Drive Fail 310",
-    "slug": "e2e-w03-drive-fail-310",
-    "nonce": 310,
-    "config": "configs/e2e-walk-e2e-w03-drive-fail-310-dao.json",
-    "artifact": "deploys/dev-testnet-dao-310.json",
+    "daoId": "CBLZBFWO2KWNAIS2F3UT5HEQF5XIXU4HCSBX2JYTQ5ZVUGEPPVILXF4Q",
+    "name": "E2E W03 Drive Fail 311",
+    "slug": "e2e-w03-drive-fail-311",
+    "nonce": 311,
+    "config": "configs/e2e-walk-e2e-w03-drive-fail-311-dao.json",
+    "artifact": "deploys/dev-testnet-dao-311.json",
     "root": "49b8440b39595260c648554335c652943a4a4f8747ebaca8f17b51beac233639",
-    "deadline": 1796882318,
+    "deadline": 1796888553,
     "priceStroops": "10000000",
     "threshold": 2,
     "proofs": {

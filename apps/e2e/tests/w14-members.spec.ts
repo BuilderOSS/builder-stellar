@@ -207,7 +207,7 @@ test.describe.serial('W14 members', { tag: '@chain' }, () => {
     await choose(controls, 'Approve');
     await controls.getByLabel('Address allowed to move it').fill(other);
     await controls.getByRole('button', { name: 'Use a short approval (about 10 minutes)' }).click();
-    await expect(controls.getByLabel('Approval ends at network position')).toHaveValue(/^\d+$/);
+    await expect(controls.getByLabel('Approval ends', { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     await reviewAndSign(controls, wallet, MEMBER, new RegExp(`#${FIRST}`));
     expect(approvedFor(tribe, FIRST)).toBe(other);
 

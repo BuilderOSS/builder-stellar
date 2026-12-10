@@ -96,7 +96,7 @@ test.describe('W25 NQG tribe with a vetoer and the fast track', { tag: '@matrix'
     const main = page.getByRole('main');
     await expect(main.getByText('Token-weighted')).toHaveCount(0);
     await expect(main.getByText('Vetoer active', { exact: true })).toBeVisible();
-    await expect(main.getByText(/^It can veto until /)).toBeVisible();
+    await expect(main.getByText(/It can veto until /)).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Fast track' })).toBeVisible();
     await expect(main.getByText(/^Urgent proposals need 60% of all votes For to pass\./).first()).toBeVisible();
     await expect(main.getByRole('button', { name: /Accept the vetoer role|Give up the vetoer role/ })).toHaveCount(0);

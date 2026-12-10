@@ -18,6 +18,7 @@ import {
 } from '../src/tribe.ts';
 import {
   type Actor,
+  castVote,
   chainVeto,
   createdAddresses,
   dateTimeInput,
@@ -683,6 +684,23 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     await signInAs(page, wallet, FOUNDER);
     const founder: Actor = { name: FOUNDER, address: wallet.address!, page, wallet };
     const For = [{ actor: founder, choice: 'For' as const }];
+
+    // The standing proposal on fixture `veto` votes now: its vote closes before the walk below ends.
+    const fixture = runState(SPEC).proposals.standing ? fixtureTribe('veto') : null;
+    if (fixture) {
+      const id = proposalOf(SPEC, 'standing').id;
+      const body = await waitForProposalState(page.request, fixture, id, Object.values(ProposalState));
+      if (body.state === ProposalState.Pending)
+        await waitForLedgerTime(body.vote_start + 1, { governingS: 300, label: 'standing voting opens' });
+      const voted = (runState(SPEC).notes['voted:standing'] as string[] | undefined) ?? [];
+      if (!voted.includes(FOUNDER)) {
+        await castVote(founder, fixture, id, 'For');
+        saveRunState(SPEC, (state) => {
+          state.notes['voted:standing'] = [...voted, FOUNDER];
+        });
+      }
+    }
+
     await drive(
       SPEC,
       tribe,
@@ -717,8 +735,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     ).toBeVisible();
 
     // The standing proposal on fixture `veto` passes and is left unqueued.
-    if (runState(SPEC).proposals.standing) {
-      const fixture = fixtureTribe('veto')!;
+    if (fixture) {
       await drive(SPEC, fixture, founder, [{ key: 'standing', goal: 'succeeded', votes: For }]);
       await expectProposalAgrees(page.request, fixture, proposalOf(SPEC, 'standing').id, 'standing passed');
     }
