@@ -3,6 +3,7 @@ import type { TokenMember } from '@/generated/prisma/client';
 import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { prisma } from '@/lib/prisma';
 
+import { systemHolderAddresses } from './system-holders';
 import type { DirectoryMember, DirectoryPage, DirectoryProfile, OwnedToken } from './types';
 import { holderTokenId, memberAddress, type MemberRank } from './validation';
 
@@ -26,26 +27,40 @@ export async function directoryMembers(
   order: 'asc' | 'desc' = 'desc',
   by: MemberRank = 'votes'
 ): Promise<DirectoryPage<DirectoryMember>> {
-  const { deploymentId, daoId: token } = await directoryScope(daoId);
+  const { deploymentId, daoId: token, config } = await directoryScope(daoId);
   const where = { deploymentId, daoId: token, contractId: token };
-  const [rows, total] = await Promise.all([
+  const own = systemHolderAddresses(config);
+  const [rows, total, memberCount] = await Promise.all([
     prisma.tokenMember.findMany({
       where,
       orderBy: [by === 'tokens' ? { ownedTokenCount: order } : { votingPower: order }, { address: 'asc' }],
       take: page.limit,
       skip: page.offset
     }),
-    prisma.tokenMember.count({ where })
+    prisma.tokenMember.count({ where }),
+    own.length ? prisma.tokenMember.count({ where: { ...where, address: { notIn: own } } }) : null
   ]);
   return {
     deploymentId,
     daoId: token,
     items: rows.map(mapMember),
     total,
+    memberCount: memberCount ?? total,
     ...page,
     hasMore: page.offset + rows.length < total,
     generatedAt: new Date().toISOString()
   };
+}
+/**
+ * How many members the tribe has: holders of its token other than its own Treasury, Auction, and
+ * Marketplace, which hold tokens for the tribe (BUG-RUN-3).
+ */
+export async function directoryMemberCount(daoId: string): Promise<number> {
+  const { deploymentId, daoId: token, config } = await directoryScope(daoId);
+  const own = systemHolderAddresses(config);
+  return prisma.tokenMember.count({
+    where: { deploymentId, daoId: token, contractId: token, ...(own.length ? { address: { notIn: own } } : {}) }
+  });
 }
 export async function directoryMember(daoId: string, input: string): Promise<DirectoryProfile> {
   const address = memberAddress(input);

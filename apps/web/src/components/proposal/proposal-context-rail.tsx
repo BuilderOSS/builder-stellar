@@ -155,7 +155,7 @@ export function MemberPanel({ daoTokenAddress }: { daoTokenAddress: string }) {
       </p>
       <SearchInput label="Search members" placeholder="Search by address" value={query} onValueChange={setQuery} />
       <div className={css({ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '2' })}>
-        <span className={intro}>{data ? `${data.total} members` : 'Members'}</span>
+        <span className={intro}>{data ? countMembers(data.memberCount ?? data.total) : 'Members'}</span>
         <Button variant="ghost" size="sm" onClick={() => void mutate()} loading={isLoading}>
           {isLoading ? null : <RefreshCw aria-hidden="true" />}
           Refresh
@@ -310,4 +310,8 @@ export function ProposalContextRail({ activeActionType, mobileOpen, onMobileClos
       </Sheet>
     </>
   );
+}
+
+function countMembers(count: number) {
+  return count === 1 ? '1 member' : `${count} members`;
 }

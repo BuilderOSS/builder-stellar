@@ -4,7 +4,7 @@ import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { getGoldskyProposalDetail } from '@/lib/goldsky';
-import { directoryMember, directoryMembers, directoryTokens } from '@/lib/member-directory/query';
+import { directoryMember, directoryMemberCount, directoryTokens } from '@/lib/member-directory/query';
 import { prisma } from '@/lib/prisma';
 import { readProposalChainState } from '@/lib/proposal-chain-state';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
@@ -26,7 +26,8 @@ async function tribe(routeId: string) {
 export async function tribeCard(routeId: string, section?: string): Promise<ShareCardProps> {
   const { config, name, crest } = await tribe(routeId);
   const [members, art] = await Promise.all([
-    directoryMembers(config.tokenContractId, { limit: 1, offset: 0 }).catch(() => null),
+    // The tribe's own contracts hold tokens too; they are not members.
+    directoryMemberCount(config.tokenContractId).catch(() => null),
     remoteArt(config.image)
   ]);
   const chips: ShareCardProps['chips'] = [];
@@ -36,7 +37,7 @@ export async function tribeCard(routeId: string, section?: string): Promise<Shar
     title: name,
     subtitle: plainSummary(config.profile.description, 120) || TRIBE_FALLBACK_SUBTITLE,
     chips,
-    stats: members ? [{ label: members.total === 1 ? 'member' : 'members', value: String(members.total) }] : [],
+    stats: members === null ? [] : [{ label: members === 1 ? 'member' : 'members', value: String(members) }],
     art,
     crest
   };

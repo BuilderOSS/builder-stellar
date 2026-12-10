@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { systemHolderName } from './system-holders';
+import { systemHolderAddresses, systemHolderName } from './system-holders';
 
 describe('systemHolderName', () => {
   const config = { treasuryContractId: 'CTREASURY', auctionContractId: '', marketplaceContractId: 'CMARKET' };
@@ -14,5 +14,9 @@ describe('systemHolderName', () => {
     expect(systemHolderName(config, 'GMEMBER')).toBeNull();
     expect(systemHolderName(config, '')).toBeNull();
     expect(systemHolderName(config, null)).toBeNull();
+  });
+
+  it('lists the tribe’s own token-holding contracts, skipping a missing module', () => {
+    expect(systemHolderAddresses(config)).toEqual(['CTREASURY', 'CMARKET']);
   });
 });

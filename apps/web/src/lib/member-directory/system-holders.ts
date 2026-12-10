@@ -14,3 +14,13 @@ export function systemHolderName(config: Contracts, address: string | null | und
   if (address === config.marketplaceContractId) return 'Marketplace';
   return null;
 }
+
+/**
+ * The addresses of the tribe's own token-holding contracts, for counting members without them: a
+ * token the Treasury, Auction, or Marketplace holds belongs to the tribe, not to a member.
+ */
+export function systemHolderAddresses(config: Contracts): string[] {
+  return [config.treasuryContractId, config.auctionContractId, config.marketplaceContractId].filter(
+    (address): address is string => Boolean(address)
+  );
+}
