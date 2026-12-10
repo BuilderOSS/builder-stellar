@@ -58,7 +58,12 @@ import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useWithNqgAdapter } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
-import { selectDraft, selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
+import {
+  selectDraft,
+  selectHasDraft,
+  selectSetAsideDraft,
+  useProposalComposerStore
+} from '@/stores/proposal-composer-store';
 
 const layout = css({
   display: 'grid',
@@ -113,6 +118,9 @@ export default function ProposalCreatePage() {
   const updateMetadata = useProposalComposerStore((s) => s.updateMetadata);
   const reset = useProposalComposerStore((s) => s.reset);
   const setUrgent = useProposalComposerStore((s) => s.setUrgent);
+  // GOV-01: a proposal started separately sets the earlier draft aside, one switch away.
+  const setAside = useProposalComposerStore(selectSetAsideDraft(session.address || null, daoId));
+  const switchToSetAside = useProposalComposerStore((s) => s.switchToSetAside);
   const settingValues = useSettingValues();
   // The fast track as proposals made now use it; null when it is off or the Governor predates it.
   const fastTrack = settingValues.values.fastTrack?.effective ?? null;
@@ -368,6 +376,27 @@ export default function ProposalCreatePage() {
             meta="Explain the reason, add the actions, then sign. Actions you add from Manage, Treasury or Claims are added here too. Drafts are saved on this browser."
           />
           <div className={stack}>
+            {setAside && session.address ? (
+              <Callout
+                title="You have another proposal saved"
+                description={`${setAside.metadata.title.trim() || 'Untitled proposal'}: ${actionCountText(setAside.queuedActions)}. ${
+                  hasDraft
+                    ? 'Switching keeps this proposal saved in its place.'
+                    : 'Switch to it to carry on where you left off.'
+                }`}
+              >
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={transactionBusy}
+                    onClick={() => switchToSetAside(session.address, daoId)}
+                  >
+                    Switch to it
+                  </Button>
+                </div>
+              </Callout>
+            ) : null}
             {session.address && eligibility.loading ? (
               <div role="status" aria-live="polite" aria-busy="true" className={stack}>
                 <span className="sr-only">Checking whether you can propose</span>

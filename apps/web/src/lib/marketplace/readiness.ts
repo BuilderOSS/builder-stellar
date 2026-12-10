@@ -67,8 +67,12 @@ export function accountReadiness(
     ? null
     : units(balance?.limit) - units(balance?.balance) - units(balance?.buying_liabilities);
   const issues = [
-    ...(!balance ? [`Add a ${asset.code} trustline before trading.`] : []),
-    ...(balance && !authorized ? [`The ${asset.code} issuer has not authorised this trustline.`] : []),
+    ...(!balance
+      ? [`Your wallet doesn't accept ${asset.code} yet. Allow ${asset.code} in your wallet before trading.`]
+      : []),
+    ...(balance && !authorized
+      ? [`The ${asset.code} issuer has not yet authorised your wallet to hold ${asset.code}.`]
+      : []),
     ...(nativeAvailable <= 0n ? ['Add XLM above the account reserve to pay network fees.'] : [])
   ];
   return {

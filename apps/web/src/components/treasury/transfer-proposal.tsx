@@ -147,7 +147,8 @@ function TransferProposalForm() {
         onClick={add}
       />
       <FieldHelperText>
-        {actionAuthorityText(false)} The recipient&apos;s trustline and the treasury balance are checked when it runs.
+        {actionAuthorityText(false)} When it runs, the treasury balance is checked, and so is whether the
+        recipient&apos;s wallet accepts the asset.
       </FieldHelperText>
     </section>
   );

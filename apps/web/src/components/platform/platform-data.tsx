@@ -18,7 +18,7 @@ function usePlatformDataValue() {
   const session = useAuthSessionStore();
   const state = usePlatformState(config);
   const storage = usePlatformStorage(config, state.data);
-  const tribes = usePlatformTribes(config);
+  const tribes = usePlatformTribes();
   const upgrades = useSWR(['platform-page-upgrades', config.managerAddress], () => loadPlatformUpgrades(config), {
     revalidateOnFocus: false
   });

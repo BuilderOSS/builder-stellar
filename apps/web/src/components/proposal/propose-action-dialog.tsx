@@ -4,9 +4,10 @@ import { css } from 'styled-system/css';
 
 import { Button, Callout, Chip, Dialog } from '@/components/ui';
 import type { ActionFinding } from '@/lib/proposal-actions/review';
-import { useResolvePendingAction } from '@/lib/proposal-actions/use-propose-action';
+import { useResolvePendingAction, useStartSeparateProposal } from '@/lib/proposal-actions/use-propose-action';
 import { getProposalActionLabel } from '@/lib/proposal-call';
 import { usePendingActionStore } from '@/stores/pending-action-store';
+import { selectSetAsideDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
 
 const summaryBox = css({ display: 'grid', gap: '1.5', p: '3.5', borderRadius: 'control', bg: 'raised' });
 const summaryText = css({ textStyle: 'body', fontWeight: '600', color: 'ink', m: '0' });
@@ -54,6 +55,9 @@ export function ProposeActionDialog() {
   const pending = usePendingActionStore((state) => state.pending);
   const openCount = usePendingActionStore((state) => state.openCount);
   const resolve = useResolvePendingAction();
+  const startSeparate = useStartSeparateProposal();
+  // One draft can be set aside per tribe; with one already there, a third can't start here.
+  const setAside = useProposalComposerStore(selectSetAsideDraft(pending?.address ?? null, pending?.daoId ?? ''));
   const findings = pending?.findings ?? [];
   const actions = pending?.request.actions ?? [];
   const incoming = new Set(actions.map((action) => action.id));
@@ -62,7 +66,7 @@ export function ProposeActionDialog() {
   const queued = (finding: ActionFinding) => finding.existingIds.some((id) => !incoming.has(id));
   const duplicate = findings.some((finding) => finding.kind === 'duplicate' && queued(finding));
   const conflict = findings.some((finding) => finding.kind === 'conflict' && queued(finding));
-  // GOV-01: it can't go in this proposal at all, so the only answer is Cancel.
+  // GOV-01: it can't go in this proposal at all, so it can only start a proposal of its own.
   const separate = findings.some((finding) => finding.kind === 'separate' && queued(finding));
   const bundle = pending?.request.bundle;
   const onlyUpgrades = actions.length > 0 && actions.every((action) => action.type === 'upgrade-dao-module');
@@ -90,7 +94,9 @@ export function ProposeActionDialog() {
       }
       description={
         separate
-          ? 'Nothing is added. Submit or clear the current proposal first, then add this to a new one.'
+          ? setAside
+            ? 'Nothing is added. You already have another proposal saved, so submit or discard one of your proposals first, then add this to a new one.'
+            : 'Nothing is added to your current proposal. You can start a separate proposal with only this action. Your current proposal stays saved as it is.'
           : 'It is added to your proposal in this browser. Your wallet does not sign anything yet.'
       }
       footer={
@@ -99,7 +105,11 @@ export function ProposeActionDialog() {
             <Button variant="ghost" onClick={() => resolve('cancel')}>
               Cancel
             </Button>
-            {separate ? null : conflict ? (
+            {separate ? (
+              setAside ? null : (
+                <Button onClick={() => startSeparate()}>Start a separate proposal</Button>
+              )
+            ) : conflict ? (
               // Two values for one setting can never be submitted together, so there is no "keep both".
               <Button onClick={() => resolve('replace')}>Replace it</Button>
             ) : repeatsOnly ? (

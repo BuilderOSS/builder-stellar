@@ -18,6 +18,8 @@ export const API_RATE_LIMITS = {
   claims: { limit: 120, windowMs: 60_000 },
   /** Name lookups (`.xlm`, federation): a mainnet simulation or two HTTPS fetches; typed names are debounced. */
   names: { limit: 60, windowMs: 60_000 },
+  /** Platform → Tribes: one storage check per tribe, about 80 a pass, mostly from the server's cache. */
+  'platform-tribes': { limit: 400, windowMs: 60_000 },
   /** Health checks; the result is also cached for a few seconds. */
   health: { limit: 30, windowMs: 60_000 },
   /** Content-Security-Policy violation reports. */

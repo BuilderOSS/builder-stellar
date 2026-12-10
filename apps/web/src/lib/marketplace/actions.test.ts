@@ -582,7 +582,7 @@ describe('authenticated marketplace preparation lifecycle', () => {
         paymentAsset: usdc,
         feeBps: 500
       })
-    ).rejects.toThrow('capacity');
+    ).rejects.toThrow('limit is too low');
     expect(mocks.client.list).not.toHaveBeenCalled();
   });
   it('prepares a classic USDC trustline for the authenticated account without submitting', async () => {

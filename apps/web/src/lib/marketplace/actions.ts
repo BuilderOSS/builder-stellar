@@ -194,18 +194,18 @@ export async function prepareMarketplaceAction(
   if (action.action === 'trustline') {
     const asset = marketplaceAsset(network.name, action.paymentAsset);
     if (!asset || asset.isNative || !asset.issuer)
-      throw new MarketplaceError('This asset does not support adding a trustline.');
+      throw new MarketplaceError('This asset does not need to be allowed in your wallet.');
     const readiness = await marketplaceReadiness(actor.address, network.name, action.paymentAsset);
-    if (readiness.trustline) throw new MarketplaceError('This account already has the trustline.');
+    if (readiness.trustline) throw new MarketplaceError(`Your wallet already accepts ${asset.code}.`);
     if (!readiness.canAddTrustline)
-      throw new MarketplaceError('Add more XLM for the trustline reserve and network fee.');
+      throw new MarketplaceError(`Add more XLM to cover the reserve for ${asset.code} and the network fee.`);
     const account = await marketplaceHorizon(network.name).loadAccount(actor.address);
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: network.networkPassphrase })
       .addOperation(Operation.changeTrust({ asset: new Asset(asset.code, asset.issuer) }))
       .setTimeout(180)
       .build();
     xdr = tx.toXDR();
-    summary = `Add a ${asset.code} trustline to issuer ${asset.issuer}. This increases your XLM reserve.`;
+    summary = `Allow ${asset.code} from issuer ${asset.issuer} in your wallet. This increases your XLM reserve.`;
     paymentAsset = action.paymentAsset;
   } else if (action.action === 'approve' || action.action === 'list' || action.action === 'revoke') {
     const tokenId = Number(marketplaceId(action.tokenId, 'secondary'));
@@ -268,7 +268,7 @@ export async function prepareMarketplaceAction(
       const sellerProceeds = price - fee;
       if (!asset.isNative && (readiness.receivable === null || BigInt(readiness.receivable) < sellerProceeds)) {
         throw new MarketplaceError(
-          'Your USDC trustline has insufficient capacity to receive these sale proceeds. Increase its limit before listing.'
+          "Your wallet's USDC limit is too low to receive these sale proceeds. Raise the limit in your wallet before listing."
         );
       }
       // List moves the token with transfer_from, so the market needs a live permission first

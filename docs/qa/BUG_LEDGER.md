@@ -1050,9 +1050,15 @@ apart from two that were fixed or closed elsewhere:
   for every clash, since two values for one setting can never be submitted together. Review says
   "Some actions can't go in this proposal as they are" (`lib/proposal-action-identity.ts`,
   `lib/proposal-actions/review.ts`, `components/proposal/propose-action-dialog.tsx`,
-  `app/dao/[daoId]/proposals/create/page.tsx`). A new **Start a separate proposal** button would be a
-  new flow and is not part of this fix.
-- **Regression test:** `lib/governance-audit-2026-12.test.ts` (the `separate` finding, in either order).
+  `app/dao/[daoId]/proposals/create/page.tsx`).
+- **Follow-up:** the dialog now offers **Start a separate proposal** beside Cancel. The composer keeps one
+  draft per wallet and tribe, so the store gained one set-aside slot (`setAsideByWallet`): the current draft
+  moves there as it is, and a new draft holds only the pending action. The composer shows "You have another
+  proposal saved" with **Switch to it**. With a draft already set aside, the button is not offered and the
+  dialog says to submit or discard one first (`stores/proposal-composer-store.ts`,
+  `lib/proposal-actions/propose-action.ts`).
+- **Regression test:** `lib/governance-audit-2026-12.test.ts` (the `separate` finding, in either order);
+  `stores/proposal-composer-separate.test.ts` (start, the one-slot limit, switching, the dialog's answer).
 
 ### BUG-080-10 · Proposal pages hid why an action can't happen
 - **Flow:** W02 to W05 and W23, a proposal's page.
@@ -1101,6 +1107,10 @@ apart from two that were fixed or closed elsewhere:
   hash still show it, with their check-again button). A failed transaction says "The transaction failed
   on the network. None of its changes were made." instead of "Transaction <hash> failed on-chain"
   (`lib/transaction-confirmation.ts`, `lib/use-dao-deployment.ts`, `lib/marketplace/transaction.ts`).
+  Bid, settle and refund (auction page and home), claims, holder controls, and Add funds now also show
+  the proposals' "Waiting for confirmation…" card with Check the transaction and Check again, through
+  `useUnconfirmedTransaction` (`components/unconfirmed-transaction.tsx`), and keep their send buttons
+  off until it is checked. A send whose answer never arrives counts as unconfirmed, not as unsent.
 - **Regression test:** `lib/transaction-confirmation.test.ts`, `lib/marketplace/transaction.test.ts`.
 
 ### BUG-080-13 · Claim and holder checks hid the contract's reason

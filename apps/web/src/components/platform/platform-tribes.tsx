@@ -19,6 +19,7 @@ import {
 } from '@/components/ui';
 import { CLASS_LABELS } from '@/lib/chain-reads/renewal';
 import { daoAdminRoute, daoRouteId } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import {
   needsRenewal,
   rowsInCheckOrder,
@@ -143,9 +144,13 @@ export function PlatformTribes({ tribes }: { tribes: ReturnType<typeof usePlatfo
         />
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void tribes.refresh()}>
           <RefreshCw aria-hidden="true" className={busy ? spinning : undefined} />
-          {busy ? 'Checking…' : 'Refresh'}
+          {busy ? 'Checking…' : 'Check again'}
         </Button>
       </div>
+      {!busy && tribes.checkedAt !== null ? (
+        // The oldest result shown: the server reuses a check for a few minutes; Check again reads afresh.
+        <p className={muted}>Checked {formatDateTime(new Date(tribes.checkedAt))}</p>
+      ) : null}
 
       {busy ? (
         <div className={progress}>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 
+import { AssetAllowHelp } from '@/components/asset-allow-help';
 import { Button, ButtonLink, Crest } from '@/components/ui';
 import type { NetworkName } from '@/config/networks';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
@@ -213,12 +214,15 @@ export function ListingCard({
                 <p key={issue}>{issue}</p>
               ))}
               {readiness.data.canAddTrustline ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => setAction({ action: 'trustline', paymentAsset: listing.paymentAsset })}
-                >
-                  Review adding USDC trustline
-                </Button>
+                <div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setAction({ action: 'trustline', paymentAsset: listing.paymentAsset })}
+                  >
+                    Allow {readiness.data.assetCode} in your wallet
+                  </Button>
+                  <AssetAllowHelp code={readiness.data.assetCode} />
+                </div>
               ) : null}
             </div>
           ) : null}
