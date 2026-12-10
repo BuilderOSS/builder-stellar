@@ -6,7 +6,7 @@ A tribe's market sells memberships in two ways: resales listed by members, and n
 
 - Anyone with a Stellar wallet can buy. You don't need to be a member. Connect and sign in on the tribe's network. Testnet is the live network today.
 - Hold enough of the listing's payment asset for the price, plus a small network fee in XLM. Your XLM balance must stay above your account's reserve, the minimum a Stellar account keeps.
-- For a USDC listing, your wallet needs a USDC trustline (a setting that lets your account hold USDC). The listing offers **Review adding USDC trustline** if it doesn't have one.
+- For a USDC listing, your wallet needs to accept USDC: a one-time setting that lets your account hold it (on Stellar this is called a trustline). If your wallet doesn't accept USDC yet, the listing offers **Allow USDC in your wallet**.
 - The market must be open. While it is paused, listings say "The market is paused or not open yet."
 - You can't buy your own listing.
 
@@ -53,7 +53,7 @@ Each resale has **Comments** below its details. Anyone signed in can post one. A
 <Disclosure title="Contracts, fees, and waits">
   Buying calls `buy` on the tribe's Marketplace contract with the token, your address, and the highest price you agree to pay, which is the price you reviewed. The contract refuses the purchase if the market is paused, the listing has ended, or the price is now higher.
 
-In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee. If the seller's wallet can no longer receive the asset, for example because they removed the trustline, the purchase fails and nothing moves.
+In one transaction, your payment is split: the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), and the rest goes to the seller. The token moves from the Marketplace contract to you. The fee and asset are the ones stored when the token was listed. The seller pays the fee from the price, so you pay only the listed price and the network fee. If the seller's wallet can no longer receive the asset, for example because they no longer allow that asset in their wallet, the purchase fails and nothing moves.
 
 Before you sign, the app checks that the listing is the same one you reviewed, with the same seller, price, fee, and end time, and that the transaction pays nothing beyond it. If anything changed, it stops and asks you to reload.
 
@@ -68,7 +68,7 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The purchase
 - **The Buy button is disabled.** It is disabled for your own listing, while the market is paused, and for an asset other than XLM or USDC.
 - **"This sale is open to members only" or "open to invited wallets".** The tribe limits who can buy here, and this wallet is not approved. Nothing was sent. See [Private sales](/guides/setup/private-sales).
 - **"Connect your wallet to trade."** The dialog can't check the purchase yet. Connect and sign in on the tribe's network, then choose **Check**.
-- **"Add a USDC trustline before trading."** Choose **Review adding USDC trustline**, sign it, then buy. A trustline adds to the XLM your account keeps in reserve.
+- **"Your wallet doesn't accept USDC yet."** Choose **Allow USDC in your wallet**, sign it, then buy. Allowing an asset adds to the XLM your account keeps in reserve.
 - **"Add XLM above the account reserve to pay network fees."** or **"Insufficient spendable balance."** Add funds to your wallet, then choose **Check** again.
 - **"This listing has expired."** The listing ended before you bought. The seller can list the token again.
 - **"This listing changed or closed. Refresh before signing."** Someone bought it, or the seller cancelled or relisted it. Nothing was submitted. Reload the page.
