@@ -98,7 +98,7 @@ export async function confirmAdd(page: Page, before?: number) {
     .catch(() => undefined);
   if (await dialog.isVisible()) {
     await dialog
-      .getByRole('button', { name: /^(Keep both|Add the new ones|Add to proposal)$/ })
+      .getByRole('button', { name: /^(Add the new ones|Add to proposal)$/ })
       .first()
       .click();
     await expect(dialog).toBeHidden();
@@ -255,7 +255,7 @@ export async function openProposal(page: Page, tribe: Tribe, id: string) {
 async function settleSend(page: Page, success: string, label: string) {
   const column = statusColumn(page);
   const toast = page.getByText(success, { exact: true });
-  const unconfirmed = column.getByText('Waiting for confirmation…');
+  const unconfirmed = column.getByText('Waiting for confirmation…', { exact: true });
   await waitForUi(
     `${label}: confirmed or waiting for confirmation`,
     (timeout) => expect(toast.or(unconfirmed).first()).toBeVisible({ timeout }),

@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "module": "governor",
+  "target": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+  "sourceCommit": "7d0e332ed8b8cc4b571ee74b97262147c6b1b61e",
+  "releaseTag": "contracts-0.8.0-rc.1",
+  "fromHash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+  "toHash": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c",
+  "version": "0.8.0",
+  "managerApproval": "submitted",
+  "governor": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+  "treasury": "CBYTN5VXQWLLB6HPMBOJI3ZHARN6VCKY46UFJG3DLKXISO7XP4SEP3EC",
+  "proposal": {
+    "targets": [
+      "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35"
+    ],
+    "functions": [
+      "upgrade"
+    ],
+    "args": [
+      [
+        {
+          "bytes": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9"
+        },
+        {
+          "bytes": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c"
+        }
+      ]
+    ],
+    "description": "Upgrade the Governor to 0.8.0: the optional vetoer and the fast track (both off until the tribe turns them on)",
+    "description_hash": "b71d3a5c8ba0a80fcf6019396e11672599b5c0ddc5800f2eaf42a205aba64b6d"
+  }
+}

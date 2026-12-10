@@ -96,7 +96,7 @@ test.describe('W03 create form', { tag: '@matrix' }, () => {
     // Both membership rules, and a custom mix from the switches.
     await choose(page, 'Who can hold a membership?', MEMBERSHIP_RULES.club);
     await expect(reviewRow(page, 'Who can hold one')).toHaveText(/only with the tribe’s approval/);
-    await expect(page.getByText(/While memberships are locked, members can't resell on the market/)).toBeVisible();
+    await expect(page.getByText(/While memberships are locked, members can[’']t resell on the market/)).toBeVisible();
     await setCheckbox(membership, /recover a membership/, false);
     await expect(page.getByText('Your own mix of membership rules, set in Advanced settings below.')).toBeVisible();
     await choose(page, 'Who can hold a membership?', MEMBERSHIP_RULES.open);

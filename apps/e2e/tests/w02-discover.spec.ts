@@ -176,7 +176,7 @@ test.describe('W02 share card', { tag: '@matrix' }, () => {
     expect(await meta('og:description')).toBe(tribe.description);
     expect(await meta('og:image:width')).toBe('1200');
     expect(await meta('og:image:height')).toBe('630');
-    expect(await meta('og:image:alt')).toMatch(/A tribe on Tribe Builder/);
+    expect(await meta('og:image:alt')).toBe('A tribe: its art, name and member count.');
     const image = await meta('og:image');
     expect(image, 'og:image').toBeTruthy();
     const url = new URL(image!);

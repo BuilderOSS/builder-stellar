@@ -1,0 +1,64 @@
+{
+  "$comment": "Fixture tribe \"E2E Veto\" for walkthrough W23 (veto) on the dev Manager, contracts 0.8.0. Deployed and launched by e2e-w23-founder with scripts/deploy-dao.mjs (apps/e2e/W23-W25-RUNBOOK-DRAFT.md, \"Fixtures\"). Founders: e2e-w23-founder x3, e2e-w23-member-a x2, e2e-w23-member-b x2 (7 votes). Fast track off, no vetoer: W23's composer cases add a veto, a vetoer, and a fast-track change and discard them; the @chain walk leaves one passed proposal standing here (\"Turn the fast track off\") for the composer's veto list. Governance timings are the contract minimums (300s). No auction or marketplace. Addresses are TODO placeholders: the e2e-w23-* keys don't exist yet. Create them (stellar keys generate e2e-w23-founder --fund, and the same for member-a, member-b, operator), then replace each TODO-… with `stellar keys address <name>` before deploying.",
+  "deployer": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+  "nonce": 2301,
+  "launchAdmin": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+  "slug": "e2e-w23",
+  "token": {
+    "name": "E2E Veto",
+    "symbol": "E2EV"
+  },
+  "metadata": {
+    "profile": {
+      "description": "Walkthrough fixture for the vetoer and veto by vote (W23, testnet).",
+      "links": [
+        {
+          "label": "Website",
+          "url": "https://tribes.build"
+        }
+      ],
+      "image": "https://tribes.build/images/dao-logo.png"
+    },
+    "rendererBase": "https://tribes.build/api/render",
+    "artwork": {
+      "ipfs": {
+        "baseUri": "ipfs://bafybeihcsfjvnjmzivm4gxgt75zwajtfxumyxd7j6ibvloykpg4sx47uca/",
+        "extension": ".png"
+      },
+      "properties": [
+        {
+          "name": "0-backgrounds",
+          "items": [
+            "bg-cool",
+            "bg-warm"
+          ]
+        }
+      ]
+    }
+  },
+  "governance": {
+    "queueDelay": 300,
+    "votingDelay": 300,
+    "votingPeriod": 300,
+    "quorumBps": 1000,
+    "proposalThreshold": 1
+  },
+  "founders": [
+    {
+      "address": "GCFRRWMNG5WXKVVTJTF2HXUTXMA55X6S55INHW4SC3RR3MRQ5POHKZFN",
+      "amount": 3
+    },
+    {
+      "address": "GCC6VWZYYUGFJHPLU7BT24JKWCNCGVTTUG2QHKXTJAJ4L6V7ZBRXZZCD",
+      "amount": 2
+    },
+    {
+      "address": "GDLXFE766RD5HNZI664J3ZEPYZEEHPEL7G3MC5QDPQZ3MOATBIQPI3LD",
+      "amount": 2
+    }
+  ],
+  "launch": {
+    "launchAuction": false,
+    "launchMarketplace": false
+  }
+}
