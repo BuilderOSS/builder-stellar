@@ -17,7 +17,7 @@ import { applyVotingPace, votingPaceOf, votingPaces } from '@/lib/create-dao-pre
 import { NQG_NEEDS_LOCK } from '@/lib/create-dao-schema';
 import { formatDuration } from '@/lib/duration';
 import { expiryInputValue, expiryToUnixSeconds } from '@/lib/expiry-time';
-import { DEFAULT_FAST_TRACK, type FastTrackConfig } from '@/lib/fast-track';
+import { DEFAULT_FAST_TRACK, type FastTrackConfig, VETO_BY_VOTE } from '@/lib/fast-track';
 import {
   MAX_NQG_ACTIVATION_DELAY,
   minNqgActivationDelay,
@@ -187,7 +187,7 @@ export function GovernanceStep() {
                   field === 'votingDelay'
                     ? 'Wait before voting opens'
                     : field === 'votingPeriod'
-                      ? 'How long voting stays open'
+                      ? 'Voting period'
                       : 'Safety delay before a passed vote runs'
                 }
                 value={Number.isFinite(governance[field]) ? governance[field] : ''}
@@ -407,7 +407,7 @@ function VetoSettings() {
           {
             value: 'off',
             label: 'No vetoer',
-            description: 'Members can always veto a proposal by vote. No single address can stop one on its own.',
+            description: `No single address can stop a proposal on its own. ${VETO_BY_VOTE}`,
             icon: <CircleOff aria-hidden="true" strokeWidth={1.75} />,
             badge: 'Default'
           },
@@ -425,7 +425,7 @@ function VetoSettings() {
           <CreationField
             id="vetoer"
             label="Vetoer"
-            hint="An account (G…) or a contract account (C…). It accepts the role from the launch checklist."
+            hint="An account (G…) or a contract account (C…). It accepts the role in Manage → Voting rules, with that wallet, before launch."
           >
             <AddressInput
               id="vetoer"
@@ -441,7 +441,7 @@ function VetoSettings() {
           <CreationField
             id="vetoerUntil"
             label="Can veto until"
-            hint="Required, at most a year away. The vetoer can stop its own removal, so this date is what ends its power. A vote can renew it."
+            hint="In your local time. Required, at most a year away. The vetoer can stop its own removal, so this date is what ends its power. A vote can renew it."
           >
             <Input
               id="vetoerUntil"
@@ -502,7 +502,8 @@ function FastTrackSettings() {
           {
             value: 'on',
             label: 'On',
-            description: 'Proposals that most members support can pass within hours. A supermajority rule (DAO).',
+            description:
+              'Urgent proposals can pass within hours when enough of all votes are For. A supermajority rule.',
             icon: <FastForward aria-hidden="true" strokeWidth={1.75} />
           }
         ]}
@@ -526,7 +527,7 @@ function FastTrackSettings() {
           <Callout
             variant="warning"
             title="Members who don’t vote count against the threshold"
-            description={`If more than ${(10_000 - value.thresholdBps) / 100}% of votes are never cast, no proposal can use the fast track, and cancelling a proposal by vote is out of reach. Founders who hold more than the threshold can pass urgent proposals on their own.`}
+            description={`If more than ${(10_000 - value.thresholdBps) / 100}% of votes are never cast, no urgent proposal can pass, and vetoing a proposal by vote is out of reach. Founders who hold more than the threshold can pass urgent proposals on their own.`}
           />
         </>
       ) : null}

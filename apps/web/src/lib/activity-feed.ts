@@ -3,10 +3,15 @@ import { getTreasuryAssets } from '@/lib/assets-config';
 import { formatStroops } from '@/lib/auction-values';
 import { toOneLine } from '@/lib/comments';
 import { daoPathLabel, daoRoute, SITE_ROUTE_ID } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
+import { percentOfVotes } from '@/lib/fast-track';
 import type { DashboardFeedItem, GoldskyActivityItem } from '@/lib/goldsky-queries';
 import { markdownToText } from '@/lib/markdown-text';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
 import { LEDGERS_PER_DAY } from '@/lib/ttl-expiry';
+
+/** Stellar closes a ledger about every 5 seconds. */
+const SECONDS_PER_LEDGER = 86_400 / LEDGERS_PER_DAY;
 
 type ActivityItem =
   | Pick<
@@ -69,6 +74,48 @@ function amount(value: string | undefined, paymentAsset?: string | null) {
 
 const VOTES = ['Against', 'For', 'Abstain'];
 
+/** Who a sale gate admits, as the auction and market pages say it. */
+const GATE_AUDIENCE: Record<string, string> = {
+  open: 'everyone',
+  holders: 'members',
+  allowlist: 'invited wallets'
+};
+
+/** The tribe's own modules by registry kind; any other kind is a custom module. */
+const MODULE_NAMES: Record<string, string> = {
+  token: 'Token',
+  governor: 'Governor',
+  treasury: 'Treasury',
+  auction: 'Auction',
+  marketplace: 'Marketplace',
+  metadata: 'Metadata',
+  claims: 'Claims',
+  circle: 'Circle'
+};
+
+const isTrue = (value: unknown) => String(value) === 'true';
+
+/** "1 token", "3 tokens". */
+function countOf(value: string | undefined, noun: string) {
+  return value === undefined ? undefined : `${value} ${noun}${value === '1' ? '' : 's'}`;
+}
+
+/** A decoded struct (a fast track), or null when the field is empty or not an object. */
+function struct(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/** Unix seconds as "3 March 2026", or undefined. */
+function dateOf(seconds: string | undefined) {
+  const value = Number(seconds);
+  return seconds && Number.isFinite(value) && value > 0 ? formatDate(new Date(value * 1000)) : undefined;
+}
+
+function moduleName(kind: string | undefined) {
+  if (!kind) return 'A module';
+  return MODULE_NAMES[kind] ? `The ${MODULE_NAMES[kind]} module` : `The custom module ${kind.replace(/^custom_/, '')}`;
+}
+
 const eventOf = (item: LinkableItem) => (item.event_name ?? '').toLowerCase().replace(/_/g, '');
 const proposalOf = (item: LinkableItem) => firstValue(item.proposal_id, parseObject(item.topics).proposal_id);
 
@@ -93,6 +140,7 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
   const proposalHref = daoId && proposalId ? daoRoute(daoId, `proposals/${proposalId}`) : undefined;
   const auctionHref = daoId ? daoRoute(daoId, 'auctions') : undefined;
   const marketHref = daoId ? daoRoute(daoId, 'marketplace') : undefined;
+  const claimsHref = daoId ? daoRoute(daoId, 'claims') : undefined;
 
   switch (event) {
     case 'proposalcreated': {
@@ -144,6 +192,50 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         title: next ? `${shortAddress(next)} is now the tribe’s vetoer` : 'The tribe has no vetoer now'
       };
     }
+    case 'vetoernominated':
+      return {
+        category: 'Governance',
+        title: `${shortAddress(firstValue(args.pending))} was nominated as the tribe’s vetoer`,
+        detail: 'They become the vetoer when they accept.'
+      };
+    case 'vetoernominationcleared':
+      return {
+        category: 'Governance',
+        title: `${shortAddress(firstValue(args.vetoer))} is no longer nominated as the tribe’s vetoer`
+      };
+    case 'fasttrackchanged': {
+      const next = struct(args.new);
+      const bps = Number(next?.threshold_bps);
+      return {
+        category: 'Governance',
+        title: !next
+          ? 'The fast track was turned off'
+          : struct(args.old)
+            ? 'The fast track changed'
+            : 'The fast track was turned on',
+        detail:
+          next && Number.isFinite(bps) ? `Urgent proposals need ${percentOfVotes(bps)} of all votes For.` : undefined
+      };
+    }
+    case 'proposalfasttracked': {
+      const urgent = isTrue(args.urgent);
+      const needed = countOf(firstValue(args.fast_votes), 'For vote');
+      return {
+        category: 'Governance',
+        title: urgent ? 'Urgent proposal created' : 'Proposal can pass early',
+        detail: needed ? `It needs ${needed} to pass${urgent ? '' : ' early'}.` : undefined,
+        href: proposalHref
+      };
+    }
+    case 'fasttrackreached': {
+      const votes = countOf(firstValue(args.for_votes), 'For vote');
+      return {
+        category: 'Governance',
+        title: 'Proposal passed early',
+        detail: votes ? `It reached ${votes}, so voting closed.` : 'Voting closed.',
+        href: proposalHref
+      };
+    }
     case 'delegatechanged':
       return {
         category: 'Governance',
@@ -172,6 +264,12 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
     }
     case 'auctioncancelled':
       return { category: 'Auction', title: `Auction for ${tokenLabel} cancelled`, href: auctionHref };
+    case 'bidgatechanged':
+      return {
+        category: 'Auction',
+        title: `Bidding is now open to ${GATE_AUDIENCE[firstValue(args.kind) ?? ''] ?? 'a new group'}`,
+        href: auctionHref
+      };
     case 'primarylistingcreated':
       return { category: 'Market', title: `New token offered for ${value ?? 'sale'}`, href: marketHref };
     case 'primarylistingpurchased':
@@ -188,6 +286,48 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         title: `${shortAddress(firstValue(topics.buyer))} bought ${tokenLabel}${value ? ` for ${value}` : ''}`,
         href: marketHref
       };
+    case 'listingcancelled':
+      return { category: 'Market', title: `Listing for ${tokenLabel} cancelled`, href: marketHref };
+    case 'listingexpired':
+      return { category: 'Market', title: `Listing for ${tokenLabel} ended without a sale`, href: marketHref };
+    case 'poolopened': {
+      const size = countOf(firstValue(args.size), 'new token');
+      const price = amount(firstValue(args.price), firstValue(args.asset));
+      const until = dateOf(firstValue(args.expires_at));
+      return {
+        category: 'Market',
+        title: `Quick-buy pool opened${size ? ` with ${size}` : ''}${price ? ` at ${price} each` : ''}`,
+        detail: until ? `Open until ${until}.` : undefined,
+        href: marketHref
+      };
+    }
+    case 'poolpurchased': {
+      const price = amount(firstValue(args.price), firstValue(args.asset));
+      return {
+        category: 'Market',
+        title: `${shortAddress(firstValue(topics.buyer))} bought ${tokenLabel} from a quick-buy pool${price ? ` for ${price}` : ''}`,
+        href: marketHref
+      };
+    }
+    case 'poolclosed':
+      return {
+        category: 'Market',
+        title: 'Quick-buy pool closed',
+        detail: 'It sells no more tokens.',
+        href: marketHref
+      };
+    case 'poolgatechanged':
+      return {
+        category: 'Market',
+        title: `A quick-buy pool is now open to ${GATE_AUDIENCE[firstValue(args.kind) ?? ''] ?? 'a new group'}`,
+        href: marketHref
+      };
+    case 'resalegatechanged':
+      return {
+        category: 'Market',
+        title: `Resales are now open to ${GATE_AUDIENCE[firstValue(args.kind) ?? ''] ?? 'a new group'}`,
+        href: marketHref
+      };
     case 'primarylistingcommented':
     case 'listingcommented': {
       const listingId = firstValue(topics.listing_id);
@@ -198,6 +338,115 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         href: marketHref
       };
     }
+    case 'listopened': {
+      const total = countOf(firstValue(args.total), 'token');
+      const rawPrice = firstValue(args.price);
+      const price = rawPrice === '0' ? 'free' : amount(rawPrice, firstValue(args.asset));
+      return {
+        category: 'Membership',
+        title: args.assurance ? 'Launch drive claim list opened' : 'Claim list opened',
+        detail:
+          [total, price === 'free' ? 'free' : price ? `${price} each` : undefined].filter(Boolean).join(', ') ||
+          undefined,
+        href: claimsHref
+      };
+    }
+    case 'claimed': {
+      const tokens = countOf(firstValue(args.amount), 'token');
+      const paid = firstValue(args.paid);
+      return {
+        category: 'Membership',
+        title: `${shortAddress(firstValue(topics.claimer))} claimed ${tokens ?? 'tokens'}`,
+        detail: paid && paid !== '0' && amount(paid) ? `Paid ${amount(paid)}` : undefined,
+        href: claimsHref
+      };
+    }
+    case 'listclosed': {
+      const minted = firstValue(args.minted);
+      const total = firstValue(args.total);
+      return {
+        category: 'Membership',
+        title: 'Claim list closed',
+        detail:
+          minted !== undefined && total !== undefined
+            ? `${minted} of ${countOf(total, 'token')} were claimed.`
+            : undefined,
+        href: claimsHref
+      };
+    }
+    case 'escrowreleased':
+      return {
+        category: 'Membership',
+        title: 'Launch drive payments moved to the treasury',
+        detail: value ? `${value} in total` : undefined
+      };
+    case 'assuranceopened': {
+      const until = dateOf(firstValue(args.deadline));
+      return {
+        category: 'Membership',
+        title: 'Launch drive opened',
+        detail: until ? `Open until ${until}` : undefined,
+        href: claimsHref
+      };
+    }
+    case 'transferslockchanged':
+      return isTrue(args.locked)
+        ? {
+            category: 'Membership',
+            title: 'Memberships are now locked',
+            detail: 'Tokens move only by a sale from the tribe, by being given back to the tribe, or by a vote.'
+          }
+        : {
+            category: 'Membership',
+            title: 'Memberships are now unlocked',
+            detail: 'Members can transfer and sell their tokens.'
+          };
+    case 'membersonlydelegationchanged':
+      return isTrue(args.enabled)
+        ? {
+            category: 'Membership',
+            title: 'Members-only delegation turned on',
+            detail: 'Members can delegate their votes only to themselves or another member.'
+          }
+        : {
+            category: 'Membership',
+            title: 'Members-only delegation turned off',
+            detail: 'Members can delegate their votes to anyone.'
+          };
+    case 'daorecoverychanged':
+      return isTrue(args.enabled)
+        ? {
+            category: 'Membership',
+            title: 'DAO recovery turned on',
+            detail: 'A proposal can move any membership to a new wallet, for example after a lost key.'
+          }
+        : {
+            category: 'Membership',
+            title: 'DAO recovery turned off',
+            detail: 'Only a member can move their own token.'
+          };
+    case 'transferagentchanged': {
+      const agent = shortAddress(firstValue(topics.module));
+      return {
+        category: 'Membership',
+        title: isTrue(args.enabled)
+          ? `${agent} can now move memberships with the member’s signature`
+          : `${agent} can no longer move memberships`
+      };
+    }
+    case 'daotransfer':
+      return {
+        category: 'Membership',
+        title: `${tokenLabel} moved from ${shortAddress(firstValue(topics.from))} to ${shortAddress(firstValue(topics.to))} by a tribe vote`
+      };
+    case 'moduleregistered':
+      return {
+        category: 'DAO',
+        title: `${moduleName(firstValue(topics.kind))} was added`,
+        detail: isTrue(args.non_voting) ? 'Tokens it holds don’t vote.' : undefined
+      };
+    case 'moduleunregistered':
+      return { category: 'DAO', title: `${moduleName(firstValue(topics.kind))} was removed` };
     case 'mintbatchwithminter': {
       const count = Number(firstValue(args.count));
       const first = Number(firstValue(args.first_token_id));
@@ -234,15 +483,21 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
       // A shorter platform notice narrows the window members have to react to an upgrade.
       const from = Number(firstValue(args.from_ledgers));
       const to = Number(firstValue(args.to_ledgers));
-      const effective = firstValue(args.effective_ledger);
       const shorter = Number.isFinite(from) && Number.isFinite(to) && to < from;
-      const days = (ledgers: number) => `${Math.max(1, Math.round(ledgers / LEDGERS_PER_DAY))}d`;
+      const days = (ledgers: number) => {
+        const count = Math.max(1, Math.round(ledgers / LEDGERS_PER_DAY));
+        return `${count} ${count === 1 ? 'day' : 'days'}`;
+      };
+      // A shorter notice takes effect once the old notice has passed (`effective_ledger` is the
+      // change's ledger plus `from_ledgers`): the date is estimated from the event's time.
+      const at = eventTime((item as { timestamp?: string | number | null }).timestamp);
+      const inForce = shorter && at ? formatDate(new Date(at.getTime() + from * SECONDS_PER_LEDGER * 1000)) : '';
       return {
         category: 'DAO',
         title: item.title,
         detail:
           Number.isFinite(from) && Number.isFinite(to)
-            ? `${shorter ? 'Shortened' : 'Lengthened'} from ${days(from)} to ${days(to)} (${from} → ${to} ledgers)${shorter && effective ? `, in force from ledger ${effective}` : ''}`
+            ? `${shorter ? 'Shortened' : 'Lengthened'} from ${days(from)} to ${days(to)}${inForce ? `, from ${inForce}` : ''}.`
             : item.summary
       };
     }
@@ -268,9 +523,37 @@ export function formatActivity(item: LinkableItem, daoId?: string): FormattedAct
         category: 'Membership',
         title: `Claim round ${round ?? ''} opened`.replace('  ', ' '),
         detail: 'Members on the list can claim their tokens',
-        href: daoId ? daoRoute(daoId, 'claims') : undefined
+        href: claimsHref
       };
     }
+    case 'slugreleased': {
+      const slug = firstValue(topics.slug, args.slug);
+      return {
+        category: 'DAO',
+        title: slug ? `The link ${daoPathLabel(slug)} was released` : 'The tribe’s reserved link was released',
+        detail: 'The launch drive ended without a launch, so the link is free again.'
+      };
+    }
+    case 'managerupgraded': {
+      const version = firstValue(args.to_version);
+      return {
+        category: 'DAO',
+        title: version ? `Manager upgraded to version ${version}` : 'Manager upgraded',
+        detail: 'The Manager is the platform contract that creates tribes and approves upgrades.'
+      };
+    }
+    case 'implementationrevoked':
+      return {
+        category: 'DAO',
+        title: 'The platform revoked a contract release',
+        detail: 'No contract can upgrade to it now. Contracts already running it keep running.'
+      };
+    case 'claimsrecovered':
+      return {
+        category: 'DAO',
+        title: 'The launch drive’s claims contract moved to new code',
+        detail: 'This follows a launch drive that ended without a launch.'
+      };
     case 'profileupdated':
       return { category: 'DAO', title: 'Tribe profile updated' };
     default:
@@ -285,18 +568,24 @@ export function formatActivitySummary(item: LinkableItem) {
 }
 
 /** "just now", "12m ago", "3h ago", "2d ago", then a date. */
-export function relativeTime(value: string | number | null, now = Date.now()) {
-  if (value === null || value === '') return '';
+/** An indexed timestamp (seconds, milliseconds, or ISO text) as a Date, or null. */
+export function eventTime(value: string | number | null | undefined): Date | null {
+  if (value === null || value === undefined || value === '') return null;
   const numeric = Number(value);
   const date = Number.isFinite(numeric)
     ? new Date(numeric > 1_000_000_000_000 ? numeric : numeric * 1000)
     : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function relativeTime(value: string | number | null, now = Date.now()) {
+  const date = eventTime(value);
+  if (!date) return '';
   const time = date.getTime();
-  if (Number.isNaN(time)) return '';
   const seconds = Math.max(0, Math.round((now - time) / 1000));
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
   if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d ago`;
-  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(date);
+  return formatDate(date);
 }

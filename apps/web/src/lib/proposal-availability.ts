@@ -4,7 +4,7 @@ import { ProposalState, type ProposalState as State } from '@/lib/proposal-state
  * Whether any vote (for, against or abstain) has been counted. The Governor refuses `cancel` once
  * one has (`ProposalNotCancellable`). An unreadable tally counts as a vote, so cancel stays hidden.
  */
-function hasVotes(tally: { for_votes: string; against_votes: string; abstain_votes: string }) {
+export function hasVotes(tally: { for_votes: string; against_votes: string; abstain_votes: string }) {
   try {
     return [tally.for_votes, tally.against_votes, tally.abstain_votes].some((value) => BigInt(value || '0') > 0n);
   } catch {

@@ -122,13 +122,15 @@ describe('activity feed rows', () => {
         item({
           event_name: 'upgrade_delay_changed',
           title: 'Minter upgrade notice changed',
-          args: JSON.stringify({ from_ledgers: 120960, to_ledgers: 17280, effective_ledger: 5000 })
-        })
+          args: JSON.stringify({ from_ledgers: 120960, to_ledgers: 17280, effective_ledger: 5000 }),
+          // Noon on 1 March 2027 (UTC): the shorter notice is in force 7 days later.
+          timestamp: Date.UTC(2027, 2, 1, 12) / 1000
+        } as never)
       )
     ).toMatchObject({
       category: 'DAO',
       title: 'Minter upgrade notice changed',
-      detail: 'Shortened from 7d to 1d (120960 → 17280 ledgers), in force from ledger 5000'
+      detail: 'Shortened from 7 days to 1 day, from 8 March 2027.'
     });
   });
 
@@ -204,5 +206,223 @@ describe('vetoed proposals in the feed', () => {
     expect(
       formatActivity(item({ event_name: 'proposal_vetoed', args: JSON.stringify({ by_tribe: true }) })).title
     ).toBe('Proposal vetoed by the tribe’s vote');
+  });
+});
+
+describe('every public indexed event reads as a sentence', () => {
+  const BOB = 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H';
+  const MODULE = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+  const row = (event_name: string, fields: { topics?: object; args?: object; token_id?: string } = {}) =>
+    formatActivity(
+      item({
+        event_name,
+        title: 'raw indexer title',
+        summary: 'raw indexer summary',
+        topics: JSON.stringify(fields.topics ?? {}),
+        args: JSON.stringify(fields.args ?? {}),
+        token_id: fields.token_id ?? null,
+        proposal_id: 'p1'
+      }),
+      'dao'
+    );
+  const fastTrack = {
+    threshold_bps: 7500,
+    voting_delay: 0,
+    voting_period: 3600,
+    queue_delay: 3600,
+    early_decision: false
+  };
+
+  it('writes vetoer nominations and the fast track', () => {
+    expect(row('vetoer_nominated', { topics: { changed_by: BOB }, args: { pending: ALICE } })).toEqual({
+      category: 'Governance',
+      title: 'GCLG…U6CO was nominated as the tribe’s vetoer',
+      detail: 'They become the vetoer when they accept.'
+    });
+    expect(row('vetoer_nomination_cleared', { args: { vetoer: ALICE } }).title).toBe(
+      'GCLG…U6CO is no longer nominated as the tribe’s vetoer'
+    );
+    expect(row('fast_track_changed', { args: { old: null, new: fastTrack } })).toMatchObject({
+      title: 'The fast track was turned on',
+      detail: 'Urgent proposals need 75% of all votes For.'
+    });
+    expect(row('fast_track_changed', { args: { old: fastTrack, new: fastTrack } }).title).toBe(
+      'The fast track changed'
+    );
+    expect(row('fast_track_changed', { args: { old: fastTrack, new: null } })).toMatchObject({
+      title: 'The fast track was turned off',
+      detail: undefined
+    });
+    expect(row('proposal_fast_tracked', { args: { fast_votes: '7', urgent: true } })).toEqual({
+      category: 'Governance',
+      title: 'Urgent proposal created',
+      detail: 'It needs 7 For votes to pass.',
+      href: '/dao/dao/proposals/p1'
+    });
+    expect(row('proposal_fast_tracked', { args: { fast_votes: '1', urgent: false } })).toMatchObject({
+      title: 'Proposal can pass early',
+      detail: 'It needs 1 For vote to pass early.'
+    });
+    expect(row('fast_track_reached', { args: { for_votes: '8', at: 1 } })).toMatchObject({
+      title: 'Proposal passed early',
+      detail: 'It reached 8 For votes, so voting closed.',
+      href: '/dao/dao/proposals/p1'
+    });
+  });
+
+  it('writes sale gates for bids, pools, and resales', () => {
+    expect(row('bid_gate_changed', { args: { kind: 'holders' } })).toEqual({
+      category: 'Auction',
+      title: 'Bidding is now open to members',
+      href: '/dao/dao/auctions'
+    });
+    expect(row('pool_gate_changed', { topics: { pool_id: 1 }, args: { kind: 'allowlist' } })).toMatchObject({
+      category: 'Market',
+      title: 'A quick-buy pool is now open to invited wallets'
+    });
+    expect(row('resale_gate_changed', { args: { kind: 'open' } }).title).toBe('Resales are now open to everyone');
+  });
+
+  it('writes listings that end and quick-buy pools', () => {
+    expect(row('listing_cancelled', { token_id: '4' })).toEqual({
+      category: 'Market',
+      title: 'Listing for #4 cancelled',
+      href: '/dao/dao/marketplace'
+    });
+    expect(row('listing_expired', { token_id: '4' }).title).toBe('Listing for #4 ended without a sale');
+    expect(
+      row('pool_opened', {
+        topics: { pool_id: 1 },
+        args: { size: 10, price: '500000000', asset: 'CUNKNOWN', expires_at: Date.UTC(2027, 2, 3, 12) / 1000 }
+      })
+    ).toMatchObject({
+      title: 'Quick-buy pool opened with 10 new tokens at 50 each',
+      detail: 'Open until 3 March 2027.'
+    });
+    expect(
+      row('pool_purchased', { topics: { pool_id: 1, buyer: ALICE }, token_id: '12', args: { price: '500000000' } })
+        .title
+    ).toBe('GCLG…U6CO bought #12 from a quick-buy pool for 50');
+    expect(row('pool_closed', { topics: { pool_id: 1 }, args: { released: 3 } })).toMatchObject({
+      title: 'Quick-buy pool closed',
+      detail: 'It sells no more tokens.'
+    });
+  });
+
+  it('writes claim lists and launch drives', () => {
+    expect(row('list_opened', { topics: { list_id: 0 }, args: { total: 20, price: '0', assurance: null } })).toEqual({
+      category: 'Membership',
+      title: 'Claim list opened',
+      detail: '20 tokens, free',
+      href: '/dao/dao/claims'
+    });
+    expect(row('list_opened', { args: { total: 5, price: '100000000', assurance: { min_claims: 3 } } })).toMatchObject({
+      title: 'Launch drive claim list opened',
+      detail: '5 tokens, 10 each'
+    });
+    expect(
+      row('claimed', { topics: { list_id: 0, claimer: ALICE }, args: { amount: 2, paid: '200000000' } })
+    ).toMatchObject({ title: 'GCLG…U6CO claimed 2 tokens', detail: 'Paid 20' });
+    expect(row('claimed', { topics: { claimer: ALICE }, args: { amount: 1, paid: '0' } })).toMatchObject({
+      title: 'GCLG…U6CO claimed 1 token',
+      detail: undefined
+    });
+    expect(row('list_closed', { args: { minted: 3, total: 10 } }).detail).toBe('3 of 10 tokens were claimed.');
+    expect(row('escrow_released', { args: { amount: '1000000000' } })).toEqual({
+      category: 'Membership',
+      title: 'Launch drive payments moved to the treasury',
+      detail: '100 in total'
+    });
+    expect(row('assurance_opened', { args: { deadline: Date.UTC(2027, 2, 3, 12) / 1000 } })).toMatchObject({
+      title: 'Launch drive opened',
+      detail: 'Open until 3 March 2027'
+    });
+    expect(row('slug_released', { topics: { slug: 'lantern-club' } })).toEqual({
+      category: 'DAO',
+      title: 'The link /dao/lantern-club was released',
+      detail: 'The launch drive ended without a launch, so the link is free again.'
+    });
+    expect(row('claims_recovered').title).toBe('The launch drive’s claims contract moved to new code');
+  });
+
+  it('writes the membership switches and moves by vote', () => {
+    expect(row('transfers_lock_changed', { args: { locked: true } }).title).toBe('Memberships are now locked');
+    expect(row('transfers_lock_changed', { args: { locked: false } })).toMatchObject({
+      title: 'Memberships are now unlocked',
+      detail: 'Members can transfer and sell their tokens.'
+    });
+    expect(row('members_only_delegation_changed', { args: { enabled: true } }).title).toBe(
+      'Members-only delegation turned on'
+    );
+    expect(row('members_only_delegation_changed', { args: { enabled: false } }).title).toBe(
+      'Members-only delegation turned off'
+    );
+    expect(row('dao_recovery_changed', { args: { enabled: true } }).title).toBe('DAO recovery turned on');
+    expect(row('dao_recovery_changed', { args: { enabled: false } }).title).toBe('DAO recovery turned off');
+    expect(row('transfer_agent_changed', { topics: { module: MODULE }, args: { enabled: true } }).title).toBe(
+      'CDLZ…CYSC can now move memberships with the member’s signature'
+    );
+    expect(row('transfer_agent_changed', { topics: { module: MODULE }, args: { enabled: false } }).title).toBe(
+      'CDLZ…CYSC can no longer move memberships'
+    );
+    expect(row('dao_transfer', { topics: { from: ALICE, to: BOB }, token_id: '5' })).toEqual({
+      category: 'Membership',
+      title: '#5 moved from GCLG…U6CO to GBRP…OX2H by a tribe vote'
+    });
+  });
+
+  it('writes modules and platform changes', () => {
+    expect(row('module_registered', { topics: { kind: 'auction' }, args: { non_voting: true } })).toEqual({
+      category: 'DAO',
+      title: 'The Auction module was added',
+      detail: 'Tokens it holds don’t vote.'
+    });
+    expect(row('module_registered', { topics: { kind: 'custom_raffle' }, args: { non_voting: false } }).title).toBe(
+      'The custom module raffle was added'
+    );
+    expect(row('module_unregistered', { topics: { kind: 'claims' } }).title).toBe('The Claims module was removed');
+    expect(row('manager_upgraded', { args: { to_version: '0.8.0' } }).title).toBe('Manager upgraded to version 0.8.0');
+    expect(row('implementation_revoked', { topics: { wasm_hash: 'ab' } }).title).toBe(
+      'The platform revoked a contract release'
+    );
+  });
+
+  it('never falls back to the indexer’s raw text for a public event', () => {
+    const publicEvents = [
+      'vetoer_nominated',
+      'vetoer_nomination_cleared',
+      'fast_track_changed',
+      'proposal_fast_tracked',
+      'fast_track_reached',
+      'bid_gate_changed',
+      'pool_gate_changed',
+      'resale_gate_changed',
+      'listing_cancelled',
+      'listing_expired',
+      'pool_opened',
+      'pool_purchased',
+      'pool_closed',
+      'list_opened',
+      'claimed',
+      'list_closed',
+      'escrow_released',
+      'assurance_opened',
+      'slug_released',
+      'claims_recovered',
+      'transfers_lock_changed',
+      'members_only_delegation_changed',
+      'dao_recovery_changed',
+      'transfer_agent_changed',
+      'dao_transfer',
+      'module_registered',
+      'module_unregistered',
+      'manager_upgraded',
+      'implementation_revoked'
+    ];
+    for (const event of publicEvents) {
+      const formatted = row(event);
+      expect(formatted.title, event).not.toBe('raw indexer title');
+      expect(formatted.detail, event).not.toBe('raw indexer summary');
+    }
   });
 });

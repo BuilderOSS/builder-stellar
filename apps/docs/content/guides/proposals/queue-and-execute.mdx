@@ -40,6 +40,10 @@ A proposal that passes doesn't run by itself. Someone queues it, which starts th
      alt="A proposal page labelled Executed, with the Executed section listing each action's result"
    />
 
+Queue and execute need a connected wallet: without one, the panel says "Connect a wallet to queue it." or "Connect a wallet to run it." under the button.
+
+A proposal that vetoes another proposal or names a vetoer, made as a normal proposal, can't run while the fast track is on. Its page says "This proposal can't run while the fast track is on". To try again, make a new urgent proposal.
+
 ### Shorter safety delay
 
 If the tribe has the [fast track](/concepts/proposals#fast-track) on, a proposal that reached the fast-track threshold, with the quorum met, waits the fast safety delay instead of the normal one. That includes every urgent proposal that passed, and a normal proposal that **Passed early**. The fast safety delay is at least one hour, and never longer than the tribe's normal safety delay. A proposal that passed without reaching the threshold waits the normal safety delay.

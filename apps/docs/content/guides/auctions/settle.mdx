@@ -57,6 +57,7 @@ The person who settles pays the Stellar network fee in XLM. The winner doesn't n
 - **There is no settle button.** The auction hasn't ended yet, it was already settled, or it is still loading. Wait for the countdown to finish, then refresh.
 - **"This auction can't be settled yet."** The end time hasn't passed on the network. A late bid may have extended it. Wait, then try again.
 - **"Settlement state changed. Refresh and review it again."** Someone else settled first, or auctions were paused or resumed. Nothing was signed. Refresh the page.
+- **"Waiting for confirmation…"** Your settlement was sent, but the network hasn't confirmed it yet. This is not a failure. Choose **Check the transaction** to see it on the network explorer, or **Check again** to look once more. Don't settle again until you have checked.
 - **The settlement failed with `AuctionSettled`.** Another person settled the auction a moment before you. The result is the same, and you can bid on the next auction.
 
 For an error code, see [Error messages](/reference/error-messages/).

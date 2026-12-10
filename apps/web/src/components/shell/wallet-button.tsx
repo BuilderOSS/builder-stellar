@@ -52,7 +52,6 @@ const avatarSlot = css({ position: 'relative', display: 'inline-grid', placeItem
 const shortAddress = css({
   display: { base: 'none', md: 'inline' },
   textStyle: 'mono',
-  fontSize: '0.8125rem',
   fontVariantNumeric: 'tabular-nums'
 });
 const nameLabel = css({

@@ -198,7 +198,7 @@ describe('the veto choice', () => {
   it('is off by default, shown as a choice rather than a missing value', () => {
     const html = renderToStaticMarkup(<GovernanceStep />);
     expect(html).toContain('No vetoer');
-    expect(html).toContain('Members can always veto a proposal by vote.');
+    expect(html).toContain('No single address can stop a proposal on its own. Members can veto a proposal by vote.');
     expect(html).not.toContain('Can veto until');
   });
 

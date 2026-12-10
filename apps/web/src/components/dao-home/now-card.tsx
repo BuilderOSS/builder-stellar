@@ -53,14 +53,14 @@ const card = sva({
       '& img': { width: '100%', height: '100%', objectFit: 'cover' }
     },
     body: { display: 'grid', gap: '2', alignContent: 'start', minW: '0' },
-    title: { textStyle: 'title', fontSize: { base: '1.375rem', md: '1.625rem' }, m: '0' },
+    title: { textStyle: 'title', m: '0' },
     text: { textStyle: 'body', color: 'ink.muted', m: '0', maxW: '56ch' },
     meta: { display: 'flex', flexWrap: 'wrap', gap: '2', alignItems: 'center' },
     action: { display: 'flex', flexWrap: 'wrap', gap: '2', mt: '2' }
   }
 });
 
-const big = css({ textStyle: 'title', fontSize: '1.25rem', color: 'ink', fontVariantNumeric: 'tabular-nums' });
+const big = css({ textStyle: 'heading', color: 'ink', fontVariantNumeric: 'tabular-nums' });
 const label = css({ textStyle: 'caption', color: 'ink.muted' });
 const settleNote = css({ textStyle: 'caption', color: 'ink.muted', m: '0', maxW: '52ch' });
 const figures = css({ display: 'flex', flexWrap: 'wrap', gap: { base: '5', md: '8' }, py: '1' });

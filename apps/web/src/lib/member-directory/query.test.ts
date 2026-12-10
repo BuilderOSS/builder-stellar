@@ -21,7 +21,7 @@ vi.mock('@/lib/prisma', () => ({
   }
 }));
 
-import { directoryMember, directoryMembers, directoryTokens } from './query';
+import { directoryMember, directoryMemberCount, directoryMembers, directoryTokens } from './query';
 
 describe('exact scoped directory reads', () => {
   const address = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
@@ -81,6 +81,24 @@ describe('exact scoped directory reads', () => {
       orderBy: [{ votingPower: 'asc' }, { address: 'asc' }],
       take: 25,
       skip: 25
+    });
+  });
+  it('counts members without the tribe’s own Treasury, Auction, and Marketplace (share card)', async () => {
+    mocks.config.mockResolvedValue({
+      tokenContractId: 'dao-a',
+      treasuryContractId: 'CTREASURY',
+      auctionContractId: 'CAUCTION',
+      marketplaceContractId: ''
+    });
+    mocks.count.mockResolvedValue(3);
+    await expect(directoryMemberCount('dao-a')).resolves.toBe(3);
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: {
+        deploymentId: 'deployment-a',
+        daoId: 'dao-a',
+        contractId: 'dao-a',
+        address: { notIn: ['CTREASURY', 'CAUCTION'] }
+      }
     });
   });
   it('rejects bad address before any DAO or indexed lookup', async () => {

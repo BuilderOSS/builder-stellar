@@ -65,6 +65,8 @@ export type GoldskyMemberItem = {
 export type GoldskyMemberResponse = {
   items: GoldskyMemberItem[];
   total: number;
+  /** `total` without the tribe's own Treasury, Auction, and Market. */
+  memberCount?: number;
   limit: number;
   offset: number;
   hasMore: boolean;

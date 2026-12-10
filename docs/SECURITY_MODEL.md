@@ -595,6 +595,7 @@ up and then for the deployment, with the same bookkeeping as sign-in (`apps/web/
 | Transaction preparation (claims, marketplace, tokens, treasury `prepare`) | 60 a minute, shared |
 | Claim state, claim history, and open claim lists | 120 a minute, shared |
 | `/api/health` and `/api/goldsky/health` | 30 a minute, shared |
+| Platform tribe storage checks (`/api/platform/tribes/health`) | 400 a minute |
 | Name lookups and the connected account's name (`/api/names`, `/api/names/owner`, `/api/names/chosen`) | 60 a minute, shared |
 | `POST /api/csp-report` | 30 a minute |
 

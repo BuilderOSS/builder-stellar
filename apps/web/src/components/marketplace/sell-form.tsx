@@ -3,6 +3,7 @@
 import { Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { AssetAllowHelp } from '@/components/asset-allow-help';
 import { useWalletSession } from '@/components/shell/wallet-session';
 import { Address, AmountInput, Button, Callout, Disclosure, Field, FieldLabel, Select } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
@@ -241,7 +242,7 @@ export function SellForm({
           asset before your listing confirms, the listing fails and nothing changes.
         </p>
         <Disclosure>
-          <Address value={config.paymentAsset} label="Price asset contract" compact />
+          <Address value={config.paymentAsset} label="Payment asset" compact />
         </Disclosure>
         {enabled
           ? readiness.data?.issues.map((issue) => <Callout key={issue} variant="warning" title={issue} />)
@@ -252,8 +253,9 @@ export function SellForm({
               variant="secondary"
               onClick={() => setAction({ action: 'trustline', paymentAsset: config.paymentAsset })}
             >
-              Add a USDC trustline
+              Allow {readiness.data.assetCode} in your wallet
             </Button>
+            <AssetAllowHelp code={readiness.data.assetCode} />
           </div>
         ) : null}
         {message ? <Callout variant="warning" title={message} role="alert" /> : null}

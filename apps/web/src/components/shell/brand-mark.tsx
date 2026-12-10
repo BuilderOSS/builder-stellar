@@ -10,7 +10,7 @@ const lockup = css({
   textDecoration: 'none',
   fontFamily: 'display',
   fontWeight: '700',
-  fontSize: '1.125rem',
+  fontSize: '1.0625rem',
   letterSpacing: '-0.01em'
 });
 const wordmarkMuted = css({ fontWeight: '500', color: 'ink.muted' });

@@ -60,10 +60,10 @@ export function TreasuryPurchase({
       };
       const marketplace = new MarketplaceClient({ ...options, contractId: config.marketplaceContractId });
       const listing = (await marketplace.get_listing({ token_id: Number(tokenId) })).result;
-      if (!listing) throw new Error(`Token #${tokenId} has no open secondary listing.`);
+      if (!listing) throw new Error(`Token #${tokenId} isn’t listed for resale.`);
       if (listing.expires_at <= BigInt(Math.floor(Date.now() / 1000)))
-        throw new Error('This listing has expired and cannot be bought.');
-      if (listing.seller === config.treasuryContractId) throw new Error('The Treasury cannot buy its own listing.');
+        throw new Error('This listing has ended and can no longer be bought.');
+      if (listing.seller === config.treasuryContractId) throw new Error('The treasury can’t buy its own listing.');
       const price = BigInt(listing.price);
       const nodes = treasuryPurchaseAuthNodes({
         treasury: config.treasuryContractId,
@@ -76,7 +76,8 @@ export function TreasuryPurchase({
       const checked = await treasury.check_authorization({
         nodes: nodes.map(authNodeSpecValue) as unknown as AuthNode[]
       });
-      if (checked.result !== nodes.length) throw new Error('The Treasury rejected this authorisation tree.');
+      if (checked.result !== nodes.length)
+        throw new Error('The treasury refused this payment permission. Refresh the listing and try again.');
       // Behind a resale gate the Treasury buys like any wallet: on the list, with its proof.
       const proof = treasuryBuyProof(await treasuryAdmission(daoId, config.treasuryContractId));
 
@@ -107,12 +108,11 @@ export function TreasuryPurchase({
       <div className={styles.stack}>
         <h2>Propose a Treasury purchase</h2>
         <p>
-          The Treasury can buy an escrowed secondary listing through governance. The proposal gets two actions: an
-          authorisation for exactly the listing&apos;s payment transfers, then the purchase at no more than the current
-          price. When only some wallets can buy resales, the Treasury must be one of them.
+          Members can vote for the treasury to buy a token listed for resale. The proposal allows only this payment, at
+          no more than the current price. When only some wallets can buy resales, the treasury must be one of them.
         </p>
         <Field>
-          <FieldLabel htmlFor="treasury-purchase-token">Listed token ID</FieldLabel>
+          <FieldLabel htmlFor="treasury-purchase-token">Token ID</FieldLabel>
           <Input
             id="treasury-purchase-token"
             inputMode="numeric"

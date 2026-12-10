@@ -8,6 +8,8 @@ type ProposalExecutePanelProps = {
   eta: number;
   expiresAt: number | null;
   disabled?: boolean;
+  /** Why the button is off, when it isn't the proposal's own state. */
+  reason?: string;
   actionCount: number;
   onExecute: () => void;
 };
@@ -20,6 +22,7 @@ export function ProposalExecutePanel({
   eta,
   expiresAt,
   disabled,
+  reason,
   actionCount,
   onExecute
 }: ProposalExecutePanelProps) {
@@ -38,6 +41,7 @@ export function ProposalExecutePanel({
       <Button block onClick={onExecute} disabled={disabled || !ready} loading={busy}>
         {label}
       </Button>
+      {reason ? <p className={note}>{reason}</p> : null}
       <p className={note}>
         {actionCount === 1 ? 'Runs the action above' : `Runs all ${actionCount} actions above`} through the treasury.
         Anyone can do this; your wallet pays the network fee.

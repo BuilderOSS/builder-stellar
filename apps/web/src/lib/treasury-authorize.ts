@@ -30,19 +30,19 @@ export function typedAuthArgToScVal(arg: TypedAuthArg): xdr.ScVal {
     case 'address': {
       const value = String(arg.value);
       if (!StrKey.isValidEd25519PublicKey(value) && !StrKey.isValidContract(value))
-        throw new Error('Invalid address in authorization argument.');
+        throw new Error('Invalid address in authorisation argument.');
       return nativeToScVal(value, { type: 'address' });
     }
     case 'bool':
-      if (typeof arg.value !== 'boolean') throw new Error('Expected a boolean authorization argument.');
+      if (typeof arg.value !== 'boolean') throw new Error('Expected a boolean authorisation argument.');
       return nativeToScVal(arg.value, { type: 'bool' });
     case 'symbol':
     case 'string':
       return nativeToScVal(String(arg.value), { type: arg.type });
     default: {
-      if (!/^-?\d+$/.test(String(arg.value))) throw new Error('Expected a whole-number authorization argument.');
+      if (!/^-?\d+$/.test(String(arg.value))) throw new Error('Expected a whole-number authorisation argument.');
       const value = BigInt(String(arg.value));
-      if (arg.type !== 'i128' && value < 0n) throw new Error('Unsigned authorization argument is negative.');
+      if (arg.type !== 'i128' && value < 0n) throw new Error('Unsigned authorisation argument is negative.');
       return arg.type === 'u32'
         ? nativeToScVal(Number(value), { type: 'u32' })
         : nativeToScVal(value, { type: arg.type });
@@ -52,15 +52,15 @@ export function typedAuthArgToScVal(arg: TypedAuthArg): xdr.ScVal {
 
 /** Fail closed on shape, depth and size before anything is encoded. */
 export function validateAuthNodes(nodes: AuthNodeDraft[]): string | null {
-  if (!Array.isArray(nodes) || nodes.length === 0) return 'Add at least one authorization node.';
+  if (!Array.isArray(nodes) || nodes.length === 0) return 'Add at least one authorisation node.';
   let count = 0;
   const walk = (list: AuthNodeDraft[], depth: number): string | null => {
     if (depth > AUTH_MAX_DEPTH) return `Authorization trees are at most ${AUTH_MAX_DEPTH} levels deep.`;
     for (const node of list) {
       count += 1;
       if (count > AUTH_MAX_NODES) return `Authorization trees have at most ${AUTH_MAX_NODES} nodes.`;
-      if (!node || !StrKey.isValidContract(node.contract)) return 'Each authorization node needs a contract address.';
-      if (!/^[A-Za-z0-9_]{1,32}$/.test(node.fnName)) return 'Each authorization node needs a function name.';
+      if (!node || !StrKey.isValidContract(node.contract)) return 'Each authorisation node needs a contract address.';
+      if (!/^[A-Za-z0-9_]{1,32}$/.test(node.fnName)) return 'Each authorisation node needs a function name.';
       if (!Array.isArray(node.args) || node.args.some((arg) => !isTypedAuthArg(arg)))
         return 'Authorization arguments need an explicit type.';
       try {

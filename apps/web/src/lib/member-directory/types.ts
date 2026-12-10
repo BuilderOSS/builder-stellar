@@ -8,7 +8,10 @@ export type DirectoryMember = {
 export type DirectoryScope = { deploymentId: string; daoId: string };
 export type DirectoryPage<T> = DirectoryScope & {
   items: T[];
+  /** Every row, the tribe's own Treasury, Auction, and Market included. */
   total: number;
+  /** Members only: `total` without the tribe's own contracts. Set on member pages, not token pages. */
+  memberCount?: number;
   limit: number;
   offset: number;
   hasMore: boolean;

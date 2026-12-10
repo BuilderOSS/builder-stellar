@@ -27,7 +27,7 @@ const card = sva({
     title: { textStyle: 'heading', m: '0' },
     stats: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '3' },
     stat: { display: 'grid', gap: '0.5', p: '3', borderRadius: 'control', bg: 'brass.wash' },
-    value: { textStyle: 'title', fontSize: '1.375rem', color: 'brass', fontVariantNumeric: 'tabular-nums' },
+    value: { textStyle: 'title', color: 'brass', fontVariantNumeric: 'tabular-nums' },
     label: { textStyle: 'caption', color: 'ink.muted' },
     body: { textStyle: 'body', color: 'ink.muted', m: '0' }
   },
@@ -78,7 +78,7 @@ export function MembershipCard({ config }: { config: DaoNetworkConfig }) {
         </h2>
         <p className={classes.body}>
           {membership.customVoteSource
-            ? 'Members hold a token and vote on what the tribe does and how it uses its treasury. Their voting power comes from the tribe’s vote source.'
+            ? 'Members hold a token and vote on what the tribe does and how it uses its treasury. Their votes come from another source the tribe chose, such as NQG scores, not one per token.'
             : 'Members hold a token. Each token is one vote on what the tribe does and how it uses its treasury.'}
         </p>
         {membership.customVoteSource ? <NqgEpochNote config={config} /> : null}

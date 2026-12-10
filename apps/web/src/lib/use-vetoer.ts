@@ -41,8 +41,8 @@ async function fetchVetoer([, contractId, rpcUrl, passphrase]: VetoerKey): Promi
 }
 
 /** The vetoer does not depend on who is viewing, so every viewer shares one cache entry. */
-export function useVetoer(config: DaoNetworkConfig) {
-  const key = config.governorContractId
+export function useVetoer(config: DaoNetworkConfig | null | undefined) {
+  const key = config?.governorContractId
     ? (['governor-vetoer', config.governorContractId, config.rpcUrl, config.passphrase] as const satisfies VetoerKey)
     : null;
   return useSWR(key, fetchVetoer, { keepPreviousData: true });

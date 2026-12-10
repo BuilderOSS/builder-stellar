@@ -1,6 +1,7 @@
 'use client';
 
 import { RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { css } from 'styled-system/css';
 import useSWR from 'swr';
 
@@ -26,6 +27,7 @@ import { useModuleUpdates } from '@/lib/use-module-updates';
 import { useNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
+import { useLocalPreferencesStore } from '@/stores/local-preferences-store';
 
 import { LaunchCard, LaunchDriveCard, LaunchedCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
@@ -48,6 +50,12 @@ const fetchAuction = async (url: string): Promise<AuctionStatus> => {
 
 /** Hooks shared by the setup page and the Home progress card. */
 export function useLaunchPlan(daoId: string, config: DaoNetworkConfig) {
+  // Setup reads the creation record (the private-sale and vetoer choices) and the saved launch
+  // choices. Both stores skip hydration, so a page opened directly would see them empty.
+  useEffect(() => {
+    void useCreateDaoStore.persist.rehydrate();
+    void useLocalPreferencesStore.persist.rehydrate();
+  }, []);
   const session = useAuthSessionStore();
   const deployment = getDeploymentConfig();
   const readiness = useSWR(

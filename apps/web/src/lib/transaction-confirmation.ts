@@ -21,9 +21,12 @@ export type TransactionConfirmationOptions = {
  */
 export class ConfirmationUnknownError extends Error {
   readonly hash: string;
+  readonly timeout: number;
 
   constructor(hash: string, timeout: number) {
-    super(`Transaction ${hash} is not confirmed yet (confirmation timeout after ${timeout}ms).`);
+    // Shown to members as is: the hash and the wait stay on the error for code that needs them.
+    super('This transaction was sent but isn’t confirmed yet. Check it before you try again.');
+    this.timeout = timeout;
     this.name = 'ConfirmationUnknownError';
     this.hash = hash;
   }
@@ -69,7 +72,8 @@ export async function waitForConfirmation(
 
     // Terminal results must not be swallowed by the transport retry handler.
     if (response?.status === 'SUCCESS') return response;
-    if (response?.status === 'FAILED') throw new Error(`Transaction ${hash} failed on-chain`);
+    if (response?.status === 'FAILED')
+      throw new Error('The transaction failed on the network. None of its changes were made.');
 
     // Wait before next poll
     await new Promise((resolve) => setTimeout(resolve, pollInterval));

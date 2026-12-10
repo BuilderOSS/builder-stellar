@@ -170,7 +170,9 @@ describe('treasury preparation, SAC identity and funding readiness', () => {
     expect(() => assertFundingFunds(exact, 9007199254740893n, 100n, true)).not.toThrow();
     expect(() => assertFundingFunds(exact, 9007199254740894n, 100n, true)).toThrow('Insufficient');
     expect(() => assertFundingFunds(exact, 9007199254740993n, 100n, false)).not.toThrow();
-    expect(() => assertFundingFunds({ ...exact, authorized: false }, 1n, 100n, false)).toThrow('authorized');
-    expect(() => assertFundingFunds({ ...exact, trustline: false }, 1n, 100n, false)).toThrow('trustline');
+    expect(() => assertFundingFunds({ ...exact, authorized: false }, 1n, 100n, false)).toThrow('authorised');
+    expect(() => assertFundingFunds({ ...exact, trustline: false }, 1n, 100n, false)).toThrow(
+      "doesn't accept this asset"
+    );
   });
 });

@@ -7,6 +7,7 @@ import { Stack } from 'styled-system/jsx';
 
 import { Address, Badge, Button, Card, ConfirmAction, Heading, Text } from '@/components/ui';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { utcDate, VETO_BY_VOTE } from '@/lib/fast-track';
 import { walletClientOptions } from '@/lib/minter/direct';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
@@ -17,9 +18,7 @@ const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap' });
 
 function formatDate(seconds: number) {
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(seconds * 1000)
-    );
+    return utcDate(seconds);
   } catch {
     return String(seconds);
   }
@@ -30,7 +29,16 @@ function formatDate(seconds: number) {
  * until when, and any vetoer the tribe named that has not accepted yet. The named address accepts
  * here; the vetoer can also give the role up here. Naming or removing one is a separate setting.
  */
-export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewer: string }) {
+export function VetoerCard({
+  config,
+  viewer,
+  launched
+}: {
+  config: DaoNetworkConfig;
+  viewer: string;
+  /** After launch only a vote names a vetoer; before it, the launch admin does. */
+  launched: boolean;
+}) {
   const { data: state, error, mutate } = useVetoer(config);
   const tx = useTransactionFeedback(config.name);
   const [busy, setBusy] = useState<'' | 'accept' | 'renounce'>('');
@@ -57,7 +65,16 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
           <Text size="sm">The vetoer couldn’t be read right now. Try again in a moment.</Text>
         </Stack>
       </Card>
-    ) : null;
+    ) : (
+      <Card p="5">
+        <Stack gap="2">
+          <Heading size="heading">Vetoer</Heading>
+          <Text size="sm" tone="muted">
+            Reading the vetoer…
+          </Text>
+        </Stack>
+      </Card>
+    );
   }
 
   async function send(kind: 'accept' | 'renounce') {
@@ -121,19 +138,21 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
           </>
         ) : (
           <Text size="sm">
-            No single address can stop a proposal. A vote can name a vetoer, and remove it again later.
+            {launched
+              ? 'No single address can stop a proposal. A vote can name one.'
+              : 'No single address can stop a proposal. The launch admin can name one below.'}
           </Text>
         )}
         {state.pending ? (
           <>
             {pendingLapsed ? (
               <Text size="sm">
-                Named by the tribe, but its end date passed before it accepted, so it can no longer accept. A vote can
-                name a vetoer again.
+                Named, but its end date passed before it accepted, so it can no longer accept. A vote can name a vetoer
+                again.
               </Text>
             ) : (
               <Text size="sm">
-                Named by the tribe and waiting to accept
+                Named and waiting to accept
                 {state.pending.until ? `, to veto until ${formatDate(state.pending.until)}` : ''}. It becomes the vetoer
                 only once it accepts. A nomination made before launch lapses at launch if it hasn’t been accepted.
               </Text>
@@ -141,10 +160,7 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
             <Address value={state.pending.vetoer} label={pendingLapsed ? 'Lapsed nomination' : 'Waiting to accept'} />
           </>
         ) : null}
-        <Text size="sm">
-          Members can always veto a proposal that hasn’t run, by passing a proposal that vetoes it. This can’t be turned
-          off.
-        </Text>
+        <Text size="sm">{VETO_BY_VOTE}</Text>
         {isPending || isVetoer ? (
           <div className={actions}>
             {isPending ? (
@@ -165,7 +181,11 @@ export function VetoerCard({ config, viewer }: { config: DaoNetworkConfig; viewe
                   </Button>
                 }
                 title="Give up the vetoer role?"
-                description="You can no longer stop proposals. Only a vote can name a vetoer again."
+                description={
+                  launched
+                    ? 'You can no longer stop proposals. Only a vote can name a vetoer again.'
+                    : 'You can no longer stop proposals. Before launch, the launch admin can name a vetoer again; after launch, only a vote can.'
+                }
                 confirmLabel="Give up the role"
                 busy={busy === 'renounce'}
                 onConfirm={() => send('renounce')}

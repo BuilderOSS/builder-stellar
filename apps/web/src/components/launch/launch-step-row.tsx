@@ -39,7 +39,6 @@ const marker = css({
   boxShadow: 'inset 0 0 0 1.5px token(colors.rule.strong)',
   color: 'ink.muted',
   textStyle: 'mono',
-  fontSize: '0.8125rem',
   transitionProperty: 'background-color, box-shadow, color',
   transitionDuration: 'fast',
   '& > *': {

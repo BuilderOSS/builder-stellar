@@ -22,6 +22,7 @@ import { useAuctionHistory } from '@/lib/auction-history/hooks';
 import { formatAuctionAmount } from '@/lib/auction-history/state';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
 
 const note = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const tokenThumb = css({
@@ -79,7 +80,7 @@ export function AuctionHistory({ config, daoId }: { config: DaoNetworkConfig; da
                 meta={
                   item.outcome === 'sold'
                     ? `Won by ${shortAddress(item.winningBidder ?? undefined)}${
-                        item.settledAt ? ` · ${new Date(item.settledAt).toLocaleDateString()}` : ''
+                        item.settledAt ? ` · ${formatDate(new Date(item.settledAt))}` : ''
                       }`
                     : item.outcome === 'unsold'
                       ? 'No bids · token sent to the treasury'
@@ -103,7 +104,7 @@ export function AuctionHistory({ config, daoId }: { config: DaoNetworkConfig; da
       ) ? (
         <Address
           value={data.items.find((item) => item.paymentToken)?.paymentToken ?? ''}
-          label="Payment token"
+          label="Payment asset"
           compact
         />
       ) : null}

@@ -20,7 +20,7 @@ import { treasuryIsAdmin } from '@/lib/admin-proposals';
 import { useContractAdmin, useGovernorSettings } from '@/lib/admin-queries';
 import { formatDuration } from '@/lib/duration';
 import { expiryToUnixSeconds } from '@/lib/expiry-time';
-import { toContractFastTrack } from '@/lib/fast-track';
+import { toContractFastTrack, utcDate } from '@/lib/fast-track';
 import { getActionMeta } from '@/lib/proposal-actions/catalog';
 import type { FastTrackDraft } from '@/lib/proposal-actions/fast-track-actions';
 import type { VetoerDraft } from '@/lib/proposal-actions/vetoer-actions';
@@ -47,7 +47,31 @@ const RULES: Array<{ type: GovernorSettingType; title: string }> = [
 ];
 
 function formatSecondsValue(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) ? formatDuration(value) : '—';
+  return typeof value === 'number' && Number.isFinite(value) ? formatDuration(value) : 'Not available';
+}
+
+/** The rules as they stand, in words: shown to everyone, whether or not they can change them. */
+function CurrentRules({
+  settings,
+  threshold
+}: {
+  settings: NonNullable<ReturnType<typeof useGovernorSettings>['data']>;
+  threshold: string | null;
+}) {
+  return (
+    <Stack gap="1">
+      <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
+      <Text size="sm">Voting period: {formatSecondsValue(settings.votingPeriod)}</Text>
+      <Text size="sm">
+        Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
+      </Text>
+      <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
+      <Text size="sm">
+        Safety delay:{' '}
+        {settings.queueDelay === undefined ? 'not available yet' : formatSecondsValue(settings.queueDelay)}
+      </Text>
+    </Stack>
+  );
 }
 
 /** The Setup call for one rule, signed by the launch admin. */
@@ -91,7 +115,18 @@ export default function GovernanceAdminPage() {
   const hasGovernanceAccess = isAdmin;
   const canProposeGovernance = Boolean(session.address && treasuryIsAdmin(config, governorAdmin));
   // A Governor from before the veto (null) has no set_vetoer: the action would fail when it runs.
-  const governorHasVeto = useVetoer(config).data != null;
+  const vetoer = useVetoer(config).data;
+  const governorHasVeto = vetoer != null;
+  // The Governor's admin is the Treasury once the tribe is live.
+  const launched = treasuryIsAdmin(config, governorAdmin);
+  const vetoerNow: { draft: VetoerDraft; text: string } | null = vetoer
+    ? vetoer.vetoer
+      ? {
+          draft: { mode: 'name', vetoer: vetoer.vetoer, until: vetoer.until === null ? '' : String(vetoer.until) },
+          text: `${vetoer.vetoer.slice(0, 4)}…${vetoer.vetoer.slice(-4)}${vetoer.until === null ? '' : ` until ${utcDate(vetoer.until)}`}`
+        }
+      : { draft: { mode: 'name', vetoer: '', until: '' }, text: 'No vetoer' }
+    : null;
   // null: a Governor from before the fast track, which has no set_fast_track.
   const fastTrack = useFastTrack(config).data;
 
@@ -106,7 +141,7 @@ export default function GovernanceAdminPage() {
     }
 
     if (!config.governorContractId) {
-      throw new Error('Missing governor contract id in the active network config.');
+      throw new Error('This tribe’s voting contract couldn’t be found. Try again later.');
     }
 
     return new GovernorClient({
@@ -209,26 +244,17 @@ export default function GovernanceAdminPage() {
         <Callout
           variant="warning"
           badge="Access restricted"
-          title="Connect a wallet to change voting rules"
+          title={
+            session.address
+              ? 'Only the launch admin can change voting rules'
+              : 'Connect a wallet to change voting rules'
+          }
           description="During setup, the launch admin changes these directly. After launch, each change goes to a vote."
         >
-          {settings ? (
-            <Stack gap="1">
-              <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
-              <Text size="sm">Voting stays open: {formatSecondsValue(settings.votingPeriod)}</Text>
-              <Text size="sm">
-                Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
-              </Text>
-              <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
-              <Text size="sm">
-                Safety delay:{' '}
-                {settings.queueDelay === undefined ? 'not available yet' : formatSecondsValue(settings.queueDelay)}
-              </Text>
-            </Stack>
-          ) : null}
+          {settings ? <CurrentRules settings={settings} threshold={threshold} /> : null}
         </Callout>
         <VoteSourceCard config={config} />
-        <VetoerCard config={config} viewer={session.address} />
+        <VetoerCard config={config} viewer={session.address} launched={launched} />
         <FastTrackCard config={config} daoId={daoId} />
       </PageSection>
     );
@@ -265,6 +291,7 @@ export default function GovernanceAdminPage() {
               </Button>
             </div>
             {settingsError ? <Callout variant="error" title={settingsError.message} /> : null}
+            {settings ? <CurrentRules settings={settings} threshold={threshold} /> : null}
             {settings?.queueDelay === undefined ? (
               <Text size="sm">
                 The safety delay can&apos;t be read from the contract yet, so enter the delay you want.
@@ -274,7 +301,7 @@ export default function GovernanceAdminPage() {
         </Card>
 
         <VoteSourceCard config={config} />
-        <VetoerCard config={config} viewer={session.address} />
+        <VetoerCard config={config} viewer={session.address} launched={launched} />
         <FastTrackCard config={config} daoId={daoId} />
 
         <SettingValuesContext.Provider value={{ governor: settings, voteDecimals, fastTrack }}>
@@ -304,7 +331,7 @@ export default function GovernanceAdminPage() {
               <SettingActionCard<VetoerDraft>
                 type="set-vetoer"
                 title="Change the vetoer"
-                current={null}
+                current={vetoerNow}
                 direct={hasGovernanceAccess}
                 canAct
                 busy={busy}

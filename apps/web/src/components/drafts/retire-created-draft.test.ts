@@ -48,6 +48,30 @@ describe('retireCreatedDraft', () => {
     expect(useCreateDaoStore.getState().drafts.find((d) => d.id === id)).toBeUndefined();
   });
 
+  it('keeps the vetoer chosen at creation, for the launch checklist to name', () => {
+    const store = useCreateDaoStore.getState();
+    const id = store.newDraft(scope);
+    store.resumeDraft(id);
+    store.updateGovernance({ vetoerEnabled: true, vetoer: `G${'V'.repeat(55)}`, vetoerUntil: 2_000_000_000 });
+    store.recordDeployment(id, {
+      nonce: '1',
+      deployer: 'wallet-A',
+      status: 'confirmed',
+      addresses: { token } as never,
+      configuration: useCreateDaoStore.getState().drafts.find((d) => d.id === id)!.configuration
+    });
+    const draft = useCreateDaoStore.getState().drafts.find((d) => d.id === id)!;
+
+    retireCreatedDraft(draft);
+
+    const key = `${preferenceScopeKey({ network: 'testnet', deployment: 'manager-A', wallet: 'wallet-A' })}:${token}`;
+    expect(useLocalPreferencesStore.getState().launches[key]?.vetoer).toEqual({
+      vetoer: `G${'V'.repeat(55)}`,
+      until: 2_000_000_000
+    });
+    expect(useCreateDaoStore.getState().drafts.find((d) => d.id === id)).toBeUndefined();
+  });
+
   it('keeps a signed launch saved on this browser and still removes the draft', () => {
     const store = useCreateDaoStore.getState();
     const id = store.newDraft(scope);

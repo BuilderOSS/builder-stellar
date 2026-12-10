@@ -152,9 +152,9 @@ export function useMarketplaceSigner(daoId: string) {
             throw new Error('The network rejected this transaction. Refresh the listing and check again.');
           if (submitted.status === 'TRY_AGAIN_LATER')
             throw new Error(
-              'The network is busy and has not accepted this transaction. Check its hash before preparing a retry.'
+              'The network is busy and hasn’t accepted this transaction. Check the transaction before you try again.'
             );
-          setMessage('Submitted. Waiting for on-chain confirmation…');
+          setMessage('Submitted. Waiting for the network to confirm it…');
           await confirmMarketplaceTransaction(server, submitted.hash);
         }
         setConfirmed(true);

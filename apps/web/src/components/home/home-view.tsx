@@ -24,7 +24,7 @@ const hero = css({ display: 'grid', gap: '5', py: { base: '6', md: '12' }, maxW:
 const heroTitle = css({
   fontFamily: 'display',
   fontWeight: '800',
-  fontSize: { base: '2.5rem', md: '4rem' },
+  fontSize: { base: '2.5rem', md: '3rem' },
   lineHeight: '0.98',
   letterSpacing: '-0.03em',
   m: '0',
@@ -38,7 +38,7 @@ const heroBody = css({
   maxW: '56ch'
 });
 const heroActions = css({ display: 'flex', flexWrap: 'wrap', gap: '2' });
-const greeting = css({ textStyle: 'display', fontSize: { base: '1.875rem', md: '2.5rem' }, m: '0' });
+const greeting = css({ textStyle: 'display', fontSize: { base: '2rem', md: '2.5rem' }, m: '0' });
 const page = css({ display: 'grid', gap: { base: '10', md: '14' } });
 const steps = css({
   display: 'grid',

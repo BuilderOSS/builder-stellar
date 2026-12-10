@@ -49,11 +49,13 @@ export function FastTrackFields({
           value={String(value.thresholdBps)}
           disabled={disabled}
           min={50.01}
+          showSummary={false}
+          error={errors.thresholdBps}
+          rangeMessage="Enter more than 50% and at most 100%."
           helperAsTooltip
           helperText="Share of all votes, not only of votes cast, that must vote For. Members who don't vote count against it. More than 50%."
           onChange={(bps) => set({ thresholdBps: bps })}
         />
-        {errors.thresholdBps ? <FieldHelperText tone="error">{errors.thresholdBps}</FieldHelperText> : null}
         {!errors.thresholdBps && value.thresholdBps < FAST_TRACK_WARN_BELOW_BPS ? (
           <Callout
             variant="warning"
@@ -91,7 +93,7 @@ export function FastTrackFields({
       <Stack gap="1">
         <DurationInput
           id={`${id}-queue-delay`}
-          label="Safety delay after passing early"
+          label="Safety delay after reaching the threshold"
           value={value.queueDelay}
           disabled={disabled}
           invalid={Boolean(errors.queueDelay)}
@@ -118,9 +120,16 @@ export function FastTrackFields({
   );
 }
 
-/** One line on what the fast track does, for summaries: "75% of all votes For; urgent: 1 hour notice, 6 hours to vote". */
+/**
+ * What the fast track does, for summaries. An urgent proposal passes only when For reaches the
+ * threshold; a normal one passes early at the threshold only with early decision on.
+ */
 export function fastTrackSummary(config: FastTrackConfig) {
-  return `${percentOfVotes(config.thresholdBps)} of all votes For passes a proposal early. Urgent proposals: ${long(config.votingDelay)} notice, ${long(config.votingPeriod)} to vote, then a ${long(config.queueDelay)} safety delay.${config.earlyDecision ? ' Normal proposals can pass early too.' : ''}`;
+  const pct = percentOfVotes(config.thresholdBps);
+  const normal = config.earlyDecision
+    ? ` Normal proposals that reach ${pct} pass early too.`
+    : ' Normal proposals keep the full timings.';
+  return `Urgent proposals need ${pct} of all votes For to pass. Voting opens ${long(config.votingDelay)} after one is made and stays open ${long(config.votingPeriod)}; a passed one waits ${long(config.queueDelay)} before it can run.${normal}`;
 }
 
 export function FastTrackSummaryText({ config }: { config: FastTrackConfig | null }) {

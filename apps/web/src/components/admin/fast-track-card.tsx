@@ -68,7 +68,16 @@ export function FastTrackCard({ config, daoId }: { config: DaoNetworkConfig; dao
           <Text size="sm">The fast track couldn’t be read right now. Try again in a moment.</Text>
         </Stack>
       </Card>
-    ) : null;
+    ) : (
+      <Card p="5">
+        <Stack gap="2">
+          <Heading size="heading">Fast track</Heading>
+          <Text size="sm" tone="muted">
+            Reading the fast track…
+          </Text>
+        </Stack>
+      </Card>
+    );
 
   const config_ = state.config;
   const effective = state.effective;
@@ -88,7 +97,9 @@ export function FastTrackCard({ config, daoId }: { config: DaoNetworkConfig; dao
           <Badge tone={config_ ? 'live' : 'neutral'}>{config_ ? 'On' : 'Off'}</Badge>
         </div>
         <Heading size="heading">Fast track</Heading>
-        <Text size="sm">Proposals that most members support can pass within hours. A supermajority rule (DAO).</Text>
+        <Text size="sm">
+          Urgent proposals can pass within hours when enough of all votes are For. A supermajority rule.
+        </Text>
         <FastTrackSummaryText config={config_} />
         {capped && effective ? (
           <Text size="sm">Capped by the normal timings, proposals use these values: {fastTrackSummary(effective)}</Text>
@@ -100,7 +111,7 @@ export function FastTrackCard({ config, daoId }: { config: DaoNetworkConfig; dao
               title={`Best For turnout in the last ${voted.length === 1 ? 'proposal' : `${voted.length} proposals`}: about ${percentOfVotes(best)} of all votes`}
               description={
                 best < config_.thresholdBps
-                  ? `No recent proposal reached the ${percentOfVotes(config_.thresholdBps)} threshold. Members who don’t vote count against it, so urgent proposals and cancelling by vote may be out of reach. Measured against today’s votes.`
+                  ? `No recent proposal reached the ${percentOfVotes(config_.thresholdBps)} threshold. Members who don’t vote count against it, so urgent proposals and vetoing by vote may be out of reach. Measured against today’s votes.`
                   : `The ${percentOfVotes(config_.thresholdBps)} threshold has been reached before. Measured against today’s votes.`
               }
             />

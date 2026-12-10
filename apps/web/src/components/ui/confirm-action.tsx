@@ -10,7 +10,7 @@ import { floatingPanel } from './popover';
 
 const panel = css({ display: 'grid', gap: '3', maxW: '80' });
 const titleClass = css({ textStyle: 'subheading', fontSize: '0.9375rem', margin: '0', color: 'ink' });
-const bodyClass = css({ textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', margin: '0' });
+const bodyClass = css({ textStyle: 'caption', color: 'ink.muted', margin: '0' });
 const actions = css({ display: 'flex', justifyContent: 'flex-end', gap: '2' });
 
 /**

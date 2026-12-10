@@ -36,7 +36,7 @@ const hero = css({ display: 'flex', alignItems: 'center', gap: '4' });
 const heroName = css({ textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, m: '0' });
 const stats = css({ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '3', maxW: '28rem' });
 const stat = css({ display: 'grid', gap: '0.5', p: '3.5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
-const statValue = css({ textStyle: 'title', fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' });
+const statValue = css({ textStyle: 'title', fontVariantNumeric: 'tabular-nums' });
 const statLabel = css({ textStyle: 'caption', color: 'ink.muted' });
 const delegate = css({
   display: 'grid',

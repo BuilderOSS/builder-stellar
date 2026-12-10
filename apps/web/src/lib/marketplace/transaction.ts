@@ -45,11 +45,9 @@ export async function confirmMarketplaceTransaction<T extends { status: 'SUCCESS
   while (Date.now() - start < (options.timeout ?? 90_000)) {
     const status = await server.getTransaction(hash);
     if (status.status === 'FAILED')
-      throw new Error('The transaction failed on-chain. No marketplace purchase or transfer was applied.');
+      throw new Error('The transaction failed on the network. No market purchase or transfer was made.');
     if (status.status === 'SUCCESS') return status;
     await new Promise((resolve) => setTimeout(resolve, options.interval ?? 2000));
   }
-  throw new Error(
-    'Confirmation is still pending. Check this transaction hash before retrying; do not submit a duplicate.'
-  );
+  throw new Error('Not confirmed yet. Check the transaction before you try again, so you don’t send it twice.');
 }

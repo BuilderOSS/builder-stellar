@@ -1,3 +1,4 @@
+import { formatUtcDateTime } from '@/lib/dates';
 import { MAX_GOVERNANCE_TIMING_SECONDS, MIN_GOVERNANCE_TIMING_SECONDS } from '@/lib/governance-limits';
 
 /**
@@ -145,4 +146,50 @@ export function highestForShareBps(forVotes: Array<string | bigint>, supply: big
   }
   const bps = (best * 10_000n) / supply;
   return Number(bps > 10_000n ? 10_000n : bps);
+}
+
+/**
+ * Why a queued action makes its proposal urgent while the fast track is on, in one line with the
+ * tribe's threshold: vetoing another proposal and naming a vetoer run only if they reach it (the
+ * Governor's fast-track gate). Null for every other action, or when the fast track is off.
+ */
+export function supermajorityActionNote(
+  action: { type: string; mode?: unknown },
+  fast: Pick<FastTrackConfig, 'thresholdBps'> | null | undefined
+): string | null {
+  if (!fast) return null;
+  const share = `${percentOfVotes(fast.thresholdBps)} of all votes For while the fast track is on`;
+  if (action.type === 'veto-proposal') return `Vetoing needs ${share}.`;
+  if (action.type === 'set-vetoer' && action.mode !== 'remove') return `Naming a vetoer needs ${share}.`;
+  return null;
+}
+
+/** "3 March 2027 at 14:00 UTC": one date format for the vetoer's end date wherever it shows. */
+export function utcDate(seconds: number) {
+  return formatUtcDateTime(new Date(seconds * 1000));
+}
+
+/** What members can always do without a vetoer, said the same way wherever the veto is described. */
+export const VETO_BY_VOTE =
+  'Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.';
+
+const ACCOUNT_OR_CONTRACT = /^[GC][A-Z2-7]{55}$/;
+
+/**
+ * Whether a proposal's calls veto a proposal or name a vetoer on `governor`: the actions the fast-track
+ * gate checks when the proposal runs. Removing the vetoer (`set_vetoer(None)`) stays a normal proposal.
+ */
+export function callsFastTrackGate(
+  calls: { targets: string[]; functions: string[]; args: unknown[][] },
+  governor: string | undefined
+) {
+  if (!governor) return false;
+  return calls.functions.some(
+    (fn, index) =>
+      calls.targets[index] === governor &&
+      (fn === 'veto' ||
+        (fn === 'set_vetoer' &&
+          typeof calls.args[index]?.[0] === 'string' &&
+          ACCOUNT_OR_CONTRACT.test(calls.args[index][0] as string)))
+  );
 }

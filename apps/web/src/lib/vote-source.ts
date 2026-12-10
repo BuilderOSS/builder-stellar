@@ -8,6 +8,7 @@ import useSWR from 'swr';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { getDeploymentConfig } from '@/lib/deployment-config';
+import { isMissingFunction } from '@/lib/missing-function';
 import { isNqgAvailable, readNqgAdapter, readNqgCountedEpochs, readNqgEpochs, readNqgSource } from '@/lib/nqg';
 
 /**
@@ -48,12 +49,6 @@ async function fetchVoteSource([, governor, token, rpcUrl, passphrase]: readonly
   }
   if (address === token) return tokenVoteSource(token);
   return { address, isToken: false, decimals: await readDecimals(options, address) };
-}
-
-/** Whether a contract call failed because the contract has no such function (an older version). */
-export function isMissingFunction(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /non-existent contract function|MissingValue/i.test(message);
 }
 
 type RpcOptions = { rpcUrl: string; networkPassphrase: string; allowHttp: boolean };

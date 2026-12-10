@@ -912,3 +912,305 @@ apart from two that were fixed or closed elsewhere:
 - **Fix:** a wait at the old minimum, or now too short, moves to the new minimum (`nqgDelayForTimings`,
   `apps/web/src/lib/nqg.ts`); a failed read says so (`components/create-dao/GovernanceStep.tsx`).
 - **Regression test:** `lib/nqg-activation-delay.test.ts`, `components/create-dao/GovernanceStep.test.tsx`.
+
+### BUG-080-1 · Bidding closed on every auction from before sale gates
+- **Flow:** W06, a member bids on a tribe whose Auction predates sale gates (0.4.0 to 0.6.x).
+- **Viewport and theme:** all.
+- **Severity:** P1.
+- **Steps:** open the auction of a tribe on a pre-0.7.0 Auction and connect a wallet. The page says "We
+  couldn't check who can bid" and the bid button does nothing; the server logs "Attempted to call
+  isMissingFunction() from the server".
+- **Root cause:** the gate route imported `isMissingFunction` from `lib/vote-source.ts`, a `'use client'`
+  module. On the server that import is a client reference that throws when called, which happens exactly
+  when the Auction has no `gate()`.
+- **Fix:** the helper moves to `apps/web/src/lib/missing-function.ts`, a plain module, for the gate route,
+  the sale-gate client, `close-list.ts`, and the launch checklist.
+- **Regression test:** `lib/server-client-boundary.test.ts` fails if an API route or server module imports
+  from a client module; W06 on chain.
+
+### BUG-080-2 · Errors raised inside a proposal's actions showed as raw contract codes
+- **Flow:** W23 and W24, executing a veto or vetoer proposal that the fast-track gate refuses; any action
+  that fails inside `treasury.execute` or `propose`.
+- **Severity:** P2.
+- **Steps:** execute a normal veto proposal while the fast track is on. The toast reads
+  `Error(Contract, #7529)` with no explanation.
+- **Root cause:** `getContractErrorMessage` dropped a code owned by a contract other than the one the app
+  called, but a proposal's actions run in other contracts (the Governor's 7529 and 7530 arrive through
+  the Treasury).
+- **Fix:** codes are unique across contracts, so the code alone picks the message
+  (`apps/web/src/lib/contract-errors.ts`). The messages also lose their Rust enum names.
+- **Regression test:** `lib/contract-errors.test.ts` (nested-call codes, and no enum name in any message).
+
+### BUG-080-3 · The fast-track summary said every proposal could pass early
+- **Flow:** W24, the create flow's Review step, Setup, and Manage → Voting rules with early decision off.
+- **Severity:** P2.
+- **Steps:** turn the fast track on with early decision off. The summary reads "75% of all votes For
+  passes a proposal early", but only urgent proposals use the threshold.
+- **Fix:** "Urgent proposals need 75% of all votes For to pass", then either "Normal proposals that
+  reach 75% pass early too" or "Normal proposals keep the full timings"
+  (`components/proposal-actions/fast-track-fields.tsx`, `lib/proposal-call.ts`).
+- **Regression test:** W24.
+
+### BUG-080-4 · A vetoer chosen at creation was lost before Setup could name it
+- **Flow:** W23, create a tribe with "Name a vetoer", then open Setup.
+- **Severity:** P1.
+- **Steps:** choose a vetoer in the create flow and create the tribe. Once the tribe is indexed, the
+  creation draft is retired, and the vetoer choice went with it (it isn't part of `create_dao`).
+  Setup's Veto row read "No vetoer … Done" instead of offering to name the chosen vetoer.
+  A second cause hid it sooner: Setup never loaded the creation store, which skips hydration, so a
+  Setup page opened directly (a reload or a link) saw no creation record at all. The private-sale
+  choices read from it went missing the same way.
+- **Fix:** Setup loads the creation and launch-preference stores (`components/launch/launch-setup.tsx`).
+  Retiring the draft keeps the vetoer choice in the saved launch record, and Setup reads it from
+  there (`components/drafts/retire-created-draft.ts`, `components/launch/setup-veto.tsx`).
+- **Regression test:** `retire-created-draft.test.ts`; W23 chain walk.
+
+### BUG-080-5 · Percentage fields dropped any value out of range without a word
+- **Flow:** `/create`, Voting step, fast track on; Manage → Voting rules, **Change the fast track** and
+  **Quorum**.
+- **Severity:** P2.
+- **Steps:** in **For votes needed**, delete the "7" of "75.00". The field refuses "5.00" and keeps 75:
+  it can only be changed with the spinner, and the "Choose more than 50%" error can never show.
+- **Root cause:** `PercentageInput` returned early for a value outside min and max, and the field is
+  controlled, so the typed text was thrown away.
+- **Fix:** the field keeps the typed text, passes every number on so the form's own validation refuses
+  it, and shows why under the field, with `aria-invalid` and `aria-describedby` so the create flow's
+  focus on the first invalid field finds it. The summary says "75% of all votes", not basis points
+  (`apps/web/src/components/admin/percentage-input.tsx`, `components/proposal-actions/fast-track-fields.tsx`,
+  `components/proposal-actions/setting-forms.tsx`).
+- **Regression test:** `components/admin/percentage-input.test.tsx`.
+
+### BUG-080-6 · The vetoer in Setup: proposal rules, a blank current value, and a missing lapse
+- **Flow:** W23, Setup, Manage → Voting rules and the launch checklist's Veto row.
+- **Severity:** P2.
+- **Steps:**
+  - In Setup, **Change the vetoer** applied the proposal rule to the end date ("Choose a date after this
+    proposal can run…") and said the change was an urgent proposal the vetoer could veto, though the
+    launch admin signs it at once. Its current value read "Now: —".
+  - With an active vetoer, the checklist didn't mention a nomination that had lapsed.
+  - The checklist and the create flow said the vetoer accepts "from the launch checklist", but only the
+    launch admin sees that checklist; a vetoer accepts in Manage → Voting rules.
+  - The **Can veto until** fields are in local time, while the checklist shows UTC, and didn't say so.
+- **Fix:** the setting card passes `direct` to the form and its validation: "Choose a date at least an
+  hour from now", with the urgent and veto-this-proposal lines hidden. The card shows the vetoer and
+  its end date. The checklist appends "The nomination of … lapsed before it accepted" and says where a
+  named vetoer accepts. The date fields say "In your local time." The Vetoer card's copy depends on
+  whether the tribe has launched, and it and the Fast track card show a loading line instead of nothing
+  (`lib/proposal-actions/vetoer-actions.tsx`, `lib/proposal-actions/types.ts`,
+  `components/proposal-actions/setting-action-card.tsx`, `app/dao/[daoId]/admin/governance/page.tsx`,
+  `components/admin/vetoer-card.tsx`, `components/admin/fast-track-card.tsx`,
+  `components/create-dao/launch-readiness.ts`, `components/create-dao/GovernanceStep.tsx`).
+- **Regression test:** `lib/proposal-actions/vetoer-actions.test.ts`,
+  `components/create-dao/launch-readiness.test.ts` (the veto row beside an active vetoer).
+
+### BUG-080-7 · Safeguards missing from the launch confirm and the fast-track form
+- **Flow:** W23 and W24, Setup → Launch; Manage → Voting rules after launch.
+- **Severity:** P2.
+- **Steps:** launch a tribe with the fast track on, or with a named vetoer that hasn't accepted. The
+  confirm lists neither, though launch clears the nomination and the founders hold every vote. After
+  launch, a proposal that turns the fast track on clears a pending vetoer nomination
+  (`set_fast_track`), and the form didn't say so.
+- **Fix:** the confirm says how fast an urgent proposal can run, that the founders hold all the votes
+  until others join, and that launch clears an unaccepted nomination
+  (`components/launch/launch-card.tsx`). The fast-track form warns "Turning it on clears the pending
+  vetoer nomination" (`lib/proposal-actions/fast-track-actions.tsx`).
+- **Regression test:** W23 and W24 walkthroughs.
+
+### BUG-080-8 · Create, launch and Manage copy: overstated veto, jargon, and two names for one role
+- **Flow:** W01 create, W23 and W24, Setup, Manage → Voting rules, Platform.
+- **Severity:** P3.
+- **Steps and fix, by string:**
+  - "Members can always veto a proposal by vote … This can't be turned off" overstated the veto by vote,
+    which needs the fast-track threshold while the fast track is on. One shared sentence now
+    (`VETO_BY_VOTE`, `lib/fast-track.ts`) in the create flow, Review, the checklist and the Vetoer card.
+  - "Your setup admin rights pass to the tribe treasury" and "Reconnect the setup admin on the DAO
+    network" now say "launch admin" and "this tribe's network" (`components/launch/launch-card.tsx`,
+    `app/dao/[daoId]/admin/founders/page.tsx`, `components/create-dao/ArtworkSetup.tsx`).
+  - Launch issues no longer say "Pending DAO admin rights could not be verified on this Manager", "Token
+    admin no longer belongs to the launch administrator" or "DAO network does not match the configured
+    Manager" (`components/create-dao/launch-readiness.ts`).
+  - Voting rules: the restricted view says "Only the launch admin can change voting rules" to a
+    connected wallet; **Current rules** lists the rules instead of only a Live values badge; "Missing
+    governor contract id…" and "—" are gone; the voting period is "Voting period" everywhere.
+  - Contract errors: basis points, "Treasury mismatch.", "Arithmetic overflow.", "Invalid bid.",
+    "marketplace" and the OpenZeppelin governor codes say what happened (`lib/contract-errors.ts`).
+  - Platform upgrades: a tribe's contracts change only by its own vote "after launch".
+- **Regression test:** `components/create-dao/GovernanceStep.test.tsx`,
+  `components/launch/launch-setup.test.tsx`, `components/create-dao/launch-readiness.test.ts`.
+
+### BUG-080-9 · A fast-track change beside a veto asked to "replace" one with the other
+- **Flow:** W23 and W24, the composer: a proposal with **Veto a proposal** or a vetoer nomination, then
+  **Change the fast track** (or the other way round). Any other clash too.
+- **Severity:** P2.
+- **Steps:** add both. The dialog asks "Replace the action already in your proposal?" with **Keep both**
+  and **Replace it**. Replace quietly swaps the veto for the fast-track change. Keep both adds it, but
+  every clash is an error, so Submit stays off and Review says "Some actions repeat or clash".
+- **Fix:** the GOV-01 rule is its own finding kind, `separate`: the dialog says "This needs its own
+  proposal", the callout "Can't share a proposal", and only Cancel is offered. **Keep both** is gone
+  for every clash, since two values for one setting can never be submitted together. Review says
+  "Some actions can't go in this proposal as they are" (`lib/proposal-action-identity.ts`,
+  `lib/proposal-actions/review.ts`, `components/proposal/propose-action-dialog.tsx`,
+  `app/dao/[daoId]/proposals/create/page.tsx`).
+- **Follow-up:** the dialog now offers **Start a separate proposal** beside Cancel. The composer keeps one
+  draft per wallet and tribe, so the store gained one set-aside slot (`setAsideByWallet`): the current draft
+  moves there as it is, and a new draft holds only the pending action. The composer shows "You have another
+  proposal saved" with **Switch to it**. With a draft already set aside, the button is not offered and the
+  dialog says to submit or discard one first (`stores/proposal-composer-store.ts`,
+  `lib/proposal-actions/propose-action.ts`).
+- **Regression test:** `lib/governance-audit-2026-12.test.ts` (the `separate` finding, in either order);
+  `stores/proposal-composer-separate.test.ts` (start, the one-slot limit, switching, the dialog's answer).
+
+### BUG-080-10 · Proposal pages hid why an action can't happen
+- **Flow:** W02 to W05 and W23, a proposal's page.
+- **Severity:** P2.
+- **Steps and fix:**
+  - A veto or vetoer proposal made as a normal proposal while the fast track is on (or on now) shows
+    "Ready to execute", then fails with 7529. The page now warns "This proposal can't run while the fast
+    track is on" (`callsFastTrackGate`, `lib/fast-track.ts`; the proposal page).
+  - Signed out, Queue and Execute were off with no reason: "Connect a wallet to queue it." / "Connect a
+    wallet to run it." (`components/proposal/proposal-queue-panel.tsx`, `proposal-execute-panel.tsx`).
+  - The proposer's Cancel was off once someone voted, with no reason: "You can't cancel after someone
+    has voted."
+  - In an NQG tribe the vote panel said "You have 0 votes" for a score below 0.0001; it now uses the
+    tally's format.
+  - After voting closed, the fast-track line still said "needed to pass"; it now says "reached" or "not
+    reached", and "reached, waiting for the quorum" when For is at the threshold but the quorum isn't
+    (`components/proposal/proposal-vote-summary.tsx`).
+  - The Review step dropped the High risk mark from rows; it now shows a **High risk** chip
+    (`lib/proposal-actions/components/proposal-action-queue.tsx`).
+- **Regression test:** `lib/fast-track.test.ts` (callsFastTrackGate),
+  `components/proposal/proposal-vote-summary.test.tsx`.
+
+### BUG-080-11 · Proposal copy: idioms, jargon, and "cancel" for a veto
+- **Flow:** the composer and the proposal page.
+- **Severity:** P3.
+- **Fix:** "for good" is "permanently"; "cancelling a proposal" by vote is "vetoing"; the fast-track
+  risk notes say "urgent proposals"; "Missing governor contract id", "Missing DAO contract ids in the
+  active network config" and "Indexed arguments do not reproduce this proposal ID" say what happened in
+  plain words; "Another action in this draft changes the same resource" is "Another action in this
+  proposal sets this to a different value"; "Fast track: a supermajority proposal (DAO)" is "Also
+  called a supermajority proposal"; "Proposal id" is "Proposal ID"; the vetoer end date in a proposal's
+  details uses the shared UTC format (`lib/proposal-action-identity.ts`,
+  `lib/proposal-action-inspection.ts`, `lib/proposal-actions/vetoer-actions.tsx`,
+  `components/proposal/urgent-choice.tsx`, `components/proposal/proposal-overview.tsx`, the proposal page).
+- **Regression test:** existing unit tests.
+
+### BUG-080-12 · A confirmation timeout showed as a failure, with the raw hash and milliseconds
+- **Flow:** W06 bid and settle, W08 claims, W10 holder controls, W12 Add funds, and the market.
+- **Severity:** P1.
+- **Steps:** send a bid, a claim, a token action, or a treasury contribution while the network is slow.
+  After 60 seconds the toast says "Bid failed" or "Settlement failed", or the page shows "Transaction
+  <64 hex> is not confirmed yet (confirmation timeout after 60000ms)". A member could send Add funds twice.
+- **Fix:** `tx.fail` turns a `ConfirmationUnknownError` into the existing "Waiting for confirmation"
+  recovery toast (`lib/transaction-feedback.ts`). The error's own message is member copy: "This
+  transaction was sent but isn't confirmed yet. Check it before you try again." (the pages that keep the
+  hash still show it, with their check-again button). A failed transaction says "The transaction failed
+  on the network. None of its changes were made." instead of "Transaction <hash> failed on-chain"
+  (`lib/transaction-confirmation.ts`, `lib/use-dao-deployment.ts`, `lib/marketplace/transaction.ts`).
+  Bid, settle and refund (auction page and home), claims, holder controls, and Add funds now also show
+  the proposals' "Waiting for confirmation…" card with Check the transaction and Check again, through
+  `useUnconfirmedTransaction` (`components/unconfirmed-transaction.tsx`), and keep their send buttons
+  off until it is checked. A send whose answer never arrives counts as unconfirmed, not as unsent.
+- **Regression test:** `lib/transaction-confirmation.test.ts`, `lib/marketplace/transaction.test.ts`.
+
+### BUG-080-13 · Claim and holder checks hid the contract's reason
+- **Flow:** W08 claims, W10 holder controls.
+- **Severity:** P2.
+- **Steps:** claim twice from the same list, or list a token while memberships are locked. The prepare
+  route answers "Claim simulation did not pass…" or "Simulation could not complete…", never "You already
+  claimed your whole allocation" (7807) or "Memberships in this tribe are locked" (7216).
+- **Fix:** both routes describe a contract refusal with `describeContractError` first, and the generic
+  line says "check", not "simulation" (`app/api/dao/[daoId]/claims/prepare/route.ts`,
+  `app/api/dao/[daoId]/tokens/prepare/route.ts`).
+- **Regression test:** the routes' existing tests.
+
+### BUG-080-14 · Membership, market, treasury and auction copy
+- **Flow:** W06 to W12, the activity feed, the share cards, and the wallet network banner.
+- **Severity:** P3.
+- **Fix, by area:**
+  - Activity: an upgrade-notice change says "Shortened from 7 days to 1 day, from 8 March 2027." instead
+    of ledger numbers; each row's `<time>` has a `dateTime` (`lib/activity-feed.ts`,
+    `components/activity/activity-list.tsx`).
+  - Auction: "Bids near the end extend the auction" names the tribe's time buffer; "Invalid token id.",
+    "Not authorised.", "Arithmetic overflow." and "Invalid bid." say what to do.
+  - Market: "marketplace" is "market" in member copy; an ended listing is "ended", the filter "Ended and
+    returned"; archived-state and hash jargon is gone; "on-chain" is "on the network"
+    (`lib/marketplace/errors.ts`, `lib/marketplace/actions.ts`, `components/marketplace/*`).
+  - Treasury purchase: "buy an escrowed secondary listing through governance… authorisation tree" is
+    "Members can vote for the treasury to buy a token listed for resale…"
+    (`components/marketplace/treasury-purchase.tsx`).
+  - The payment asset is "Payment asset" on every screen (auction, history, listing card, sell form, Add
+    funds).
+  - Holder controls: "voting unit", "single-token approval", "collection-wide operator permissions",
+    "Spender address", "not just" and "until you press Sign" are plain
+    (`lib/token-holder/actions.ts`, `components/token-holder/*`).
+  - NQG tribes: "Votes come from the tribe's vote source" names NQG scores; a token's share card no longer
+    says "One membership, one vote" (`lib/og/cards.ts`).
+  - Wallet network: "Your wallet is on PUBLIC" names the network ("Mainnet"), and the banner no longer
+    says "Switch" twice (`components/shell/wallet-session.tsx`, `components/shell/network-banner.tsx`).
+- **Regression test:** `lib/activity-feed.test.ts`; existing unit tests.
+
+### BUG-080-15 · Platform → Tribes: a badge that counted problems, and a future date beside Expired
+- **Flow:** W17, Platform → Tribes.
+- **Severity:** P3.
+- **Steps:** open Platform with tribes that need renewal. The Tribes badge read 3 (kinds of problem)
+  while the list read "Needs renewal (79)". A row read "Treasury holdings first expires about
+  19 December 2026 · 2 archived" beside an Expired chip.
+- **Fix:** the badge adds up the tribes each attention item covers (`lib/platform/attention.ts`,
+  `lib/platform/sections.ts`). A row leads with what is archived: "2 archived. Next to expire:
+  treasury holdings, about 19 December 2026 …" (`components/platform/platform-tribes.tsx`).
+- **Regression test:** `platform-model.test.ts`.
+- **Open:** a full pass checks every tribe's storage from the network, about 2 minutes for 79
+  tribes on testnet. Rows fill in as they are checked. Faster needs a server-side cache: a design
+  decision, not made here. Later in the round the user chose a five-minute server cache with
+  **Check again** (`lib/server/platform-tribe-health.ts`).
+
+### BUG-080-16 · A proposal could set a rule to the value it already had, and then never run
+- **Flow:** W25, the proposal composer on an NQG tribe.
+- **Severity:** P2.
+- **Steps:** with members-only delegation already on, add **Members-only delegation** to a proposal
+  and switch it on. The composer added it, the proposal passed and was queued, and **Execute now**
+  failed every time: "That setting already has this value. (code 7217)". The token refuses an
+  unchanged setting (`SettingUnchanged`), so the proposal could only expire.
+- **Fix:** saving a switch (lock memberships, members-only delegation, DAO recovery) set to the value
+  it will already have when that step runs (the live value, after the draft's earlier steps) shows
+  "Members-only delegation is already on. Switch it off to propose a change." and adds nothing
+  (`unchangedSwitchMessage` in `lib/proposal-actions/catalog.ts`, used by
+  `components/action-form-wrapper.tsx`).
+- **Regression test:** `catalog.test.ts`.
+
+### BUG-080-17 · A page that failed on the server showed "Minified React error #441"
+- **Flow:** W14, a member profile on a phone, while the server was busy.
+- **Severity:** P3.
+- **Steps:** open a member profile while the server can't reach its database in time. The error
+  screen read "Something went wrong. Minified React error #441; visit https://react.dev/errors/441
+  for the full message …" (in production React replaces a server error's message with that text).
+- **Fix:** an error with a server digest, or one of React's generic messages, now reads "The server
+  couldn't load this page just now. Try again in a moment. (ref …)"; other errors keep their own
+  message (`routeErrorCause` in `components/route-error.tsx`). The troubleshooting reference lists it.
+- **Regression test:** `route-error.test.ts`.
+- **Cause of the failure itself:** the walkthrough server's database pool timed out under parallel
+  runs (`timeout exceeded when trying to connect`); not an app fault.
+
+### BUG-080-18 · UTC dates used a second style: "10 Dec 2026, 05:53 UTC"
+- **Flow:** W23, the vetoer card, the Setup checklist, and proposal summaries.
+- **Severity:** P3.
+- **Steps:** a vetoer's end date, a claim list's or pool's close, and a vetoer proposal's summary read
+  "10 Dec 2026, 05:53 UTC", while every other date reads "10 December 2026" or "10 December 2026 at
+  11:23 GMT+5:30".
+- **Fix:** one formatter, `formatUtcDateTime` in `lib/dates.ts` ("10 December 2026 at 05:53 UTC"),
+  used by `utcDate` (`lib/fast-track.ts`) and the proposal summaries (`lib/proposal-call.ts`). The
+  times stay in UTC, where the contract compares them, so every voter reads the same moment.
+- **Regression test:** `dates.test.ts`, `proposal-call.test.ts`, `admin-actions.test.ts`.
+
+### BUG-080-19 · Every pool trade failed to prepare: "The transaction could not be prepared"
+- **Flow:** W11, Market → a pool → Stock this pool (and Buy, which reads the pool the same way).
+- **Severity:** P1 (on `dev` before this round).
+- **Steps:** open a quick-buy pool's details and press Stock this pool. The dialog reads "The
+  transaction could not be prepared. Refresh the listing and check your balance, wallet network, and
+  ownership." The server log shows Prisma's P2019: "`orderBy` definition must not be empty when
+  querying views without unique fields". `marketplaceListing` read the pool with `orderBy: []`.
+- **Fix:** single-row reads of the pool and secondary-listing views order by event id
+  (`VIEW_ROW_ORDER` in `lib/marketplace/service.ts`).
+- **Regression test:** `service.test.ts`, "reads one pool with an explicit order".
+

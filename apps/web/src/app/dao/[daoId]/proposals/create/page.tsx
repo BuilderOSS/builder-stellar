@@ -58,7 +58,12 @@ import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { useWithNqgAdapter } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
-import { selectDraft, selectHasDraft, useProposalComposerStore } from '@/stores/proposal-composer-store';
+import {
+  selectDraft,
+  selectHasDraft,
+  selectSetAsideDraft,
+  useProposalComposerStore
+} from '@/stores/proposal-composer-store';
 
 const layout = css({
   display: 'grid',
@@ -72,7 +77,7 @@ const topRow = css({ display: 'flex', justifyContent: 'space-between', alignItem
 const stack = css({ display: 'grid', gap: '5' });
 const actions = css({ display: 'flex', justifyContent: 'space-between', gap: '2', pt: '2' });
 const review = css({ display: 'grid', gap: '3', p: '5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
-const reviewTitle = css({ textStyle: 'title', fontSize: '1.375rem', m: '0' });
+const reviewTitle = css({ textStyle: 'title', m: '0' });
 const reviewLink = css({ textStyle: 'label', color: 'signal', overflowWrap: 'anywhere' });
 const reviewHeading = css({ textStyle: 'label', color: 'ink.muted', m: '0', mt: '2' });
 // A suggested title can hold an address; let it wrap anywhere so it can't widen the page on phones (BUG-W02-7).
@@ -113,6 +118,9 @@ export default function ProposalCreatePage() {
   const updateMetadata = useProposalComposerStore((s) => s.updateMetadata);
   const reset = useProposalComposerStore((s) => s.reset);
   const setUrgent = useProposalComposerStore((s) => s.setUrgent);
+  // GOV-01: a proposal started separately sets the earlier draft aside, one switch away.
+  const setAside = useProposalComposerStore(selectSetAsideDraft(session.address || null, daoId));
+  const switchToSetAside = useProposalComposerStore((s) => s.switchToSetAside);
   const settingValues = useSettingValues();
   // The fast track as proposals made now use it; null when it is off or the Governor predates it.
   const fastTrack = settingValues.values.fastTrack?.effective ?? null;
@@ -368,6 +376,27 @@ export default function ProposalCreatePage() {
             meta="Explain the reason, add the actions, then sign. Actions you add from Manage, Treasury or Claims are added here too. Drafts are saved on this browser."
           />
           <div className={stack}>
+            {setAside && session.address ? (
+              <Callout
+                title="You have another proposal saved"
+                description={`${setAside.metadata.title.trim() || 'Untitled proposal'}: ${actionCountText(setAside.queuedActions)}. ${
+                  hasDraft
+                    ? 'Switching keeps this proposal saved in its place.'
+                    : 'Switch to it to carry on where you left off.'
+                }`}
+              >
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={transactionBusy}
+                    onClick={() => switchToSetAside(session.address, daoId)}
+                  >
+                    Switch to it
+                  </Button>
+                </div>
+              </Callout>
+            ) : null}
             {session.address && eligibility.loading ? (
               <div role="status" aria-live="polite" aria-busy="true" className={stack}>
                 <span className="sr-only">Checking whether you can propose</span>
@@ -560,8 +589,8 @@ export default function ProposalCreatePage() {
                       <Callout
                         variant="error"
                         badge="Fix before submitting"
-                        title="Some actions repeat or clash"
-                        description="Go back and remove or replace the flagged action."
+                        title="Some actions can’t go in this proposal as they are"
+                        description="Go back and fix the actions marked in red."
                       />
                     ) : null}
                     {orderWarnings.map((message) => (

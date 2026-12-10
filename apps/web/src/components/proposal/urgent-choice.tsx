@@ -41,10 +41,10 @@ export function UrgentChoice({
         disabled={disabled || locked}
         onCheckedChange={onChange}
       />
-      <Text size="sm">Fast track: a supermajority proposal (DAO).</Text>
+      <Text size="sm">Also called a supermajority proposal.</Text>
       {locked ? (
         <Text size="sm">
-          A proposal that cancels another or names a vetoer is always urgent while the fast track is on: it runs only if
+          A proposal that vetoes another or names a vetoer is always urgent while the fast track is on: it runs only if
           it reaches the threshold.
         </Text>
       ) : null}

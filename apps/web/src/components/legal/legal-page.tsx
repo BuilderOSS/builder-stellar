@@ -10,7 +10,7 @@ export const LEGAL_UPDATED = '14 October 2026';
 
 const page = css({ display: 'grid', gap: '6', maxW: '68ch' });
 const head = css({ display: 'grid', gap: '1' });
-const heading = css({ textStyle: 'title', fontSize: { base: '1.75rem', md: '2rem' }, m: '0' });
+const heading = css({ textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, m: '0' });
 const updated = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const summaryList = css({
   display: 'grid',
@@ -20,7 +20,6 @@ const summaryList = css({
   pl: '5',
   listStyleType: 'disc',
   textStyle: 'caption',
-  fontSize: '0.875rem',
   color: 'ink.muted',
   '& a': { color: 'signal', textDecoration: 'underline', textUnderlineOffset: '3px' }
 });

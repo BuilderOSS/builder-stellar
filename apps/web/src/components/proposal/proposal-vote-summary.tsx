@@ -31,7 +31,6 @@ const status = css({
   alignItems: 'center',
   gap: '2',
   textStyle: 'caption',
-  fontSize: '0.875rem',
   color: 'ink.muted',
   '& > svg': { width: '4', height: '4', flexShrink: '0' },
   '&[data-met] > svg': { color: 'success' }
@@ -79,6 +78,29 @@ function quorumLine(
  * The split, the quorum line and whether it would pass, in words.
  * Quorum counts For and Abstain; passing needs more For than Against.
  */
+/** The fast-track line: how far For is from the threshold, and why there is no tick when it has reached it. */
+export function fastTrackLine({
+  forVotes,
+  fastVotes,
+  urgent,
+  closed,
+  met,
+  waitingForQuorum
+}: {
+  forVotes: string;
+  fastVotes: string;
+  urgent: boolean;
+  closed: boolean;
+  met: boolean;
+  waitingForQuorum: boolean;
+}) {
+  const needed = `For: ${forVotes} of ${fastVotes} ${votesWord(fastVotes)} needed`;
+  const kind = urgent ? ' (urgent)' : ' to pass early';
+  if (closed) return `${needed}${kind}: ${met ? 'reached' : 'not reached'}`;
+  if (waitingForQuorum) return `${needed}${kind}: reached, waiting for the quorum`;
+  return urgent ? `${needed} to pass (urgent)` : `${needed} to pass early`;
+}
+
 export function ProposalVoteSummary({
   totals,
   quorumVotes,
@@ -132,9 +154,15 @@ export function ProposalVoteSummary({
           <li className={status} data-met={fastMet ? '' : undefined}>
             {fastMet ? <CircleCheck aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
             {/* Counts, not shares: the voting supply at the snapshot isn't indexed, fast_votes is. */}
-            {fastTrack?.urgent
-              ? `For: ${format(forVotes)} of ${format(fastVotes)} ${votesWord(format(fastVotes))} needed to pass (urgent)`
-              : `For: ${format(forVotes)} of ${format(fastVotes)} ${votesWord(format(fastVotes))} needed to pass early`}
+            {fastTrackLine({
+              forVotes: format(forVotes),
+              fastVotes: format(fastVotes),
+              urgent: Boolean(fastTrack?.urgent),
+              closed: phase === 'closed',
+              met: fastMet,
+              // For reached the threshold, but For + Abstain hasn't reached the quorum yet.
+              waitingForQuorum: !fastMet && forVotes >= fastVotes && fastVotes > 0n
+            })}
           </li>
         ) : null}
       </ul>

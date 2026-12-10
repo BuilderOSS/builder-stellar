@@ -77,7 +77,8 @@ export function SettingActionCard<TData extends object>({
     config,
     session: { address, kit: null },
     // A direct (setup) change runs now; a proposal runs after its voting cycle.
-    proposalRunDelaySeconds: direct ? 0 : proposalRunDelaySeconds(governor)
+    proposalRunDelaySeconds: direct ? 0 : proposalRunDelaySeconds(governor),
+    direct
   };
 
   async function submit() {
@@ -133,7 +134,7 @@ export function SettingActionCard<TData extends object>({
         }}
       />
       <PendingValue
-        now={current?.text ?? '—'}
+        now={current?.text ?? 'Not available'}
         pending={editing.editing || localEdit ? undefined : pending}
         onEdit={
           pending && !direct
@@ -153,6 +154,7 @@ export function SettingActionCard<TData extends object>({
         disabled={busy || !canAct}
         validationErrors={errors ?? undefined}
         network={config.name}
+        direct={direct}
       />
       {message ? <Callout variant="warning" title={message} /> : null}
       <div className={footer}>

@@ -50,5 +50,8 @@ export function platformHref(section: PlatformSectionKey): Route {
 export function sectionAttention(items: readonly AttentionItem[], section: PlatformSectionKey) {
   const mine = items.filter((item) => item.section === section);
   if (!mine.length) return null;
-  return { count: mine.length, tone: mine.some((item) => item.tone === 'danger') ? 'danger' : 'warning' } as const;
+  return {
+    count: mine.reduce((sum, item) => sum + (item.count ?? 1), 0),
+    tone: mine.some((item) => item.tone === 'danger') ? 'danger' : 'warning'
+  } as const;
 }

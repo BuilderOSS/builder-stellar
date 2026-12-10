@@ -32,7 +32,11 @@ export function HelpTip({ label, children, id }: { label: string; children: Reac
       label={label}
       placement="top"
       trigger={
-        <button type="button" className={trigger} aria-label={`About ${label.toLowerCase()}`}>
+        <button
+          type="button"
+          className={trigger}
+          aria-label={`About ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+        >
           <CircleHelp aria-hidden="true" />
         </button>
       }

@@ -41,7 +41,7 @@ When someone bids more than you, your full bid is sent back to your wallet in th
 
 ### Bids near the end
 
-A bid placed close to the end extends the auction, so other bidders have time to respond. The tribe sets how much time a late bid adds, at least 1 minute. There is no limit on extensions: every late bid extends the auction again, so the last bid can always be answered.
+A bid placed close to the end extends the auction, so other bidders have time to respond. The tribe sets how much time a late bid adds, at least 1 minute. The help next to **Your bid** says it, for example "A bid in the last 5 minutes moves the end to 5 minutes after that bid." There is no limit on extensions: every late bid extends the auction again, so the last bid can always be answered.
 
 If the tribe pauses auctions, the current auction keeps its end time, and no one can bid while it is paused. If the pause lasts past the end, the top bidder wins once someone settles. Resuming auctions doesn't change the end time.
 
@@ -69,7 +69,8 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee on bids. Bids
 - **"Auction or payment token changed. Refresh and review before signing."** Another auction started, or the payment asset changed, while you were reviewing. Nothing was signed. Refresh the page and bid again.
 - **"Bid at least … (up to 7 decimals)."** Someone placed a higher bid shortly before you. The app reads the auction again before your wallet opens, and the contract checks the amount too, so nothing moves from your wallet. Enter a new amount.
 - **Your comment is too long.** Shorten it to one line under the limit.
-- **The bid was signed but the page doesn't show it.** Check the transaction in the notification before you try again. A confirmed bid can take a moment to appear in the list.
+- **"Waiting for confirmation…"** Your bid was sent, but the network hasn't confirmed it yet. This is not a failure. Choose **Check the transaction** to see it on the network explorer, or **Check again** to look once more. Don't bid again until you have checked.
+- **The bid was confirmed but the page doesn't show it.** A confirmed bid can take a moment to appear in the list.
 
 For an error code, see [Error messages](/reference/error-messages/).
 

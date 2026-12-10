@@ -50,7 +50,7 @@ function fieldError(props: Pick<ActionFormProps<unknown>, 'validationErrors'>, f
 function VetoerForm(props: ActionFormProps<VetoerDraft>) {
   // While the fast track is on, the Governor names a vetoer by vote only from a proposal that reached it.
   const fast = useContext(SettingValuesContext).fastTrack?.effective ?? null;
-  const { value, onChange, disabled } = props;
+  const { value, onChange, disabled, direct } = props;
   const set = (patch: Partial<VetoerDraft>) => onChange({ ...value, ...patch });
   const vetoerError = fieldError(props, 'vetoer');
   const untilError = fieldError(props, 'until');
@@ -96,18 +96,19 @@ function VetoerForm(props: ActionFormProps<VetoerDraft>) {
             />
             {untilError ? <FieldHelperText tone="error">{untilError}</FieldHelperText> : null}
             <FieldHelperText>
-              Required, at most a year from now, and after this proposal can run. The vetoer can veto a proposal that
-              would remove it, so the end date is what limits the role. A later vote can renew it.
+              {direct
+                ? 'In your local time. Required, at least an hour from now and at most a year from now. The vetoer can veto a proposal that would remove it, so the end date is what limits the role. A later vote can renew it.'
+                : 'In your local time. Required, at most a year from now, and after this proposal can run. The vetoer can veto a proposal that would remove it, so the end date is what limits the role. A later vote can renew it.'}
             </FieldHelperText>
           </Stack>
-          {fast ? (
+          {fast && !direct ? (
             <FieldHelperText>
               It runs only if members holding {percentOfVotes(fast.thresholdBps)} of all votes vote For, so this
               proposal is urgent.
             </FieldHelperText>
           ) : null}
         </>
-      ) : (
+      ) : direct ? null : (
         <Callout
           title="The vetoer can veto this proposal"
           description="Until its end date, the vetoer can stop any proposal, including this one. If it does, the vetoer stays."
@@ -141,10 +142,14 @@ export const setVetoerHandler: ActionHandler<VetoerDraft> = {
     // The Governor checks the date again when the proposal runs, at the earliest after the wait
     // before voting, the voting period and the safety delay: an end date before then fails the
     // whole proposal (7523). Allow an hour more for queueing and execution.
-    const earliestRun = Math.floor(Date.now() / 1000) + (context.proposalRunDelaySeconds ?? 0) + 3_600;
+    // A Setup change runs now: the same hour of margin applies, with no voting cycle before it.
+    const earliestRun =
+      Math.floor(Date.now() / 1000) + (context.direct ? 0 : (context.proposalRunDelaySeconds ?? 0)) + 3_600;
     if (until <= earliestRun)
       return invalid(
-        'Choose a date after this proposal can run: past the wait before voting, the voting period and the safety delay.',
+        context.direct
+          ? 'Choose a date at least an hour from now.'
+          : 'Choose a date after this proposal can run: past the wait before voting, the voting period and the safety delay.',
         'until'
       );
     if (until - Math.floor(Date.now() / 1000) > MAX_VETOER_TERM_SECONDS)
@@ -266,13 +271,13 @@ function VetoProposalForm(props: ActionFormProps<VetoProposalDraft>) {
       ) : null}
       {fast ? (
         <FieldHelperText>
-          When this proposal runs, the chosen one stops for good, even if it passed. It runs only if members holding{' '}
+          When this proposal runs, the chosen one stops permanently, even if it passed. It runs only if members holding{' '}
           {percentOfVotes(fast.thresholdBps)} of all votes vote For, so this proposal is urgent.
         </FieldHelperText>
       ) : (
         <FieldHelperText>
-          When this proposal runs, the chosen one stops for good, even if it passed. It must not have run yet. With the
-          usual timings this proposal often runs too late to stop one that is already queued.
+          When this proposal runs, the chosen one stops permanently, even if it passed. It must not have run yet. With
+          the usual timings this proposal often runs too late to stop one that is already queued.
         </FieldHelperText>
       )}
       <Callout

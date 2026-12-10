@@ -9,7 +9,7 @@ import { SettingValuesContext } from '@/components/proposal-actions/setting-form
 import { Callout, Skeleton } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
-import { ACTION_CATALOG, actionHome, getActionMeta } from '@/lib/proposal-actions/catalog';
+import { ACTION_CATALOG, actionHome, getActionMeta, unchangedSwitchMessage } from '@/lib/proposal-actions/catalog';
 import { composerAction } from '@/lib/proposal-actions/composer-action';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -68,6 +68,16 @@ export function ActionFormWrapper({ daoId, onDone }: { daoId: string; onDone?: (
       editingState.mode === 'edit' && editingState.index !== undefined
         ? queuedActions[editingState.index]?.id
         : undefined;
+    // The steps that run before this one: all of the draft for a new step, those above it for an edit.
+    const earlier =
+      editingState.mode === 'edit' && editingState.index !== undefined
+        ? queuedActions.slice(0, editingState.index)
+        : queuedActions;
+    const unchanged = unchangedSwitchMessage(action.type, handler.label, action.enabled, values, earlier);
+    if (unchanged) {
+      setFormMessage(address, daoId, unchanged);
+      return;
+    }
     const result = propose(
       composerAction(action, queuedActions, { editingId, auctionPaused: values.auction?.paused }),
       {

@@ -6,7 +6,7 @@ export const PREPARE_FAILED =
   'The transaction could not be prepared. Refresh the listing and check your balance, wallet network, and ownership.';
 
 /**
- * Words for a marketplace failure. Unknown text is shown as it is only when `showUnknown` is
+ * Words for a market failure. Unknown text is shown as it is only when `showUnknown` is
  * true (the browser, where the text comes from the member's own wallet); the server passes false,
  * because RPC and simulation errors can carry internal detail.
  */
@@ -16,18 +16,17 @@ export function marketplaceErrorMessage(error: unknown, { showUnknown = true }: 
     '7701': "The market isn't set up yet.",
     '7702': 'The price must be greater than zero.',
     '7703': 'Choose an end in the future. A listing can run for at most 180 days.',
-    '7704': 'This token already has a listing. Refresh the marketplace.',
+    '7704': 'This token already has a listing. Refresh the market.',
     '7705': 'This listing is no longer available. Refresh before trying again.',
-    '7706': 'This listing has expired. It can no longer be purchased.',
-    '7707': 'This listing has not expired yet.',
+    '7706': 'This listing has ended. It can no longer be bought.',
+    '7707': 'This listing hasn’t ended yet.',
     '7708': 'Only the original seller can cancel this listing.',
     '7709': 'The resale fee is out of range (at most 25%).',
     '7710':
-      'This listing price and fee exceed the contract arithmetic limit. The seller can cancel the listing and choose a smaller price.',
+      'This listing’s price and fee are too large to record. The seller can cancel the listing and choose a smaller price.',
     '7711': "The treasury given doesn't match this tribe's treasury.",
-    '7712':
-      'The marketplace payment asset changed since you reviewed it. Refresh, review the new asset and list again.',
-    '7713': 'The marketplace is paused. Purchases and new listings are unavailable.',
+    '7712': 'The market’s payment asset changed since you reviewed it. Refresh, review the new asset and list again.',
+    '7713': 'The market is paused. Buying and new listings are unavailable.',
     '7714': 'The resale fee increased since you reviewed it. Refresh, review the new fee and list again.',
     '7715': 'The price is now higher than the price you reviewed. Refresh the listing and review the new price.',
     '7716': 'Write a comment before posting.',
@@ -48,7 +47,7 @@ export function marketplaceErrorMessage(error: unknown, { showUnknown = true }: 
     '7731': 'Only members can buy here, and this wallet holds no membership. Refresh to see who can buy.',
     '7732': 'Only invited wallets can buy here, and this wallet is not on the list. Refresh to see who can buy.',
     '7733': 'The invite list needs a root and an ipfs:// link to the published list.',
-    '7001': 'The marketplace has not launched yet.',
+    '7001': 'The market hasn’t launched yet.',
     '7216': 'Memberships in this tribe are locked, so tokens cannot be listed for sale.',
     // The token's transfer_from, which List calls to move the token into the market's care.
     '200': 'This token no longer exists. Refresh your tokens.',
@@ -62,6 +61,6 @@ export function marketplaceErrorMessage(error: unknown, { showUnknown = true }: 
   if (/insufficient|underfunded|balance.*low/i.test(text))
     return 'Insufficient spendable balance. Keep XLM above the account reserve for network fees.';
   if (/restore.*contract state|restore some contract state|archived|ExpiredState/i.test(text))
-    return 'Some contract state is archived and needs a restoration transaction. This trade was not submitted; restore the state before trying again.';
+    return 'Some of this tribe’s records on the network were archived after a period without activity. Nothing was sent. Restore them, then try again.';
   return showUnknown && text.length < 350 ? text : PREPARE_FAILED;
 }

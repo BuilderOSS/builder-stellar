@@ -70,7 +70,7 @@ function MemberDirectory({ daoId }: { daoId: string }) {
       title="Members"
       daoNote={
         custom
-          ? "Each membership is an NFT. Votes come from the tribe's vote source."
+          ? 'Each membership is an NFT. Votes come from another source the tribe chose, such as NQG scores, not one per token.'
           : 'Each membership is an NFT with one vote.'
       }
     >

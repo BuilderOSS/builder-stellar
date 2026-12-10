@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 // Components compile with the classic JSX runtime under vitest.
 vi.stubGlobal('React', React);
 
-import type { TribeRow, usePlatformTribes } from '@/lib/platform/tribes';
+import { formatDateTime } from '@/lib/dates';
+import { oldestCheckedAt, type TribeRow, type usePlatformTribes } from '@/lib/platform/tribes';
 
 import { PlatformTribes } from './platform-tribes';
 
@@ -30,7 +31,11 @@ const ready = (name: string, status: 'healthy' | 'soon' | 'expired', checked: nu
   }
 });
 
-function hook(rows: TribeRow[], settled: boolean): ReturnType<typeof usePlatformTribes> {
+function hook(
+  rows: TribeRow[],
+  settled: boolean,
+  checkedAt: number | null = null
+): ReturnType<typeof usePlatformTribes> {
   return {
     rows,
     listError: '',
@@ -38,7 +43,8 @@ function hook(rows: TribeRow[], settled: boolean): ReturnType<typeof usePlatform
     retry: () => undefined,
     checked: rows.filter((row) => row.state !== 'loading').length,
     settled,
-    total: rows.length
+    total: rows.length,
+    checkedAt
   };
 }
 
@@ -81,5 +87,25 @@ describe('platform tribes list', () => {
     const html = renderToStaticMarkup(<PlatformTribes tribes={hook([ready('Calm', 'healthy', 1)], true)} />);
     expect(html).toContain('No tribe needs renewal');
     expect(html).toContain('Show all tribes');
+  });
+
+  it('says when the results were checked, and offers Check again', () => {
+    const at = Date.parse('2026-12-10T13:05:00Z');
+    const html = renderToStaticMarkup(<PlatformTribes tribes={hook([ready('Calm', 'healthy', 1)], true, at)} />);
+    expect(html).toContain('Check again');
+    expect(html).toContain(`Checked ${formatDateTime(new Date(at))}`);
+    // While checking, no time is claimed.
+    const busy = renderToStaticMarkup(<PlatformTribes tribes={hook([ready('Calm', 'healthy', 1)], false, at)} />);
+    expect(busy).not.toContain('Checked ');
+    expect(busy).toContain('Checking…');
+  });
+
+  it('dates the list by its oldest result', () => {
+    const at = (name: string, checkedAt: number): TribeRow => ({ ...ready(name, 'healthy', 1), checkedAt }) as TribeRow;
+    expect(oldestCheckedAt([at('A', 300), at('B', 100), { tribe: tribe('C'), state: 'loading' }, at('D', 200)])).toBe(
+      100
+    );
+    expect(oldestCheckedAt([ready('A', 'healthy', 1)])).toBeNull();
+    expect(oldestCheckedAt(null)).toBeNull();
   });
 });

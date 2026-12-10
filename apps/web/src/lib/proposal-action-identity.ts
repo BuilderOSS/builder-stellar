@@ -9,7 +9,7 @@ export type ProposalActionIdentity = {
 
 export type ProposalDraftFinding = {
   severity: 'warning' | 'error';
-  kind: 'duplicate' | 'conflict' | 'high-risk' | 'order';
+  kind: 'duplicate' | 'conflict' | 'separate' | 'high-risk' | 'order';
   message: string;
   existingActionIndexes: number[];
 };
@@ -220,11 +220,11 @@ function highRiskMessage(action: ProposalQueuedAction) {
   if (action.type === 'set-dao-recovery' && action.enabled === true)
     return 'Lets a vote move any member’s token without their signature.';
   if (action.type === 'veto-proposal')
-    return 'Stops another proposal for good when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
+    return 'Stops another proposal permanently when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
   if (action.type === 'set-fast-track' && action.mode === 'off')
-    return 'Turns off the rule that cancelling a proposal or naming a vetoer by vote needs the fast-track threshold, for proposals made after this runs. Every proposal then takes the full voting and queue times.';
+    return 'Turns off the rule that vetoing a proposal or naming a vetoer by vote needs the fast-track threshold, for proposals made after this runs. Every proposal then takes the full voting and queue times.';
   if (action.type === 'set-fast-track')
-    return 'Lets proposals that reach this share of all votes pass within hours, including ones that cancel another proposal or change the rules. Compare it with the current fast track: a lower threshold or a shorter timing makes it easier to use.';
+    return 'Lets urgent proposals that reach this share of all votes For pass within hours, including ones that veto another proposal or change the rules. Compare it with the current fast track: a lower threshold or a shorter timing makes it easier to use.';
   if (action.type === 'set-vetoer')
     return action.mode === 'remove'
       ? 'Removes the vetoer when it runs. Until then the vetoer can stop this proposal too.'
@@ -350,13 +350,13 @@ function prerequisiteFindings(
   if (previous >= 0 && existing[previous].type === 'treasury-authorize' && isTreasuryCall(action))
     order(
       'error',
-      'The action before this authorizes the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorization.',
+      'The action before this authorises the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorisation.',
       [previous]
     );
   if (action.type === 'treasury-buy-listing' && (previous < 0 || existing[previous].type !== 'treasury-authorize'))
     order(
       'error',
-      'The treasury pays for a listing only with an authorization right before the purchase. Add it again from the Treasury page.'
+      'The treasury pays for a listing only with an authorisation right before the purchase. Add it again from the Treasury page.'
     );
 
   // Auction setters, cancel and recovering a token run only while auctions are paused (`when_paused`).
@@ -460,7 +460,9 @@ export function analyzeProposalAction(
   const findings: ProposalDraftFinding[] = prerequisiteFindings(action, existing, state);
 
   // GOV-01: changing the fast track in the same proposal as a veto or a vetoer nomination is how the
-  // fast-track gate would be sidestepped. The Governor refuses it; say so before anyone votes on it.
+  // fast-track gate would be sidestepped. The Governor refuses some orderings only when the proposal
+  // runs (VetoNotFastTrack, 7529); the app refuses every ordering, a conservative product rule, and
+  // says so before anyone votes. Neither action replaces the other, so it is its own kind.
   const gateChange = (candidate: ProposalQueuedAction) => candidate.type === 'set-fast-track';
   const gated = (candidate: ProposalQueuedAction) =>
     candidate.type === 'veto-proposal' || (candidate.type === 'set-vetoer' && candidate.mode !== 'remove');
@@ -468,9 +470,9 @@ export function analyzeProposalAction(
   if (partner >= 0)
     findings.push({
       severity: 'error',
-      kind: 'conflict',
+      kind: 'separate',
       message:
-        'Changing the fast track and vetoing a proposal or naming a vetoer can’t share a proposal. Make them separate proposals.',
+        'One proposal can’t both change the fast track and veto a proposal or name a vetoer. Make them separate proposals.',
       existingActionIndexes: [partner]
     });
 
@@ -564,7 +566,7 @@ export function analyzeProposalAction(
     findings.push({
       severity: 'error',
       kind: 'conflict',
-      message: 'Another action in this draft changes the same resource to a different value.',
+      message: 'Another action in this proposal sets this to a different value. Keep one of them.',
       existingActionIndexes: [index]
     });
   });

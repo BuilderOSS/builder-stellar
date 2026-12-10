@@ -98,6 +98,12 @@ export async function cached<T>(key: string, ttlMs: number, load: () => Promise<
   return pending;
 }
 
+/** The value under `key` if one is held and still fresh; never starts a load. */
+export function peekCached<T>(key: string): T | undefined {
+  const entry = store.get(key);
+  return entry && 'value' in entry && entry.expires > Date.now() ? (entry.value as T) : undefined;
+}
+
 export function invalidateCached(prefix: string) {
   for (const key of [...store.keys()]) if (key.startsWith(prefix)) remove(key);
 }

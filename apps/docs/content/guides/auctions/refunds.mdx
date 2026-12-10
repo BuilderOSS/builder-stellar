@@ -6,7 +6,7 @@ When someone outbids you, your bid comes back to your wallet automatically. You 
 
 - Connect the wallet that placed the bid, on the tribe's network.
 - Keep a small amount of XLM for the network fee.
-- Make sure your wallet can receive the auction's payment asset. For an asset other than XLM, that means it holds a trustline for that asset.
+- Make sure your wallet can receive the auction's payment asset. For an asset other than XLM, that means you have allowed that asset in your wallet (on Stellar this is called a trustline).
 
 ## How refunds work
 
@@ -43,8 +43,9 @@ You pay the Stellar network fee in XLM. Refunds are public on chain.
 
 - **"We couldn't check for a refund."** The page couldn't read the Auction contract. Choose **Check again** before you assume there is no refund.
 - **No notice appears, but you expected a refund.** Check that the connected wallet is the one that placed the bid. If you were outbid normally, the refund was already sent to that wallet. Look for it in your wallet's history.
-- **The claim fails again.** Your wallet may still be unable to receive the payment asset. Add the trustline for that asset in your wallet, then try again. The amount stays held until a claim succeeds.
+- **The claim fails again.** Your wallet may still be unable to receive the payment asset. Allow that asset in your wallet, then try again. The amount stays held until a claim succeeds.
 - **"No deferred refund to claim."** The refund was already claimed. Refresh the page.
+- **"Waiting for confirmation…"** Your refund claim was sent, but the network hasn't confirmed it yet. This is not a failure. Choose **Check the transaction** to see it on the network explorer, or **Check again** to look once more. Don't claim again until you have checked.
 
 ## Related
 

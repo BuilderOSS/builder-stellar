@@ -8,16 +8,23 @@ import {
 } from './contract-errors';
 
 describe('contract error mapping', () => {
+  it('never shows a contract enum name to the user', () => {
+    for (let code = 4200; code < 8000; code++) {
+      const message = getContractErrorMessage(undefined, code);
+      if (message) expect(message, String(code)).not.toMatch(/\([A-Z][a-z]+[A-Z][A-Za-z]+\)/);
+    }
+  });
+
   it('parses Soroban host error text', () => {
     expect(parseContractErrorCode(new Error('HostError: Error(Contract, #7507)'))).toBe(7507);
     expect(parseContractErrorCode(new Error('something else'))).toBeNull();
   });
 
   it('maps the shared and per-contract codes', () => {
-    expect(getContractErrorMessage(undefined, 7001)).toContain('NotLive');
-    expect(getContractErrorMessage('governor', 7507)).toContain('UseTreasuryExecute');
+    expect(getContractErrorMessage(undefined, 7001)).toBe('The tribe has not launched yet.');
+    expect(getContractErrorMessage('governor', 7507)).toContain('through the Treasury');
     expect(getContractErrorMessage('governor', 7508)).toContain('20');
-    expect(getContractErrorMessage('treasury', 7602)).toContain('UnknownSelfCall');
+    expect(getContractErrorMessage('treasury', 7602)).toContain('upgrade or migrate');
     expect(getContractErrorMessage('auction', 7416)).toContain('pending refund');
     expect(getContractErrorMessage('auction', 7417)).toContain('86,400');
     expect(getContractErrorMessage('marketplace', 7713)).toContain('paused');
@@ -29,18 +36,18 @@ describe('contract error mapping', () => {
     expect(getContractErrorMessage('metadata', 7308)).toContain('30');
     expect(getContractErrorMessage('token', 7205)).toContain('43');
     expect(getContractErrorMessage('minter', 7803)).toContain('43');
-    expect(getContractErrorMessage('minter', 7810)).toContain('TokenNotLive');
-    expect(getContractErrorMessage('governor', 7516)).toContain('CannotConsume');
-    expect(getContractErrorMessage('governor', 7517)).toContain('MintsTooLarge');
-    expect(getContractErrorMessage('treasury', 7606)).toContain('CannotConsume');
-    expect(getContractErrorMessage('governor', 7518)).toContain('StorageVersionMismatch');
-    expect(getContractErrorMessage('treasury', 7607)).toContain('StorageVersionMismatch');
-    expect(getContractErrorMessage('token', 7222)).toContain('ModuleHoldsTokens');
-    expect(getContractErrorMessage('token', 7224)).toContain('ModuleCustodyClosed');
-    expect(getContractErrorMessage('auction', 7419)).toContain('NotStellarAsset');
-    expect(getContractErrorMessage('auction', 7420)).toContain('TokenInAuction');
-    expect(getContractErrorMessage('marketplace', 7728)).toContain('NotStellarAsset');
-    expect(getContractErrorMessage('marketplace', 7729)).toContain('NotPaused');
+    expect(getContractErrorMessage('minter', 7810)).toBeTruthy();
+    expect(getContractErrorMessage('governor', 7516)).toBeTruthy();
+    expect(getContractErrorMessage('governor', 7517)).toBeTruthy();
+    expect(getContractErrorMessage('treasury', 7606)).toBeTruthy();
+    expect(getContractErrorMessage('governor', 7518)).toContain('finishing an upgrade');
+    expect(getContractErrorMessage('treasury', 7607)).toContain('finishing an upgrade');
+    expect(getContractErrorMessage('token', 7222)).toBeTruthy();
+    expect(getContractErrorMessage('token', 7224)).toBeTruthy();
+    expect(getContractErrorMessage('auction', 7419)).toBeTruthy();
+    expect(getContractErrorMessage('auction', 7420)).toBeTruthy();
+    expect(getContractErrorMessage('marketplace', 7728)).toBeTruthy();
+    expect(getContractErrorMessage('marketplace', 7729)).toBeTruthy();
     for (const [contract, code] of [
       ['manager', 7147],
       ['token', 7223],
@@ -49,18 +56,18 @@ describe('contract error mapping', () => {
       ['marketplace', 7730],
       ['minter', 7831]
     ] as const) {
-      expect(getContractErrorMessage(contract, code)).toContain('StorageVersionMismatch');
+      expect(getContractErrorMessage(contract, code)).toContain('finishing an upgrade');
     }
-    expect(getContractErrorMessage('manager', 7148)).toContain('DriveCodeNotAllowed');
+    expect(getContractErrorMessage('manager', 7148)).toBeTruthy();
   });
 
   it('drops retired codes and words the governor lifecycle codes accurately', () => {
     // Retired in contracts/token/src/error.rs and contracts/auction/src/error.rs; codes are never reused.
     expect(getContractErrorMessage(undefined, 7204)).toBeUndefined();
     expect(getContractErrorMessage(undefined, 7415)).toBeUndefined();
-    expect(getContractErrorMessage('manager', 7130)).toContain('UpgradeDelayNotElapsed');
-    expect(getContractErrorMessage('manager', 7143)).toContain('UnknownAgentKind');
-    expect(getContractErrorMessage('manager', 7146)).toContain('InvalidPaymentAsset');
+    expect(getContractErrorMessage('manager', 7130)).toContain('upgrade notice');
+    expect(getContractErrorMessage('manager', 7143)).toBeTruthy();
+    expect(getContractErrorMessage('manager', 7146)).toBeTruthy();
     // Queue raises 4206 (5006 before Governor 0.7.0) for an already-queued proposal too.
     for (const code of [4206, 5006]) expect(getContractErrorMessage('governor', code)).toContain('already queued');
     for (const code of [4209, 5009]) {
@@ -95,9 +102,16 @@ describe('contract error mapping', () => {
     expect(describeContractError(new Error('Error(Contract, #7401)'))).toContain('7401');
   });
 
-  it('does not describe a project code against the wrong contract', () => {
-    expect(getContractErrorMessage('auction', 7127)).toBeUndefined();
-    expect(getContractErrorMessage('auction', 7001)).toContain('NotLive');
+  it('describes a code raised inside a nested call, whichever contract the app called', () => {
+    // treasury.execute runs the proposal's actions: a veto below the threshold fails in the Governor.
+    expect(describeContractError(new Error('Error(Contract, #7530)'), 'treasury')).toBe(
+      `${getContractErrorMessage(undefined, 7530)} (code 7530)`
+    );
+    expect(getContractErrorMessage('treasury', 7529)).toBeDefined();
+    expect(getContractErrorMessage('treasury', 7217)).toBeDefined();
+    // propose runs the Treasury's action checks.
+    expect(getContractErrorMessage('governor', 7605)).toBeDefined();
+    expect(getContractErrorMessage('auction', 7001)).toBe('The tribe has not launched yet.');
     expect(getContractErrorMessage('governor', 5007)).toContain('not queued');
   });
 });

@@ -106,3 +106,19 @@ export function resolvePendingAction(resolution: ActionResolution | 'cancel', no
   if (!pending || resolution === 'cancel') return false;
   return apply(pending, resolution, notify);
 }
+
+/**
+ * GOV-01's other answer in ProposeActionDialog: set the current draft aside as it is and start a new one
+ * holding only the pending actions. Returns false, keeping the dialog's action, when a draft is already set
+ * aside (one per tribe).
+ */
+export function startSeparateProposal() {
+  const store = usePendingActionStore.getState();
+  const pending = store.pending;
+  if (!pending) return false;
+  if (!useProposalComposerStore.getState().startSeparate(pending.address, pending.daoId, pending.request.actions))
+    return false;
+  store.close();
+  pending.onAdded?.();
+  return true;
+}

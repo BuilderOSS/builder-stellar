@@ -91,7 +91,7 @@ const card = sva({
     body: { display: 'flex', flexDirection: 'column', gap: '1.5', p: '4' },
     name: { textStyle: 'heading', fontSize: '1.0625rem', m: '0', overflowWrap: 'anywhere' },
     meta: { textStyle: 'caption', color: 'ink.muted', m: '0', fontVariantNumeric: 'tabular-nums' },
-    description: { textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', m: '0', lineClamp: '2' },
+    description: { textStyle: 'caption', color: 'ink.muted', m: '0', lineClamp: '2' },
     match: { textStyle: 'caption', color: 'ink.muted', m: '0', overflowWrap: 'anywhere' },
     footer: { display: 'flex', flexWrap: 'wrap', gap: '1.5', mt: 'auto', pt: '2' }
   }

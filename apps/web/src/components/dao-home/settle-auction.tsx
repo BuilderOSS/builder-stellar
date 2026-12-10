@@ -2,9 +2,11 @@
 
 import { Client as AuctionClient } from '@builder-stellar/auction-bindings';
 import { useEffect, useRef, useState } from 'react';
+import { css } from 'styled-system/css';
 import { useSWRConfig } from 'swr';
 
 import { Button, HelpTip } from '@/components/ui';
+import { UnconfirmedTransaction, useUnconfirmedTransaction } from '@/components/unconfirmed-transaction';
 import { useDaoContext } from '@/contexts/dao-context';
 import { prepareBuyerAction } from '@/lib/auction-history/actions';
 import { useCurrentAuction } from '@/lib/auction-history/hooks';
@@ -15,6 +17,8 @@ import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { readSigningWallet, signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
+const fullWidth = css({ flexBasis: '100%' });
+
 /** The home action uses the same live settlement preparation as the auction page. */
 export function SettleAuction() {
   const { daoId, daoConfig: config } = useDaoContext();
@@ -22,6 +26,17 @@ export function SettleAuction() {
   const auction = useCurrentAuction(config, daoId);
   const { mutate } = useSWRConfig();
   const tx = useTransactionFeedback(config.name);
+  const refresh = () => Promise.all([auction.mutate(), mutate(`/api/dao/${encodeURIComponent(daoId)}/auctions`)]);
+  // Sent, but not confirmed within the wait: a recovery card, so no one settles twice (BUG-080-12).
+  const unconfirmed = useUnconfirmedTransaction({
+    rpcUrl: config.rpcUrl,
+    onConfirmed: async (sent) => {
+      tx.success('Auction settled', sent.hash);
+      await refresh();
+    },
+    onFailed: (_sent, error) => tx.fail(error, 'Settlement failed', 'auction'),
+    onStillUnconfirmed: (sent) => tx.unconfirmed(sent.hash)
+  });
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -36,7 +51,7 @@ export function SettleAuction() {
   );
 
   async function settle() {
-    if (!ready || inFlight.current) return;
+    if (!ready || inFlight.current || unconfirmed.pending) return;
     inFlight.current = true;
     setBusy(true);
     const address = session.address;
@@ -77,14 +92,26 @@ export function SettleAuction() {
       tx.submitted('Settlement sent', hash);
       await waitForConfirmation(hash, config.rpcUrl);
       tx.success('Auction settled', hash);
-      await Promise.all([auction.mutate(), mutate(`/api/dao/${encodeURIComponent(daoId)}/auctions`)]);
+      await refresh();
     } catch (error) {
+      if (mounted.current) unconfirmed.hold(error, { subject: 'Your settlement' });
       tx.fail(error, 'Settlement failed', 'auction');
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
     }
   }
+  if (unconfirmed.pending)
+    return (
+      <div className={fullWidth}>
+        <UnconfirmedTransaction
+          network={config.name}
+          pending={unconfirmed.pending}
+          checking={unconfirmed.checking}
+          onCheck={() => void unconfirmed.check()}
+        />
+      </div>
+    );
   return (
     <>
       <Button type="button" disabled={!ready || !auction.data} loading={busy} onClick={() => void settle()}>

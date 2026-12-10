@@ -1,4 +1,5 @@
 import type { NetworkName } from '@/config/networks';
+import { formatDateTime } from '@/lib/dates';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
 
 import { MAX_CLAIM_PER_CALL } from './limits';
@@ -94,7 +95,7 @@ const MAX_DATE_MS = 8.64e15;
 export function formatClaimDate(seconds: number): string | null {
   const ms = seconds * 1000;
   if (!Number.isFinite(ms) || Math.abs(ms) > MAX_DATE_MS) return null;
-  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(new Date(ms));
 }
 
 /** The end of a list in a sentence: "closes 3 Dec 2026, 14:05", "closed …", or "no closing date". */
