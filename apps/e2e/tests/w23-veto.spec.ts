@@ -766,7 +766,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
       'checklist: the vetoer ended'
     );
     await page.goto(ended.path('admin/governance'));
-    await waitForVisible(page.getByText(/^It ended /), 'Vetoer card: It ended');
+    await waitForVisible(page.getByText(/It ended \d/), 'Vetoer card: It ended');
     await expect(
       page.getByText('The vetoer’s end date has passed, so it can no longer stop proposals.', { exact: false })
     ).toBeVisible();

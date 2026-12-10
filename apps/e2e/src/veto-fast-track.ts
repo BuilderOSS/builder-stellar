@@ -380,15 +380,26 @@ export async function tokensOf(request: APIRequestContext, tribe: TribeRef, owne
 /* ---------- Dates, as the app writes them ---------- */
 
 /**
- * launch-readiness.ts's `utcDate` ("9 Jan 2027, 14:05 UTC"), formatted in the page's own browser so
- * the ICU data matches what the app renders.
+ * The app's `utcDate` ("9 January 2027 at 14:05 UTC", `formatUtcDateTime` in lib/dates.ts), formatted in
+ * the page's own browser so the ICU data matches what the app renders.
  */
 export function utcDate(page: Page, seconds: number) {
-  return page.evaluate(
-    (value) =>
-      `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value * 1000))} UTC`,
-    seconds
-  );
+  return page.evaluate((value) => {
+    const date = new Date(value * 1000);
+    const day = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC'
+    }).format(date);
+    const time = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: 'UTC'
+    }).format(date);
+    return `${day} at ${time} UTC`;
+  }, seconds);
 }
 
 /** A unix time as a `datetime-local` value in the browser's own time zone (what the form parses). */
