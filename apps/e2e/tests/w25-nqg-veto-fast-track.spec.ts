@@ -281,7 +281,9 @@ test.describe('W25 NQG veto and fast-track walk', { tag: '@chain' }, () => {
   }) => {
     test.setTimeout(25 * 60_000);
     const tribe = requireFixture('nqg');
-    const keys = ['urgent', 'vetoByVote', 'voteTarget'];
+    // The ones that must pass vote first: twelve votes in a row can outlast a five-minute window, and
+    // the urgent one's outcome is only measured.
+    const keys = ['voteTarget', 'vetoByVote', 'urgent'];
     const opened = await Promise.all(
       keys.map((key) =>
         waitForProposalState(page.request, tribe, proposalOf(SPEC, key).id, Object.values(ProposalState))
