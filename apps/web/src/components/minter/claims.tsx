@@ -23,6 +23,11 @@ import {
   ProgressBar,
   Textarea
 } from '@/components/ui';
+import {
+  type PendingConfirmation,
+  UnconfirmedTransaction,
+  useUnconfirmedTransaction
+} from '@/components/unconfirmed-transaction';
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
 import { useDaoMembership } from '@/hooks/use-dao-membership';
@@ -63,7 +68,7 @@ import { getActionHandler } from '@/lib/proposal-actions/registry';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { withArchivedRestore } from '@/lib/restore-archived-client';
 import { assertHolderSignedEnvelope, assertHolderWallet } from '@/lib/token-holder/transaction';
-import { waitForConfirmation } from '@/lib/transaction-confirmation';
+import { ConfirmationUnknownError, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
 import { readSigningWallet, signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
@@ -146,6 +151,28 @@ export function Claims({ admin = false }: { admin?: boolean }) {
   async function refreshAll() {
     await mutate((key) => isClaimRefreshKey(key, DEPLOYMENT_ID, config.tokenContractId));
   }
+
+  // Sent, but not confirmed within the wait: a recovery card, so no one claims twice (BUG-080-12).
+  // `label` is the direct action's toast title; a claim has none and reports on the page.
+  const unconfirmed = useUnconfirmedTransaction<PendingConfirmation & { label?: string }>({
+    rpcUrl: config.rpcUrl,
+    onConfirmed: async (sent) => {
+      if (sent.label) tx.success(sent.label, sent.hash);
+      else {
+        setHash('');
+        setMessage('Claim confirmed. Your claim history can take a moment to update.');
+      }
+      await refreshAll();
+    },
+    onFailed: (sent, error) => {
+      if (sent.label) tx.fail(error, `${sent.label} failed`, sent.label === 'Launch the tribe' ? 'manager' : 'minter');
+      else {
+        setHash('');
+        setMessage(error instanceof Error ? error.message : 'Claim failed.');
+      }
+    },
+    onStillUnconfirmed: (sent) => tx.unconfirmed(sent.hash)
+  });
 
   /** Simulate a claim of the next batch of this entry on the server, then check it before showing it. */
   async function prepare(list: ClaimListView, entry: Entry) {
@@ -260,9 +287,12 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       setHash(txHash);
       setReview(null);
       setMessage('Submitting. Check this hash before any retry.');
-      const submitted = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).sendTransaction(
-        transaction
-      );
+      // A send whose answer never arrives may still land: treat it as unconfirmed, never as unsent.
+      const submitted = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' })
+        .sendTransaction(transaction)
+        .catch(() => {
+          throw new ConfirmationUnknownError(txHash, 0);
+        });
       if (submitted.hash !== txHash || submitted.status === 'ERROR' || submitted.status === 'TRY_AGAIN_LATER')
         throw new Error('Submission was not accepted. Check the transaction hash before retrying.');
       setMessage('Submitted. Waiting for confirmation…');
@@ -272,7 +302,12 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       await refreshAll();
     } catch (error) {
       setReview(null);
-      setMessage(error instanceof Error ? error.message : 'Claim failed.');
+      if (unconfirmed.hold(error, { subject: 'Your claim' })) setMessage('');
+      else {
+        // The network refused or failed it, so nothing was claimed: the claim buttons open again.
+        setHash('');
+        setMessage(error instanceof Error ? error.message : 'Claim failed.');
+      }
     } finally {
       lock.current = false;
       setBusy(false);
@@ -281,7 +316,7 @@ export function Claims({ admin = false }: { admin?: boolean }) {
 
   /** `refund` and `launch_when_ready` are open to anyone and move nothing but the caller's own refund. */
   async function direct(label: string, run: () => Promise<string>) {
-    if (!signedIn || lock.current) return;
+    if (!signedIn || lock.current || unconfirmed.pending) return;
     lock.current = true;
     setBusy(true);
     setMessage('');
@@ -290,6 +325,10 @@ export function Claims({ admin = false }: { admin?: boolean }) {
       tx.success(label, await run());
       await refreshAll();
     } catch (error) {
+      unconfirmed.hold(error, {
+        label,
+        subject: label === 'Launch the tribe' ? 'The launch' : 'Your refund request'
+      });
       tx.fail(error, `${label} failed`, label === 'Launch the tribe' ? 'manager' : 'minter');
     } finally {
       lock.current = false;
@@ -513,12 +552,22 @@ export function Claims({ admin = false }: { admin?: boolean }) {
         </section>
       ) : null}
 
-      {message || hash ? (
+      {unconfirmed.pending ? (
+        <UnconfirmedTransaction
+          network={config.name}
+          pending={unconfirmed.pending}
+          checking={unconfirmed.checking}
+          onCheck={() => void unconfirmed.check()}
+        />
+      ) : null}
+      {message || (hash && !unconfirmed.pending) ? (
         <section className={styles.panel}>
-          <p role="status" aria-live="polite">
-            {message}
-          </p>
-          {hash ? (
+          {message ? (
+            <p role="status" aria-live="polite">
+              {message}
+            </p>
+          ) : null}
+          {hash && !unconfirmed.pending ? (
             <>
               <Address value={hash} label="Transaction" />
               <p>Don&apos;t claim again while this is confirming. Check the transaction before trying again.</p>

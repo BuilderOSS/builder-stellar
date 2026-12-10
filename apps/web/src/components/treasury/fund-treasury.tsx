@@ -4,8 +4,10 @@ import { Asset } from '@stellar/stellar-sdk';
 import { useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 
+import { AssetAllowHelp } from '@/components/asset-allow-help';
 import { Address, Amount, AmountInput, Button, Callout, Disclosure, Field, FieldLabel, Select } from '@/components/ui';
 import { card, fact, facts, fields, muted, review, reviewTitle, title } from '@/components/ui/panel-styles';
+import { UnconfirmedTransaction, useUnconfirmedTransaction } from '@/components/unconfirmed-transaction';
 import { getTreasuryAssets } from '@/lib/assets-config';
 import { decimalToStroops, formatStroops } from '@/lib/auction-values';
 import { getDeploymentConfig } from '@/lib/deployment-config';
@@ -15,7 +17,7 @@ import {
   assertUnchangedMarketplaceEnvelope
 } from '@/lib/marketplace/transaction';
 import { withArchivedRestore } from '@/lib/restore-archived-client';
-import { waitForConfirmation } from '@/lib/transaction-confirmation';
+import { ConfirmationUnknownError, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { treasuryFetch, useTreasuryFundingReadiness } from '@/lib/treasury-service/hooks';
 import type { TreasuryPrepared, TreasuryScope } from '@/lib/treasury-service/types';
 import { assertTreasuryIdentity, fundingSchema } from '@/lib/treasury-service/values';
@@ -56,7 +58,7 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
     inFlight.current = true;
     setBusy(true);
     setPrepared(null);
-    setMessage('Checking balances, reserve, trustline and simulated network fee…');
+    setMessage(`Checking balances, reserve, whether your wallet accepts ${code}, and the simulated network fee…`);
     try {
       const input = fundingSchema.parse({ assetCode: code, amount });
       const result = await withArchivedRestore(
@@ -101,15 +103,28 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
     }
   }
 
-  async function checkConfirmation(txHash: string) {
-    setMessage('Waiting for confirmation. Don’t send another transfer.');
-    await waitForConfirmation(txHash, network.rpcUrl);
+  function landed() {
     setConfirmed(true);
     setMessage('Confirmed. Your contribution is in the treasury, and members decide how it’s spent.');
     // A read failure cannot undo a confirmed transfer.
     void readiness.mutate().catch(() => {});
     onConfirmed();
   }
+
+  // Sent, but not confirmed within the wait: a recovery card, so no one sends the same funds twice (BUG-080-12).
+  const unconfirmed = useUnconfirmedTransaction({
+    rpcUrl: network.rpcUrl,
+    onConfirmed: landed,
+    onFailed: (_sent, error) => {
+      setHash('');
+      setMessage(
+        error instanceof Error
+          ? `${error.message} Nothing else will be signed automatically.`
+          : 'Funding failed. Check your transaction before retrying.'
+      );
+    },
+    onStillUnconfirmed: () => setMessage('Still waiting for the network. Check the transaction before you try again.')
+  });
 
   async function sign() {
     if (inFlight.current || !allowed || !prepared || hash) return;
@@ -152,19 +167,30 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
       setHash(txHash);
       setPrepared(null);
       setMessage('Submitting your signed treasury contribution…');
-      const response = await new rpc.Server(network.rpcUrl, { allowHttp: network.name === 'local' }).sendTransaction(
-        tx
-      );
+      // A send whose answer never arrives may still land: treat it as unconfirmed, never as unsent.
+      const response = await new rpc.Server(network.rpcUrl, { allowHttp: network.name === 'local' })
+        .sendTransaction(tx)
+        .catch(() => {
+          throw new ConfirmationUnknownError(txHash, 0);
+        });
       if (response.status === 'ERROR' || response.status === 'TRY_AGAIN_LATER')
         throw new Error('The network did not accept this transfer. Check the transaction hash before trying again.');
-      await checkConfirmation(txHash);
+      setMessage('Waiting for confirmation. Don’t send another transfer.');
+      await waitForConfirmation(txHash, network.rpcUrl);
+      landed();
     } catch (error) {
+      setPrepared(null);
+      if (unconfirmed.hold(error, { subject: 'Your contribution' })) {
+        setMessage('Sent. Waiting for the network to confirm it.');
+        return;
+      }
+      // The network refused or failed it, so nothing moved: the form opens again.
+      setHash('');
       setMessage(
         error instanceof Error
           ? `${error.message} Nothing else will be signed automatically.`
           : 'Funding failed. Check your transaction before retrying.'
       );
-      setPrepared(null);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -242,13 +268,20 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
             <Amount value={formatStroops(readiness.data.account.nativeAvailable)} unit="XLM" />
           </div>
           <p className={muted}>
-            {code === 'XLM'
-              ? 'XLM needs no trustline.'
-              : readiness.data.account.trustline
-                ? readiness.data.account.authorized
-                  ? 'Your USDC trustline is ready.'
-                  : "Your USDC trustline isn't authorised by the issuer yet."
-                : 'Add a USDC trustline in your wallet, then refresh.'}
+            {code === 'XLM' ? (
+              'Every Stellar wallet accepts XLM.'
+            ) : readiness.data.account.trustline ? (
+              readiness.data.account.authorized ? (
+                `Your wallet accepts ${code}.`
+              ) : (
+                `The ${code} issuer has not yet authorised your wallet to hold ${code}.`
+              )
+            ) : (
+              <>
+                Your wallet doesn&apos;t accept {code} yet. Allow {code} in your wallet, then refresh.
+                <AssetAllowHelp code={code} />
+              </>
+            )}
           </p>
           <div>
             <Button
@@ -285,28 +318,15 @@ export function FundTreasury({ scope, onConfirmed }: { scope: TreasuryScope; onC
       {hash ? (
         <div className={review}>
           <Address value={hash} label="Transaction" />
-          {!confirmed ? (
-            <Button
-              variant="secondary"
-              loading={busy}
-              onClick={async () => {
-                if (inFlight.current) return;
-                inFlight.current = true;
-                setBusy(true);
-                try {
-                  await checkConfirmation(hash);
-                } catch (error) {
-                  setMessage(
-                    error instanceof Error ? error.message : 'Confirmation unavailable. Check the hash before retrying.'
-                  );
-                } finally {
-                  inFlight.current = false;
-                  setBusy(false);
-                }
-              }}
-            >
-              Check confirmation (sends nothing new)
-            </Button>
+          {!confirmed && unconfirmed.pending ? (
+            <UnconfirmedTransaction
+              network={network.name}
+              pending={unconfirmed.pending}
+              checking={unconfirmed.checking}
+              onCheck={() => void unconfirmed.check()}
+            />
+          ) : !confirmed ? (
+            <p className={muted}>Don’t send another transfer while this one confirms.</p>
           ) : (
             <Callout variant="success" title="Thank you. Your contribution is in the treasury." />
           )}

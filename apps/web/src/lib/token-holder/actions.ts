@@ -6,10 +6,12 @@ import { z } from 'zod';
 import { shortAddress } from '@/lib/activity-feed';
 import { readSource } from '@/lib/dao-accounts';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { formatDateTime } from '@/lib/dates';
 import { getDeploymentConfig } from '@/lib/deployment-config';
 import { directoryScope } from '@/lib/member-directory/query';
 import { holderTokenId, memberAddress } from '@/lib/member-directory/validation';
 import { throwIfRestoreNeeded } from '@/lib/restore-required';
+import { ledgerDate } from '@/lib/token-holder/approval-expiry';
 
 import {
   currentTokenHolder,
@@ -158,6 +160,8 @@ async function prepareOnce(
     const latest = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).getLatestLedger();
     if (expiration <= latest.sequence) throw new HolderError('The approval must end in the future.');
     if (action.destination === actor.address) throw new HolderError('Choose a different spender.');
+    // The server's clock zone is named in the text, so a reader in another zone can convert it.
+    const endsAt = formatDateTime(ledgerDate(expiration, { sequence: latest.sequence, at: Date.now() }));
     tx = await client.approve(
       {
         owner: actor.address,
@@ -169,8 +173,8 @@ async function prepareOnce(
     );
     summary =
       action.destination === treasury
-        ? `Allow the tribe Treasury (${shortAddress(treasury)}) to transfer only token #${tokenId} until network position ${expiration}, so a proposal members pass can move it. This replaces any earlier permission for this token; ownership does not change until a proposal runs.`
-        : `Allow ${action.destination} to transfer only token #${tokenId} until network position ${expiration}. This replaces any earlier permission for this token; ownership does not change.`;
+        ? `Allow the tribe Treasury (${shortAddress(treasury)}) to transfer only token #${tokenId} until about ${endsAt} (ledger ${expiration}), so a proposal members pass can move it. This replaces any earlier permission for this token; ownership does not change until a proposal runs.`
+        : `Allow ${action.destination} to transfer only token #${tokenId} until about ${endsAt} (ledger ${expiration}). This replaces any earlier permission for this token; ownership does not change.`;
   } else if (action.action === 'revoke') {
     // The pinned NFT Base removes the single-token approval at expiration ledger 0.
     // A valid spender address is still required; the holder form shows the live one (get_approved) first.

@@ -130,8 +130,8 @@ test.describe.serial('Lamplight: members', () => {
     await spender.fill(ids['e2e-operator']);
     await snap(page, 'members/approvals/03', { markers: [{ label: 'the Spender address field', locator: spender }] });
     await controls.getByRole('button', { name: 'Use a short approval (about 10 minutes)' }).click();
-    const ends = controls.getByLabel('Approval ends at network position');
-    await expect(ends).toHaveValue(/^\d+$/);
+    const ends = controls.getByLabel('Approval ends', { exact: true });
+    await expect(ends).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     await snap(page, 'members/approvals/04', { markers: [{ label: 'the approval end field', locator: ends }] });
     await controls.getByRole('button', { name: 'Review' }).click();
     const review = controls.getByLabel('Transaction review');

@@ -17,30 +17,49 @@ import {
   Input
 } from '@/components/ui';
 import { card, muted, review as reviewBox, reviewTitle, title } from '@/components/ui/panel-styles';
+import { UnconfirmedTransaction, useUnconfirmedTransaction } from '@/components/unconfirmed-transaction';
 
 const form = css({ display: 'grid', gap: '4' });
-/** About 120 days of ledgers: a proposal's longest timeline is 118 days, under the 180-day approval cap. */
-const VOTE_APPROVAL_LEDGERS = 120 * 17_280;
+/** About 120 days: a proposal's longest timeline is 118 days, under the network's 180-day approval limit. */
+const VOTE_APPROVAL_MS = 120 * 86_400_000;
+/** A short approval: long enough to review and sign. */
+const SHORT_APPROVAL_MS = 10 * 60_000;
 const buttons = css({ display: 'flex', justifyContent: 'flex-end', gap: '2' });
 const header = css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '3' });
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
 import { formatStroops } from '@/lib/auction-values';
-import { estimateDate } from '@/lib/chain-reads/renewal';
+import { FALLBACK_MAX_ENTRY_TTL, readArchivalSettings } from '@/lib/chain-reads/renewal';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
-import { formatDate } from '@/lib/dates';
+import { formatDateTime } from '@/lib/dates';
 import { sellHref } from '@/lib/marketplace/sell';
 import { directoryFetch } from '@/lib/member-directory/hooks';
-import { holderTokenId, memberAddress } from '@/lib/member-directory/validation';
+import { memberAddress } from '@/lib/member-directory/validation';
 import { withArchivedRestore } from '@/lib/restore-archived-client';
+import {
+  approvalExpiry,
+  approvalInputBounds,
+  approvalInputIn,
+  ledgerDate,
+  type LedgerPosition,
+  maxApprovalDays
+} from '@/lib/token-holder/approval-expiry';
 import { currentTokenHolder } from '@/lib/token-holder/read';
 import { assertHolderEnvelope, assertHolderSignedEnvelope, assertHolderWallet } from '@/lib/token-holder/transaction';
 import type { HolderAction, HolderPrepared } from '@/lib/token-holder/types';
-import { waitForConfirmation } from '@/lib/transaction-confirmation';
+import { ConfirmationUnknownError, waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useVoteSource } from '@/lib/vote-source';
 import { readSigningWallet, signWithWallet } from '@/lib/wallet-sign';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
+
+/** The subject of the confirmation card's sentence, for each action. */
+const SUBJECT: Record<HolderAction['action'], string> = {
+  transfer: 'Your transfer',
+  delegate: 'Your delegation',
+  approve: 'Your approval',
+  revoke: 'Your cancellation'
+};
 
 export function HolderControls({
   tokenId,
@@ -78,9 +97,9 @@ export function HolderControls({
   // A locked community: a token moves only back to the Treasury, or by a vote the Treasury runs.
   const fixedToTreasury = locked && (kind === 'transfer' || kind === 'approve');
   const destination = fixedToTreasury ? config.treasuryContractId : typed;
+  // When the approval ends: datetime-local text in the viewer's time, turned into a ledger on review.
   const [expiry, setExpiry] = useState('');
-  // The network's position when the end was last suggested, to show that end as a date.
-  const [position, setPosition] = useState<{ sequence: number; at: number } | null>(null);
+  const [expiryTouched, setExpiryTouched] = useState(false);
   const [review, setReview] = useState<{ action: HolderAction; prepared: HolderPrepared } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -89,6 +108,27 @@ export function HolderControls({
   const inFlight = useRef(false);
   // The ledger of the last action confirmed here; the next prepare waits for RPC to reach it.
   const lastLedger = useRef(0);
+  // The network's latest ledger and longest approval, to turn the chosen date into a ledger.
+  const ledger = useSWR(kind === 'approve' ? ['ledger-position', config.rpcUrl] : null, () => readPosition(), {
+    revalidateOnFocus: true,
+    refreshInterval: 60_000
+  });
+  async function readPosition(): Promise<LedgerPosition> {
+    const { rpc } = await import('@stellar/stellar-sdk');
+    const server = new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' });
+    const [latest, settings] = await Promise.all([server.getLatestLedger(), readArchivalSettings(server)]);
+    return { sequence: latest.sequence, at: Date.now(), maxEntryTtl: settings.maxEntryTtl };
+  }
+  // Sent, but not confirmed within the wait: a recovery card, so no one sends it twice (BUG-080-12).
+  const unconfirmed = useUnconfirmedTransaction({
+    rpcUrl: config.rpcUrl,
+    onConfirmed: (_sent, landed) => afterConfirmed(landed.ledger),
+    onFailed: (_sent, error) => {
+      setHash('');
+      setMessage(error instanceof Error ? error.message : 'This action could not complete.');
+    },
+    onStillUnconfirmed: () => setMessage('Still waiting for the network. Check the transaction before you try again.')
+  });
   // The token's live single-token approval, shown before cancelling it (BUG-W11-3).
   const approval = useSWR(
     kind === 'revoke' && liveOwner && owner ? ['token-approval', config.tokenContractId, tokenId, owner] : null,
@@ -118,41 +158,19 @@ export function HolderControls({
     setMessage('');
   }
   /** An approval long enough for a proposal's whole timeline (delay, vote, queue, execution window). */
-  async function suggestVoteApproval() {
+  function suggestVoteApproval() {
     if (!allowed || inFlight.current || hash) return;
-    inFlight.current = true;
-    setBusy(true);
     clearReview();
-    try {
-      const { rpc } = await import('@stellar/stellar-sdk');
-      const latest = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).getLatestLedger();
-      setExpiry(String(holderTokenId(String(latest.sequence + VOTE_APPROVAL_LEDGERS))));
-      setPosition({ sequence: latest.sequence, at: Date.now() });
-      setMessage('Set to last about 120 days, long enough for a proposal to pass and run. Check it before signing.');
-    } catch {
-      setMessage("We couldn't read the network's current position. Try again, or enter an end yourself.");
-    } finally {
-      setBusy(false);
-      inFlight.current = false;
-    }
+    setExpiry(approvalInputIn(VOTE_APPROVAL_MS));
+    setExpiryTouched(true);
+    setMessage('Set to last about 120 days, long enough for a proposal to pass and run. Check it before signing.');
   }
-  async function suggestShortApproval() {
+  function suggestShortApproval() {
     if (!allowed || inFlight.current || hash) return;
-    inFlight.current = true;
-    setBusy(true);
     clearReview();
-    try {
-      const { rpc } = await import('@stellar/stellar-sdk');
-      const latest = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).getLatestLedger();
-      setExpiry(String(holderTokenId(String(latest.sequence + 120))));
-      setPosition({ sequence: latest.sequence, at: Date.now() });
-      setMessage('Set to end in about 10 minutes. Check it before signing.');
-    } catch {
-      setMessage("We couldn't read the network's current position. Try again, or enter an end yourself.");
-    } finally {
-      setBusy(false);
-      inFlight.current = false;
-    }
+    setExpiry(approvalInputIn(SHORT_APPROVAL_MS));
+    setExpiryTouched(true);
+    setMessage('Set to end in about 10 minutes. Check it before signing.');
   }
   async function prepare() {
     if (!allowed || inFlight.current || hash) return;
@@ -161,6 +179,18 @@ export function HolderControls({
     setReview(null);
     setMessage('Checking live ownership and simulating…');
     try {
+      let expirationLedger = '';
+      if (kind === 'approve') {
+        // Converted from the network's position now, so the end is as close to the chosen time as it can be.
+        const fresh = await ledger.mutate(readPosition(), { revalidate: false }).catch(() => undefined);
+        if (!fresh) throw new Error("We couldn't read the network's current position. Try again.");
+        const end = approvalExpiry(expiry, fresh);
+        if (!end.ok) {
+          setExpiryTouched(true);
+          throw new Error(end.error);
+        }
+        expirationLedger = String(end.ledger);
+      }
       const action: HolderAction =
         kind === 'revoke'
           ? { action: kind, tokenId: String(tokenId) }
@@ -169,7 +199,7 @@ export function HolderControls({
                 action: kind,
                 tokenId: String(tokenId),
                 destination: memberAddress(destination),
-                expirationLedger: String(holderTokenId(expiry))
+                expirationLedger
               }
             : { action: kind, tokenId: String(tokenId), destination: memberAddress(destination) };
       const prepared = await withArchivedRestore(
@@ -238,7 +268,7 @@ export function HolderControls({
       if (action.action === 'approve') {
         const latest = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).getLatestLedger();
         if (Number(action.expirationLedger) <= latest.sequence)
-          throw new Error('The approval end has passed. Set a new end and review again.');
+          throw new Error('The approval end has passed. Choose a new end and review again.');
       }
       const unsigned = TransactionBuilder.fromXDR(prepared.xdr, config.passphrase);
       assertHolderEnvelope(unsigned, prepared, action);
@@ -260,38 +290,49 @@ export function HolderControls({
       setHash(txHash);
       setReview(null);
       setMessage('Submitting. Check this transaction hash before any retry.');
-      const submitted = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' }).sendTransaction(
-        transaction
-      );
+      // A send whose answer never arrives may still land: treat it as unconfirmed, never as unsent.
+      const submitted = await new rpc.Server(config.rpcUrl, { allowHttp: config.name === 'local' })
+        .sendTransaction(transaction)
+        .catch(() => {
+          throw new ConfirmationUnknownError(txHash, 0);
+        });
       if (submitted.status === 'ERROR' || submitted.status === 'TRY_AGAIN_LATER')
-        throw new Error('The network did not accept this transaction. Check its hash before retrying.');
+        throw new Error('The network did not accept this transaction. Nothing was changed.');
       setMessage('Submitted. Waiting for confirmation…');
       const landed = await waitForConfirmation(submitted.hash, config.rpcUrl);
-      lastLedger.current = Math.max(lastLedger.current, landed.ledger);
-      setConfirmed(true);
-      setMessage('Confirmed. Ownership and votes can take a moment to update here.');
-      onRefresh();
-      void approval.mutate();
-      await mutate(
-        (key) =>
-          Array.isArray(key) &&
-          ['member-directory', 'token-holder'].includes(key[0]) &&
-          key[1] === DEPLOYMENT_ID &&
-          key[2] === daoId
-      ).catch(() => {});
+      await afterConfirmed(landed.ledger);
     } catch (error) {
       setReview(null);
-      setMessage(error instanceof Error ? error.message : 'This action could not complete.');
+      if (unconfirmed.hold(error, { subject: SUBJECT[action.action] })) setMessage('');
+      else {
+        // The network refused or failed it, so nothing changed: the form opens again.
+        setHash('');
+        setMessage(error instanceof Error ? error.message : 'This action could not complete.');
+      }
     } finally {
       setBusy(false);
       inFlight.current = false;
     }
   }
-  const endsAt = /^\d+$/.test(expiry) && position ? Number(expiry) : null;
-  const endsAround =
-    endsAt && position && endsAt > position.sequence
-      ? formatDate(estimateDate(endsAt, position.sequence, position.at))
-      : null;
+  async function afterConfirmed(landedLedger: number) {
+    lastLedger.current = Math.max(lastLedger.current, landedLedger);
+    setConfirmed(true);
+    setMessage('Confirmed. Ownership and votes can take a moment to update here.');
+    onRefresh();
+    void approval.mutate();
+    await mutate(
+      (key) =>
+        Array.isArray(key) &&
+        ['member-directory', 'token-holder'].includes(key[0]) &&
+        key[1] === DEPLOYMENT_ID &&
+        key[2] === daoId
+    ).catch(() => {});
+  }
+  // Until the network's position loads, the limit is the usual one (180 days); review checks it again.
+  const position = ledger.data ?? { sequence: 0, at: Date.now(), maxEntryTtl: FALLBACK_MAX_ENTRY_TTL };
+  const end = expiry ? approvalExpiry(expiry, position) : null;
+  const expiryError = end && !end.ok && (expiryTouched || expiry.length >= 16) ? end.error : '';
+  const bounds = approvalInputBounds(ledger.data ?? null);
   if (!owner || owner !== session.address) return null;
 
   return (
@@ -327,7 +368,7 @@ export function HolderControls({
           setKind(value as typeof kind);
           clearReview();
           // On a locked community the only useful approval is one that outlasts a vote: suggest it.
-          if (value === 'approve' && locked && !expiry) void suggestVoteApproval();
+          if (value === 'approve' && locked && !expiry) suggestVoteApproval();
         }}
         options={(locked
           ? [
@@ -402,21 +443,31 @@ export function HolderControls({
         )}
         {kind === 'approve' ? (
           <Field>
-            <FieldLabel htmlFor="holder-expiry">Approval ends at network position</FieldLabel>
+            <FieldLabel htmlFor="holder-expiry">Approval ends</FieldLabel>
             <Input
               id="holder-expiry"
-              inputMode="numeric"
+              type="datetime-local"
               value={expiry}
+              min={bounds.min}
+              max={bounds.max}
+              aria-invalid={expiryError ? true : undefined}
+              aria-describedby={expiryError ? 'holder-expiry-error holder-expiry-help' : 'holder-expiry-help'}
               onChange={(e) => {
                 setExpiry(e.target.value);
                 clearReview();
               }}
+              onBlur={() => setExpiryTouched(true)}
               disabled={!allowed || busy || Boolean(hash)}
             />
-            <FieldHelperText>
-              {endsAround
-                ? `Ends around ${endsAround}. `
-                : 'A ledger number, not a date. It increases by one about every 5 seconds. '}
+            {expiryError ? (
+              <FieldHelperText tone="error" id="holder-expiry-error">
+                {expiryError}
+              </FieldHelperText>
+            ) : null}
+            <FieldHelperText id="holder-expiry-help">
+              {end?.ok
+                ? `Ends about ${formatDateTime(end.endsAt)}. `
+                : `A date and time in your time zone, up to ${maxApprovalDays(position)} days from now. `}
               {locked
                 ? 'Until then, a proposal members pass can move this token, unless you revoke it first.'
                 : 'The spender can move your token until then or until you revoke it.'}
@@ -471,6 +522,12 @@ export function HolderControls({
       {review ? (
         <div className={reviewBox} aria-label="Transaction review">
           <p className={reviewTitle}>{review.prepared.summary}</p>
+          {review.action.action === 'approve' && ledger.data ? (
+            <p className={muted}>
+              The approval ends about {formatDateTime(ledgerDate(Number(review.action.expirationLedger), ledger.data))},
+              your time.
+            </p>
+          ) : null}
           <p className={muted}>
             Network fee: {formatStroops(review.prepared.fee)} XLM. Nothing is signed until you choose Sign and send.
           </p>
@@ -493,7 +550,14 @@ export function HolderControls({
           {message}
         </p>
       ) : null}
-      {hash ? (
+      {unconfirmed.pending ? (
+        <UnconfirmedTransaction
+          network={config.name}
+          pending={unconfirmed.pending}
+          checking={unconfirmed.checking}
+          onCheck={() => void unconfirmed.check()}
+        />
+      ) : hash ? (
         <div className={reviewBox}>
           <Address value={hash} label="Transaction" />
           {confirmed && locked && kind === 'approve' ? (
@@ -515,6 +579,8 @@ export function HolderControls({
               onClick={() => {
                 setHash('');
                 setConfirmed(false);
+                setExpiry('');
+                setExpiryTouched(false);
                 clearReview();
               }}
             >
