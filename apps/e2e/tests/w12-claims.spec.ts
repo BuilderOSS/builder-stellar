@@ -198,7 +198,7 @@ test.describe.serial('W12 claims', { tag: '@chain' }, () => {
     await expect(card.getByText('Claim list unavailable')).toBeVisible();
     await expect(
       card.getByText(
-        "The published list couldn't be loaded from IPFS. You can still claim with a proof file from the organizer."
+        "The published list couldn't be loaded from IPFS. You can still claim with a proof file from the organiser."
       )
     ).toBeVisible();
 

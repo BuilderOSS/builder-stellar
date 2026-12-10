@@ -1,49 +1,57 @@
 {
   "ready": {
-    "daoId": "CABVLFLML3RBP6ZPMMXNM3IP4KTLJBS6IMO44KE775GLZNB6J536I5DG",
-    "name": "E2E W03 Drive Ready 307",
-    "slug": "e2e-w03-drive-ready-307",
-    "nonce": 307,
-    "config": "configs/e2e-walk-e2e-w03-drive-ready-307-dao.json",
-    "artifact": "deploys/dev-testnet-dao-307.json",
+    "daoId": "CCEFTDU7AHI7VPF6OL6BNOIBKPZ74EEEIZEFUJPW36CEHJ4LDEVKLUAJ",
+    "name": "E2E W03 Drive Ready 309",
+    "slug": "e2e-w03-drive-ready-309",
+    "nonce": 309,
+    "config": "configs/e2e-walk-e2e-w03-drive-ready-309-dao.json",
+    "artifact": "deploys/dev-testnet-dao-309.json",
     "root": "49b8440b39595260c648554335c652943a4a4f8747ebaca8f17b51beac233639",
-    "deadline": 1795232883,
+    "deadline": 1796968080,
     "priceStroops": "10000000",
     "threshold": 2,
     "proofs": {
       "e2e-member-a": {
         "address": "GAHE7EJKA2HT65FNAUAPHL3FO4PNGBONRTMLCFIWOLWLJ2ATAVFR2LW2",
         "amount": "1",
-        "proof": ["b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"]
+        "proof": [
+          "b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"
+        ]
       },
       "e2e-member-b": {
         "address": "GDDCJWF3JE26M5DFA3Q6BPIRIRSX2ORO7VCEWAGKLDHTAAJZXKTY6SI3",
         "amount": "1",
-        "proof": ["216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"]
+        "proof": [
+          "216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"
+        ]
       }
     }
   },
   "fail": {
-    "daoId": "CDNNMB22OHCHTMMUY6MDHHKZWHADP3WC66FB5SIQVS6ILOAPVHC22QZG",
-    "name": "E2E W03 Drive Fail 308",
-    "slug": "e2e-w03-drive-fail-308",
-    "nonce": 308,
-    "config": "configs/e2e-walk-e2e-w03-drive-fail-308-dao.json",
-    "artifact": "deploys/dev-testnet-dao-308.json",
+    "daoId": "CA7VORR7P7DH3ERYLX2QF3G7H5KRU4QBKLEEECZ5AKDHRXV3AYZQRLFQ",
+    "name": "E2E W03 Drive Fail 310",
+    "slug": "e2e-w03-drive-fail-310",
+    "nonce": 310,
+    "config": "configs/e2e-walk-e2e-w03-drive-fail-310-dao.json",
+    "artifact": "deploys/dev-testnet-dao-310.json",
     "root": "49b8440b39595260c648554335c652943a4a4f8747ebaca8f17b51beac233639",
-    "deadline": 1795148028,
+    "deadline": 1796882318,
     "priceStroops": "10000000",
     "threshold": 2,
     "proofs": {
       "e2e-member-a": {
         "address": "GAHE7EJKA2HT65FNAUAPHL3FO4PNGBONRTMLCFIWOLWLJ2ATAVFR2LW2",
         "amount": "1",
-        "proof": ["b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"]
+        "proof": [
+          "b30781d2274f3262486c93d17882e28f48bc8a8fa0c6c4deaa13d0a3d4dee350"
+        ]
       },
       "e2e-member-b": {
         "address": "GDDCJWF3JE26M5DFA3Q6BPIRIRSX2ORO7VCEWAGKLDHTAAJZXKTY6SI3",
         "amount": "1",
-        "proof": ["216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"]
+        "proof": [
+          "216430abc30177c34c935df810907d9bf6fb287daf0597b5ec37fe8b2962894a"
+        ]
       }
     }
   }

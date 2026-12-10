@@ -563,7 +563,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     await openProposal(page, tribe, name);
     const nameCard = inspectedAction(page, 'Name a vetoer');
     await expect(nameCard.getByText('High risk', { exact: true })).toBeVisible();
-    await expect(nameCard.getByText(memberB)).toBeVisible();
+    await expect(nameCard.getByText(memberB).first()).toBeVisible();
 
     // The standing set_fast_track(None) proposal the @matrix review reads, on fixture `veto`.
     const fixture = fixtureTribe('veto');

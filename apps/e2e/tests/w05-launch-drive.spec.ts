@@ -56,7 +56,7 @@ async function claimWithProof(page: Page, wallet: E2ESigner, role: string, fixtu
   await waitForVisible(page.getByRole('heading', { name: 'Claim your tokens', level: 1 }), 'member claims page');
   await waitForVisible(driveCard(page), 'drive card');
   await expect(driveCard(page).getByText('Claim list unavailable')).toBeVisible();
-  await expect(driveCard(page).getByText(/You can still claim with a proof file from the organizer\./)).toBeVisible();
+  await expect(driveCard(page).getByText(/You can still claim with a proof file from the organiser\./)).toBeVisible();
 
   await page.getByRole('button', { name: 'Have a proof file instead?' }).click();
   const { amount, proof } = fixture.proofs[role];

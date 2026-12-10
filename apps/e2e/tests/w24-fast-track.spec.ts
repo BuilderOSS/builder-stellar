@@ -367,6 +367,16 @@ test.describe('W24 fast-track walk', { tag: '@chain' }, () => {
     test.setTimeout(15 * 60_000);
     const tribe = savedTribe();
     const memberB = identities[MEMBER_B]!.address;
+    // The composer reads launch from the index: wait until it has seen the launch the walk just made.
+    await waitForUi('the index has the launch', (timeout) =>
+      expect
+        .poll(
+          async () =>
+            ((await (await page.request.get(`/api/dao/${tribe.daoId}`)).json()) as { status?: string }).status,
+          { timeout }
+        )
+        .toBe('operational')
+    );
     await page.goto(tribe.path());
     await signInAs(page, wallet, FOUNDER);
     const toggle = (setting: string) => () =>
