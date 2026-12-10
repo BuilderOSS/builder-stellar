@@ -1178,3 +1178,17 @@ apart from two that were fixed or closed elsewhere:
   (`unchangedSwitchMessage` in `lib/proposal-actions/catalog.ts`, used by
   `components/action-form-wrapper.tsx`).
 - **Regression test:** `catalog.test.ts`.
+
+### BUG-080-17 · A page that failed on the server showed "Minified React error #441"
+- **Flow:** W14, a member profile on a phone, while the server was busy.
+- **Severity:** P3.
+- **Steps:** open a member profile while the server can't reach its database in time. The error
+  screen read "Something went wrong. Minified React error #441; visit https://react.dev/errors/441
+  for the full message …" (in production React replaces a server error's message with that text).
+- **Fix:** an error with a server digest, or one of React's generic messages, now reads "The server
+  couldn't load this page just now. Try again in a moment. (ref …)"; other errors keep their own
+  message (`routeErrorCause` in `components/route-error.tsx`). The troubleshooting reference lists it.
+- **Regression test:** `route-error.test.ts`.
+- **Cause of the failure itself:** the walkthrough server's database pool timed out under parallel
+  runs (`timeout exceeded when trying to connect`); not an app fault.
+

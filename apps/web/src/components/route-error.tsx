@@ -50,7 +50,7 @@ export function RouteError({
   return (
     <ErrorState
       title={title}
-      cause={error.message ? `${error.message}${error.digest ? ` (ref ${error.digest})` : ''}` : undefined}
+      cause={routeErrorCause(error)}
       actions={
         <>
           <Button variant="secondary" onClick={reset}>
@@ -63,4 +63,17 @@ export function RouteError({
       }
     />
   );
+}
+
+/**
+ * What the error screen says went wrong. A failure while the server built the page reaches the browser
+ * with only a digest and a generic message (in production, "Minified React error #441 …" or "An error
+ * occurred in the Server Components render …"), which means nothing to a member: say so plainly and
+ * keep the reference for support. Other errors keep their own message.
+ */
+export function routeErrorCause(error: Error & { digest?: string }): string | undefined {
+  const generic = /Minified React error|Server Components render/i.test(error.message ?? '');
+  if (error.digest || generic)
+    return `The server couldn't load this page just now. Try again in a moment.${error.digest ? ` (ref ${error.digest})` : ''}`;
+  return error.message || undefined;
 }
