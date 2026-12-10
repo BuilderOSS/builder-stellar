@@ -1,3 +1,4 @@
+import { formatUtcDateTime } from '@/lib/dates';
 import { MAX_GOVERNANCE_TIMING_SECONDS, MIN_GOVERNANCE_TIMING_SECONDS } from '@/lib/governance-limits';
 
 /**
@@ -163,14 +164,9 @@ export function supermajorityActionNote(
   return null;
 }
 
-/** "3 Mar 2027, 14:00 UTC": one date format for the vetoer's end date wherever it shows. */
+/** "3 March 2027 at 14:00 UTC": one date format for the vetoer's end date wherever it shows. */
 export function utcDate(seconds: number) {
-  const formatted = new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'UTC'
-  }).format(new Date(seconds * 1000));
-  return `${formatted} UTC`;
+  return formatUtcDateTime(new Date(seconds * 1000));
 }
 
 /** What members can always do without a vetoer, said the same way wherever the veto is described. */

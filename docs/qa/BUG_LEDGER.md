@@ -1192,3 +1192,14 @@ apart from two that were fixed or closed elsewhere:
 - **Cause of the failure itself:** the walkthrough server's database pool timed out under parallel
   runs (`timeout exceeded when trying to connect`); not an app fault.
 
+### BUG-080-18 · UTC dates used a second style: "10 Dec 2026, 05:53 UTC"
+- **Flow:** W23, the vetoer card, the Setup checklist, and proposal summaries.
+- **Severity:** P3.
+- **Steps:** a vetoer's end date, a claim list's or pool's close, and a vetoer proposal's summary read
+  "10 Dec 2026, 05:53 UTC", while every other date reads "10 December 2026" or "10 December 2026 at
+  11:23 GMT+5:30".
+- **Fix:** one formatter, `formatUtcDateTime` in `lib/dates.ts` ("10 December 2026 at 05:53 UTC"),
+  used by `utcDate` (`lib/fast-track.ts`) and the proposal summaries (`lib/proposal-call.ts`). The
+  times stay in UTC, where the contract compares them, so every voter reads the same moment.
+- **Regression test:** `dates.test.ts`, `proposal-call.test.ts`, `admin-actions.test.ts`.
+

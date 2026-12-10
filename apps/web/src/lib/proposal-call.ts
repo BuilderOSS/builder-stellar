@@ -5,6 +5,7 @@ import { Buffer } from 'buffer';
 import { knownAssetCode } from '@/lib/assets-config';
 import { artworkAdditionTitle, mintTitle } from '@/lib/contract-call-labels';
 import { parseProfile, plainSummary } from '@/lib/dao-profile';
+import { formatUtcDateTime } from '@/lib/dates';
 import { formatDuration } from '@/lib/duration';
 import { percentOfVotes } from '@/lib/fast-track';
 import { MODULE_LABELS, moduleLabelInSentence } from '@/lib/module-updates';
@@ -210,7 +211,7 @@ function seconds(value: unknown) {
 const MAX_DATE_MS = 8.64e15;
 
 /**
- * "4 Dec 2026, 12:30 UTC" for a unix time in seconds. Summaries can go into a proposal's text, which
+ * "4 December 2026 at 12:30 UTC" for a unix time in seconds. Summaries can go into a proposal's text, which
  * every voter reads, so they use one fixed form rather than the reader's locale and time zone.
  * Null for a time a Date cannot hold: the contracts take any future u64, and such an end is no end
  * in practice, so the sentence says so instead of "Invalid Date".
@@ -220,18 +221,10 @@ function utcDateTime(unixSeconds: unknown): string | null {
   if (!/^\d+$/.test(text)) return text;
   const ms = Number(text) * 1000;
   if (!Number.isFinite(ms) || ms > MAX_DATE_MS) return null;
-  const formatted = new Date(ms).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC'
-  });
-  return `${formatted} UTC`;
+  return formatUtcDateTime(new Date(ms));
 }
 
-/** "closing 4 Dec 2026, 12:30 UTC", or "with no closing date" for an end a Date cannot hold. */
+/** "closing 4 December 2026 at 12:30 UTC", or "with no closing date" for an end a Date cannot hold. */
 function closingText(unixSeconds: unknown) {
   const date = utcDateTime(unixSeconds);
   return date === null ? 'with no closing date' : `closing ${date}`;
