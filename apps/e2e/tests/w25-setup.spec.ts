@@ -69,7 +69,7 @@ test.describe('W25 setup: the NQG tribe gets a vetoer and the fast track', { tag
       }
       const { page, wallet } = members[0]!;
 
-      const propose = async (key: string, title: string, add: () => Promise<void>) => {
+      const propose = async (key: string, title: string, add: () => Promise<void>, urgent = false) => {
         if (runState(SPEC).proposals[key]) return proposalOf(SPEC, key).id;
         await page.goto(tribe.path('proposals/create'));
         await waitForVisible(page.getByRole('textbox', { name: 'Title (required)' }), 'composer');
@@ -79,7 +79,7 @@ test.describe('W25 setup: the NQG tribe gets a vetoer and the fast track', { tag
           why: `Walkthrough W25 setup: ${title}.`,
           actions: 1
         });
-        const id = await submitDraft(page, wallet, OWNER, 1);
+        const id = await submitDraft(page, wallet, OWNER, 1, urgent);
         saveRunState(SPEC, (state) => {
           state.proposals[key] = { id, title, actions: 1, before: {} };
         });
@@ -100,13 +100,17 @@ test.describe('W25 setup: the NQG tribe gets a vetoer and the fast track', { tag
           // A nomination cleared earlier (by the fast track) needs a new proposal. With the fast
           // track on, the app makes it urgent: it needs 60% of all votes For.
           const key = runState(SPEC).proposals.vetoer && chainFastTrack(tribe).config ? 'vetoerAgain' : 'vetoer';
-          await propose(key, 'W25 setup: name the vetoer', () =>
-            pickAction(page, /^Name or remove the vetoer/, async (form) => {
-              await form.locator('#vetoer-address').fill(owner.address);
-              await form
-                .locator('#vetoer-until')
-                .fill(await dateTimeInput(page, wholeMinute(Math.floor(Date.now() / 1000) + 300 * DAY)));
-            })
+          await propose(
+            key,
+            'W25 setup: name the vetoer',
+            () =>
+              pickAction(page, /^Name or remove the vetoer/, async (form) => {
+                await form.locator('#vetoer-address').fill(owner.address);
+                await form
+                  .locator('#vetoer-until')
+                  .fill(await dateTimeInput(page, wholeMinute(Math.floor(Date.now() / 1000) + 300 * DAY)));
+              }),
+            Boolean(chainFastTrack(tribe).config)
           );
           await run(key);
         }
