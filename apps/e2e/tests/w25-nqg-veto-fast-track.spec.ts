@@ -205,9 +205,9 @@ test.describe('W25 NQG veto and fast-track walk', { tag: '@chain' }, () => {
             /^Veto a proposal/,
             async (form) => {
               const select = form.locator('#veto-proposal');
-              const option = select.locator('option', { hasText: 'W25 for a vote to stop' });
+              const option = select.locator(`option[value="${voteTarget}"]`);
               await waitForUi('the vote target is offered', (timeout) => expect(option).toHaveCount(1, { timeout }));
-              await select.selectOption({ label: (await option.textContent())!.trim() });
+              await select.selectOption(voteTarget);
               await expect(
                 form.getByText(
                   'It runs only if members holding 60% of all votes vote For, so this proposal is urgent.',

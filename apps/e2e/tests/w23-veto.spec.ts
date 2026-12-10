@@ -745,7 +745,7 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     }
   });
 
-  test('W23 once the end date passes: It ended, and the nomination lapsed', async ({ page, identities }) => {
+  test('W23 once the end date passes: It ended, and the nomination lapsed', async ({ page, wallet, identities }) => {
     test.setTimeout(15 * 60_000);
     const until = notes().sunset as number;
     const memberB = identities[MEMBER_B]!.address;
@@ -753,7 +753,8 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
       governingS: Math.max(60, until - Date.now() / 1000),
       label: 'vetoer end date'
     });
-    await signIn(page);
+    await page.goto(savedTribe('ended').path());
+    await signInAs(page, wallet, FOUNDER);
 
     const ended = savedTribe('ended');
     expect(chainVeto(ended)).toEqual({ vetoer: memberB, until, pending: null });
