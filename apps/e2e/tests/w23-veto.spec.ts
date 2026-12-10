@@ -251,7 +251,7 @@ test.describe('W23 veto forms', { tag: '@matrix' }, () => {
     await expect(card.getByText('High risk', { exact: true })).toBeVisible();
     await expect(
       card.getByText(
-        'proposals made after this runs no longer need the fast-track threshold to cancel another proposal or name a vetoer; a simple majority will do.',
+        'proposals made after this runs no longer need the fast-track threshold to veto another proposal or name a vetoer; a simple majority will do.',
         { exact: false }
       )
     ).toBeVisible();

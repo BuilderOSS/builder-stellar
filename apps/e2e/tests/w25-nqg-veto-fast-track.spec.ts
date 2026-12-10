@@ -225,8 +225,12 @@ test.describe('W25 NQG veto and fast-track walk', { tag: '@chain' }, () => {
         statusColumn(owner.page).getByText(/^For: [\d.]+ of [\d.]+ votes? needed( to pass)? \(urgent\)(: reached)?$/)
       ).toBeVisible();
       await expect(statusColumn(owner.page)).not.toContainText(RAW_UNITS);
-      await openProposal(owner.page, tribe, proposalOf(SPEC, 'vetoTarget').id);
-      await expect(proposalHeader(owner.page).getByText('Can pass early', { exact: true })).toBeVisible();
+      const vetoTarget = proposalOf(SPEC, 'vetoTarget').id;
+      await openProposal(owner.page, tribe, vetoTarget);
+      // Only while it is open: a resumed walk finds it already vetoed.
+      const { state } = await waitForProposalState(owner.page.request, tribe, vetoTarget, Object.values(ProposalState));
+      if (state === ProposalState.Pending || state === ProposalState.Active)
+        await expect(proposalHeader(owner.page).getByText('Can pass early', { exact: true })).toBeVisible();
       await expectNoHorizontalScroll(owner.page);
     } finally {
       await owner.context.close();
