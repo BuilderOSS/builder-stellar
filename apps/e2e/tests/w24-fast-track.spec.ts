@@ -216,6 +216,9 @@ test.describe('W24 fast-track forms', { tag: '@matrix' }, () => {
     await expectNoHorizontalScroll(page);
     await clash.getByRole('button', { name: 'Cancel' }).click();
     await expect(clash).toBeHidden();
+    // The form stays open, as after any cancelled add; close it to see the draft unchanged.
+    await form.getByRole('button', { name: 'Close' }).click();
+    await expect(form).toBeHidden();
     await expect(page.getByRole('heading', { name: 'In this proposal (1 action)' })).toBeVisible();
     await discardDraft(page);
     expect(wallet.calls.filter((call) => call.method === 'signTransaction')).toHaveLength(0);
