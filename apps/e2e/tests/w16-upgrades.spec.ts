@@ -106,6 +106,9 @@ async function confirmAdded(page: Page, count: number) {
 }
 
 /** From Contract upgrades to a submitted proposal for one group. Returns the proposal id. */
+// The same upgrade with the same text has the same id: a cancelled or defeated earlier run would block it (5001).
+const RUN_TAG = Date.now().toString(36);
+
 async function proposeGroup(member: Member, group: PlannedUpgrade[], button: Locator, index: number) {
   const { page, wallet, name } = member;
   await button.click();
@@ -123,7 +126,8 @@ async function proposeGroup(member: Member, group: PlannedUpgrade[], button: Loc
   if (!(await title.inputValue()).trim()) await title.fill(`E2E W16: upgrade ${group.map((u) => u.module).join(', ')}`);
   await expect(title).toHaveValue(/^(Upgrade |E2E W16)/);
   const why = page.getByRole('textbox', { name: 'Why' });
-  if (!(await why.inputValue()).trim()) await why.fill(`Walkthrough W16 (testnet), proposal ${index + 1}.`);
+  if (!(await why.inputValue()).trim())
+    await why.fill(`Walkthrough W16 (testnet), proposal ${index + 1}, run ${RUN_TAG}.`);
   await page.getByRole('button', { name: 'Next: review' }).filter({ visible: true }).first().click();
   const preview = page.getByRole('region', { name: 'Proposal preview' });
   await waitForVisible(preview, 'proposal review');

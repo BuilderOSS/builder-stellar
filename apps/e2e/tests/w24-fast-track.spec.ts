@@ -526,7 +526,19 @@ test.describe('W24 fast-track walk', { tag: '@chain' }, () => {
       await voteNoted(founder, tribe, key);
       const passed = await expectProposalAgrees(page.request, tribe, id, `${key} passed early`);
       if (passed.state === ProposalState.Succeeded) {
-        expect(passed.fastTrack?.reachedAt, `${key} reached the threshold`).toBeTruthy();
+        // The index records the moment the threshold was reached a little after the state.
+        await waitForUi(`${key} reached the threshold`, (timeout) =>
+          expect
+            .poll(
+              async () =>
+                (await waitForProposalState(page.request, tribe, id, [ProposalState.Succeeded])).fastTrack?.reachedAt ??
+                null,
+              {
+                timeout
+              }
+            )
+            .not.toBeNull()
+        );
         await openProposal(page, tribe, id);
         await waitForUi(`${key}: Passed early`, (timeout) =>
           expect(lifecycleHeading(page)).toHaveText('Passed early', { timeout })

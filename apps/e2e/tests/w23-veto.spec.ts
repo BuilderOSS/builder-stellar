@@ -75,6 +75,8 @@ import { waitForLedgerTime, waitForUi, waitForVisible } from '../src/waits.ts';
 
 const SPEC = 'w23';
 const TAG = runTag();
+// The proposals the walk makes in one go; they are only useful together, while the targets are live.
+const WALK_PROPOSALS = ['vetoerTarget', 'tribeTarget', 'vetoByVote', 'nameVetoer', 'standing'];
 const FOUNDER = 'e2e-founder';
 const MEMBER_A = 'e2e-member-a';
 const MEMBER_B = 'e2e-member-b';
@@ -501,6 +503,19 @@ test.describe('W23 veto walk', { tag: '@chain' }, () => {
     const memberB = identities[MEMBER_B]!.address;
     await page.goto(tribe.path());
     await signInAs(page, wallet, FOUNDER);
+
+    // A resumed walk whose vetoer target has already closed cannot be vetoed: start the walk again.
+    const saved = runState(SPEC).proposals.vetoerTarget;
+    if (saved) {
+      const { state } = await waitForProposalState(page.request, tribe, saved.id, Object.values(ProposalState));
+      if (
+        !([ProposalState.Pending, ProposalState.Active, ProposalState.Canceled] as (number | null)[]).includes(state)
+      ) {
+        saveRunState(SPEC, (run) => {
+          for (const key of WALK_PROPOSALS) delete run.proposals[key];
+        });
+      }
+    }
 
     const propose = async (key: string, title: string, compose: () => Promise<void>) => {
       if (runState(SPEC).proposals[key]) return proposalOf(SPEC, key).id;
