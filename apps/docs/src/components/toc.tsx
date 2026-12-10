@@ -17,7 +17,6 @@ const link = css({
   py: '1',
   color: 'ink.muted',
   textStyle: 'caption',
-  fontSize: '0.875rem',
   textDecoration: 'none',
   borderRadius: 'sm',
   '@media (pointer: coarse)': { minH: 'touch' },

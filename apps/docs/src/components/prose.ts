@@ -39,7 +39,7 @@ export const proseCode = css({
 });
 export const prosePre = css({
   fontFamily: 'mono',
-  fontSize: '0.875rem',
+  fontSize: '0.8125rem',
   lineHeight: '1.6',
   bg: 'surface',
   p: '4',

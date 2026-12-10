@@ -192,7 +192,7 @@ Why two blues: `#0085FF` reads clearly on dark surfaces (5.5:1) but white text o
 - **Figtree** (400-700) does all interface work.
 - **JetBrains Mono** (400-500, tabular figures) holds anything you might copy or compare: addresses, ids, amounts, hashes.
 
-Scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. Headings differ from body by size, not only weight. No italics for emphasis. No uppercase tracked kickers above headings. Use the textStyles (micro, caption, label, mono, body, subheading, heading, title, display) rather than raw sizes; ESLint in `apps/web` refuses a `fontSize` that is off this scale. The share card and the artwork fallback, which render to pixels, are the exceptions.
+Scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. Headings differ from body by size, not only weight. No italics for emphasis. No uppercase tracked kickers above headings. Use the textStyles (micro, caption, label, mono, body, subheading, heading, title, display) rather than raw sizes; ESLint in `apps/web` and `apps/docs` refuses a `fontSize` that is off this scale; `inherit` and an `em` size, which follow the text around them, are allowed. The share card and the artwork fallback, which render to pixels, are the exceptions.
 
 ## Layout
 
