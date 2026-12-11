@@ -41,13 +41,13 @@ Keep that window short: steps 3 to 6 take minutes, then promote. Existing tribes
 **The release rule (GOV-06).** Approve only Governor paths into 0.8.0 (`f9eda63d…`), never from it to earlier code
 ([contract upgrades](../CONTRACT_UPGRADES.md#rolling-back), `docs/AGENT_WORKFLOW.md`).
 
-## Decisions needed before phase 3
+## Decisions (11 December 2026)
 
-1. **When.** About 1.5 hours: the Manager's 720-ledger notice plus the deploy.
-2. **Governor paths.** 0.7.0 `d59ccab1… → f9eda63d…` and 0.4.0 `41ad48e8… → f9eda63d…` (every production tribe
-   runs one of the two). Optionally 0.6.1 `0772f78c… → f9eda63d…`, which is registered from release 2 and proven
-   (`contracts/e2e/src/release_0_8_0_paths.rs`, #270), though no tribe runs it now. 0.6.0 was never registered on
-   production, so it has no path.
+1. **When.** Now: about 1.5 hours, the Manager's 720-ledger notice plus the deploy.
+2. **Governor paths.** 0.7.0 `d59ccab1… → f9eda63d…` and 0.4.0 `41ad48e8… → f9eda63d…` only: every production
+   tribe runs one of the two. 0.6.1 `0772f78c…` is registered from release 2 and proven
+   (`contracts/e2e/src/release_0_8_0_paths.rs`, #270), but no tribe runs it, so it gets no path. 0.6.0 was never
+   registered on production.
 3. **A first upgrade by proposal**, as in release 3: `builder-auctions` from Governor 0.7.0 to 0.8.0.
 
 ## Phase 1: ready on `dev`
@@ -94,8 +94,7 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
    still resolve.
 3. Governor paths (decision 2): from 0.7.0 with `configs/testnet-builder-dao-1.json` (`builder-auctions`), which
    uploads and registers 0.8.0, approves `d59ccab1… → f9eda63d…`, and writes a proposal payload to
-   `deploys/release-4/`, sending nothing to the tribe; then `approve_upgrade` from `41ad48e8…` (and, if chosen,
-   `0772f78c…`) into `f9eda63d…`.
+   `deploys/release-4/`, sending nothing to the tribe; then `approve_upgrade` from `41ad48e8…` into `f9eda63d…`.
 4. `set_latest_implementation` for the Governor, then `set_current_implementations` with the 0.8.0 Governor and
    the six unchanged 0.7.0 hashes.
 5. NqgVotes: `DEPLOY_IDENTITY=testnet-admin node scripts/register-nqg-votes.mjs configs/testnet-manager.json`.
