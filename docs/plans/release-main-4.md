@@ -1,6 +1,6 @@
 # Release plan: promote `dev` to `main` (release 4)
 
-Status: **planned (11 December 2026).** Production (tribes.build) goes from contracts 0.7.0 (release 3,
+Status: **in progress (11 December 2026): phases 2 to 4 done, phase 5 under way.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
 `docs/plans/release-main-3.md`) to 0.8.0: the vetoer and veto by vote, the supermajority fast track, the
 governance review's fixes (GOV-01 to GOV-05, GOV-08), and the vote-weighing and quorum fixes (VS-01, VS-04).
 Contracts 0.8.0 were proven first on dev.tribes.build (`docs/plans/release-dev-contracts-0.8.0.md`; the
@@ -48,7 +48,8 @@ Keep that window short: steps 3 to 6 take minutes, then promote. Existing tribes
    tribe runs one of the two. 0.6.1 `0772f78c…` is registered from release 2 and proven
    (`contracts/e2e/src/release_0_8_0_paths.rs`, #270), but no tribe runs it, so it gets no path. 0.6.0 was never
    registered on production.
-3. **A first upgrade by proposal**, as in release 3: `builder-auctions` from Governor 0.7.0 to 0.8.0.
+3. **The showcase tribes upgrade by proposal** (phase 7): `builder-auctions` first, as in releases 2 and 3, then
+   `builder-market`, `builder-claims`, and `builder-nqg`.
 
 ## Phase 1: ready on `dev`
 
@@ -56,7 +57,16 @@ Keep that window short: steps 3 to 6 take minutes, then promote. Existing tribes
    walkthrough round passed (`docs/qa/walkthroughs-2026-12-veto-fast-track.md`).
 2. `contracts-0.8.0` tagged on `1c16c592`, and its release build green.
 3. Appdata 0004 on `dev` (10 December 2026) and the shared Platform → Tribes cache checked there.
-4. The placeholder check (`docs/AGENT_WORKFLOW.md`): no unresolved documentation placeholders. Every `example.com`
+4. Upgrades by proposal proven on dev.tribes.build through the app (W16, `tests/w16-upgrades.spec.ts`), one for
+   each Governor a production showcase tribe runs (phase 2):
+   - 0.7.0 → 0.8.0, NQG: `release-070-nqg` (the walkthrough round);
+   - 0.7.0 → 0.8.0, token-weighted: `release-070-token` (`d59ccab1… → f9eda63d…`, as `builder-auctions`);
+   - 0.4.0 → 0.8.0: E2E Pools (the walkthrough round). Dev's 0.4.0 Governor is `8bc3a922…`, production's is
+     `41ad48e8…`, a different build that no dev tribe runs. `contracts/e2e/src/release_0_8_0_paths.rs` (#270)
+     proves `41ad48e8… → f9eda63d…` in place, with open, passed, and defeated proposals across the upgrade; on
+     production, a 0.4.0 tribe upgrades second, after the first proof (phase 7).
+   - No production tribe runs 0.6.1, so no 0.6.1 proof is needed.
+5. The placeholder check (`docs/AGENT_WORKFLOW.md`): no unresolved documentation placeholders. Every `example.com`
    match is an intended example (the SEP-0002 name format, the design catalogue's sample links).
 
 ## Phase 2: production checks (read-only)
@@ -64,6 +74,7 @@ Keep that window short: steps 3 to 6 take minutes, then promote. Existing tribes
 | Piece | Check | 11 December 2026 |
 |---|---|---|
 | Contracts | The production Manager's `wasm_hash` and `current_implementations` match `deploys/release-3/post-release-state.json`; every tribe's Governor version | `version` 0.7.0, `wasm_hash` `71213cf3…`, `current_implementations` and `current_nqg_votes` `60a0c929…` as recorded; `upgrade_delay` 720. Governors: `builder-auctions` and `builder-nqg` 0.7.0 `d59ccab1…`; the other eight 0.4.0 `41ad48e8…` |
+| Showcase tribes | Each site's tribe and its Governor | `builder-market` (market) and `builder-claims` (club) on 0.4.0 `41ad48e8…`; `builder-auctions` (auctions) and `builder-nqg` (nqg, NQG) on 0.7.0 `d59ccab1…`. None on 0.6.1 |
 | Database | Migrations 0001 to 0019 and appdata 0001 to 0003 on `production` | 0019 and appdata 0003 are the latest applied |
 | Goldsky | The pipeline generated from `prod.env` on `main` matches the running one | Before phase 4 |
 | Vercel | No new variables: `APP_DATABASE_URL` and `APP_WRITER_DATABASE_URL` are set on `builder-stellar-web` (Production) | Before phase 4 |
@@ -102,6 +113,15 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
    and `get_dao_by_slug` for a few tribes. Simulate `create_dao` with the fast track on and off, token-weighted
    and NQG (not sent). Record `deploys/release-4/post-release-state.json`. Then go straight to phase 6, step 1.
 
+### Phases 2 to 5 record (11 December 2026)
+
+| Step | Result |
+|---|---|
+| Phase 2 | As the table above. The pipeline `prod.env` generates on `dev` matches the committed one and adds the seven Governor events; `APP_DATABASE_URL` and `APP_WRITER_DATABASE_URL` set on `builder-stellar-web` (Production) |
+| Phase 3 | Snapshot `snapshot-release-4-2026-12-11` (`br-dark-resonance-b5wsvls0`); `deploys/release-4/pre-release-state.json` |
+| Phase 4 | 0020, 0021, and appdata 0004 applied with grants (`app_writer` reads and writes `appdata.shared_cache`, `app_server` can't); `/api/health` healthy with 10 tribes. Pipeline `builder-stellar-testnet` deployed at 14:39 UTC, running |
+| Manager, first run | Manager 0.8.0 `7781f004…` uploaded and registered, `71213cf3… → 7781f004…` approved at ledger 6196278 and announced at 6196280; upgrade from ledger 6197000. The script needs `LEGACY_MANAGER_VERSION=0.7.0`, as release 3 found |
+
 ## Phase 6: promote the web app
 
 1. Open the `dev` → `main` PR (a release promotion) **(approval to merge)**. `main` needs one review, so it is
@@ -112,11 +132,26 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
    - Create: the Governance step offers the fast track and the vetoer, and the review simulates;
    - Platform → Tribes, with the shared cache: a check written to `appdata.shared_cache`;
    - market, auctions, club, and nqg.showcase.tribes.build.
-3. Upgrade `builder-auctions`' Governor by proposal from 0.7.0 to 0.8.0 (decision 3).
+3. The showcase tribes' upgrades (phase 7).
 4. W18 to W21 against the production read model, with a read-only connection, and the results recorded in
    `docs/qa/walkthroughs-2026-12-veto-fast-track.md`.
 5. Record: this plan, `deploys/release-4/`, the changelog's section as release 4, and
    `apps/docs/content/reference/contract-addresses.mdx` for 0.8.0, in one pull request into `dev`.
+
+## Phase 7: upgrade the showcase tribes by proposal
+
+Each showcase tribe upgrades only its Governor to 0.8.0, by its own proposal through Manage → Contract upgrades,
+the Treasury executing it, as `builder-auctions` did in releases 2 and 3. Each proposal is created and signed only
+with the user's go-ahead at the time **(approval)**.
+
+1. `builder-auctions` (0.7.0, token-weighted) first, as the proof: propose, vote, queue, execute. Check `version()`
+   0.8.0 and `wasm_hash()` `f9eda63d…` on chain.
+2. `builder-market` (0.4.0 `41ad48e8…`), the first production upgrade from that build.
+3. `builder-claims` (0.4.0), the members-only club.
+4. `builder-nqg` (0.7.0, NQG): its votes come from its NqgVotes adapter, which stays 0.7.0 and can't be upgraded.
+5. After each: in the app and on its showcase site, Manage → Voting rules shows the vetoer and fast-track cards
+   ("No vetoer", the fast track off), and nothing else changed: the tribe's other modules keep their versions, its
+   proposals keep their state and tallies, and its site's pages answer as before (W18 to W21).
 
 ## Rollback
 
