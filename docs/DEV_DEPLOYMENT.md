@@ -78,6 +78,9 @@ independent:
    set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
    says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
    merging the code alone changes nothing. Done on `dev` on 4 December 2026, with appdata 0003 (chosen names).
+   Appdata **0004** (`shared_cache`, Platform → Tribes' storage checks shared by every instance) went the same
+   way, `./db/appdata/migrate.sh` then `./db/grant-permissions.sh`, on `dev` on 10 December 2026. Until it is applied,
+   each instance keeps its own checks for 5 minutes; afterwards a check one instance makes is read by the rest.
 5. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
    on the `dev` branch when the change merges and on `production` with the next release. **0019**
    (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay) is on `dev` since 4
