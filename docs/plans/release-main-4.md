@@ -1,6 +1,6 @@
 # Release plan: promote `dev` to `main` (release 4)
 
-Status: **in progress (11 December 2026): phases 2 to 4 done, phase 5 under way.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
+Status: **in progress (12 December 2026): phases 2 to 5 done; the promotion (phase 6) is next.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
 `docs/plans/release-main-3.md`) to 0.8.0: the vetoer and veto by vote, the supermajority fast track, the
 governance review's fixes (GOV-01 to GOV-05, GOV-08), and the vote-weighing and quorum fixes (VS-01, VS-04).
 Contracts 0.8.0 were proven first on dev.tribes.build (`docs/plans/release-dev-contracts-0.8.0.md`; the
@@ -113,7 +113,7 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
    and `get_dao_by_slug` for a few tribes. Simulate `create_dao` with the fast track on and off, token-weighted
    and NQG (not sent). Record `deploys/release-4/post-release-state.json`. Then go straight to phase 6, step 1.
 
-### Phases 2 to 5 record (11 December 2026)
+### Phases 2 to 5 record (11 and 12 December 2026)
 
 | Step | Result |
 |---|---|
@@ -121,6 +121,10 @@ All runs from the `contracts-0.8.0` tag, with `WASM_DIR=target/wasm-build/<built
 | Phase 3 | Snapshot `snapshot-release-4-2026-12-11` (`br-dark-resonance-b5wsvls0`); `deploys/release-4/pre-release-state.json` |
 | Phase 4 | 0020, 0021, and appdata 0004 applied with grants (`app_writer` reads and writes `appdata.shared_cache`, `app_server` can't); `/api/health` healthy with 10 tribes. Pipeline `builder-stellar-testnet` deployed at 14:39 UTC, running |
 | Manager, first run | Manager 0.8.0 `7781f004…` uploaded and registered, `71213cf3… → 7781f004…` approved at ledger 6196278 and announced at 6196280; upgrade from ledger 6197000. The script needs `LEGACY_MANAGER_VERSION=0.7.0`, as release 3 found |
+| Manager, second run (12 December) | `version` `0.8.0`, `wasm_hash` `7781f004…`, storage version 1; `builder-auctions`, `builder-nqg`, and `builder-market` resolve by slug |
+| Governor paths | Governor 0.8.0 `f9eda63d…` uploaded and registered (ledger 6204978); `d59ccab1… → f9eda63d…` approved through `builder-auctions` (payload `deploys/release-4/builder-testnet-dao-1-governor-upgrade-from-0.7.0.json`, nothing sent to the tribe), and `41ad48e8… → f9eda63d…` by a direct `approve_upgrade` (ledger 6204993). The script overwrote release 3's tracked `deploys/builder-testnet-dao-1-governor-upgrade.json`, which was restored |
+| Pointers and NqgVotes | Governor 0.8.0 latest (ledger 6204997) and current, with the six 0.7.0 hashes unchanged; NqgVotes 0.8.0 `3466b449…` registered and current. `deploys/release-4/post-release-state.json` |
+| Verify | `create_dao` simulated, not sent, on the 0.8.0 Manager: token-weighted with the fast track off and on, and NQG with it on (an NqgVotes 0.8.0 adapter). The slugs stay free. `/api/health` healthy with 10 tribes |
 
 ## Phase 6: promote the web app
 
