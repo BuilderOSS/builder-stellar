@@ -1,0 +1,401 @@
+{
+  "recordedAt": "2026-12-12T04:11:31.098226Z",
+  "note": "Production after release 4 phase 5: Manager 0.8.0, Governor 0.8.0 latest and current (paths from 0.7.0 d59ccab1 and 0.4.0 41ad48e8 approved), the other six 0.7.0, NqgVotes 0.8.0 current",
+  "manager": "CCLBJAC5DM66J3TFQVZOZ3F4Q3TV4CZKBT5ZADRTE7BZPF3QAIEK72ZD",
+  "version": "0.8.0",
+  "wasm_hash": "7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02",
+  "storage_version": 1,
+  "upgrade_delay": 720,
+  "current_implementations": {
+    "auction": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627",
+    "claims": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534",
+    "governor": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c",
+    "marketplace": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa",
+    "metadata": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117",
+    "token": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380",
+    "treasury": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+  },
+  "current_nqg_votes": "3466b449ff7203fa17775d7a0ada259753d6f68f4e321dc941a9291386ce8cf8",
+  "latest": {
+    "Manager": {
+      "set_ledger": 6196280,
+      "wasm_hash": "7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02"
+    },
+    "Token": {
+      "set_ledger": 6102430,
+      "wasm_hash": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380"
+    },
+    "Metadata": {
+      "set_ledger": 6102431,
+      "wasm_hash": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117"
+    },
+    "Auction": {
+      "set_ledger": 6102432,
+      "wasm_hash": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627"
+    },
+    "Governor": {
+      "set_ledger": 6204997,
+      "wasm_hash": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c"
+    },
+    "Treasury": {
+      "set_ledger": 6102434,
+      "wasm_hash": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+    },
+    "Marketplace": {
+      "set_ledger": 6102435,
+      "wasm_hash": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa"
+    },
+    "ClaimMinter": {
+      "set_ledger": 6102436,
+      "wasm_hash": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534"
+    },
+    "NqgVotes": null
+  },
+  "tribes": {
+    "CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ": {
+      "slug": "builder-nqg",
+      "name": "Builder NQG",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CAAWHM43I4Y44TRN6MTPULH5RYRGIPB5BEUMI4J7ZGCUWTOG323GAPDJ",
+          "version": "0.7.0",
+          "wasm_hash": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380"
+        },
+        "metadata": {
+          "address": "CB3ZGJS4BPEQPPZN6AH3SKF7V3E5OMS7KCGHIM3XWHWVKB46XFQ66GDQ",
+          "version": "0.7.0",
+          "wasm_hash": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117"
+        },
+        "governor": {
+          "address": "CABTX2AN2WNSUPXGQU2I2ZYHYTYX4Z6YA6BRDE3CBJF2WYM4ETGJGPM6",
+          "version": "0.7.0",
+          "wasm_hash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9"
+        },
+        "treasury": {
+          "address": "CA4A3XUXLCVSO7QDPJSBQI3Q6KUWS4LIMBJNTZX67CQLP57SBYNSAGBP",
+          "version": "0.7.0",
+          "wasm_hash": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+        },
+        "claims": {
+          "address": "CDMIKOVAWGZEXKA6W3RTOJ6QTFSYCHOVPRMNQNNF7SKIAQC7XWOEYFZE",
+          "version": "0.7.0",
+          "wasm_hash": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534"
+        }
+      }
+    },
+    "CDVE4P6YH3ERIDBNODNSYM52KAJZE2HUKENEE543TLDOBA334X6Z6HJK": {
+      "slug": null,
+      "name": "kdkkdkdkd",
+      "status": "pending",
+      "modules": {
+        "token": {
+          "address": "CDVE4P6YH3ERIDBNODNSYM52KAJZE2HUKENEE543TLDOBA334X6Z6HJK",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CCHLKQQ5ITDPMTVOK2X4FMP43H7QJQDBO3VSCCM5Q6RGRGONFHLX6YTH",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CBNNDK4P2DPV6FKKF5ANPKKE6JJTEQD5E2PEPFXBIB6M7XZT5YSGEWWR",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CCNQ3IUSFWOSJRLKW5JYL3M3A2L7WZXJBIYJMMWNBW2QMDZEAP6DVNSQ",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "auction": {
+          "address": "CD5YOFPQUSOETEXDPC6NI6DOWHPIDN6RLZAUBWNVOPPSOFTD7QAU2DTF",
+          "version": "0.4.0",
+          "wasm_hash": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff"
+        }
+      }
+    },
+    "CBDBJXN3PDCBD7G5QUMPAELW72DLW7X4S4QMDU42OHYWE5VJJONVXGBR": {
+      "slug": "test",
+      "name": "TEST",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CBDBJXN3PDCBD7G5QUMPAELW72DLW7X4S4QMDU42OHYWE5VJJONVXGBR",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CCOAJ7INXKF4K22GNHALPGMA4WTJQRIGFRM72SNJT6XU2JCEGLE4STSY",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CCY5XUNNXZTZKXHS5BTRMKMZOVTZ2MQYQNC27AVYI3BYK42EXA5M2BSR",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CDFGP32375F7P5ELJPS3E7WKNFQFKRI3742B7BIE7Z33YQOS523PMUPV",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "marketplace": {
+          "address": "CA7H2RAWRI57XOBXQDHX2ARWFB7JPLNP6BCVL6DCFVBOL7577MDPAMKN",
+          "version": "0.4.0",
+          "wasm_hash": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4"
+        },
+        "claims": {
+          "address": "CCE7TJOFRHVEPPNW73KZ2YTPMENXGY3P243DS2G7456XDRXX7JKB3MKU",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CBKFDLO4MR7I2UBOK7FI3HRQG2ROOCI3LQOKT6MQCXM253VP3QE7SJL7": {
+      "slug": "audit-market",
+      "name": "Audit Market",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CBKFDLO4MR7I2UBOK7FI3HRQG2ROOCI3LQOKT6MQCXM253VP3QE7SJL7",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CDXPYNPL4PLSN7TEYSXSV5J2R7422HO4JBZU34RVIFYLDFCUJUDQOPIY",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CAW6V3DECB7VKOD3QSBW7N7IMERNYSIAT2NKD5H6JLIP6FCEUFKZVPB5",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CCPCSDH67GEOX3B7XOLZZPYJCHOH4IFM3JUPKGCIX3OTBAYFG5NK4L3Q",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "auction": {
+          "address": "CALEH6WC7ZJ6NVHO2F4SCXEIEZHQIZCZ3HV7C5FKJ7KDRNE5QIX2F3XZ",
+          "version": "0.4.0",
+          "wasm_hash": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff"
+        },
+        "marketplace": {
+          "address": "CDN3EUWQBKQMSKDMDM3YMCZ6UMJNNXBJ7NMUHBZZ5QZFKYQ6BVFNZREX",
+          "version": "0.4.0",
+          "wasm_hash": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4"
+        },
+        "claims": {
+          "address": "CCETWLIKKQHB7FCGSZBY534ILINTVIO4DGHAH42I5DZXPI6C7ANUTCKS",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CBP24LR5ZHD7KVSECNZCEVENBOYWSKIQFDWQZVT3ZA76GMRNQL4THAXM": {
+      "slug": "drive-launch",
+      "name": "Drive Launch",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CBP24LR5ZHD7KVSECNZCEVENBOYWSKIQFDWQZVT3ZA76GMRNQL4THAXM",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CATI5ITVBTJZQJYUB6C4TZH6SIE4JNY24APDUS7CFVLIX4HN7CJ634EP",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CC2KVOLLLU75E6QNSXTAL74AQMAM32MGCUEF3FAEJPBG5T4OTXJOLF27",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CBYQM45FSIVC4I46RGYOCPHEVBJ2AWTC6WQ2UWJLMGOLS7JLXLKDD7BY",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "claims": {
+          "address": "CBFWWOJD66JIX2AXHIYTOF6PMF3LUBM3M72U5PAP35Z44DVKKIQJPZOV",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CBJ7YXNNV7HLLV7W7NYQCLJXKLZMP3CGUK7STC6L7BGBAOEQLO2TCCOK": {
+      "slug": null,
+      "name": "Drive Refund",
+      "status": "pending",
+      "modules": {
+        "token": {
+          "address": "CBJ7YXNNV7HLLV7W7NYQCLJXKLZMP3CGUK7STC6L7BGBAOEQLO2TCCOK",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CBR7JTEIYLSSHDBAW2EI7FYHZ32J34CPNINPBPNYO3HXF3PS4D4X3CBR",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CC3VM5SBX2A72F4I42MUOVMY46ZDVIUX6VHH5UTRTM424TSEZPMYF76T",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CAR5TECLLTDQDJ2PRWM6R7NNH5QT22FTBN5SPK2FSI5TPVISA4WEQDDX",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "claims": {
+          "address": "CBDD7KC6ZXWJ35PFZIWGBWTF64A7HFEJYBDFKI4PDJEFR66PX4EDD5FR",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CDLT62P2GXR5SV5DAY5NOUEOUPEVXQUHPWM5UPM2JZRQYUGTW5QZKWOU": {
+      "slug": "fast-dao",
+      "name": "Fast DAO",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CDLT62P2GXR5SV5DAY5NOUEOUPEVXQUHPWM5UPM2JZRQYUGTW5QZKWOU",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CDX7DYWRX5QQJUUON7N6X5BXEGRMP2RJBHL5O66LMRBCOP3P3QGZANKT",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CD2H3HSETYAABTWZBL6AU67ACLHKJA5VJDKURKR733JEDGQMKB7K6635",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CCRS5SYGZCRJK2VYOSVOVV27BVQ3CTCRBCEMCEKIZH5MTSIJO27GZJRI",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "auction": {
+          "address": "CBY6O5QSBNCQFQMY7DSIEXPUVOUR7DFRSOE6TI5LPFZDPRYX3MFQXLZ3",
+          "version": "0.4.0",
+          "wasm_hash": "8130c8518553071a4d2798a9a7eef99dd334638349917719429452ea0bc0b7ff"
+        }
+      }
+    },
+    "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2": {
+      "slug": "builder-market",
+      "name": "Builder Market",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CCQVCVUVITXX4TDM5VO3OEOIIJ2MEL5KNUQGOSD7QEVFJMR45MYNXAQ2",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CBMYJUC5WIWE2B2V4IIQB2Y5DVIPEK2JAAK7GNCOQBHA5WHKLOXML3I6",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CCEZZQXDZN7LHKLNZIM4EZM34MRM5VNRFRFVWNDX73QJMF64HFRPGPJY",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CDSUNO2NTCJTLNLEFPYAYDM3ELJDOFE6A4AO4AT6SHOLXVDLRQ6PYPLL",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "marketplace": {
+          "address": "CAQUS32ZMB4WVBVKO3FHDA65UY4B5G4W4GX6S6SW2N5IVA54YBQAIVIA",
+          "version": "0.4.0",
+          "wasm_hash": "f28ebc99593a7ccfdce250a3ed49013b5feeb9917de931a3d89db4f34e2e4bb4"
+        },
+        "claims": {
+          "address": "CDNVUHXVUOOSZ2NQCSDMPTIEIUXXP4PUQH4ZX7OU2GLRSIKEGHLUXAR4",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW": {
+      "slug": "builder-claims",
+      "name": "Builder Claims",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CDNPOP3WZ2WLEXR5QGLHI3O4QC52ITLVTLX4UAJUQZ5O7J3324IAMDVW",
+          "version": "0.4.0",
+          "wasm_hash": "3f36abc90cf93a136549ecbf63d90f1665e2db85e1dad3191d7d030fb90f4f2d"
+        },
+        "metadata": {
+          "address": "CCFR2ACIPIH5KDTKCKZLUCKY3YC6MPIM5FJTQWS2REAGO34NL4H2T7PA",
+          "version": "0.4.0",
+          "wasm_hash": "44a0c4b673638b70ce8d8e9554db7903c208d00047c5e732db015b9942e62efb"
+        },
+        "governor": {
+          "address": "CA7G2572D4MTUY3OC72FCSEGU7JNPKVDQAPPGKXXXAHKYYZR72LLOBZY",
+          "version": "0.4.0",
+          "wasm_hash": "41ad48e8fdbe4a4229ce7821fd207c1c7d06033a24e6bfa09efeb74a02b054dd"
+        },
+        "treasury": {
+          "address": "CAJN3O6TI6TYLV5V4ZL2UHI3T23NFRF7OWY64OBILUKQQ7FHFYASQOJF",
+          "version": "0.4.0",
+          "wasm_hash": "597a9e042d3ddc0d42ef3b5b4434711696e52426b2dab60822cd9c5acf13903d"
+        },
+        "claims": {
+          "address": "CDLZRRGXZMYSHP4WE4VNI2A7DDBXVFHSK6FZMD5U3DXHKSXZK2PKHEOU",
+          "version": "0.4.0",
+          "wasm_hash": "e1c18db983f8f9d1fcddf05ec1aeb142690fd576533aa532d4b179eb7c6079aa"
+        }
+      }
+    },
+    "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3": {
+      "slug": "builder-auctions",
+      "name": "Builder Auctions",
+      "status": "operational",
+      "modules": {
+        "token": {
+          "address": "CBSX3LRRSKZZAH2IYGDR6QYMY2PFR5X427RPUH64HYZUAPCOICRZ5EI3",
+          "version": "0.7.0",
+          "wasm_hash": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380"
+        },
+        "metadata": {
+          "address": "CBYI7PMX72IV7YPFLXN7AVFWVD7IR7VQRIG7WSI5L5X6VG6VDQLVTLUR",
+          "version": "0.7.0",
+          "wasm_hash": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117"
+        },
+        "governor": {
+          "address": "CBMZHCHIKKW4HBU75A3U2UB7WIJ4XJHNR6I6FM6GW3S57SEUKB5E6GWV",
+          "version": "0.7.0",
+          "wasm_hash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9"
+        },
+        "treasury": {
+          "address": "CDCAYZ3NFLTAFUWNIXFTSS3WERPDZLUKT4U6GR3EL7QNK35LQGKU26UG",
+          "version": "0.7.0",
+          "wasm_hash": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+        },
+        "auction": {
+          "address": "CC7FVQ2N4NJL7BJRM2CZ4URUYNDAB6CB6VWANVQYP3DQQHFBAVQEJG4L",
+          "version": "0.7.0",
+          "wasm_hash": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627"
+        },
+        "marketplace": {
+          "address": "CCAJM6FBBFWSVSQSINVTIYRTO42FTW3A3XEY5SBYCHZQ55YMRJCQ2NEI",
+          "version": "0.7.0",
+          "wasm_hash": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa"
+        }
+      }
+    }
+  }
+}
