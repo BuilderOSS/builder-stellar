@@ -1,6 +1,6 @@
 # Release plan: promote `dev` to `main` (release 4)
 
-Status: **in progress (12 December 2026): phases 2 to 5 done; the promotion (phase 6) is next.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
+Status: **in progress (12 December 2026): phases 2 to 7 done; W18 to W21 against production are next.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
 `docs/plans/release-main-3.md`) to 0.8.0: the vetoer and veto by vote, the supermajority fast track, the
 governance review's fixes (GOV-01 to GOV-05, GOV-08), and the vote-weighing and quorum fixes (VS-01, VS-04).
 Contracts 0.8.0 were proven first on dev.tribes.build (`docs/plans/release-dev-contracts-0.8.0.md`; the
@@ -156,6 +156,17 @@ with the user's go-ahead at the time **(approval)**.
 5. After each: in the app and on its showcase site, Manage → Voting rules shows the vetoer and fast-track cards
    ("No vetoer", the fast track off), and nothing else changed: the tribe's other modules keep their versions, its
    proposals keep their state and tallies, and its site's pages answer as before (W18 to W21).
+
+### Phases 6 and 7 record (12 December 2026)
+
+| Step | Result |
+|---|---|
+| Promotion | #277 merged into `main` (`097b9e91`). The production build logged "Web deployment set to manager:CCLBJAC5…"; Contract upgrades offers Governor 0.7.0 → 0.8.0 (`builder-auctions`) and 0.4.0 → 0.8.0 (`builder-market`); a shared-cache row was written; the four showcase sites answer |
+| Showcase proposals | All four at once, with the user's go-ahead, by the admin key (a member of each; NQG score 100 on `builder-nqg`): proposed, voted For, queued, and executed through each Treasury. Proposals `builder-auctions` `df97e978…`, `builder-market` `f1c8086b…`, `builder-claims` `dbed717a…`, `builder-nqg` `c102b7a9…`, executed between 05:36 and 05:39 UTC |
+| After | Each Governor reads `version` 0.8.0 and `wasm_hash` `f9eda63d…`; the other modules keep their versions (`deploys/release-4/phase-7-state.json`). Voting rules shows "No vetoer" and the fast track off for all four on tribes.build, and on the auctions, market, and nqg showcase sites; the club site shows its members-only gate to a visitor without a wallet, as designed |
+
+The four proposals share one account, so their transactions go one at a time: sent in parallel, three timed out
+unsent at first and were sent again.
 
 ## Rollback
 
