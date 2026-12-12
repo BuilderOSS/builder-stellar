@@ -31,6 +31,7 @@ import {
   artworkSettingHandlers,
   updateDaoProfileHandler
 } from './artwork-admin-actions';
+import { setFastTrackHandler } from './fast-track-actions';
 import { setBidGateHandler, setPoolGateHandler, setResaleGateHandler } from './gate-actions';
 import { membershipHandlers } from './membership-actions';
 import { closeClaimListHandler, openClaimListHandler } from './minter-actions';
@@ -41,6 +42,7 @@ import { reviewFixHandlers } from './review-fix-actions';
 import { changeDaoSlugHandler } from './slug-actions';
 import { setTokenMetadataHandler, transferDaoTokenHandler } from './token-actions';
 import type { ActionHandler, ProposalActionType } from './types';
+import { setVetoerHandler, vetoProposalHandler } from './vetoer-actions';
 
 // The shared artwork helper can build destructive resets too. Only append is
 // registered, with an exact literal type so resets never enter composer options.
@@ -68,6 +70,9 @@ const REGISTERED_HANDLERS: ActionHandler[] = [
   setProposalThresholdHandler,
   setQuorumBpsHandler,
   setQueueDelayHandler,
+  setVetoerHandler,
+  vetoProposalHandler,
+  setFastTrackHandler,
   pauseAuctionHandler,
   unpauseAuctionHandler,
   setAuctionReservePriceHandler,

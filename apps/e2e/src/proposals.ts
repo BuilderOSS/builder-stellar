@@ -269,7 +269,7 @@ export const stateChip = (page: Page) => page.getByRole('main').locator('header'
  */
 export async function settleSend(page: Page, success: string, label: string, scope: Locator = page.locator('body')) {
   const toast = page.getByText(success, { exact: true });
-  const unconfirmed = scope.getByText('Waiting for confirmation…');
+  const unconfirmed = scope.getByText('Waiting for confirmation…', { exact: true });
   await waitForUi(
     `${label}: confirmed or waiting for confirmation`,
     (timeout) => expect(toast.or(unconfirmed).first()).toBeVisible({ timeout }),
@@ -298,7 +298,8 @@ function test_annotate(type: string, description: string) {
 /* ---------- The composer ---------- */
 
 export type ComposeAction =
-  { kind: 'pay'; to: string; amount: string; summary: RegExp } | { kind: 'toggle'; setting: string; summary: RegExp };
+  | { kind: 'pay'; to: string; amount: string; summary: RegExp }
+  | { kind: 'toggle'; setting: string; summary: RegExp };
 
 const visibleButton = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name }).filter({ visible: true }).first();

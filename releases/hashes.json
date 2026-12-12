@@ -13,12 +13,12 @@
       "bytes": 45800
     },
     "governor": {
-      "sha256": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
-      "bytes": 52746
+      "sha256": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c",
+      "bytes": 71851
     },
     "manager": {
-      "sha256": "71213cf34f7b4827619af6e17a59cba1f3d49f810ce5a8d0fdee04f09e967cd0",
-      "bytes": 93570
+      "sha256": "7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02",
+      "bytes": 95401
     },
     "marketplace": {
       "sha256": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa",
@@ -33,8 +33,8 @@
       "bytes": 41249
     },
     "nqg_votes": {
-      "sha256": "60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998",
-      "bytes": 30910
+      "sha256": "3466b449ff7203fa17775d7a0ada259753d6f68f4e321dc941a9291386ce8cf8",
+      "bytes": 30984
     },
     "token": {
       "sha256": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380",

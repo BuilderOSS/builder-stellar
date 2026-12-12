@@ -50,7 +50,7 @@ export function ArtworkDirectoryUpload({
         await fetch('/api/pinata/generate-jwt', { method: 'POST', signal: AbortSignal.timeout(30_000) })
       );
       if (typeof authorization.jwt !== 'string' || typeof authorization.pinToken !== 'string') {
-        throw new Error('Upload authorization is unavailable');
+        throw new Error('Upload authorisation is unavailable');
       }
       const form = new FormData();
       files.forEach((file, index) => form.append('file', file, `artwork/${inspected.paths[index]}`));

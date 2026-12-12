@@ -77,7 +77,6 @@ const stepRow = css({
   _before: {
     content: 'counter(step)',
     textStyle: 'mono',
-    fontSize: '0.8125rem',
     color: 'ink.muted',
     minW: '4',
     lineHeight: '1.5rem'
@@ -93,7 +92,7 @@ const stepIcon = css({
 });
 const stepText = css({ display: 'grid', gap: '0.5', minW: '0' });
 const stepTitle = css({ textStyle: 'body', fontWeight: '600', color: 'ink', lineHeight: '1.5rem' });
-const stepDetail = css({ textStyle: 'mono', fontSize: '0.8125rem', color: 'ink.muted', overflowWrap: 'anywhere' });
+const stepDetail = css({ textStyle: 'mono', color: 'ink.muted', overflowWrap: 'anywhere' });
 const footer = css({ display: 'flex', justifyContent: 'flex-end', gap: '2', flexWrap: 'wrap' });
 
 // The same forms the composer shows for these settings.

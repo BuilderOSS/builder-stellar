@@ -21,7 +21,7 @@ vi.mock('@/lib/prisma', () => ({
   }
 }));
 
-import { directoryMember, directoryMembers, directoryTokens } from './query';
+import { directoryMember, directoryMemberCount, directoryMembers, directoryTokens } from './query';
 
 describe('exact scoped directory reads', () => {
   const address = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
@@ -81,6 +81,60 @@ describe('exact scoped directory reads', () => {
       orderBy: [{ votingPower: 'asc' }, { address: 'asc' }],
       take: 25,
       skip: 25
+    });
+  });
+  it('pages members only, and lists the tribe’s own contracts apart on the first page', async () => {
+    mocks.config.mockResolvedValue({
+      tokenContractId: 'dao-a',
+      treasuryContractId: 'CTREASURY',
+      auctionContractId: 'CAUCTION',
+      marketplaceContractId: ''
+    });
+    const holder = (address: string, tokens: bigint) => ({
+      address,
+      ownedTokenCount: tokens,
+      votingPower: 0n,
+      delegatedTo: null,
+      lastActivityLedger: null
+    });
+    mocks.list
+      .mockResolvedValueOnce([holder(address, 2n)])
+      .mockResolvedValueOnce([holder('CTREASURY', 4n), holder('CAUCTION', 1n)]);
+    mocks.count.mockResolvedValue(1);
+    const first = await directoryMembers('dao-a', { limit: 25, offset: 0 });
+    const members = { deploymentId: 'deployment-a', daoId: 'dao-a', contractId: 'dao-a' };
+    expect(mocks.list.mock.calls[0][0].where).toEqual({ ...members, address: { notIn: ['CTREASURY', 'CAUCTION'] } });
+    expect(mocks.count).toHaveBeenCalledWith({ where: { ...members, address: { notIn: ['CTREASURY', 'CAUCTION'] } } });
+    expect(mocks.list.mock.calls[1][0].where).toEqual({ ...members, address: { in: ['CTREASURY', 'CAUCTION'] } });
+    expect(first).toMatchObject({ total: 1, memberCount: 1, hasMore: false });
+    expect(first.items.map((item) => item.address)).toEqual([address]);
+    expect(first.tribeHolders?.map((item) => [item.address, item.owned_token_count])).toEqual([
+      ['CTREASURY', '4'],
+      ['CAUCTION', '1']
+    ]);
+
+    // Later pages don't repeat the tribe's contracts.
+    mocks.list.mockResolvedValueOnce([]);
+    const second = await directoryMembers('dao-a', { limit: 25, offset: 25 });
+    expect(mocks.list).toHaveBeenCalledTimes(3);
+    expect(second.tribeHolders).toBeUndefined();
+  });
+  it('counts members without the tribe’s own Treasury, Auction, and Marketplace (share card)', async () => {
+    mocks.config.mockResolvedValue({
+      tokenContractId: 'dao-a',
+      treasuryContractId: 'CTREASURY',
+      auctionContractId: 'CAUCTION',
+      marketplaceContractId: ''
+    });
+    mocks.count.mockResolvedValue(3);
+    await expect(directoryMemberCount('dao-a')).resolves.toBe(3);
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: {
+        deploymentId: 'deployment-a',
+        daoId: 'dao-a',
+        contractId: 'dao-a',
+        address: { notIn: ['CTREASURY', 'CAUCTION'] }
+      }
     });
   });
   it('rejects bad address before any DAO or indexed lookup', async () => {

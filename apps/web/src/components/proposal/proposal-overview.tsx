@@ -3,18 +3,18 @@ import type { ReactNode } from 'react';
 import { css } from 'styled-system/css';
 
 import { Address, Countdown, Disclosure, Markdown, Section } from '@/components/ui';
+import { shortAddress } from '@/lib/activity-feed';
 import type { DaoNetworkName } from '@/lib/dao-config';
+import { formatDateTime } from '@/lib/dates';
 import { getExplorerLedgerUrl } from '@/lib/explorer-links';
 import { ProposalState } from '@/lib/proposal-state';
 
 import type { ProposalDetail } from './types';
 
-function formatDateTime(timestamp: number) {
+function formatTimestamp(timestamp: number) {
   if (!timestamp) return '—';
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(timestamp * 1000)
-    );
+    return formatDateTime(new Date(timestamp * 1000));
   } catch {
     return String(timestamp);
   }
@@ -39,7 +39,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           'Voting has not started yet'
         ),
         subline: hasValidTimestamp(detail.vote_start)
-          ? `Opens ${formatDateTime(detail.vote_start)}`
+          ? `Opens ${formatTimestamp(detail.vote_start)}`
           : 'Waiting for the voting schedule.'
       };
     case ProposalState.Active:
@@ -53,7 +53,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           'Voting is open'
         ),
         subline: hasValidTimestamp(detail.vote_end)
-          ? `Closes ${formatDateTime(detail.vote_end)}`
+          ? `Closes ${formatTimestamp(detail.vote_end)}`
           : 'The closing time is unavailable.'
       };
     case ProposalState.Succeeded:
@@ -62,6 +62,13 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
           label: 'Queue deadline passed',
           headline: 'Checking the latest state',
           subline: 'The deadline to queue this proposal has passed.'
+        };
+      // FastTrackReached: For reached the fast-track threshold, which closed voting at once.
+      if (detail.fastTrack?.reachedAt)
+        return {
+          label: 'Passed early',
+          headline: 'Passed early',
+          subline: 'Voting closed early: it reached the fast-track threshold. Anyone can queue it now.'
         };
       return {
         label: 'Passed',
@@ -89,7 +96,7 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
               Can run in <Countdown endsAt={detail.eta} endedLabel="a moment" />
             </>
           ),
-          subline: `Ready ${formatDateTime(detail.eta)}`
+          subline: `Ready ${formatTimestamp(detail.eta)}`
         };
       }
       return {
@@ -98,13 +105,33 @@ function getLifecycleSummary(detail: ProposalDetail, now: number): Lifecycle {
         subline: 'The safety delay is over. Anyone can run it now.'
       };
     case ProposalState.Defeated:
+      // An urgent proposal passes only at its fast-track threshold, whatever the majority.
+      if (detail.fastTrack?.urgent)
+        return {
+          label: 'Closed',
+          headline: "The vote didn't pass",
+          subline:
+            'Urgent proposals pass only when For reaches the fast-track threshold, whatever the majority. This one didn’t, so nothing runs.'
+        };
       return {
         label: 'Closed',
         headline: "The vote didn't pass",
-        subline: hasValidTimestamp(detail.vote_end) ? `Voting closed ${formatDateTime(detail.vote_end)}` : 'Closed.'
+        subline: hasValidTimestamp(detail.vote_end) ? `Voting closed ${formatTimestamp(detail.vote_end)}` : 'Closed.'
       };
     case ProposalState.Canceled:
-      return { label: 'Closed', headline: 'Cancelled', subline: 'The proposer withdrew this proposal.' };
+      return detail.vetoedBy
+        ? {
+            label: 'Closed',
+            headline: 'Vetoed',
+            subline: detail.vetoedByTribe
+              ? 'Members stopped this proposal by vote. Nothing ran.'
+              : `The tribe’s vetoer (${shortAddress(detail.vetoedBy)}) stopped this proposal. Nothing ran.`
+          }
+        : {
+            label: 'Closed',
+            headline: 'Cancelled',
+            subline: 'The proposer withdrew this proposal before anyone voted. Nothing ran.'
+          };
     case ProposalState.Expired:
       // The Governor expires a proposal in two ways: passed but never queued (14 days after voting
       // closed), or queued but never executed (14 days after its execution time). A queued one has an ETA.
@@ -161,7 +188,7 @@ export function ProposalOverview({ detail, network }: { detail: ProposalDetail; 
         <div className={facts}>
           <Address value={detail.proposer} label="Proposed by" />
           {/* A proposal id hashes the proposal's calls; it is not a transaction, so no explorer link. */}
-          <Address value={detail.proposalId} label="Proposal id" explorerUrl="" copyLabel="Copy proposal id" />
+          <Address value={detail.proposalId} label="Proposal ID" explorerUrl="" copyLabel="Copy proposal ID" />
           <div className={fact}>
             <span className={factLabel}>Voting power snapshot</span>
             <a
@@ -182,7 +209,7 @@ export function ProposalOverview({ detail, network }: { detail: ProposalDetail; 
 
 const panel = css({ display: 'grid', gap: '4', p: '5', borderRadius: 'card', bg: 'surface', boxShadow: 'raised' });
 const label = css({ textStyle: 'label', color: 'ink.muted', m: '0' });
-const headline = css({ textStyle: 'title', fontSize: '1.375rem', m: '0', fontVariantNumeric: 'tabular-nums' });
+const headline = css({ textStyle: 'title', m: '0', fontVariantNumeric: 'tabular-nums' });
 const subline = css({ textStyle: 'caption', color: 'ink.muted', m: '0', mt: '1' });
 const slot = css({ borderTopWidth: '1px', borderColor: 'rule', pt: '4' });
 

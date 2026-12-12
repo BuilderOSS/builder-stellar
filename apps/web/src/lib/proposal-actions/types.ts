@@ -25,6 +25,9 @@ export type ProposalActionType =
   | 'set-queue-delay'
   | 'set-proposal-threshold'
   | 'set-quorum-bps'
+  | 'set-vetoer'
+  | 'veto-proposal'
+  | 'set-fast-track'
   | 'pause-auction'
   | 'unpause-auction'
   | 'set-auction-duration'
@@ -125,6 +128,14 @@ export interface FormContext {
   claimsCanCloseListsError?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); undefined while it is read. */
   marketHasSaleGates?: boolean;
+  /**
+   * Seconds from proposing to the earliest run: the wait before voting, the voting period and the
+   * safety delay. An action whose value expires (the vetoer's end date) must outlast it. Undefined
+   * while the Governor's settings are read.
+   */
+  proposalRunDelaySeconds?: number;
+  /** A Setup change the launch admin signs now, not a proposal. */
+  direct?: boolean;
   // Allow custom extensions per action type
   [key: string]: any;
 }
@@ -157,6 +168,8 @@ export interface ActionFormProps<TData> {
   disabled: boolean;
   validationErrors?: ValidationResult;
   network?: DaoNetworkConfig['name'];
+  /** A Setup change the launch admin signs now, not a proposal: the form drops proposal wording. */
+  direct?: boolean;
 }
 
 /** The Manage sections (lib/manage-sections.ts), plus Treasury and Advanced: where a change lives. */

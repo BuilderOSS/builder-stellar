@@ -174,7 +174,7 @@ Done 2026-11-21:
 2. Smoke test on www.tribes.build: sign in, a tribe page, a proposal page, Market, Manage → Contract upgrades
    showing "Governor 0.5.0 available" on a production tribe (Metadata isn't announced).
 3. `unpause_factory`, then create one tribe on production to prove the new `create_dao`.
-4. Release check (`docs/qa/WALKTHROUGHS.md`): Freighter on a real device, sign in, vote, sign out.
+4. Release check (`docs/qa/WALKTHROUGHS.md`): Varial (formerly Freighter) on a real device, sign in, vote, sign out.
 5. Upgrade one of our own `builder-testnet-dao-*` tribes by proposal, the first production proof of the
    module upgrade.
 
@@ -189,7 +189,7 @@ Done 2026-11-21:
 | 6.1 | `dev` → `main` (#114) merged by an admin, as `main` requires one review; Vercel `dpl_5er9v1Jv…` logged "Web deployment set to manager:CCLBJAC5… (builder-testnet-manager.json)", with the test wallet absent |
 | 6.2 | Smoke test: health, every tribe page, and Manage → Contract upgrades answer; the indexer had each event within about 2 seconds |
 | 6.3 | Factory unpaused, `12ea377d…`. `create_dao` was proven by **simulation** with `dev`'s parameters (`DaoCreated`), so no permanent test tribe sits on production |
-| 6.4 | Freighter release check on a real device: not recorded |
+| 6.4 | Varial (formerly Freighter) release check on a real device: not recorded |
 | 6.5 | `builder-auctions` upgraded Governor and Metadata by proposal `2967c11f…`, executed 13:27 UTC through its Treasury (same art, same vote source) |
 | Follow-up | Metadata 0.5.0 announced, `53f4e0c3…` (see decision 1) |
 

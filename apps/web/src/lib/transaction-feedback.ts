@@ -6,6 +6,7 @@ import { type ContractName, describeContractError } from '@/lib/contract-errors'
 import type { DaoNetworkName } from '@/lib/dao-config';
 import { getExplorerTxUrl } from '@/lib/explorer-links';
 import { toaster } from '@/lib/toaster';
+import { isConfirmationUnknown } from '@/lib/transaction-confirmation';
 
 function shortenHash(value: string) {
   if (value.length <= 16) return value;
@@ -119,6 +120,12 @@ export function useTransactionFeedback(network: DaoNetworkName) {
   }
 
   function fail(error: unknown, fallback: string, contract?: ContractName) {
+    // A timeout is not a failure: the transaction may still land (DESIGN, "An unknown confirmation is a
+    // recovery state"), so it is shown as one, never as "failed".
+    if (isConfirmationUnknown(error)) {
+      unconfirmed(error.hash);
+      return;
+    }
     const payload = {
       title: fallback,
       description: describeContractError(error, contract) ?? errorMessage(error, fallback),

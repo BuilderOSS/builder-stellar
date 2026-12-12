@@ -5,8 +5,11 @@ import { type SignTransaction } from '@stellar/stellar-sdk/contract';
 import { useState } from 'react';
 import { css } from 'styled-system/css';
 import { Grid, Stack } from 'styled-system/jsx';
+import { mutate as refreshCache } from 'swr';
 
 import type { AdminValueDraft } from '@/components/admin/admin-action-forms';
+import { FastTrackCard } from '@/components/admin/fast-track-card';
+import { VetoerCard } from '@/components/admin/vetoer-card';
 import { VoteSourceCard } from '@/components/admin/vote-source-card';
 import { PageSection } from '@/components/page-section';
 import { SettingActionCard } from '@/components/proposal-actions/setting-action-card';
@@ -16,10 +19,16 @@ import { useDaoContext } from '@/contexts/dao-context';
 import { treasuryIsAdmin } from '@/lib/admin-proposals';
 import { useContractAdmin, useGovernorSettings } from '@/lib/admin-queries';
 import { formatDuration } from '@/lib/duration';
+import { expiryToUnixSeconds } from '@/lib/expiry-time';
+import { toContractFastTrack, utcDate } from '@/lib/fast-track';
 import { getActionMeta } from '@/lib/proposal-actions/catalog';
+import type { FastTrackDraft } from '@/lib/proposal-actions/fast-track-actions';
+import type { VetoerDraft } from '@/lib/proposal-actions/vetoer-actions';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
 import { useTransactionFeedback } from '@/lib/transaction-feedback';
+import { useFastTrack } from '@/lib/use-fast-track';
+import { useVetoer } from '@/lib/use-vetoer';
 import { formatVoteCount, votesWord } from '@/lib/vote-format';
 import { useVoteSource } from '@/lib/vote-source';
 import { signWithWallet } from '@/lib/wallet-sign';
@@ -38,7 +47,31 @@ const RULES: Array<{ type: GovernorSettingType; title: string }> = [
 ];
 
 function formatSecondsValue(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) ? formatDuration(value) : '—';
+  return typeof value === 'number' && Number.isFinite(value) ? formatDuration(value) : 'Not available';
+}
+
+/** The rules as they stand, in words: shown to everyone, whether or not they can change them. */
+function CurrentRules({
+  settings,
+  threshold
+}: {
+  settings: NonNullable<ReturnType<typeof useGovernorSettings>['data']>;
+  threshold: string | null;
+}) {
+  return (
+    <Stack gap="1">
+      <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
+      <Text size="sm">Voting period: {formatSecondsValue(settings.votingPeriod)}</Text>
+      <Text size="sm">
+        Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
+      </Text>
+      <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
+      <Text size="sm">
+        Safety delay:{' '}
+        {settings.queueDelay === undefined ? 'not available yet' : formatSecondsValue(settings.queueDelay)}
+      </Text>
+    </Stack>
+  );
 }
 
 /** The Setup call for one rule, signed by the launch admin. */
@@ -58,10 +91,10 @@ function directCall(governor: GovernorClient, type: GovernorSettingType, value: 
 }
 
 export default function GovernanceAdminPage() {
-  const { daoConfig: config } = useDaoContext();
+  const { daoId, daoConfig: config } = useDaoContext();
   const session = useAuthSessionStore();
   const [busy, setBusy] = useState(false);
-  const [activeAction, setActiveAction] = useState<GovernorSettingType | ''>('');
+  const [activeAction, setActiveAction] = useState<GovernorSettingType | 'set-vetoer' | 'set-fast-track' | ''>('');
   const tx = useTransactionFeedback(config.name);
   const {
     data: settings,
@@ -81,6 +114,21 @@ export default function GovernanceAdminPage() {
   // There is no separate governor-authority role any more.
   const hasGovernanceAccess = isAdmin;
   const canProposeGovernance = Boolean(session.address && treasuryIsAdmin(config, governorAdmin));
+  // A Governor from before the veto (null) has no set_vetoer: the action would fail when it runs.
+  const vetoer = useVetoer(config).data;
+  const governorHasVeto = vetoer != null;
+  // The Governor's admin is the Treasury once the tribe is live.
+  const launched = treasuryIsAdmin(config, governorAdmin);
+  const vetoerNow: { draft: VetoerDraft; text: string } | null = vetoer
+    ? vetoer.vetoer
+      ? {
+          draft: { mode: 'name', vetoer: vetoer.vetoer, until: vetoer.until === null ? '' : String(vetoer.until) },
+          text: `${vetoer.vetoer.slice(0, 4)}…${vetoer.vetoer.slice(-4)}${vetoer.until === null ? '' : ` until ${utcDate(vetoer.until)}`}`
+        }
+      : { draft: { mode: 'name', vetoer: '', until: '' }, text: 'No vetoer' }
+    : null;
+  // null: a Governor from before the fast track, which has no set_fast_track.
+  const fastTrack = useFastTrack(config).data;
 
   async function getGovernor() {
     if (
@@ -93,7 +141,7 @@ export default function GovernanceAdminPage() {
     }
 
     if (!config.governorContractId) {
-      throw new Error('Missing governor contract id in the active network config.');
+      throw new Error('This tribe’s voting contract couldn’t be found. Try again later.');
     }
 
     return new GovernorClient({
@@ -108,6 +156,58 @@ export default function GovernanceAdminPage() {
           address: opts?.address ?? session.address
         })) as SignTransaction
     });
+  }
+
+  /** Setup: the launch admin names or removes the vetoer directly. A named vetoer must still accept. */
+  async function applyVetoer(draft: VetoerDraft) {
+    if (!hasGovernanceAccess || !session.address) return;
+    setBusy(true);
+    setActiveAction('set-vetoer');
+    const remove = draft.mode === 'remove';
+    tx.start(remove ? 'Removing the vetoer' : 'Naming the vetoer');
+    try {
+      const governor = await getGovernor();
+      const until = remove || !draft.until.trim() ? null : expiryToUnixSeconds(draft.until);
+      const assembled = await governor.set_vetoer({
+        vetoer: remove ? null : draft.vetoer.trim(),
+        until: until === null ? null : BigInt(until)
+      });
+      const sent = await assembled.signAndSend();
+      const hash = sent.sendTransactionResponse?.hash ?? '';
+      tx.submitted(remove ? 'Removing the vetoer' : 'Naming the vetoer', hash);
+      await waitForConfirmation(hash, config.rpcUrl);
+      await refreshCache((key) => Array.isArray(key) && key[0] === 'governor-vetoer');
+      tx.success(remove ? 'Vetoer removed' : 'Vetoer named. It must accept the role', hash);
+    } catch (error) {
+      tx.fail(error, remove ? 'Removing the vetoer failed' : 'Naming the vetoer failed', 'governor');
+    } finally {
+      setBusy(false);
+      setActiveAction('');
+    }
+  }
+
+  /** Setup: the launch admin turns the fast track on, changes it, or turns it off directly. */
+  async function applyFastTrack(draft: FastTrackDraft) {
+    if (!hasGovernanceAccess || !session.address) return;
+    setBusy(true);
+    setActiveAction('set-fast-track');
+    const off = draft.mode === 'off';
+    tx.start(off ? 'Turning the fast track off' : 'Setting the fast track');
+    try {
+      const governor = await getGovernor();
+      const assembled = await governor.set_fast_track({ config: off ? null : toContractFastTrack(draft) });
+      const sent = await assembled.signAndSend();
+      const hash = sent.sendTransactionResponse?.hash ?? '';
+      tx.submitted(off ? 'Turning the fast track off' : 'Setting the fast track', hash);
+      await waitForConfirmation(hash, config.rpcUrl);
+      await refreshCache((key) => Array.isArray(key) && key[0] === 'governor-fast-track');
+      tx.success(off ? 'Fast track turned off' : 'Fast track set', hash);
+    } catch (error) {
+      tx.fail(error, off ? 'Turning the fast track off failed' : 'Setting the fast track failed', 'governor');
+    } finally {
+      setBusy(false);
+      setActiveAction('');
+    }
   }
 
   async function apply(type: GovernorSettingType, title: string, value: string) {
@@ -144,25 +244,18 @@ export default function GovernanceAdminPage() {
         <Callout
           variant="warning"
           badge="Access restricted"
-          title="Connect a wallet to change voting rules"
+          title={
+            session.address
+              ? 'Only the launch admin can change voting rules'
+              : 'Connect a wallet to change voting rules'
+          }
           description="During setup, the launch admin changes these directly. After launch, each change goes to a vote."
         >
-          {settings ? (
-            <Stack gap="1">
-              <Text size="sm">Wait before voting opens: {formatSecondsValue(settings.votingDelay)}</Text>
-              <Text size="sm">Voting stays open: {formatSecondsValue(settings.votingPeriod)}</Text>
-              <Text size="sm">
-                Votes needed to propose: {threshold === null ? '…' : `${threshold} ${votesWord(threshold)}`}
-              </Text>
-              <Text size="sm">Quorum: {settings.quorumBps / 100}%</Text>
-              <Text size="sm">
-                Safety delay:{' '}
-                {settings.queueDelay === undefined ? 'not available yet' : formatSecondsValue(settings.queueDelay)}
-              </Text>
-            </Stack>
-          ) : null}
+          {settings ? <CurrentRules settings={settings} threshold={threshold} /> : null}
         </Callout>
         <VoteSourceCard config={config} />
+        <VetoerCard config={config} viewer={session.address} launched={launched} />
+        <FastTrackCard config={config} daoId={daoId} />
       </PageSection>
     );
   }
@@ -198,6 +291,7 @@ export default function GovernanceAdminPage() {
               </Button>
             </div>
             {settingsError ? <Callout variant="error" title={settingsError.message} /> : null}
+            {settings ? <CurrentRules settings={settings} threshold={threshold} /> : null}
             {settings?.queueDelay === undefined ? (
               <Text size="sm">
                 The safety delay can&apos;t be read from the contract yet, so enter the delay you want.
@@ -207,8 +301,10 @@ export default function GovernanceAdminPage() {
         </Card>
 
         <VoteSourceCard config={config} />
+        <VetoerCard config={config} viewer={session.address} launched={launched} />
+        <FastTrackCard config={config} daoId={daoId} />
 
-        <SettingValuesContext.Provider value={{ governor: settings, voteDecimals }}>
+        <SettingValuesContext.Provider value={{ governor: settings, voteDecimals, fastTrack }}>
           <Grid columns={{ base: 1, xl: 2 }} gap="4">
             {RULES.map((rule) => (
               <SettingActionCard<AdminValueDraft>
@@ -231,6 +327,35 @@ export default function GovernanceAdminPage() {
                 onApply={(draft) => apply(rule.type, rule.title, draft.value.trim())}
               />
             ))}
+            {governorHasVeto ? (
+              <SettingActionCard<VetoerDraft>
+                type="set-vetoer"
+                title="Change the vetoer"
+                current={vetoerNow}
+                direct={hasGovernanceAccess}
+                canAct
+                busy={busy}
+                loading={busy && activeAction === 'set-vetoer'}
+                onApply={(draft) => applyVetoer(draft)}
+              />
+            ) : null}
+            {fastTrack ? (
+              <SettingActionCard<FastTrackDraft>
+                type="set-fast-track"
+                title="Change the fast track"
+                current={
+                  (getActionMeta('set-fast-track').currentValue?.({ fastTrack }) ?? null) as {
+                    draft: FastTrackDraft;
+                    text: string;
+                  } | null
+                }
+                direct={hasGovernanceAccess}
+                canAct
+                busy={busy}
+                loading={busy && activeAction === 'set-fast-track'}
+                onApply={(draft) => applyFastTrack(draft)}
+              />
+            ) : null}
           </Grid>
         </SettingValuesContext.Provider>
       </Stack>

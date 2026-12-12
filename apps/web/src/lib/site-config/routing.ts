@@ -2,13 +2,13 @@
  * How a site host maps the path a visitor asked for onto the app's routes.
  *
  * A site serves its tribe at clean paths: `/` is the tribe home and `/proposals/3` is
- * `/dao/<tribe>/proposals/3`. Middleware rewrites those (the address bar keeps the clean path). Every
+ * `/dao/<tribe>/proposals/3`. The proxy rewrites those (the address bar keeps the clean path). Every
  * other top-level platform page (Discover, Create, the platform market) is not part of a site, and
  * becomes a tribe path that doesn't exist, so it is a 404.
  *
  * A path that already starts with `/dao/` is left alone here: the tribe layout checks it is this
  * site's own tribe (redirecting to the clean path) or answers 404 (see app/dao/[daoId]/layout.tsx).
- * Middleware can't tell a slug from another tribe's without the read model.
+ * The proxy can't tell a slug from another tribe's without the read model.
  */
 
 /** Paths served as they are on a site host: the API, build output, public files and legal pages. */

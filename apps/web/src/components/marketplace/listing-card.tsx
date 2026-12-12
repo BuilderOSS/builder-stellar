@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { css } from 'styled-system/css';
 
+import { AssetAllowHelp } from '@/components/asset-allow-help';
 import { Button, ButtonLink, Crest } from '@/components/ui';
 import type { NetworkName } from '@/config/networks';
 import { useOptionalDaoContext } from '@/contexts/dao-context';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import { getExplorerTxUrl } from '@/lib/explorer-links';
 import { formatMarketplaceAmount, marketplaceFee } from '@/lib/marketplace/amount';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
@@ -153,14 +155,14 @@ export function ListingCard({
           <dl className={styles.details}>
             <dt>{pool ? 'Closes' : 'Ends'}</dt>
             <dd>{formatListingEnd(listing.expiresAt) ?? (pool ? 'No closing date' : 'No end date')}</dd>
-            <dt>Price asset contract</dt>
+            <dt>Payment asset</dt>
             <dd className={styles.address}>{listing.paymentAsset}</dd>
             <dt>Created</dt>
-            <dd>{listing.createdAt ? new Date(listing.createdAt).toLocaleString() : 'Time not available yet'}</dd>
+            <dd>{listing.createdAt ? formatDateTime(new Date(listing.createdAt)) : 'Time not available yet'}</dd>
             {listing.closedAt ? (
               <>
                 <dt>Closed</dt>
-                <dd>{new Date(listing.closedAt).toLocaleString()}</dd>
+                <dd>{formatDateTime(new Date(listing.closedAt))}</dd>
               </>
             ) : null}
             {listing.seller ? (
@@ -212,12 +214,15 @@ export function ListingCard({
                 <p key={issue}>{issue}</p>
               ))}
               {readiness.data.canAddTrustline ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => setAction({ action: 'trustline', paymentAsset: listing.paymentAsset })}
-                >
-                  Review adding USDC trustline
-                </Button>
+                <div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setAction({ action: 'trustline', paymentAsset: listing.paymentAsset })}
+                  >
+                    Allow {readiness.data.assetCode} in your wallet
+                  </Button>
+                  <AssetAllowHelp code={readiness.data.assetCode} />
+                </div>
               ) : null}
             </div>
           ) : null}

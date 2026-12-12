@@ -42,3 +42,26 @@ describe('ProposalLifecyclePanel, expired', () => {
     );
   });
 });
+
+describe('ProposalLifecyclePanel, fast track', () => {
+  const base = { vote_start: 100, vote_end: 200, eta: 0, etaSource: 'chain', expiresAt: null, for_votes: '5' } as const;
+
+  it('says a proposal passed early when it reached the threshold', () => {
+    const html = render({
+      ...base,
+      state: ProposalState.Succeeded,
+      fastTrack: { fastVotes: '5', urgent: false, reachedAt: 150 }
+    } as unknown as ProposalDetail);
+    expect(html).toContain('Passed early');
+    expect(html).toContain('Voting closed early');
+  });
+
+  it('says why an urgent proposal did not pass, whatever its majority', () => {
+    const html = render({
+      ...base,
+      state: ProposalState.Defeated,
+      fastTrack: { fastVotes: '8', urgent: true, reachedAt: null }
+    } as unknown as ProposalDetail);
+    expect(html).toContain('Urgent proposals pass only when For reaches the fast-track threshold');
+  });
+});

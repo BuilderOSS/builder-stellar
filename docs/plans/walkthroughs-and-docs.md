@@ -81,7 +81,7 @@ The real connect modal should be exercised, but browser-extension wallets can't 
 - It signs through a local signer service on 127.0.0.1 that holds testnet identity secrets. The browser never sees a secret, and the service refuses anything but the testnet passphrase.
 - It supports the same calls the app uses: `getAddress`, `signTransaction`, `signMessage` (SEP-53 auth), and `signAuthEntry`. It exercises the real SEP-53 and SEP-10 login.
 - There is a "reject" switch, so declined signatures and recovery states get tested too.
-- One manual smoke pass per release with Freighter on a real device stays in the checklist, because the E2E Wallet proves our code, not every wallet's.
+- One manual smoke pass per release with Varial (formerly Freighter) on a real device stays in the checklist, because the E2E Wallet proves our code, not every wallet's.
 
 ### 3.3 Network, identities, and waits
 - **Network: testnet.** It's the only network with an indexer (Goldsky), and the read model is part of what we test. A local quickstart can't index, and it has no ledger-time control.
@@ -413,12 +413,12 @@ A second read of docs.midao.org (all 48 pages in its sitemap, and the linked for
 ## 10. Risks
 - **Testnet resets** wipe tribes. Mitigation: the suite recreates everything from scratch; nothing depends on old state except a resumable run.
 - **Goldsky lag or outages** make indexer waits flaky. Mitigation: generous condition timeouts, and a clear "indexer late" failure class instead of a generic timeout.
-- **The test wallet diverges from real wallets.** Mitigation: a manual Freighter smoke pass per release, and the module implements the kit's interface exactly.
+- **The test wallet diverges from real wallets.** Mitigation: a manual Varial smoke pass per release, and the module implements the kit's interface exactly.
 - **Screenshot churn** makes docs PRs noisy. Mitigation: deterministic data (the showcase tribe), with fonts, time, and animations frozen.
 - **Scope.** About 20 flows, around 60 docs pages, and roughly 240 images per capture. Mitigation: the phased exits in §2, and docs pages ship by area.
 
 ## 11. Open questions (answer before P1)
-1. **Wallet approach.** Do you accept a test-only E2E Wallet module in the app build (flag-gated and stripped from production), or must the suite drive a real extension such as Freighter, which is slower and flakier?
+1. **Wallet approach.** Do you accept a test-only E2E Wallet module in the app build (flag-gated and stripped from production), or must the suite drive a real extension such as Freighter (now Varial), which is slower and flakier?
 2. **Network.** Testnet with the real indexer, as recommended? Or invest in a local network plus a local indexer for speed? The local path is weeks of work.
 3. **Responsive depth.** Is "chain flows once per run, full rotation weekly, plus a state tour at every viewport × theme" enough? Or must every chain flow run at every viewport on every run, which is about six times the time?
 4. **Docs stack.** A custom Next.js MDX site on the shared Panda preset (recommended, brand-exact), or Fumadocs or Starlight (faster, needs re-skinning)?

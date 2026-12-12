@@ -20,7 +20,7 @@ const groupHead = css({
   pt: '2.5',
   pb: '1'
 });
-const groupTitle = css({ textStyle: 'heading', fontSize: '1rem', color: 'ink', m: '0' });
+const groupTitle = css({ textStyle: 'heading', fontSize: '1.0625rem', color: 'ink', m: '0' });
 const chips = css({ display: 'flex', gap: '1.5', flexWrap: 'wrap', alignItems: 'center' });
 const metaLine = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1.5' });
 const trailing = css({ display: 'flex', gap: '2', alignItems: 'center' });

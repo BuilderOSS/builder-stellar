@@ -79,7 +79,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const grant = readPinToken(pinToken, session.address);
     if (!grant) {
       return NextResponse.json(
-        { error: 'This pin was not authorized for this account. Upload the folder again.', code: 'PIN_NOT_AUTHORIZED' },
+        { error: 'This pin was not authorised for this account. Upload the folder again.', code: 'PIN_NOT_AUTHORIZED' },
         { status: 403 }
       );
     }

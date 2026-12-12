@@ -19,6 +19,7 @@ import {
 } from '@/components/ui';
 import { CLASS_LABELS } from '@/lib/chain-reads/renewal';
 import { daoAdminRoute, daoRouteId } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
 import {
   needsRenewal,
   rowsInCheckOrder,
@@ -81,7 +82,8 @@ function Row({ row, onRetry }: { row: TribeRow; onRetry: () => void }) {
   const meta = health.bootstrap
     ? 'Its contracts were archived. Restore them from its Renewal tab.'
     : health.earliestLiveUntil !== null && health.earliestClass
-      ? `${CLASS_LABELS[health.earliestClass]} first expires about ${whenLedger(health.earliestLiveUntil, health.latestLedger)}${health.missing ? ` · ${health.missing} archived` : ''}`
+      ? // Archived items come first: they are why a tribe reads Expired while its next date is ahead.
+        `${health.missing ? `${health.missing} archived. ` : ''}Next to expire: ${CLASS_LABELS[health.earliestClass].toLowerCase()}, about ${whenLedger(health.earliestLiveUntil, health.latestLedger)}`
       : 'Nothing to date';
   return (
     <ListRow
@@ -142,9 +144,13 @@ export function PlatformTribes({ tribes }: { tribes: ReturnType<typeof usePlatfo
         />
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void tribes.refresh()}>
           <RefreshCw aria-hidden="true" className={busy ? spinning : undefined} />
-          {busy ? 'Checking…' : 'Refresh'}
+          {busy ? 'Checking…' : 'Check again'}
         </Button>
       </div>
+      {!busy && tribes.checkedAt !== null ? (
+        // The oldest result shown: the server reuses a check for a few minutes; Check again reads afresh.
+        <p className={muted}>Checked {formatDateTime(new Date(tribes.checkedAt))}</p>
+      ) : null}
 
       {busy ? (
         <div className={progress}>

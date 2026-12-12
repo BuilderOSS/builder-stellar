@@ -19,11 +19,16 @@ Launching opens your tribe to members. In one transaction, control of every sett
 
    <Shot id="setup/launch/01" alt="The Set up and launch page with both required steps marked done" />
 
-2. Check **Review (optional)**. It shows what you chose at creation: **Auctions**, **Voting rules**, **Market**, and **Claims**, for the modules your tribe has. Select **Edit** to change one now. You can also change these later by a vote.
+2. Check **Review (optional)**. It shows what you chose at creation, for the modules your tribe has: **Auctions**, **Who can bid**, **Who can buy resales**, **Voting rules**, **Veto**, **Fast track**, **Market**, and **Claims**. When a contract upgrade is available, it also shows **Contract upgrades**. Select **Edit** or **Change** to change one now. You can also change these later by a vote.
+
+   **Veto** reads "No vetoer" unless you chose a vetoer. That is a complete answer, and members can still veto a proposal by vote; it never holds up launch. If you chose a vetoer when you created the tribe, select **Name the vetoer** and sign. The row then says it is waiting for the vetoer to accept. The vetoer accepts with **Accept the role** here, or in **Manage → Voting rules**, when its wallet is connected. It must accept before you launch: launching clears a nomination that hasn't been accepted, and the tribe then launches with no vetoer. If the end date you chose has passed, name the vetoer again with a new date in **Manage → Voting rules**. See [Veto](/concepts/proposals#veto).
+
+   **Fast track** reads "Off: every proposal takes the full voting and queue times.", or "On." with the threshold and the urgent timings. Off is a complete answer, and the fast track never holds up launch. Select **Turn on** or **Edit** to open **Manage → Voting rules**, where you change it directly with **Apply now**. After launch, only a proposal can change it. When it is on, the row warns that every vote counts toward the total, founders' votes included, so the threshold may never be reached if few members vote. Below two thirds of all votes, it warns that a smaller group can pass proposals within hours. See [Manage: governance](/guides/manage/governance#turn-the-fast-track-on-or-off).
 
    <Shot id="setup/launch/02" alt="The Review (optional) list with Auctions and Voting rules and their Edit buttons" />
 
 3. In the **Launch** card, under **What starts at launch**, choose what opens when the tribe launches:
+
    - **Start auctions**: the first token goes up for auction right away.
    - **Open the market**: members can list and buy tokens.
 
@@ -34,11 +39,11 @@ Launching opens your tribe to members. In one transaction, control of every sett
      alt="The Launch card with the Start auctions switch on and the list of what launching does"
    />
 
-4. Read **What launching does**. It lists the consequences: your setup admin rights pass to the tribe treasury, changes then go through proposals, and your link is claimed.
+4. Read **What launching does**. It lists the consequences: your launch admin rights pass to the tribe's treasury, changes then go through proposals, and your link is claimed.
 
    <Shot id="setup/launch/04" alt="The What launching does list in the Launch card" />
 
-5. Select **Launch** followed by your tribe's name. A dialog asks you to confirm and says "This can't be undone." Select **Sign and launch**, then approve the transaction in your wallet.
+5. Select **Launch** followed by your tribe's name. A dialog asks you to confirm and says "This can't be undone." If the fast track is on, the dialog says how fast an urgent proposal can run and that, until others join, the founders hold all the votes. If a vetoer was named but hasn't accepted, it says launch clears the nomination. Select **Sign and launch**, then approve the transaction in your wallet.
 
    <Shot id="setup/launch/05" alt="The Launch dialog with the list of consequences and the Sign and launch button" />
 

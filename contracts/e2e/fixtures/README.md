@@ -78,7 +78,7 @@ file against its hash.
 ## dev.tribes.build and tribes.build, release 0.6.1
 
 Fetched from testnet on 4 December 2026 for `src/release_0_7_0.rs`, which upgrades them in place the way
-`docs/plans/release-dev-contracts-0.7.0.md` does. Both Managers run exactly this code since release 2: the
+`docs/plans/release-dev-contracts-0.7.0.md` does. `src/fast_track.rs` also upgrades the 0.6.1 Governor to turn the fast track on. Both Managers run exactly this code since release 2: the
 container build of `contracts-0.6.1`, the hashes in `releases/hashes.json` at that tag.
 `fixtures_are_0_6_1_code` checks each file against its hash.
 
@@ -93,6 +93,37 @@ container build of `contracts-0.6.1`, the hashes in `releases/hashes.json` at th
 | `marketplace-0.6.1-3894b40a.wasm` | Marketplace | 0.6.1 | `3894b40a522dfef9c28eba4768f8884aba0e2e8a69395a6a9cb72372516b1670` |
 | `minter-0.6.1-08a4d295.wasm` | ClaimMinter | 0.6.1 | `08a4d295eb73aee547c03d9ad4f6e192307aa8bb168f7d97b58b3e386cbb30e1` |
 | `nqg_votes-0.6.1-51183a4e.wasm` | NqgVotes | 0.6.1 | `51183a4e2ddaedf336deb5fd53aaa48852cdd4223146931513a27b8dbcd19795` |
+
+## dev.tribes.build, release 0.7.0
+
+Fetched from testnet for `src/release_0_8_0.rs`, which upgrades them in place the way
+`docs/plans/release-dev-contracts-0.8.0.md` does on the dev Manager (`CDZOPJBW…26RTYY`). The dev Manager runs
+exactly this code since release 0.7.0: the container build of `contracts-0.7.0`, the hashes in
+`releases/hashes.json` at that tag. Release 0.8.0 changes only the Manager, the Governor, and NqgVotes; the
+other six modules keep this code. `fixtures_are_0_7_0_code` checks each file against its hash.
+
+| File | Module | Version | Hash (sha256 = Soroban wasm hash) |
+| --- | --- | --- | --- |
+| `manager-0.7.0-71213cf3.wasm` | Manager | 0.7.0 | `71213cf34f7b4827619af6e17a59cba1f3d49f810ce5a8d0fdee04f09e967cd0` |
+| `token-0.7.0-8e322954.wasm` | Token | 0.7.0 | `8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380` |
+| `metadata-0.7.0-48c3c1f9.wasm` | Metadata | 0.7.0 | `48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117` |
+| `auction-0.7.0-11c369e7.wasm` | Auction | 0.7.0 | `11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627` |
+| `governor-0.7.0-d59ccab1.wasm` | Governor | 0.7.0 | `d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9` |
+| `treasury-0.7.0-af69ea96.wasm` | Treasury | 0.7.0 | `af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920` |
+| `marketplace-0.7.0-59ca48fc.wasm` | Marketplace | 0.7.0 | `59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa` |
+| `minter-0.7.0-727f8ddf.wasm` | ClaimMinter | 0.7.0 | `727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534` |
+| `nqg_votes-0.7.0-60a0c929.wasm` | NqgVotes | 0.7.0 | `60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998` |
+
+## Governor 0.8.0 from older builds
+
+`src/release_0_8_0_paths.rs` reuses the 0.4.0, 0.6.0, and 0.6.1 fixtures above, with no new files, to prove the
+Governor upgrades in place to 0.8.0 from each earlier build, not only from 0.7.0. Each test creates a tribe on the
+Manager and seven modules of one release (for `governor-0.4.0-41ad48e8.wasm`, production's Manager
+`manager-0.4.0-f5b32ab1.wasm` and Metadata `metadata-0.4.0-44a0c4b6.wasm` with the dev Manager's other 0.4.0 modules,
+which production ran byte for byte), then upgrades its Manager through each later Manager fixture in turn to this
+checkout's build, with a short notice. `nqg_votes-0.6.1-51183a4e.wasm` is the adapter of the NQG tribe created on
+0.6.1. `path_fixtures_are_the_released_code` checks the Managers, Governors, and adapter it adds against their
+hashes.
 
 ## Recovery releases (test-only, never deployed)
 

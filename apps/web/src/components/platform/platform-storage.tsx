@@ -30,7 +30,7 @@ const line = css({ display: 'block' });
 const muted = css({ textStyle: 'body', color: 'ink.muted', m: '0' });
 const quoteBox = css({ display: 'grid', gap: '2', textStyle: 'body' });
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap', alignItems: 'center' });
-const mono = css({ textStyle: 'mono', fontSize: '0.8125rem' });
+const mono = css({ textStyle: 'mono' });
 
 const PRESETS = ['30', '90', String(DEFAULT_PLATFORM_RENEWAL_DAYS)];
 

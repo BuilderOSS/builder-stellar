@@ -15,7 +15,7 @@ export type ActionFinding = ProposalDraftFinding & { actionId: string; existingI
 /** What the member chooses when an action repeats or clashes with one already in the proposal. */
 export type ActionResolution = 'add' | 'replace' | 'keep' | 'skip';
 
-const REVIEW_KINDS = new Set<ProposalDraftFinding['kind']>(['duplicate', 'conflict', 'high-risk']);
+const REVIEW_KINDS = new Set<ProposalDraftFinding['kind']>(['duplicate', 'conflict', 'separate', 'high-risk']);
 
 /** Findings for one action against the ones before it. Where an action came from never makes it different. */
 export function analyzeAgainst(

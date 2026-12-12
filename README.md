@@ -24,7 +24,7 @@ Questions, ideas, and problems: join the [Tribe Builder Discord](https://discord
 - Manager deploys four core contracts per DAO (Token, Metadata, Governor, Treasury) and the modules the DAO chooses: Auction, Marketplace (quick-buy pools and resales), and ClaimMinter (claim lists and launch drives). A DAO can add its own modules by vote; each mints only within an allowance the DAO sets.
 - Manager is a factory and implementation registry. `create_dao` only requests a slug; `launch_dao` claims it (unique per Manager); a launched DAO can move to a new slug by vote. Manager deletes pending setup state at launch, keeps the claimed slug-to-DAO mappings, and has no DAO enumeration API.
 - Every DAO contract has one admin: the launch admin during Setup and the Treasury after launch (`admin()`; no ownership transfer or renounce). Launch requires a nonzero **voting** supply (tokens held by the Treasury, Auction, and Marketplace carry no votes) and hands every contract's admin, including the Treasury's, to the Treasury.
-- Proposals are created, voted on, and queued through Governor. Any wallet can execute a ready proposal through **Treasury**, which consumes it on Governor and dispatches the actions in order.
+- Proposals are created, voted on, and queued through Governor. Any wallet can execute a ready proposal through **Treasury**, which consumes it on Governor and dispatches the actions in order. Members can cancel a proposal by vote. A tribe can also name a vetoer, and turn on a supermajority fast track, under which a proposal whose For votes reach a set share of the voting supply can pass within hours; both are off by default ([security model](docs/SECURITY_MODEL.md#vetoer)).
 - With the Manager, that makes eight core and module contracts, and since 0.6.0 each release also ships `nqg-votes`, the vote source the Manager deploys for a tribe that votes with Neural Quorum Governance scores; there is no shared platform minter. `common` and `dao-e2e` are support and test crates, and `vote-adapter-mock` is a Governor vote source for tests and testnet only.
 - Goldsky writes events to PostgreSQL landing tables. Views provide discovery and history; the web app reads them through Prisma and the read-only app role.
 
@@ -42,7 +42,7 @@ See [the web README](apps/web/README.md) for setup, routes, recovery behaviour, 
 
 You need:
 
-- **Node.js 24 LTS** (the version in [`.nvmrc`](.nvmrc)) and **pnpm 10.12.4** (`packageManager` in `package.json`).
+- **Node.js 26 LTS** (the version in [`.nvmrc`](.nvmrc)) and **pnpm 12.26.0** (`packageManager` in `package.json`).
 - **Rust 1.95.0** through rustup. [`rust-toolchain.toml`](rust-toolchain.toml) pins the version and the `wasm32v1-none` target, and rustup installs them on first use.
 - **Stellar CLI 28.0.0**, the version CI and the release build use. Install the release archive for your platform and check its sha256 (GitHub lists it with each archive), or build it with `cargo install --locked stellar-cli --version 28.0.0`. On a Mac with Apple silicon:
 

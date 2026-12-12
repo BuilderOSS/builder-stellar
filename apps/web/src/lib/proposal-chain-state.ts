@@ -3,7 +3,8 @@ import { Address, xdr } from '@stellar/stellar-sdk';
 import { Server } from '@stellar/stellar-sdk/rpc';
 
 import { decodeStoredProposal } from '@/lib/chain-reads/proposal-core';
-import { type DaoNetworkConfig, readSource } from '@/lib/dao-config';
+import { readSource } from '@/lib/dao-accounts';
+import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { proposalIdToBuffer } from '@/lib/proposal-id';
 import { namespacedKey } from '@/lib/storage-key';
 

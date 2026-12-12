@@ -23,12 +23,14 @@ describe('simulatedProposalId', () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(Error);
-    expect(describeContractError(thrown, 'governor')).toBe('This proposal already exists. (code 4201)');
+    expect(describeContractError(thrown, 'governor')).toBe(
+      'An identical proposal already exists. Change the title or description, or open the existing one. (code 4201)'
+    );
   });
 
   it("describes a pre-0.7.0 Governor's raw error with its own code", () => {
     expect(describeContractError(new Error('HostError: Error(Contract, #5001)'), 'governor')).toBe(
-      'This proposal already exists. (code 5001)'
+      'An identical proposal already exists. Change the title or description, or open the existing one. (code 5001)'
     );
   });
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { css } from 'styled-system/css';
 import useSWR from 'swr';
 
@@ -26,12 +27,15 @@ import { useModuleUpdates } from '@/lib/use-module-updates';
 import { useNqgAdapter } from '@/lib/vote-source';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { useCreateDaoStore } from '@/stores/create-dao-store';
+import { useLocalPreferencesStore } from '@/stores/local-preferences-store';
 
 import { LaunchCard, LaunchDriveCard, LaunchedCard } from './launch-card';
 import { LaunchStepRow } from './launch-step-row';
 import { NqgScoresAction } from './nqg-scores-action';
+import { SetupFastTrack } from './setup-fast-track';
 import { SetupGates } from './setup-gates';
 import { SetupProgress } from './setup-progress';
+import { SetupVeto } from './setup-veto';
 
 const page = css({ display: 'grid', gap: '5' });
 const steps = css({ listStyle: 'none', m: '0', p: '0' });
@@ -46,6 +50,12 @@ const fetchAuction = async (url: string): Promise<AuctionStatus> => {
 
 /** Hooks shared by the setup page and the Home progress card. */
 export function useLaunchPlan(daoId: string, config: DaoNetworkConfig) {
+  // Setup reads the creation record (the private-sale and vetoer choices) and the saved launch
+  // choices. Both stores skip hydration, so a page opened directly would see them empty.
+  useEffect(() => {
+    void useCreateDaoStore.persist.rehydrate();
+    void useLocalPreferencesStore.persist.rehydrate();
+  }, []);
   const session = useAuthSessionStore();
   const deployment = getDeploymentConfig();
   const readiness = useSWR(
@@ -275,6 +285,8 @@ export function LaunchSetup({ daoId, config }: { daoId: string; config: DaoNetwo
               </ButtonLink>
             }
           />
+          {session.address ? <SetupVeto config={config} address={session.address} /> : null}
+          <SetupFastTrack config={config} />
           {config.marketplaceContractId ? (
             <LaunchStepRow
               status="done"

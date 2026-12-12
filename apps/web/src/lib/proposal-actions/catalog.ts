@@ -13,6 +13,7 @@ import type { AuctionStatus } from '@/lib/auction-status';
 import { formatStroops } from '@/lib/auction-values';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { formatDuration } from '@/lib/duration';
+import { DEFAULT_FAST_TRACK, type FastTrackState, percentOfVotes } from '@/lib/fast-track';
 import { feePercentText } from '@/lib/marketplace/amount';
 import type { MarketplaceConfig } from '@/lib/marketplace/types';
 import type { MembershipState } from '@/lib/membership-state';
@@ -35,6 +36,10 @@ export type SettingValues = {
   claimsCanCloseLists?: boolean;
   /** Whether the tribe's Marketplace has sale gates (`pool_gate`); releases before private sales don't. */
   marketHasSaleGates?: boolean;
+  /** Whether the tribe's Governor has the veto (`vetoer`); false for an earlier release, undefined while read. */
+  governorHasVeto?: boolean;
+  /** The tribe's fast track; null for a Governor from before it, undefined while read. */
+  fastTrack?: FastTrackState | null;
   /** Decimal places of the tribe's votes: 9 for NQG scores, 0 for token votes; undefined while read. */
   voteDecimals?: number;
   /** The tribe's NQG vote source and where its scores stand; null when it votes another way, undefined while read. */
@@ -76,6 +81,8 @@ export type ActionMeta = {
 export type Availability =
   { available: true } | { available: false; reason: string; fixHref?: string; fixLabel?: string };
 
+/** Off: an edit starts from the app's defaults with the fast track on. */
+const DEFAULT_FAST_TRACK_DRAFT = { ...DEFAULT_FAST_TRACK, mode: 'on' as const };
 const long = (seconds: number) => formatDuration(seconds, { style: 'long' });
 
 function governorValue(
@@ -186,8 +193,8 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
     currentValue: governorValue((g) => g.votingPeriod, long),
     Form: durationSettingForm({
       id: 'setting-voting-period',
-      label: 'Voting stays open for',
-      helper: 'Between 5 minutes and 30 days. 3 to 7 days is common.'
+      label: 'Voting period',
+      helper: 'How long voting stays open. Between 5 minutes and 30 days. 3 to 7 days is common.'
     }),
     keywords: 'voting period'
   },
@@ -201,6 +208,32 @@ export const ACTION_CATALOG: Record<ProposalActionType, ActionMeta> = {
       helper: 'How long a passed proposal waits after it’s queued before it can run. Between 5 minutes and 30 days.'
     }),
     keywords: 'queue timelock'
+  },
+  'set-vetoer': {
+    section: 'setting',
+    part: 'Rules',
+    keywords: 'veto vetoer stop block cancel council safety'
+  },
+  'set-fast-track': {
+    section: 'setting',
+    part: 'Rules',
+    currentValue: (values) => {
+      const state = values.fastTrack;
+      if (!state) return null;
+      const config = state.config;
+      return config
+        ? {
+            draft: { ...config, mode: 'on' },
+            text: `On, ${percentOfVotes(config.thresholdBps)} of all votes${config.earlyDecision ? ', normal proposals can pass early' : ''}`
+          }
+        : { draft: { ...DEFAULT_FAST_TRACK_DRAFT }, text: 'Off' };
+    },
+    keywords: 'fast track urgent supermajority emergency quick pass early threshold'
+  },
+  'veto-proposal': {
+    section: 'advanced',
+    part: 'Rules',
+    keywords: 'veto stop cancel block malicious proposal emergency'
   },
   'set-proposal-threshold': {
     section: 'setting',
@@ -493,6 +526,20 @@ export function actionAvailability(
       fixHref: ACTION_SOURCES.upgrades.href,
       fixLabel: ACTION_SOURCES.upgrades.label
     };
+  if (type === 'set-fast-track' && values.fastTrack === null)
+    return {
+      available: false,
+      reason: 'This tribe’s Governor is an earlier release without the fast track. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
+  if ((type === 'set-vetoer' || type === 'veto-proposal') && values.governorHasVeto === false)
+    return {
+      available: false,
+      reason: 'This tribe’s Governor is an earlier release without the veto. Upgrade it first.',
+      fixHref: ACTION_SOURCES.upgrades.href,
+      fixLabel: ACTION_SOURCES.upgrades.label
+    };
   if (NQG_ACTION_TYPES.has(type) && values.nqg === null)
     return { available: false, reason: 'This tribe doesn’t vote with NQG scores.' };
   if (type === 'abandon-nqg-round' && values.nqg?.epochs && !values.nqg.epochs.pending)
@@ -557,6 +604,25 @@ export function valuesAfterDraft(values: SettingValues, draft: readonly DraftSte
       next = { ...next, marketplace: { ...next.marketplace, paused: step.type === 'pause-marketplace' } };
   }
   return next;
+}
+
+/**
+ * A switch set to the value it will already have when this step runs (the live value, after the draft's
+ * earlier steps) can never run: the token refuses it (`SettingUnchanged`, 7217) when the proposal executes.
+ * Returns the sentence to show instead of adding it, or null.
+ */
+export function unchangedSwitchMessage(
+  type: ProposalActionType,
+  label: string,
+  enabled: unknown,
+  values: SettingValues,
+  earlierSteps: readonly DraftStep[]
+): string | null {
+  const key = SWITCHES[type];
+  if (!key || typeof enabled !== 'boolean') return null;
+  const before = valuesAfterDraft(values, earlierSteps).membership?.settings[key];
+  if (before !== enabled) return null;
+  return `${label} is already ${enabled ? 'on' : 'off'}${earlierSteps.length ? ' by this point in the proposal' : ''}. Switch it ${enabled ? 'off' : 'on'} to propose a change.`;
 }
 
 /** Every pickable action, in its picker section and tribe part. */

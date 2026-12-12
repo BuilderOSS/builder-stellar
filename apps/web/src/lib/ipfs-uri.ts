@@ -1,6 +1,6 @@
 /**
  * IPFS addresses and the public gateways that serve them. Pure functions with no Node or browser
- * imports, so the client, the server, and the middleware (Content-Security-Policy) share one list.
+ * imports, so the client, the server, and the proxy (Content-Security-Policy) share one list.
  */
 
 /**

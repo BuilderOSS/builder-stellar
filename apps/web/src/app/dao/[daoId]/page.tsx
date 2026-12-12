@@ -57,7 +57,7 @@ const PROPOSAL_PREVIEW = 5;
 
 const intro = css({ display: 'grid', gap: '3', mb: { base: '5', md: '7' } });
 const introRow = css({ display: 'flex', alignItems: 'center', gap: '4' });
-const name = css({ textStyle: 'display', fontSize: { base: '1.875rem', md: '2.5rem' }, m: '0' });
+const name = css({ textStyle: 'display', fontSize: { base: '2rem', md: '2.5rem' }, m: '0' });
 const columns = css({
   display: 'grid',
   gap: { base: '8', lg: '10' },

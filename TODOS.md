@@ -32,7 +32,7 @@
 
 ### Verify `data:` token URIs in Stellar wallets
 
-**What:** On the redeployed testnet, check that Freighter and the wallets/marketplaces that matter render the on-chain `data:application/json;base64` `token_uri`. First check that each shows NFTs from a custom contract at all; if it doesn't, no URI format helps. If one that matters needs an HTTPS `token_uri`, build the optional HTTPS mode below.
+**What:** On the redeployed testnet, check that Varial (formerly Freighter) and the wallets/marketplaces that matter render the on-chain `data:application/json;base64` `token_uri`. First check that each shows NFTs from a custom contract at all; if it doesn't, no URI format helps. If one that matters needs an HTTPS `token_uri`, build the optional HTTPS mode below.
 
 **Why:** SEP-50 says `token_uri` "returns an url"; no public evidence either way was found (two searches, 2026-10-12). Settles `docs/STORAGE_DIET.md` open question 1 (§ 12) before mainnet.
 
@@ -82,6 +82,21 @@
 **Effort:** M
 **Priority:** P1
 **Depends on:** nothing. SDF's own scores still need a maintained SDF NQG contract (nqg-compatibility.md §8, Q1).
+
+### Fast track: web part 2
+
+**What:** the rest of the supermajority fast track's web (docs/designs/supermajority-fast-track.md §12 step 6):
+- Notify members when an urgent proposal opens, since it may close within hours.
+- Queue proposals that passed early from the keeper, so the safety delay starts at once.
+- **Urgent** and **Can pass early** badges on proposal lists and cards (the proposal page has them), activity feed lines for the three fast-track events (the indexer already writes the rows; `apps/web/src/lib/activity-feed.ts` has no case for them), and share cards for **Urgent** and **Passed early**.
+- On Manage, warn when supply that can never vote For (delegations to the Treasury, NQG members who have left since the epoch was staged) makes the threshold unreachable, and compare the founders' share with the threshold at launch (today the create flow and launch checklist only say it in general terms).
+- Say in review how a fast-track change compares with the current value (lower threshold, shorter timing). Every change stays flagged high risk, turning it off included (design §5.6, GOV-02).
+
+**Why:** part 1 makes the fast track usable; these make urgent votes hard to miss and keep the threshold reachable.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** nothing; part 1 is merged.
 
 ## Savings Circle
 

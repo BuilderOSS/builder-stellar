@@ -4,11 +4,11 @@ import { getDaoNetworkConfigById } from '@/lib/dao-config';
 import { resolveDaoId } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { getGoldskyProposalDetail } from '@/lib/goldsky';
-import { directoryMember, directoryMembers, directoryTokens } from '@/lib/member-directory/query';
+import { directoryMember, directoryMemberCount, directoryTokens } from '@/lib/member-directory/query';
 import { prisma } from '@/lib/prisma';
 import { readProposalChainState } from '@/lib/proposal-chain-state';
 import { parseProposalMetadata } from '@/lib/proposal-metadata';
-import { proposalStateFromLabel, proposalStateLabel } from '@/lib/proposal-state';
+import { proposalDisplayLabel, ProposalState, proposalStateFromLabel } from '@/lib/proposal-state';
 import { parseTokenId } from '@/lib/token-id';
 
 import { remoteArt, tokenArt } from './art';
@@ -26,7 +26,8 @@ async function tribe(routeId: string) {
 export async function tribeCard(routeId: string, section?: string): Promise<ShareCardProps> {
   const { config, name, crest } = await tribe(routeId);
   const [members, art] = await Promise.all([
-    directoryMembers(config.tokenContractId, { limit: 1, offset: 0 }).catch(() => null),
+    // The tribe's own contracts hold tokens too; they are not members.
+    directoryMemberCount(config.tokenContractId).catch(() => null),
     remoteArt(config.image)
   ]);
   const chips: ShareCardProps['chips'] = [];
@@ -36,7 +37,7 @@ export async function tribeCard(routeId: string, section?: string): Promise<Shar
     title: name,
     subtitle: plainSummary(config.profile.description, 120) || TRIBE_FALLBACK_SUBTITLE,
     chips,
-    stats: members ? [{ label: members.total === 1 ? 'member' : 'members', value: String(members.total) }] : [],
+    stats: members === null ? [] : [{ label: members === 1 ? 'member' : 'members', value: String(members) }],
     art,
     crest
   };
@@ -49,7 +50,9 @@ export async function proposalCard(routeId: string, proposalId: string): Promise
     remoteArt(config.image, 96)
   ]);
   const live = await readProposalChainState(config, proposal.proposal_id).catch(() => null);
-  const label = proposalStateLabel(live?.state ?? proposalStateFromLabel(proposal.state));
+  const state = live?.state ?? proposalStateFromLabel(proposal.state);
+  // 'Vetoed' when the vetoer or the members vetoed it, as on the proposal pages.
+  const label = proposalDisplayLabel(state, state === ProposalState.Canceled ? proposal.vetoed_by : null);
   const title = parseProposalMetadata(proposal.description ?? '').title || `Proposal ${proposal.proposal_number}`;
   const votes = (value: unknown) => Number(BigInt(String(value ?? 0)));
   const voting = label === 'Pending' || label === 'Active';
@@ -121,7 +124,8 @@ export async function tokenCard(routeId: string, tokenIdInput: string): Promise<
   ]);
   return {
     title: `${name} #${tokenId}`,
-    subtitle: 'One membership, one vote.',
+    // Not "one vote": NQG tribes vote by score, and a token the treasury, auction or market holds has none.
+    subtitle: `A membership of ${name}.`,
     stats: owned?.owner ? [{ label: 'holder', value: shortAddress(owned.owner) }] : [],
     art,
     crest: { name, seed: `${crest.seed}:${tokenId}` }

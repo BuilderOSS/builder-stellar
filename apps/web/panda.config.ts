@@ -1,5 +1,6 @@
 import { warmInkPreset } from '@builder-stellar/design-tokens';
 import { defineConfig } from '@pandacss/dev';
+import { preset as presetBase } from '@pandacss/preset-base';
 import { preset as presetPanda } from '@pandacss/preset-panda';
 
 // Warm Ink · Dusk. DESIGN.md is the specification. Tokens, semantic tokens (light
@@ -18,7 +19,8 @@ export default defineConfig({
   // aliases (--canvas, --accent, ...) can point at the token variables.
   hash: { className: true, cssVar: false },
   strictPropertyValues: true,
-  presets: [presetPanda, warmInkPreset],
+  // Panda 2 adds no preset on its own: preset-base brings the utilities, conditions, and patterns.
+  presets: [presetBase, presetPanda, warmInkPreset],
   staticCss: {
     recipes: '*'
   }

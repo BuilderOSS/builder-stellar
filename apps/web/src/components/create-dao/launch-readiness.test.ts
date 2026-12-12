@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 
-import { type LaunchReadiness, launchReadinessIssues, readLaunchReadiness } from './launch-readiness';
+import {
+  type LaunchReadiness,
+  launchReadinessIssues,
+  readLaunchReadiness,
+  vetoIntentOf,
+  vetoSetupOf
+} from './launch-readiness';
 
 const mocks = vi.hoisted(() => ({
   pending: vi.fn(),
@@ -200,5 +206,111 @@ describe('slug claimed by another DAO', () => {
   it('blocks launch with a rename hint', () => {
     const issues = launchReadinessIssues({ ...ready(), slugTaken: true }, 'wallet-A');
     expect(issues.join(' ')).toMatch(/launched first with \/dao\/test-dao/);
+  });
+});
+
+describe('the veto on the launch checklist', () => {
+  const VETOER = 'GVETOER0000000000000000000000000000000000000000000000000';
+  const ADMIN = 'GADMIN00000000000000000000000000000000000000000000000000';
+  const none = { vetoer: null, until: null, pending: null };
+
+  it('treats no vetoer as complete, and says members can still veto by vote', () => {
+    expect(vetoSetupOf(none, null, ADMIN, 0)).toMatchObject({ status: 'done', next: null });
+    expect(vetoSetupOf(none, null, ADMIN, 0).detail).toMatch(
+      /^No vetoer\. Members can veto a proposal by vote\. With the fast track on, that vote needs the fast-track threshold\./
+    );
+    expect(vetoSetupOf(null, null, ADMIN, 0)).toMatchObject({ status: 'done' });
+    expect(vetoSetupOf(undefined, null, ADMIN, 0)).toMatchObject({ status: 'loading' });
+  });
+
+  it('offers to name the vetoer chosen at creation', () => {
+    // Thirty days before the chosen end date: in the future and within a year.
+    const step = vetoSetupOf(
+      none,
+      { vetoer: VETOER, until: 2_000_000_000 },
+      ADMIN,
+      (2_000_000_000 - 30 * 86_400) * 1000
+    );
+    expect(step).toMatchObject({ status: 'todo', next: 'name' });
+    expect(step.detail).toContain('GVET…0000');
+  });
+
+  it('does not offer to name a vetoer whose chosen end date has passed', () => {
+    const step = vetoSetupOf(none, { vetoer: VETOER, until: 2_000 }, ADMIN, 2_000_000);
+    expect(step).toMatchObject({ status: 'todo', kind: 'none', next: null });
+    expect(step.detail).toContain('can’t be used now');
+    // Saved with no end date, or more than a year away: the Governor would refuse both (7523).
+    expect(vetoSetupOf(none, { vetoer: VETOER, until: null }, ADMIN, 2_000_000)).toMatchObject({ next: null });
+    expect(vetoSetupOf(none, { vetoer: VETOER, until: 2_000 + 400 * 86_400 }, ADMIN, 2_000_000)).toMatchObject({
+      next: null
+    });
+  });
+
+  it('shows a lapsed nomination, a successor beside an active vetoer, and a failed read', () => {
+    const lapsed = vetoSetupOf({ ...none, pending: { vetoer: VETOER, until: 1_000 } }, null, VETOER, 2_000_000);
+    expect(lapsed).toMatchObject({ kind: 'none', next: null });
+    expect(lapsed.detail).toContain('lapsed');
+    const both = vetoSetupOf(
+      { vetoer: ADMIN, until: 9_000_000, pending: { vetoer: VETOER, until: 9_000_000 } },
+      null,
+      VETOER,
+      2_000_000
+    );
+    expect(both).toMatchObject({ status: 'todo', kind: 'active', next: 'accept' });
+    expect(both.detail).toContain('must accept before launch');
+    expect(vetoSetupOf(undefined, null, ADMIN, 0, true)).toMatchObject({ status: 'todo', next: null });
+  });
+
+  it('shows a named vetoer as waiting, and only the vetoer can accept', () => {
+    const chain = { ...none, pending: { vetoer: VETOER, until: null } };
+    expect(vetoSetupOf(chain, null, ADMIN, 0)).toMatchObject({ status: 'todo', next: null });
+    expect(vetoSetupOf(chain, null, VETOER, 0)).toMatchObject({ status: 'todo', next: 'accept' });
+    expect(vetoSetupOf(chain, null, ADMIN, 0).detail).toMatch(/Waiting for .* to accept/);
+  });
+
+  it('shows an accepted vetoer, and no vetoer once its end date passes', () => {
+    const chain = { vetoer: VETOER, until: 2_000, pending: null };
+    expect(vetoSetupOf(chain, null, ADMIN, 1_000_000).detail).toMatch(/^Vetoer:/);
+    expect(vetoSetupOf(chain, null, ADMIN, 2_000_000).detail).toMatch(/^No vetoer:.*veto a proposal by vote/);
+  });
+
+  it('never blocks launch', () => {
+    // The veto is not part of the readiness launch is checked against: a ready tribe has no issues
+    // whatever its vetoer.
+    expect(Object.keys(ready())).not.toContain('veto');
+    expect(launchReadinessIssues(ready(), 'wallet-A')).toEqual([]);
+  });
+
+  it('reads the choice from the creation record only when the veto was turned on', () => {
+    const record = (governance: object) => ({
+      deployment: { addresses: { token: 'CTOKEN' }, configuration: { governance } }
+    });
+    expect(vetoIntentOf([record({ vetoerEnabled: false, vetoer: VETOER })], 'CTOKEN')).toBeNull();
+    expect(vetoIntentOf([record({ vetoerEnabled: true, vetoer: VETOER, vetoerUntil: 5 })], 'CTOKEN')).toEqual({
+      vetoer: VETOER,
+      until: 5
+    });
+    expect(vetoIntentOf([record({ vetoerEnabled: true, vetoer: VETOER })], 'COTHER')).toBeNull();
+  });
+});
+
+describe('the veto row beside an active vetoer', () => {
+  const VETOER = 'GVETOER0000000000000000000000000000000000000000000000000';
+  const OTHER = 'GOTHER00000000000000000000000000000000000000000000000000';
+
+  it('mentions a nomination that lapsed before it accepted', () => {
+    const step = vetoSetupOf(
+      { vetoer: VETOER, until: 9_000_000, pending: { vetoer: OTHER, until: 1_000 } },
+      null,
+      VETOER,
+      2_000_000_000
+    );
+    expect(step).toMatchObject({ kind: 'active', status: 'done' });
+    expect(step.detail).toContain('The nomination of GOTH…0000 lapsed before it accepted.');
+  });
+
+  it('says where a named vetoer accepts', () => {
+    const step = vetoSetupOf({ vetoer: null, until: null, pending: { vetoer: OTHER, until: null } }, null, VETOER, 0);
+    expect(step.detail).toContain('Manage → Voting rules');
   });
 });

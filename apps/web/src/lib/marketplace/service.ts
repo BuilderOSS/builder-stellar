@@ -1,7 +1,7 @@
 import { Client as MarketplaceClient } from '@builder-stellar/marketplace-bindings';
-import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing, Prisma } from '@prisma/client';
 
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { ManagerDao, MarketplacePool, MarketplaceSecondaryListing, Prisma } from '@/generated/prisma/client';
 import { countBuyableOffers, getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { plainSummary } from '@/lib/dao-profile';
 import { getDeploymentConfig } from '@/lib/deployment-config';
@@ -263,6 +263,9 @@ export async function marketplaceOffers(
   };
 }
 
+/** An order for reading one row of a market view: the event id is unique within a tribe's market. */
+const VIEW_ROW_ORDER = [{ eventId: 'asc' as const }];
+
 export async function marketplaceListing(
   community: MarketplaceCommunity,
   kind: 'pool' | 'secondary',
@@ -280,11 +283,13 @@ export async function marketplaceListing(
   const where = { ...scope, eventId };
   const listing =
     kind === 'pool'
-      ? await findPools({ where: { ...where, poolId: parsed }, orderBy: [], take: 1 }).then(
+      ? // Pools and listings are views with no unique field: Prisma refuses a single-row read of one
+        // without an explicit order (P2019), which broke every pool trade (BUG-080-19).
+        await findPools({ where: { ...where, poolId: parsed }, orderBy: VIEW_ROW_ORDER, take: 1 }).then(
           ([row]) => row && mapPool(row)
         )
       : await prisma.marketplaceSecondaryListing
-          .findFirst({ where: { ...where, tokenId: parsed } })
+          .findFirst({ where: { ...where, tokenId: parsed }, orderBy: VIEW_ROW_ORDER })
           .then((row) => row && mapListing(row));
   if (!listing) throw new MarketplaceError('Listing not found in this tribe.', 404);
   assertMarketplaceIdentity(listing, community);

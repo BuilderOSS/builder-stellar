@@ -65,6 +65,55 @@ pub struct GovernanceConfig {
     /// Where voting power comes from. Permanent once the DAO is created
     /// (docs/designs/governance-adapter.md).
     pub vote_source: VoteSource,
+    /// The supermajority fast track: `Off` (the default) or `On` with its
+    /// settings. The launch admin and, once live, a proposal can change it
+    /// (docs/designs/supermajority-fast-track.md).
+    pub fast_track: FastTrackSetting,
+}
+
+/// Whether a new tribe starts with the fast track on.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FastTrackSetting {
+    /// No fast track: every proposal takes the normal timings.
+    Off,
+    /// The fast track with these settings.
+    On(FastTrackConfig),
+}
+
+impl FastTrackSetting {
+    /// As the Governor constructor's `Option<FastTrack>`.
+    pub fn to_common(&self) -> Option<common::fast_track::FastTrack> {
+        match self {
+            FastTrackSetting::Off => None,
+            FastTrackSetting::On(config) => Some(config.to_common()),
+        }
+    }
+}
+
+/// The Manager's copy of `common::fast_track::FastTrack`, field for field
+/// (keep them in sync), so the Manager's own test conversions cover it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FastTrackConfig {
+    pub threshold_bps: u32,
+    pub voting_delay: u32,
+    pub voting_period: u32,
+    pub queue_delay: u32,
+    pub early_decision: bool,
+}
+
+impl FastTrackConfig {
+    /// As the shared type, for `common::fast_track::check`.
+    pub fn to_common(&self) -> common::fast_track::FastTrack {
+        common::fast_track::FastTrack {
+            threshold_bps: self.threshold_bps,
+            voting_delay: self.voting_delay,
+            voting_period: self.voting_period,
+            queue_delay: self.queue_delay,
+            early_decision: self.early_decision,
+        }
+    }
 }
 
 /// Where a DAO's voting power comes from.

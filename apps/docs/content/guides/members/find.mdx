@@ -36,7 +36,7 @@ The Members page lists everyone who holds a membership token or has votes in the
 
 - **Tokens and votes can differ.** Votes include any delegated to that address, and leave out the member's own votes if they delegated them elsewhere. A delegate can have votes without holding any tokens.
 - **"Votes go to …"** under a member means they have delegated their votes to that address.
-- **Tribe contracts.** The tribe's Treasury, Auction, and Marketplace can hold tokens. They appear as, for example, "Treasury (tribe contract)" with "Held by the tribe, no votes". Tokens they hold carry no votes.
+- **Tribe contracts.** The tribe's Treasury, Auction, and Marketplace can hold tokens. They aren't members, so the list and its count ("1–25 of 40") leave them out. On the first page, **Held by the tribe** lists them, for example "Treasury (tribe contract)" with "Held by the tribe, no votes". Tokens they hold carry no votes.
 - **Tribes with another vote source.** If a tribe's votes come from another source, the subtitle says so, the list shows tokens only, and a profile's votes come from that source. See [Vote sources](/concepts/vote-sources/).
 
 ## What happens on chain
@@ -53,7 +53,7 @@ Browsing signs nothing and costs nothing. Every holding and delegation is public
 ## If something goes wrong
 
 - **"Members didn't load."** The index couldn't be reached. Choose **Try again**.
-- **"That isn't a valid Stellar address."** Check the address. It should start with G or C and have no spaces.
+- **"Enter a valid Stellar account or contract address."** Check the address in **Find someone**. It should start with G or C and have no spaces. A profile link with a broken address shows "That isn't a valid Stellar address" instead.
 - **"Not a member right now."** The address holds no token and has no votes in this tribe at the moment. It may have taken part before.
 - **A change you made isn't shown yet.** The index can be a few moments behind the chain. Refresh the page.
 

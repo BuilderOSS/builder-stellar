@@ -78,12 +78,16 @@ independent:
    set in Vercel. Each instance switches from memory within 5 minutes, with no redeploy; its log
    says `[shared-store] … shared through appdata`. Until then it keeps this state in memory, so
    merging the code alone changes nothing. Done on `dev` on 4 December 2026, with appdata 0003 (chosen names).
+   Appdata **0004** (`shared_cache`, Platform → Tribes' storage checks shared by every instance) went the same
+   way, `./db/appdata/migrate.sh` then `./db/grant-permissions.sh`, on `dev` on 10 December 2026. Until it is applied,
+   each instance keeps its own checks for 5 minutes; afterwards a check one instance makes is read by the rest.
 5. **On deploy, apply new migrations.** `./db/migrate.sh` then `./db/grant-permissions.sh` with the owner URL,
    on the `dev` branch when the change merges and on `production` with the next release. **0019**
    (`app.proposal_detail.args_typed`, typed proposal arguments; a view only, no replay) is on `dev` since 4
    December 2026 and reaches `production` with release 3 (`docs/plans/release-main-3.md`). Until it runs, the
    web reads proposals without it and re-encodes them as before, so nothing regresses (treasury purchases
-   still verify); proposals that call other external contracts become votable once it runs.
+   still verify); proposals that call other external contracts become votable once it runs. **0020** (vetoed proposals) and **0021** (the fast track), views only, are on `dev` since 9 December
+   2026; until then the web on `dev` read proposal lists from the chain alone, without titles or vote totals.
 
 The dev branch's credentials live only in Neon, Goldsky (the secret) and Vercel (the env var).
 Get them from the Neon console (branch `dev`); never commit them.
@@ -159,7 +163,7 @@ Sign-in secrets (both projects):
 change without blocking anything, set it to `report-only` and redeploy: violations then appear as
 `[csp-report]` lines in the function logs and nothing is blocked. If an enforced deployment shows
 pages that load but don't respond (Next's scripts blocked), `report-only` is also the quick way
-back while the cause is found. The middleware reads it on each request; change it only with a new
+back while the cause is found. The proxy (`apps/web/src/proxy.ts`) reads it on each request; change it only with a new
 deployment.
 
 `builder-stellar-web` sets `MANAGER_DEPLOYMENT_FILE=deploys/builder-testnet-manager.json` on

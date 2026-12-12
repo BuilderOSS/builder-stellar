@@ -27,6 +27,11 @@ import {
   Section,
   Skeleton
 } from '@/components/ui';
+import {
+  type PendingConfirmation,
+  UnconfirmedTransaction,
+  useUnconfirmedTransaction
+} from '@/components/unconfirmed-transaction';
 import { getNetworkConfig } from '@/config/networks';
 import { useDaoContext } from '@/contexts/dao-context';
 import { relativeTime, shortAddress } from '@/lib/activity-feed';
@@ -45,6 +50,8 @@ import {
 import { commentBytes, MAX_COMMENT_BYTES, toOneLine } from '@/lib/comments';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDateTime } from '@/lib/dates';
+import { formatDuration } from '@/lib/duration';
 import { restoreArchivedState } from '@/lib/restore-archived-client';
 import { GATE_LABEL } from '@/lib/sale-gates/gate';
 import { waitForConfirmation } from '@/lib/transaction-confirmation';
@@ -74,7 +81,6 @@ const figures = css({ display: 'flex', flexWrap: 'wrap', gap: { base: '6', md: '
 const figureLabel = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
 const figureValue = css({
   textStyle: 'title',
-  fontSize: '1.5rem',
   m: '0',
   mt: '0.5',
   fontVariantNumeric: 'tabular-nums'
@@ -94,6 +100,23 @@ export default function AuctionsPage() {
   );
 }
 
+type BuyerAction = 'bid' | 'settle' | 'refund';
+const CONFIRMED: Record<BuyerAction, string> = {
+  bid: 'Bid confirmed',
+  settle: 'Auction settled',
+  refund: 'Refund claimed'
+};
+const FAILED: Record<BuyerAction, string> = {
+  bid: 'Bid failed',
+  settle: 'Settling failed',
+  refund: 'Refund claim failed'
+};
+const SUBJECT: Record<BuyerAction, string> = {
+  bid: 'Your bid',
+  settle: 'Your settlement',
+  refund: 'Your refund claim'
+};
+
 function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: string }) {
   const { routeId } = useDaoContext();
   const session = useAuthSessionStore();
@@ -104,6 +127,8 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
   const gateKind = bidGate.data?.gate.kind ?? 'open';
   // A wallet the gate refuses never gets a bid prepared; the contract checks again.
   const gateRefused = Boolean(session.address && bidGate.data && !bidGate.data.admitted);
+  // The bidder's gate check is still loading: Place waits for it instead of refusing the click.
+  const gateChecking = Boolean(session.address && !bidGate.data && !bidGate.error);
   const [amount, setAmount] = useState('');
   const [comment, setComment] = useState('');
   const [message, setMessage] = useState('');
@@ -112,6 +137,22 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
   const [now, setNow] = useState(0);
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  // Sent, but not confirmed within the wait: a recovery card, so no one bids or settles twice (BUG-080-12).
+  const unconfirmed = useUnconfirmedTransaction<PendingConfirmation & { action: BuyerAction }>({
+    rpcUrl: config.rpcUrl,
+    onConfirmed: async (sent) => {
+      tx.success(CONFIRMED[sent.action], sent.hash);
+      if (sent.action === 'bid') {
+        setAmount('');
+        setComment('');
+      }
+      setHistoryRevision((value) => value + 1);
+      await Promise.all([mutate(), refund.mutate()]);
+    },
+    onFailed: (sent, failure) => tx.fail(failure, FAILED[sent.action], 'auction'),
+    onStillUnconfirmed: (sent) => tx.unconfirmed(sent.hash)
+  });
+  const blocked = Boolean(busy) || Boolean(unconfirmed.pending);
   const state = auctionBuyerState(config, data, now);
   const auction = data?.auction;
   // A custom payment asset has no known code; never show "SAC" to members.
@@ -134,8 +175,8 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
     };
   }, []);
 
-  const submit = async (action: 'bid' | 'settle' | 'refund') => {
-    if (inFlight.current) return;
+  const submit = async (action: BuyerAction) => {
+    if (inFlight.current || unconfirmed.pending) return;
     setMessage('');
     if (!walletReady) return setMessage(`Connect a wallet on ${getNetworkConfig(config.name).label} first.`);
     if (action !== 'refund' && (!data || state === 'setup' || state === 'disabled'))
@@ -202,7 +243,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
       const hash = sent.sendTransactionResponse?.hash ?? '';
       tx.submitted(action === 'bid' ? 'Bid sent' : action === 'settle' ? 'Settlement sent' : 'Refund claim sent', hash);
       await waitForConfirmation(hash, config.rpcUrl);
-      tx.success(action === 'bid' ? 'Bid confirmed' : action === 'settle' ? 'Auction settled' : 'Refund claimed', hash);
+      tx.success(CONFIRMED[action], hash);
       if (mounted.current) {
         setAmount('');
         setComment('');
@@ -210,11 +251,8 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
       }
       await Promise.all([mutate(), refund.mutate()]);
     } catch (error) {
-      tx.fail(
-        error,
-        action === 'bid' ? 'Bid failed' : action === 'settle' ? 'Settling failed' : 'Refund claim failed',
-        'auction'
-      );
+      if (mounted.current) unconfirmed.hold(error, { action, subject: SUBJECT[action] });
+      tx.fail(error, FAILED[action], 'auction');
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(null);
@@ -292,6 +330,14 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
           </div>
         </Callout>
       ) : null}
+      {unconfirmed.pending ? (
+        <UnconfirmedTransaction
+          network={config.name}
+          pending={unconfirmed.pending}
+          checking={unconfirmed.checking}
+          onCheck={() => void unconfirmed.check()}
+        />
+      ) : null}
       {refund.data !== undefined && refund.data > 0n ? (
         <Callout
           variant="success"
@@ -302,7 +348,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
           <div>
             <Button
               onClick={() => void submit('refund')}
-              disabled={Boolean(busy) || !walletReady}
+              disabled={blocked || !walletReady}
               loading={busy === 'refund'}
             >
               {busy === 'refund' ? 'Claiming' : 'Claim refund'}
@@ -364,7 +410,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                   {state === 'active' ? (
                     <Countdown endsAt={endsAt} endedLabel="Ending" />
                   ) : (
-                    new Date(endsAt * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                    formatDateTime(new Date(endsAt * 1000))
                   )}
                 </p>
               </div>
@@ -424,8 +470,10 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                     Your bid{' '}
                     <HelpTip label="Your bid">
                       {minimum !== null ? `At least ${formatAuctionAmount(minimum)} ${paymentToken}. ` : ''}
-                      Your full bid is held until you&apos;re outbid, then it comes back to you. Bids near the end
-                      extend the auction.
+                      Your full bid is held until you&apos;re outbid, then it comes back to you.{' '}
+                      {Number(data?.config.time_buffer ?? 0) > 0
+                        ? `A bid in the last ${formatDuration(Number(data?.config.time_buffer ?? 0), { style: 'long' })} moves the end to ${formatDuration(Number(data?.config.time_buffer ?? 0), { style: 'long' })} after that bid.`
+                        : 'Bids near the end extend the auction.'}
                     </HelpTip>
                   </FieldLabel>
                   <AmountInput
@@ -459,14 +507,16 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                   block
                   size="lg"
                   onClick={() => void submit('bid')}
-                  disabled={Boolean(busy) || !walletReady || Boolean(error) || gateRefused}
+                  disabled={blocked || !walletReady || Boolean(error) || gateRefused || gateChecking}
                   loading={busy === 'bid'}
                 >
                   {busy === 'bid'
                     ? 'Placing your bid'
-                    : bidReady
-                      ? `Place ${formatAuctionAmount(parsedAmount!)} ${paymentToken} bid`
-                      : 'Place bid'}
+                    : gateChecking
+                      ? 'Checking who can bid'
+                      : bidReady
+                        ? `Place ${formatAuctionAmount(parsedAmount!)} ${paymentToken} bid`
+                        : 'Place bid'}
                 </Button>
               </div>
             ) : null}
@@ -485,7 +535,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
                 block
                 variant={state === 'active' ? 'secondary' : 'primary'}
                 onClick={() => void submit('settle')}
-                disabled={Boolean(busy) || !walletReady || Boolean(error)}
+                disabled={blocked || !walletReady || Boolean(error)}
                 loading={busy === 'settle'}
               >
                 {busy === 'settle'
@@ -534,7 +584,7 @@ function AuctionBuyer({ config, daoId }: { config: DaoNetworkConfig; daoId: stri
             </Section>
 
             <Disclosure title="Technical details">
-              {data.config.payment_token ? <Address value={data.config.payment_token} label="Payment token" /> : null}
+              {data.config.payment_token ? <Address value={data.config.payment_token} label="Payment asset" /> : null}
               <Address value={config.auctionContractId} label="Auction contract" />
             </Disclosure>
           </div>

@@ -79,6 +79,8 @@ transaction together with its row in `public.schema_migrations` (name + SHA-256)
 | `0017_sale_gates` | Sale gates ([private sales](../docs/designs/private-sales.md)): `marketplace.pools` keeps 0013's columns and adds `gate_kind`, `gate_root`, `gate_tree_uri` from the pool's latest `pool_gate_changed`; `marketplace.resale_gates` and `auction.bid_gates` hold each module's latest gate. The web still loads before it runs: pools read without the gate columns and every gate reads as open (`src/lib/schema-guard.ts`) |
 | `0018_nqg_feed_routing` | `app.activity_feed` sends the Manager's `claims_recovered` and `nqg_votes_deployed` to the tribe named by their `token_address` topic, and an NQG tribe's vote adapter's events (role `nqg_votes`) to the tribe whose `nqg_votes_deployed` created the adapter |
 | `0019_typed_proposal_args` | `app.proposal_detail` keeps its columns and adds `args_typed`: each action's arguments as XDR-JSON `ScVal`s with their types, read from the `proposal_created` event's raw row (`chain.raw_events.data`), so no decoder change or replay. The web still loads before it runs: the proposal is read without the column and re-encoded by the previous path, from the signatures it knows (`src/lib/schema-guard.ts`) |
+| `0020_proposal_vetoed` | The Governor's veto ([security model](../docs/SECURITY_MODEL.md#vetoer)): `governance.proposals` and `app.proposal_list` add `vetoed_by` (the vetoer, or the Treasury for the members' veto by vote) and `vetoed_by_tribe` at the end, from the proposal's `proposal_vetoed` event; `app.proposal_detail` adds both after `args_typed`, its columns listed by name to keep 0019's order. `state` stays `canceled`. `by_tribe` is read without a cast that can raise. The web still loads before it runs: the proposal list and detail read without the columns (`src/lib/schema-guard.ts`) |
+| `0021_fast_track` | The supermajority fast track ([design](../docs/designs/supermajority-fast-track.md)): `governance.proposals`' `state` follows the Governor's rule (succeeded while voting is open once For reaches `fast_votes` and For + Abstain the quorum; an urgent proposal below `fast_votes` is defeated when its vote ends), and it and `app.proposal_list` add `fast_votes`, `fast_track_urgent` and `fast_track_reached_at` at the end, from `proposal_fast_tracked` and `fast_track_reached`; `app.proposal_detail` adds them after `vetoed_by_tribe`. `governance.settings` adds the fast track now from the latest `fast_track_changed` (NULLs when off). No cast that can raise. The web still loads before it runs: the proposal and settings reads fall back to reading without the columns (`src/lib/schema-guard.ts`) |
 
 Launch model: every module emits its own launch event (`token_launched`,
 `governor_launched`, ...) and hands its admin to the Treasury (`admin_changed`,
@@ -165,17 +167,25 @@ replay can rebuild: [Flag it](../docs/FLAG_IT.md) reports, their screenshots, th
 tester list, and an audit trail of every admin change (migration 0001); the shared
 state every web server instance reads (migration 0002); and the `.xlm` name each
 account chose to show (migration 0003: `chosen_names`, the account and the name NFT's
-token only).
+token only); and a short-lived cache every instance shares (migration 0004:
+`shared_cache`).
 
 - **Shared state (0002).** `rate_counters` (the API, sign-in, and upload limits, and
   the upload budget), `auth_challenges` (sign-in challenge replay), and
-  `session_revocations` (logout and `pnpm sessions`). Every row expires and the app
+  `session_revocations` (logout and `pnpm --dir apps/web sessions`). Every row expires and the app
   deletes expired rows as it goes, so nothing here needs keeping or a backup. The app
   keeps this state in each instance's memory until 0002 is applied and granted, then
   switches by itself within 5 minutes, with `APP_WRITER_DATABASE_URL` set
   ([THREAT_MODEL §5](../docs/audit/THREAT_MODEL.md#5-replay-and-rate-limit-state-per-instance)).
   Rolling it back returns the app to memory, and revoked sessions that have not
   expired work again.
+
+- **Shared cache (0004).** `shared_cache`: results that are slow to work out and the
+  same for everyone, kept a few minutes so every instance reuses them. Today that is
+  Platform → Tribes' storage check for each tribe (5 minutes, public chain data only).
+  Every row expires and the app deletes expired rows as it goes. Until 0004 is applied
+  and granted, each instance keeps its own results in memory; it checks for the table
+  every 5 minutes. Rolling it back changes nothing but that.
 
 - **A second migration track.** `db/appdata/migrations` and `db/appdata/rollback`,
   applied by `db/appdata/migrate.sh` (and rolled back by `db/appdata/rollback.sh`),

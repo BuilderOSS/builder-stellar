@@ -9,9 +9,8 @@
  * - dao_id: Token contract address (primary multi-tenant key)
  */
 
-import type { AppProposalDetail, AppProposalList } from '@prisma/client';
-
 import { DEPLOYMENT_ID } from '@/config/deployments.generated';
+import type { AppProposalDetail, AppProposalList } from '@/generated/prisma/client';
 import { parseList } from '@/lib/api-pagination';
 import { getDeploymentNetwork, verifyRows } from '@/lib/dao-db';
 import { prisma } from '@/lib/prisma';
@@ -45,14 +44,34 @@ const FEED_ORDER = [
   { activityId: 'desc' as const }
 ];
 
-type FeedRowForAsset = { daoId: string | null; contractRole: string; tokenId: string | null; args: string };
+type FeedRowForAsset = {
+  daoId: string | null;
+  contractId: string;
+  contractRole: string;
+  tokenId: string | null;
+  topics: string;
+  args: string;
+};
+
+/** The claim list a claims-contract event names in its topics (`list_id`), if any. */
+function claimListOf(row: FeedRowForAsset) {
+  if (row.contractRole !== 'claims') return null;
+  try {
+    const topics = JSON.parse(row.topics) as { list_id?: unknown };
+    const id = String(topics?.list_id ?? '');
+    return /^\d+$/.test(id) ? BigInt(id) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The payment asset (SAC contract id) behind each feed row's amount, so amounts can carry a unit.
  * Market events name it in their args; auction events take it from the auction for that token,
- * which stays right even if the community later changes the auction's payment asset.
+ * which stays right even if the community later changes the auction's payment asset. Claims and
+ * launch-drive events (claimed, escrow released, refunded) take it from their claim list.
  */
-async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) {
+export async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) {
   const auctionRows = rows.filter(
     (row) => row.contractRole === 'auction' && row.daoId && /^\d+$/.test(row.tokenId ?? '')
   );
@@ -67,8 +86,23 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
       })
     : [];
   const byAuction = new Map(auctions.map((row) => [`${row.daoId}:${row.tokenId}`, row.paymentToken]));
-  return rows.map((row) => {
+  const listIds = rows.map(claimListOf);
+  const claimRows = rows.filter((_, index) => listIds[index] !== null);
+  const lists = claimRows.length
+    ? await prisma.claimsList.findMany({
+        where: {
+          deploymentId,
+          contractId: { in: [...new Set(claimRows.map((row) => row.contractId))] },
+          listId: { in: [...new Set(listIds.filter((id): id is bigint => id !== null))] }
+        },
+        select: { contractId: true, listId: true, asset: true }
+      })
+    : [];
+  const byList = new Map(lists.map((row) => [`${row.contractId}:${row.listId}`, row.asset]));
+  return rows.map((row, index) => {
     if (row.contractRole === 'auction') return byAuction.get(`${row.daoId}:${row.tokenId}`) ?? null;
+    const listId = listIds[index];
+    if (listId !== null) return byList.get(`${row.contractId}:${listId}`) ?? null;
     try {
       const args = JSON.parse(row.args) as { payment_asset?: unknown };
       return typeof args?.payment_asset === 'string' ? args.payment_asset : null;
@@ -78,7 +112,17 @@ async function feedPaymentAssets(deploymentId: string, rows: FeedRowForAsset[]) 
   });
 }
 
-function mapProposalList(row: AppProposalList) {
+/** Columns added by migration 0020 (who vetoed) and 0021 (the fast track). */
+type LateListColumns = 'vetoedBy' | 'vetoedByTribe' | 'fastVotes' | 'fastTrackUrgent' | 'fastTrackReachedAt';
+/** Reads without 0021's columns, for a database that has not run it yet. */
+const WITHOUT_FAST_TRACK = { fastVotes: true, fastTrackUrgent: true, fastTrackReachedAt: true } as const;
+/** Reads without 0020's and 0021's columns. */
+const WITHOUT_VETO_AND_FAST_TRACK = { ...WITHOUT_FAST_TRACK, vetoedBy: true, vetoedByTribe: true } as const;
+
+/** A list row; before migration 0020 it has no `vetoedBy`, before 0021 no fast-track columns. */
+type ProposalListRow = Omit<AppProposalList, LateListColumns> & Partial<Pick<AppProposalList, LateListColumns>>;
+
+function mapProposalList(row: ProposalListRow) {
   return {
     proposal_id: row.proposalId,
     proposal_number: row.proposalNumber,
@@ -98,12 +142,23 @@ function mapProposalList(row: AppProposalList) {
     created_timestamp: row.createdAt?.getTime() ? Math.floor(row.createdAt.getTime() / 1000) : null,
     created_ledger: Number(row.createdLedger),
     updated_ledger: row.updatedLedger === null ? null : Number(row.updatedLedger),
-    updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null
+    updated_timestamp: row.updatedAt?.getTime() ? Math.floor(row.updatedAt.getTime() / 1000) : null,
+    // Who vetoed it (state is then 'canceled'): the vetoer, or the Treasury when members vetoed it
+    // by vote (vetoed_by_tribe); null otherwise and before migration 0020.
+    vetoed_by: row.vetoedBy ?? null,
+    // True when the members vetoed it by vote (the Treasury called `veto`).
+    vetoed_by_tribe: row.vetoedByTribe ?? false,
+    // The fast track (migration 0021): the For votes it needs to pass early (null without a
+    // record, and before 0021), whether it is urgent (passes only at them), and when it passed early.
+    fast_votes: row.fastVotes == null ? null : row.fastVotes.toFixed(0),
+    fast_track_urgent: row.fastTrackUrgent ?? false,
+    fast_track_reached_at: row.fastTrackReachedAt == null ? null : Number(row.fastTrackReachedAt)
   };
 }
 
-/** The detail row; before migration 0019 it has no `argsTyped`. */
-type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped'> & Partial<Pick<AppProposalDetail, 'argsTyped'>>;
+/** The detail row; before migration 0019 it has no `argsTyped`, before 0020 no `vetoedBy`, before 0021 no fast track. */
+type ProposalDetailRow = Omit<AppProposalDetail, 'argsTyped' | LateListColumns> &
+  Partial<Pick<AppProposalDetail, 'argsTyped' | LateListColumns>>;
 
 function mapProposalDetail(row: ProposalDetailRow) {
   const actions = Array.isArray(row.actions) ? row.actions : [];
@@ -130,8 +185,8 @@ function mapProposalDetail(row: ProposalDetailRow) {
  * @returns Token contract address (e.g., "CBGLIC3VDPNSXRQTHIHADJVL3WVM54ZIO7FV23SDC3DQTTDLO2NMYUK7")
  */
 async function getDaoIdFromUrl(daoId: string): Promise<string> {
-  // Import here to avoid circular dependency
-  const { getDaoNetworkConfigById } = require('@/lib/dao-config');
+  // Imported when called, to avoid a circular dependency at load.
+  const { getDaoNetworkConfigById } = await import('@/lib/dao-config');
 
   const config = await getDaoNetworkConfigById(daoId);
 
@@ -214,7 +269,7 @@ export async function getGoldskyActivityFeed(
     ...(visibility === 'all' ? {} : PUBLIC_FEED_FILTER),
     ...(kind ? { kind: { in: parseList(kind) } } : {})
   };
-  const [rows, total] = await Promise.all([
+  const [pageRows, total] = await Promise.all([
     prisma.appActivityFeed.findMany({
       where,
       orderBy: FEED_ORDER,
@@ -223,6 +278,7 @@ export async function getGoldskyActivityFeed(
     }),
     prisma.appActivityFeed.count({ where })
   ]);
+  const rows = await withoutVetoedCancellationRows(deploymentId, pageRows);
   const paymentAssets = await feedPaymentAssets(deploymentId, rows);
 
   return {
@@ -249,9 +305,47 @@ export async function getGoldskyActivityFeed(
     total,
     limit,
     offset,
-    hasMore: offset + rows.length < total,
+    hasMore: offset + pageRows.length < total,
     generatedAt: new Date().toISOString()
   };
+}
+
+/**
+ * A veto emits OpenZeppelin's ProposalCancelled and then ProposalVetoed, so a vetoed proposal would
+ * show two feed rows. Drops the cancellation row of each vetoed proposal, looked up by proposal
+ * (migration 0020's `vetoed_by`), so the pair is handled even when a page boundary splits it.
+ * Before 0020 the rows are kept as they are.
+ */
+export async function withoutVetoedCancellationRows<
+  T extends { eventName: string; proposalId: string | null; daoId: string | null }
+>(deploymentId: string, rows: T[]): Promise<T[]> {
+  const cancelled = rows.filter((row) => row.eventName === 'proposal_cancelled' && row.proposalId && row.daoId);
+  if (!cancelled.length) return rows;
+  const vetoed = await beforeMigration(
+    () =>
+      prisma.appProposalList.findMany({
+        where: {
+          deploymentId,
+          daoId: { in: [...new Set(cancelled.map((row) => row.daoId!))] },
+          proposalId: { in: [...new Set(cancelled.map((row) => row.proposalId!))] },
+          vetoedBy: { not: null }
+        },
+        select: { daoId: true, proposalId: true }
+      }),
+    () => []
+  );
+  if (!vetoed.length) return rows;
+  const keys = new Set(vetoed.map((row) => `${row.daoId}:${row.proposalId}`));
+  return rows.filter((row) => !(row.eventName === 'proposal_cancelled' && keys.has(`${row.daoId}:${row.proposalId}`)));
+}
+
+/** The list's status filter: the indexed state, with a vetoed proposal told apart from a cancelled one. */
+export function statusWhere(status: string | undefined) {
+  if (!status) return {};
+  const state = status.toLowerCase();
+  if (state === 'vetoed') return { state: 'canceled', vetoedBy: { not: null } };
+  if (state === 'canceled' || state === 'cancelled') return { state: 'canceled', vetoedBy: null };
+  return { state };
 }
 
 /**
@@ -270,16 +364,34 @@ export async function getGoldskyProposalList(
   const { limit = 50, offset = 0, status } = params;
   const deploymentId = getDeploymentId();
   const daoIdFromUrl = await getDaoIdFromUrl(daoId);
-  const where = { deploymentId, daoId: daoIdFromUrl, ...(status ? { state: status } : {}) };
-  const [rows, total] = await Promise.all([
-    prisma.appProposalList.findMany({
-      where,
-      orderBy: { proposalNumber: 'desc' },
-      take: limit,
-      skip: offset
-    }),
-    prisma.appProposalList.count({ where })
-  ]);
+  // The list labels a vetoed proposal 'Vetoed' though its state stays canceled (migration 0020):
+  // `vetoed` selects those, and `canceled` the proposals withdrawn by their proposer.
+  const statusFilter = statusWhere(status);
+  const where = { deploymentId, daoId: daoIdFromUrl, ...statusFilter };
+  const page = { where, orderBy: { proposalNumber: 'desc' as const }, take: limit, skip: offset };
+  // Before migration 0021 the view has no fast-track columns; before 0020 no vetoed_by either:
+  // nothing reads as vetoed, and a status filter falls back to the plain state.
+  const legacyWhere = {
+    deploymentId,
+    daoId: daoIdFromUrl,
+    ...(status ? { state: status === 'vetoed' ? '' : status.toLowerCase() } : {})
+  };
+  const [rows, total] = await beforeMigration<[ProposalListRow[], number]>(
+    () => Promise.all([prisma.appProposalList.findMany(page), prisma.appProposalList.count({ where })]),
+    () =>
+      beforeMigration<[ProposalListRow[], number]>(
+        () =>
+          Promise.all([
+            prisma.appProposalList.findMany({ ...page, omit: WITHOUT_FAST_TRACK }),
+            prisma.appProposalList.count({ where })
+          ]),
+        () =>
+          Promise.all([
+            prisma.appProposalList.findMany({ ...page, where: legacyWhere, omit: WITHOUT_VETO_AND_FAST_TRACK }),
+            prisma.appProposalList.count({ where: legacyWhere })
+          ])
+      )
+  );
 
   return {
     items: rows.map(mapProposalList),
@@ -313,10 +425,20 @@ export async function getGoldskyProposalDetail(daoId: string, proposalId: string
     ]
   };
   // Before migration 0019 the view has no args_typed: read without it, and the page re-encodes
-  // the calls it knows from their signatures instead.
+  // the calls it knows from their signatures instead. Before 0020 it has no vetoed_by either, and
+  // before 0021 no fast-track columns.
   const row: ProposalDetailRow | null = await beforeMigration(
     () => prisma.appProposalDetail.findFirst({ where }),
-    () => prisma.appProposalDetail.findFirst({ where, omit: { argsTyped: true } })
+    () =>
+      beforeMigration<ProposalDetailRow | null>(
+        () => prisma.appProposalDetail.findFirst({ where, omit: WITHOUT_FAST_TRACK }),
+        () =>
+          beforeMigration<ProposalDetailRow | null>(
+            () => prisma.appProposalDetail.findFirst({ where, omit: WITHOUT_VETO_AND_FAST_TRACK }),
+            () =>
+              prisma.appProposalDetail.findFirst({ where, omit: { ...WITHOUT_VETO_AND_FAST_TRACK, argsTyped: true } })
+          )
+      )
   );
 
   if (!row) {
@@ -518,7 +640,7 @@ export async function getDashboardData(address: string, params: { limit?: number
     })
   ]);
   const daoIds = myDaoCandidates.map((row) => row.daoId);
-  const [feedRows, total] = await Promise.all([
+  const [pageFeedRows, total] = await Promise.all([
     prisma.appActivityFeed.findMany({
       where: { deploymentId, daoId: { in: daoIds }, ...PUBLIC_FEED_FILTER },
       orderBy: FEED_ORDER,
@@ -529,6 +651,7 @@ export async function getDashboardData(address: string, params: { limit?: number
       where: { deploymentId, daoId: { in: daoIds }, ...PUBLIC_FEED_FILTER }
     })
   ]);
+  const feedRows = await withoutVetoedCancellationRows(deploymentId, pageFeedRows);
   const daoById = new Map(myDaoCandidates.map((row) => [row.daoId, row]));
   const paymentAssets = await feedPaymentAssets(deploymentId, feedRows);
   // The image and description come from the verified community profile.
@@ -570,7 +693,7 @@ export async function getDashboardData(address: string, params: { limit?: number
       total,
       limit,
       offset,
-      hasMore: offset + feedRows.length < total
+      hasMore: offset + pageFeedRows.length < total
     },
     generatedAt: new Date().toISOString()
   };

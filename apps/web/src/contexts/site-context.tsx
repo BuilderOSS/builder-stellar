@@ -6,7 +6,7 @@ import type { PublicSite } from '@/lib/site-config/schema';
 
 const SiteContext = createContext<PublicSite | null>(null);
 
-/** The white-label site this page is served on, set by the root layout from middleware's header. */
+/** The white-label site this page is served on, set by the root layout from the proxy's header. */
 export function SiteProvider({ site, children }: { site: PublicSite | null; children: ReactNode }) {
   return <SiteContext.Provider value={site}>{children}</SiteContext.Provider>;
 }

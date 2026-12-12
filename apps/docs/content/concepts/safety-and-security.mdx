@@ -46,7 +46,8 @@ The operator is a single address. Passing the role to another address takes two 
 - **A majority vote.** A passed proposal can do anything the rules allow, including spending the whole treasury.
 - **Membership switches.** A tribe can vote to lock transfers, and to let the tribe move any membership. Together, a majority could lock memberships and then take them. The app flags these switches in proposal review.
 - **Founder supply.** The launch admin can mint any number of founder tokens before launch. With the shortest timings, a holder of most votes could pass and run a proposal about 15 minutes after launch. A free claim list opened before launch also stays claimable after launch, until it closes. While a launch drive runs, such lists are paused, so they can't use the mint allowance granted for the drive. The claims page and Manage → Membership show these unclaimed tokens, and a proposal can close such a list early. See [Close a list early](/guides/claims/create#close-a-list-early).
-- **No veto after queueing.** Once a proposal is queued, only expiry stops it.
+- **A queued proposal runs unless someone stops it in time.** Once a proposal is queued, it runs when its safety delay ends, unless the tribe's [vetoer](/concepts/proposals#veto) stops it, or members pass and run a proposal that [vetoes it by vote](/concepts/proposals#veto) first. With normal timings, a veto proposal often comes too late. A vetoer can stop any proposal, including one that would remove it, until its end date.
+- **A fast track.** On a tribe with the [fast track](/concepts/proposals#fast-track) on, members who hold the threshold share of all votes can pass and run any proposal within hours. A lower threshold lets a smaller group do this; the app warns below two thirds.
 - **Upgrade code.** The chain checks that an upgrade is approved, not what the new code does.
 - **Outside modules.** A contract registered by proposal that Tribe Builder didn't deploy is not checked by Tribe Builder.
 - **Asset issuers.** An asset whose issuer can freeze or reclaim balances can freeze funds and escrow held in it.
@@ -57,7 +58,7 @@ The operator is a single address. Passing the role to another address takes two 
 
 - Read every action before you vote.
 - Look at founder holdings and delegation before you bid or buy.
-- Check the tribe's vote source and its membership switches on Manage → Voting rules and Manage → Membership.
+- Check the tribe's vote source, its fast track, and its membership switches on Manage → Voting rules and Manage → Membership.
 - Keep the tribe's storage renewed.
 
 ## Related

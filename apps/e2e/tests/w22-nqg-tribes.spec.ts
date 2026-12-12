@@ -92,7 +92,7 @@ test.describe('W22 NQG tribes', { tag: '@matrix' }, () => {
 
   test('the members list has no sort by token votes', async ({ page }) => {
     await page.goto(`/dao/${NQG_TRIBES[0].slug}/members`);
-    await waitForVisible(page.getByText(/Votes come from the tribe's vote source/), 'members note', loaded);
+    await waitForVisible(page.getByText(/Votes come from another source the tribe chose/), 'members note', loaded);
     await waitForVisible(page.getByRole('link', { name: /GBCH…RASI/ }).first(), 'a member row', loaded);
     await expect(page.getByText('Votes: highest first')).toHaveCount(0);
     await expectNoHorizontalScroll(page);

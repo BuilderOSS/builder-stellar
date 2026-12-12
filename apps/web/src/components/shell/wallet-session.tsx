@@ -60,6 +60,22 @@ function deploymentNetwork(): WalletNetwork {
   return { name: config.name, label: config.label, passphrase: config.networkPassphrase };
 }
 
+/** The wallet's network in words ("Mainnet"), never the kit's raw value ("PUBLIC"). */
+export function networkLabel(passphrase: string | undefined) {
+  switch (passphrase) {
+    case 'Public Global Stellar Network ; September 2015':
+      return 'Mainnet';
+    case 'Test SDF Network ; September 2015':
+      return 'Testnet';
+    case 'Test SDF Future Network ; October 2022':
+      return 'Futurenet';
+    case 'Standalone Network ; February 2017':
+      return 'a local network';
+    default:
+      return 'another network';
+  }
+}
+
 async function validateWalletNetwork(
   currentNetwork: WalletNetwork,
   updateSession: ReturnType<typeof useAuthSessionStore.getState>['updateSession']
@@ -69,14 +85,14 @@ async function validateWalletNetwork(
     const matchesConfiguredNetwork = walletNetwork.networkPassphrase === currentNetwork.passphrase;
     const status = matchesConfiguredNetwork
       ? `Connected on ${currentNetwork.label}`
-      : `Your wallet is on ${walletNetwork.network ?? 'another network'}, not ${currentNetwork.label}`;
+      : `Your wallet is on ${networkLabel(walletNetwork.networkPassphrase)}, not ${currentNetwork.label}`;
 
     updateSession({
       status,
       walletNetworkPassphrase: walletNetwork.networkPassphrase,
       walletNetworkIssue: matchesConfiguredNetwork
         ? ''
-        : `Your wallet is on ${walletNetwork.network ?? 'another network'}. Switch it to ${currentNetwork.label}.`
+        : `Your wallet is on ${networkLabel(walletNetwork.networkPassphrase)}. Switch it to ${currentNetwork.label}.`
     });
   } catch (error) {
     if (isWalletConnectSelected()) {

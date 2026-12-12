@@ -46,6 +46,8 @@ const NQG_SOURCE = contract(22);
 const alice = wallet(7);
 const bob = wallet(8);
 const FUTURE = 1_893_456_000; // 2030-01-01T00:00:00Z
+/** A year from now: `set-vetoer` refuses an end date that has passed, so this can't be fixed. */
+const VETOER_UNTIL = Math.floor(Date.now() / 1000) + 365 * 86_400;
 
 const config: DaoNetworkConfig = {
   name: 'testnet',
@@ -275,6 +277,57 @@ const FIXTURES: Fixture[] = [
     target: 'governor',
     fn: 'set_queue_delay',
     expected: { queue_delay: 172800 }
+  },
+  {
+    type: 'set-vetoer',
+    draft: { mode: 'name', vetoer: alice, until: String(VETOER_UNTIL) },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: alice, until: BigInt(VETOER_UNTIL) }
+  },
+  {
+    type: 'set-vetoer',
+    draft: { mode: 'remove', vetoer: '', until: '' },
+    target: 'governor',
+    fn: 'set_vetoer',
+    expected: { vetoer: null, until: null }
+  },
+  {
+    type: 'set-fast-track',
+    draft: {
+      mode: 'on',
+      thresholdBps: 7500,
+      votingDelay: 3600,
+      votingPeriod: 21600,
+      queueDelay: 3600,
+      earlyDecision: true
+    },
+    target: 'governor',
+    fn: 'set_fast_track',
+    expected: {
+      config: { threshold_bps: 7500, voting_delay: 3600, voting_period: 21600, queue_delay: 3600, early_decision: true }
+    }
+  },
+  {
+    type: 'set-fast-track',
+    draft: {
+      mode: 'off',
+      thresholdBps: 7500,
+      votingDelay: 3600,
+      votingPeriod: 21600,
+      queueDelay: 3600,
+      earlyDecision: false
+    },
+    target: 'governor',
+    fn: 'set_fast_track',
+    expected: { config: null }
+  },
+  {
+    type: 'veto-proposal',
+    draft: { proposalId: hash('cd'), title: 'Proposal 3: Drain' },
+    target: 'governor',
+    fn: 'veto',
+    expected: { proposal_id: Buffer.from(hash('cd'), 'hex'), caller: config.treasuryContractId }
   },
   {
     type: 'set-proposal-threshold',
@@ -854,7 +907,7 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     expect(xdrs(typed[0]!)).toEqual(xdrs(encoded[0]!));
     expect(() =>
       encodeIndexedProposalCallArgs({ ...base, args: [encoded[0]!.map(decoded)], argsTyped: null }, config)
-    ).toThrow(/Untyped authorization arguments/);
+    ).toThrow(/Untyped authorisation arguments/);
   });
 
   it('types each transfer from the asset contract’s transfer(from, to, i128)', () => {
@@ -892,7 +945,7 @@ describe('a treasury purchase re-encodes from the indexed proposal (AuthNode.arg
     const unknown = contract(42);
     const indexedNode = { args: [treasury, '5'], contract: unknown, fn_name: 'pay', sub: [] };
     expect(() => encodeProposalCallArgs([treasury], ['authorize'], [[[indexedNode]]], config)).toThrow(
-      /Untyped authorization arguments/
+      /Untyped authorisation arguments/
     );
   });
 });
@@ -996,6 +1049,47 @@ describe('validators refuse what each contract rejects', () => {
     // NQG vote source: a wait of 1..=30 days (InvalidActivationDelay), copies from 1 in u32, a contract source.
     ['set-nqg-activation-delay', { value: '86399' }, 'under a day'],
     ['set-nqg-activation-delay', { value: '2592001' }, 'over 30 days'],
+    ['set-vetoer', { mode: 'name', vetoer: 'not-an-address', until: '' }, 'a vetoer that is not an address'],
+    ['veto-proposal', { proposalId: '', title: '' }, 'no proposal chosen'],
+    // The Governor's bounds (common::fast_track::check): 5,001..=10,000 bp, timings 300 s (queue 3,600 s) to 30 days.
+    [
+      'set-fast-track',
+      {
+        mode: 'on',
+        thresholdBps: 5000,
+        votingDelay: 3600,
+        votingPeriod: 21600,
+        queueDelay: 3600,
+        earlyDecision: false
+      },
+      'a threshold of half'
+    ],
+    [
+      'set-fast-track',
+      {
+        mode: 'on',
+        thresholdBps: 7500,
+        votingDelay: 3600,
+        votingPeriod: 21600,
+        queueDelay: 3599,
+        earlyDecision: false
+      },
+      'a safety delay under an hour'
+    ],
+    [
+      'set-fast-track',
+      { mode: 'on', thresholdBps: 7500, votingDelay: 299, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false },
+      'a wait under 5 minutes'
+    ],
+    ['set-vetoer', { mode: 'name', vetoer: alice, until: '' }, 'no end date'],
+    [
+      'set-vetoer',
+      { mode: 'name', vetoer: alice, until: String(VETOER_UNTIL + 2 * 86_400) },
+      'an end date over a year ahead'
+    ],
+
+    ['set-vetoer', { mode: 'name', vetoer: alice, until: '1000' }, 'an end date in the past'],
+    ['set-vetoer', { mode: 'name', vetoer: config.treasuryContractId, until: '' }, 'the tribe’s own treasury'],
     ['set-nqg-source', { source: alice }, 'a wallet, not a contract'],
     ['set-nqg-source', { source: NQG_ADAPTER }, 'the vote source itself'],
     ['abandon-nqg-round', { epoch: '0' }, 'copy 0'],
@@ -1011,6 +1105,18 @@ describe('validators refuse what each contract rejects', () => {
       expect(getActionHandler(type).validate(draft, formContext({ config: change })).valid).toBe(false);
     }
   );
+});
+
+describe('the vetoer’s end date and when the proposal runs', () => {
+  it('refuses an end date before the proposal can run, and accepts one after', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const runDelay = 7 * 86_400;
+    const context = { ...formContext({}), proposalRunDelaySeconds: runDelay };
+    const draft = (until: number) => ({ mode: 'name', vetoer: alice, until: String(until) });
+    // Set when the proposal runs, a week from now at the earliest: three days ahead fails 7523 then.
+    expect(getActionHandler('set-vetoer').validate(draft(now + 3 * 86_400), context).valid).toBe(false);
+    expect(getActionHandler('set-vetoer').validate(draft(now + runDelay + 2 * 3_600), context).valid).toBe(true);
+  });
 });
 
 describe('calls to the tribe’s NQG vote source', () => {

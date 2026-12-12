@@ -28,7 +28,7 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## For the project team
 
-**Target.** The package targets contracts 0.7.0 (decided 5 December 2026), but only once every fix from the [internal audit 0.7.0](#audit-070) is merged into `dev` (pull requests 210 and 212, and any follow-up their reviews raise) and `releases/hashes.json` and `SCOPE.md` are rebuilt after them. Until then those fixes block it: NQG-01, GOV-01, MKT-01, GOV-02, TOK-01, and SDK-02. The other findings are accepted and documented. No audit firm is engaged; the freeze below happens when one is, at the commit current then, which need not be `contracts-0.7.0`.
+**Target.** The package targets contracts 0.7.0 (decided 5 December 2026), tagged `contracts-0.7.0` after every fix from the [internal audit 0.7.0](#audit-070) was merged. Code merged into `dev` after that tag, the vetoer and the supermajority fast track, is outside this target ([status](#status)). No audit firm is engaged; the freeze below happens when one is, at the commit current then, which need not be `contracts-0.7.0`.
 
 **At the freeze.**
 
@@ -54,11 +54,20 @@ The Rust source is authoritative. Where any document here disagrees with the cod
 
 ## Status
 
-The pages in this folder describe the contracts on `dev`: contracts 0.7.0, which move to OpenZeppelin `v0.8.0` and soroban-sdk 28 and are not yet tagged, with the [audit 0.7.0 fixes](#audit-070) (pull requests 210 and 212). The last tag is `contracts-0.6.1`, the [audit 0.6.0 fixes](#audit-060-fixes), which both networks run. `releases/hashes.json` is rebuilt for 0.7.0 once the audit fixes are merged, before the tag. This is the package's one status line; the other pages link here. What the package still needs comes from the freeze itself:
+The pages in this folder describe contracts 0.7.0 (OpenZeppelin `v0.8.0`, soroban-sdk 28), with the [audit 0.7.0 fixes](#audit-070) (pull requests 210 and 212). The tag `contracts-0.7.0` is on `08a505b1` (5 December 2026), and `releases/hashes.json` holds its container build. dev.tribes.build runs 0.7.0; tribes.build runs 0.6.1, the [audit 0.6.0 fixes](#audit-060-fixes). [`SCOPE.md`](SCOPE.md) describes commit `5b8d86bf`, whose `contracts/` tree is the tag's. This is the package's one status line; the other pages link here. What the package still needs comes from the freeze itself:
 
 - `SCOPE.md` regenerated from the frozen tag;
 - the published hashes and the release workflow's result for the frozen tag;
 - test and coverage results for the frozen commit ([`docs/COVERAGE.md`](../COVERAGE.md) records an earlier run, of the release 0.5.0 source).
+
+### Contract changes on `dev` after 0.7.0
+
+Two features merged into `dev` after the tag change the Governor, the Manager, and `common`. They ship as contracts 0.8.0 (the Governor, the Manager, and NqgVotes; [release plan](../plans/release-dev-contracts-0.8.0.md)), are outside the 0.7.0 target, and need their own audit before mainnet. Until a new target is set, `node scripts/audit-scope.mjs --check` fails on `dev`, and the state machines, invariants, and known issues on these pages do not cover them.
+
+- **The vetoer** (pull request 225): an optional vetoer and veto by vote (`veto`, `set_vetoer`, `accept_vetoer`, `renounce_vetoer`). A queued proposal can now be stopped, which changes [KI-06](KNOWN_ISSUES.md#ki-06-no-veto-once-a-proposal-is-queued). Reference: [Vetoer](../SECURITY_MODEL.md#vetoer). Tests: `contracts/governor/src/test.rs` and `contracts/e2e/src/veto.rs`.
+- **The supermajority fast track** (pull request 255): a threshold above half the voting supply (5,001 to 10,000 basis points), off by default. A proposal with a fast-track record (every urgent proposal, and every proposal when `early_decision` is on) becomes Succeeded while voting is open once its For votes reach the threshold and For plus Abstain meets quorum; an urgent proposal (`propose_urgent`) uses shorter timings and is Defeated at its vote end unless For reaches the threshold; a proposal that reached it queues with the fast queue delay it recorded at `propose`. Each proposal keeps the record it was made with (`ProposalFastTrack`). While the fast track is on, veto by vote and naming a vetoer by vote need a proposal that reached the threshold (the `Running` key written by `consume`). `propose_urgent` is refused while a migration is due. Reference: [Supermajority fast track](../SECURITY_MODEL.md#supermajority-fast-track) and the [design](../designs/supermajority-fast-track.md), whose §8 is the threat model and §9 the test plan. New files: `contracts/common/src/fast_track.rs`, `contracts/governor/src/test_fast_track.rs`, and `contracts/e2e/src/fast_track.rs`.
+
+When the next target is set, regenerate `SCOPE.md` for it and bring these features into the state machines, invariants, and known issues, as [When the contracts change](#for-the-project-team) says.
 
 ## Audit 0.6.0 fixes
 

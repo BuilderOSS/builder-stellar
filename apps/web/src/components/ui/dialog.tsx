@@ -48,7 +48,7 @@ const dialog = sva({
         _closed: { animation: 'fadeOut 150ms linear' }
       }
     },
-    title: { textStyle: 'title', fontSize: '1.25rem', margin: '0' },
+    title: { textStyle: 'heading', margin: '0' },
     description: { textStyle: 'body', color: 'ink.muted', margin: '0' },
     body: {
       display: 'grid',

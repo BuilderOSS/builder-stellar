@@ -89,7 +89,80 @@ export const CustomGovernorError = {
    * The description ends with `#proposer=<address>` naming an address
    * other than the proposer
    */
-  7519 : { message: "ProposerMismatch" }
+  7519 : { message: "ProposerMismatch" },
+  /**
+   * `veto` by the vetoer path, or `renounce_vetoer`, with no vetoer set
+   */
+  7520 : { message: "NoVetoer" },
+  /**
+   * `veto` at or after the vetoer's sunset (`vetoer_until`)
+   */
+  7521 : { message: "VetoerExpired" },
+  /**
+   * `veto` of a proposal that is Defeated, Expired, Executed or
+   * already Canceled
+   */
+  7522 : { message: "ProposalNotVetoable" },
+  /**
+   * `set_vetoer` with a missing sunset, one not after now, or one more than
+   * `MAX_VETOER_TERM` (365 days) ahead; or `accept_vetoer` after the
+   * nominated sunset has passed
+   */
+  7523 : { message: "InvalidVetoerSunset" },
+  /**
+   * `accept_vetoer` with no vetoer waiting to accept
+   */
+  7524 : { message: "NoPendingVetoer" },
+  /**
+   * `veto` by an address that is neither the vetoer nor the Treasury
+   */
+  7525 : { message: "NotVetoer" },
+  /**
+   * `propose_urgent` while the fast track is off
+   */
+  7526 : { message: "FastTrackOff" },
+  /**
+   * A fast track whose `threshold_bps` is outside
+   * `common::fast_track::FAST_TRACK_MIN_BPS..=10_000`
+   */
+  7527 : { message: "InvalidFastTrackBps" },
+  /**
+   * A fast track whose voting delay or period is outside the governance
+   * timing bounds, or whose queue delay is outside
+   * `common::fast_track::FAST_QUEUE_DELAY_MIN..=MAX_QUEUE_DELAY`
+   */
+  7528 : { message: "InvalidFastTrackTiming" },
+  /**
+   * While the fast track is on, `veto` or `set_vetoer(Some)` by the
+   * Treasury from a proposal made without a fast-track record (made while
+   * the fast track was off, or a normal proposal with early decision off)
+   */
+  7529 : { message: "VetoNotFastTrack" },
+  /**
+   * While the fast track is on, `veto` or `set_vetoer(Some)` by the
+   * Treasury from a proposal whose For votes did not reach its threshold,
+   * or whose For and Abstain votes did not reach its quorum
+   */
+  7530 : { message: "VetoBelowThreshold" },
+  /**
+   * `propose_urgent` with a description that does not end with
+   * `#proposer=<proposer>`
+   */
+  7531 : { message: "UrgentNeedsProposer" }
+}
+
+/**
+ * Emitted whenever the active vetoer or its sunset changes: by
+ * `accept_vetoer`, by `set_vetoer(None, ..)` (removal), and by
+ * `renounce_vetoer`. `None` is no vetoer, or no sunset.
+ */
+export interface VetoerChangedEvent {
+  name: "VetoerChanged";
+  data: {
+    old_vetoer?: string | null;
+    new_vetoer?: string | null;
+    until?: bigint | null;
+  };
 }
 
 /**
@@ -107,6 +180,61 @@ export interface ProposalQueuedEvent {
   data: {
     proposal_id: Uint8Array;
     eta?: bigint;
+  };
+}
+
+/**
+ * Emitted by `veto`, after OpenZeppelin's `ProposalCancelled` for the same
+ * proposal. The stored state is `Canceled` (OpenZeppelin's state enum has no
+ * `Vetoed`); indexers use this event to show the proposal as vetoed.
+ * `vetoed_by` is the vetoer, or the Treasury when a passed proposal vetoed
+ * it (`by_tribe`).
+ */
+export interface ProposalVetoedEvent {
+  name: "ProposalVetoed";
+  data: {
+    proposal_id: Uint8Array;
+    vetoed_by?: string;
+    by_tribe?: boolean;
+  };
+}
+
+/**
+ * Emitted by `set_vetoer` when it names a vetoer, who must then call
+ * `accept_vetoer`. `until` is the sunset (unix seconds) it would take on.
+ */
+export interface VetoerNominatedEvent {
+  name: "VetoerNominated";
+  data: {
+    changed_by: string;
+    pending?: string;
+    until?: bigint | null;
+  };
+}
+
+/**
+ * Emitted when the fast track changes: by the constructor when a tribe starts
+ * with one, and by `set_fast_track`. `None` is off.
+ */
+export interface FastTrackChangedEvent {
+  name: "FastTrackChanged";
+  data: {
+    changed_by: string;
+    old?: FastTrack | null;
+    new?: FastTrack | null;
+  };
+}
+
+/**
+ * Emitted by the `cast_vote` that makes a proposal pass early: For reached
+ * its `fast_votes` and For plus Abstain its quorum. Voting closes with it.
+ */
+export interface FastTrackReachedEvent {
+  name: "FastTrackReached";
+  data: {
+    proposal_id: Uint8Array;
+    for_votes?: bigint;
+    at?: bigint;
   };
 }
 
@@ -211,6 +339,20 @@ export interface GovernorInitializedEvent {
 }
 
 /**
+ * Emitted by `propose` and `propose_urgent` when they write a fast-track
+ * record: the For votes the proposal needs to pass early, and whether it is
+ * urgent (urgent proposals pass only at the threshold).
+ */
+export interface ProposalFastTrackedEvent {
+  name: "ProposalFastTracked";
+  data: {
+    proposal_id: Uint8Array;
+    fast_votes?: bigint;
+    urgent?: boolean;
+  };
+}
+
+/**
  * Emitted by `set_voting_period` (seconds). `changed_by` is the admin.
  */
 export interface VotingPeriodChangedEvent {
@@ -219,6 +361,18 @@ export interface VotingPeriodChangedEvent {
     changed_by: string;
     old_value?: number;
     new_value?: number;
+  };
+}
+
+/**
+ * Emitted when a pending nomination is cleared without being accepted: by
+ * `launch` (a setup nomination lapses there) or by `set_vetoer(None)`.
+ * `vetoer` is the address that had been named.
+ */
+export interface VetoerNominationClearedEvent {
+  name: "VetoerNominationCleared";
+  data: {
+    vetoer?: string;
   };
 }
 
@@ -274,6 +428,72 @@ export interface ProposalInfo {
    * Unix seconds when voting opens.
    */
   vote_start: bigint;
+}
+
+/**
+ * A vetoer named by the admin and waiting to accept (`pending_vetoer`).
+ */
+export interface PendingVetoer {
+  /**
+   * The sunset it takes on when it accepts, in unix seconds; `None` for
+   * no sunset.
+   */
+  until: bigint | null;
+  /**
+   * The address that must call `accept_vetoer`.
+   */
+  vetoer: string;
+}
+
+/**
+ * A proposal's fast-track record, fixed when it is made
+ * (`proposal_fast_track`).
+ */
+export interface ProposalFastTrack {
+  /**
+   * Queue delay if it reaches the threshold: the fast queue delay, capped
+   * at the normal one, when it was made.
+   */
+  fast_queue_delay: number;
+  /**
+   * For votes needed to pass early: `max(1, ceil(supply * threshold_bps /
+   * 10_000))` of the voting supply at the snapshot.
+   */
+  fast_votes: bigint;
+  /**
+   * Made with `propose_urgent`: passes only at the threshold.
+   */
+  urgent: boolean;
+}
+
+/**
+ * A tribe's fast track. Absent (`None`) means off: no urgent proposals and no
+ * early decision.
+ */
+export interface FastTrack {
+  /**
+   * Whether a normal proposal that reaches the threshold also passes at
+   * once. Off by default in the app: it closes voting early.
+   */
+  early_decision: boolean;
+  /**
+   * Queue delay for a proposal that reached the threshold, in seconds
+   * (at least `FAST_QUEUE_DELAY_MIN`).
+   */
+  queue_delay: number;
+  /**
+   * For votes needed, in basis points of the voting supply at the proposal's
+   * snapshot (`FAST_TRACK_MIN_BPS..=10_000`).
+   */
+  threshold_bps: number;
+  /**
+   * Notice before an urgent proposal's vote opens, in seconds.
+   */
+  voting_delay: number;
+  /**
+   * Length of an urgent proposal's vote, in seconds.
+   */
+  voting_period: number;
 }
 
 /**
@@ -640,5 +860,5 @@ export interface ProposalCancelledEvent {
     proposal_id: Uint8Array;
   };
 }
-    export type ContractEvent = ProposalQueuedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | VotingPeriodChangedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
+    export type ContractEvent = VetoerChangedEvent | ProposalQueuedEvent | ProposalVetoedEvent | VetoerNominatedEvent | FastTrackChangedEvent | FastTrackReachedEvent | GovernorLaunchedEvent | QuorumBpsChangedEvent | ProposalCommentedEvent | ProposalScheduledEvent | QueueDelayChangedEvent | VotingDelayChangedEvent | GovernorInitializedEvent | ProposalFastTrackedEvent | VotingPeriodChangedEvent | VetoerNominationClearedEvent | ProposalThresholdChangedEvent | AdminChangedEvent | MigratedEvent | UpgradedEvent | VoteCastEvent | QuorumChangedEvent | ProposalCreatedEvent | ProposalExecutedEvent | ProposalCancelledEvent;
     

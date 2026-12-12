@@ -40,7 +40,7 @@ apps/web/src/components/ui ──> apps/docs (package export @builder-stellar/we
 - **One design system.** `packages/design-tokens` holds the Panda preset (tokens,
   semantic tokens, the `dark` and `light` conditions, text styles, keyframes, and the
   primitive recipes), the three `next/font` faces, and the theme runtime. Both apps list
-  the preset after `@pandacss/preset-panda`.
+  the preset after `@pandacss/preset-base` and `@pandacss/preset-panda`.
 - **The app's primitives, not copies.** The docs import Button, Callout, Dialog,
   Disclosure, ListRow, SearchInput, Sheet, and ThemeSwitch (with its SegmentedControl) from
   `apps/web` through its `./ui/*` package export, plus `BrandMark` through `./brand-mark`.

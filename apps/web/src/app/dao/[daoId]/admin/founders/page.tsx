@@ -80,7 +80,7 @@ const reviewList = css({
     fontVariantNumeric: 'tabular-nums'
   }
 });
-const mono = css({ textStyle: 'mono', fontSize: '0.875rem' });
+const mono = css({ textStyle: 'mono' });
 const tools = css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1' });
 const skipped = css({ m: '0', mt: '2', pl: '4', display: 'grid', gap: '1', textStyle: 'caption', color: 'ink' });
 const SHOWN_SKIPPED = 6;
@@ -205,7 +205,7 @@ export default function FoundersAdminPage() {
         const values = founderMintValues(rows);
         const current = await token.mutate();
         if (!current || current.live || current.admin !== session.address)
-          throw new Error('Your setup admin rights changed. Refresh before minting.');
+          throw new Error('Your launch admin rights changed. Refresh before minting.');
         const client = new TokenClient({
           ...adminReadOptions(config, config.tokenContractId, session.address),
           ...restoreArchivedState,
@@ -218,7 +218,7 @@ export default function FoundersAdminPage() {
                 wallet.walletNetworkIssue ||
                 (wallet.walletNetworkPassphrase && wallet.walletNetworkPassphrase !== config.passphrase)
               )
-                throw new Error('Wallet changed. Reconnect the setup admin on the DAO network.');
+                throw new Error('Wallet changed. Reconnect the launch admin wallet on this tribe’s network.');
             };
             checkWallet();
             const signed = await signWithWallet(xdr, {

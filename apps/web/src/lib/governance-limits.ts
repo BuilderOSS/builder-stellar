@@ -68,3 +68,6 @@ export function validateProposalActionCount(count: number): string | null {
   }
   return null;
 }
+
+/** Longest a vetoer's term may be, in seconds: the Governor's `MAX_VETOER_TERM` (365 days). */
+export const MAX_VETOER_TERM_SECONDS = 365 * 86_400;

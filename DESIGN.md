@@ -192,7 +192,7 @@ Why two blues: `#0085FF` reads clearly on dark surfaces (5.5:1) but white text o
 - **Figtree** (400-700) does all interface work.
 - **JetBrains Mono** (400-500, tabular figures) holds anything you might copy or compare: addresses, ids, amounts, hashes.
 
-Scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. Headings differ from body by size, not only weight. No italics for emphasis. No uppercase tracked kickers above headings.
+Scale: 12 / 13 / 15 / 17 / 20 / 24 / 32 / 40 / 48. Headings differ from body by size, not only weight. No italics for emphasis. No uppercase tracked kickers above headings. Use the textStyles (micro, caption, label, mono, body, subheading, heading, title, display) rather than raw sizes; ESLint in `apps/web` and `apps/docs` refuses a `fontSize` that is off this scale (`inherit` and an `em` size, which follow the text around them, are allowed), and a test (`apps/web/src/lib/type-scale.test.ts`) holds the shared recipes and textStyles in `packages/design-tokens` to it. The share card and the artwork fallback, which render to pixels, are the exceptions.
 
 ## Layout
 
@@ -227,7 +227,7 @@ control 10, card 16, sheet 24, chips and avatars full. Nested radii are concentr
 
 All primitives live in `apps/web/src/components/ui` and are styled with Panda recipes over Ark UI. Every component handles default, hover, focus-visible, active, disabled, loading, empty, and error. The unlisted `/design` route (not indexed) renders each one in both themes.
 
-- **Actions:** Button (primary, secondary, ghost, danger), ButtonLink, IconButton, IconLinkButton, CopyIconButton, ConfirmAction, ActionBar.
+- **Actions:** Button (primary, secondary, ghost, danger), ButtonLink, IconButton, IconLinkButton, CopyIconButton, ConfirmAction, ActionBar. Button sizes: small is 36px tall with a 13px label (44px on touch screens), medium 44px with 15px, and large 48px with 17px.
 - **Surfaces:** Card, ListRow, Section, PageHeader, Sheet, Dialog, Popover, Tooltip, Menu, Disclosure.
 - **Over modals** (`ui/over-modals.tsx`): one element may stay usable while a Sheet or Dialog is open: the testers' Flag it tools. Sheet and Dialog keep pointer events on it, let focus and screen readers reach it (an `aria-controls` link to its non-modal region), and stay open on an Escape it handles itself. It sits on the `flag` layer (70): above sheets (`overlay`, 60), below toasts (`toast`, 80). Nothing else uses that layer.
 - **Inputs:** Field, Input, Textarea, MarkdownField, Select, OptionSelect, AddressInput (an address or a .xlm or federation name; the form keeps the address), AmountInput, DurationInput, Checkbox, Switch, ChoiceGroup, SegmentedControl, SearchInput.

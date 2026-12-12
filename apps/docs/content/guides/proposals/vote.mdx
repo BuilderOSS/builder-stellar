@@ -1,11 +1,11 @@
 ## Overview
 
-Members decide each proposal by voting For, Against, or Abstain. This guide shows how to cast your vote, add a reason, and read the results.
+Members decide each proposal by voting For, Against, or Abstain. You can add a reason to your vote, and the proposal page shows the results.
 
 ## Before you start
 
 - Connect your wallet on the tribe's network. Testnet is the live network today.
-- You need voting power at the proposal's snapshot. The snapshot is taken when the proposal is made, so the votes you held, or had [delegated](/reference/glossary#delegate) to you, at that moment are the ones that count. Tokens or delegations you receive later don't count for this proposal.
+- You need voting power at the proposal's snapshot. The snapshot is taken when the proposal is made, so the votes you held, or had [delegated](/reference/glossary#delegate) to you, at that moment are the ones that count. Tokens or delegations you receive later don't count for this proposal, and you must still hold your votes when you vote: your vote counts the lower of the two.
 - Voting must be open. A proposal that shows **Voting soon** opens after the tribe's wait before voting opens.
 - Have a small amount of XLM for the network fee.
 
@@ -15,7 +15,7 @@ Members decide each proposal by voting For, Against, or Abstain. This guide show
 
    <Shot id="proposals/vote/01" alt="The Proposals page with one proposal under Open now, labelled Voting" />
 
-2. **Read it.** The proposal page shows the reason under **The proposal**, and what will run under **If it passes**. The side panel shows **Voting open** and the time left to vote. An action that calls a contract outside the tribe is shown exactly as it was proposed, with the note "This app can't describe this call". Check its contract and arguments before you vote.
+2. **Read it.** The proposal page shows the reason under **The proposal**, and what will run under **If it passes**. The side panel shows **Voting open** and the time left to vote. An action that calls a contract outside the tribe is shown exactly as it was proposed, with the note "This app can't describe this call". Check its contract and arguments before you vote. Actions with large effects carry a **High risk** note that says what changes: vetoing a proposal, naming a vetoer, changing or turning off the fast track, and upgrading a contract.
 
    <Shot
      id="proposals/vote/02"
@@ -53,6 +53,16 @@ The results panel shows both while voting is open, for example "Quorum reached: 
 
 If it passes, the label changes to **Passed**, and the next step is to [queue it](/guides/proposals/queue-and-execute/). If it doesn't, the label changes to **Didn't pass**.
 
+### Urgent proposals and passing early
+
+These apply only if the tribe has the [fast track](/concepts/proposals#fast-track) on. The fast track has a threshold: a share of all votes, more than half, such as 75%. Members who don't vote count against it.
+
+- **Urgent.** A proposal marked **Urgent** has a shorter wait and a shorter vote. It passes only if its For votes reach the threshold, and For and Abstain together reach the quorum. A majority isn't enough, so the panel doesn't show "More For than Against". It shows the For votes needed instead, for example "For: 40 of 75 votes needed to pass (urgent)". Once voting closes, the line says whether it was reached, for example "For: 40 of 75 votes needed (urgent): not reached". If For reaches the threshold before For and Abstain reach the quorum, the line adds "reached, waiting for the quorum". If voting closes below the threshold, it doesn't pass, whatever the majority.
+- **Can pass early.** If the tribe lets normal proposals pass early, a proposal still voting shows **Can pass early**, and the panel shows a line such as "For: 40 of 75 votes needed to pass early". It passes the normal way when voting closes, or earlier if For reaches the threshold.
+- **Passed early.** When For reaches the threshold (with the quorum met), voting closes at once, even if time was left. The proposal shows **Passed early**, and anyone can queue it. Votes can't be cast after that. Because the threshold is more than half of all votes, the votes still to come couldn't have changed the result.
+
+The number of votes needed is fixed when the proposal is made, from the voting supply at its snapshot. Changing or turning off the fast track later doesn't change it.
+
 ### Comments
 
 Under **Discussion**, any connected wallet can post a comment on the proposal. Each comment is a separate transaction with its own network fee.
@@ -60,9 +70,9 @@ Under **Discussion**, any connected wallet can post a comment on the proposal. E
 ## What happens on chain
 
 <Disclosure title="Contracts, fees, and waits">
-  Voting calls `cast_vote` on the tribe's Governor contract with your choice and your reason. The Governor counts your voting power at the proposal's snapshot ledger, which is the ledger before the proposal was made. A wallet with no votes at the snapshot can't vote. Each wallet can vote once on each proposal.
+  Voting calls `cast_vote` on the tribe's Governor contract with your choice and your reason. The Governor counts the lower of your voting power at the proposal's snapshot ledger, which is the ledger before the proposal was made, and at the ledger before your vote. A wallet with no votes at either can't vote. Each wallet can vote once on each proposal.
 
-The quorum is stored with each proposal when it is made. It is a share of the voting supply at that moment. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count toward that supply.
+The quorum is stored with each proposal when it is made. A proposal made with the fast track on can also store a fast-track record with the For votes it needs. The Governor treats it as passed as soon as For reaches that number and For plus Abstain reaches the quorum, and the vote that gets it there emits `FastTrackReached`. It is a share of the voting supply at that moment. Tokens held by the tribe's Treasury, Auction, and Marketplace don't count toward that supply.
 
 A reason or a comment can be up to 8,192 bytes. Comments are recorded as events and aren't stored in the contract.
 
@@ -73,7 +83,9 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee. Votes, voter
 ## If something goes wrong
 
 - **"You didn't hold any votes when this proposal was made, so you can't vote on it."** Your wallet had no voting power at the snapshot. You can vote on later proposals once you hold or are delegated votes.
+- **"You've given up the votes you held when this proposal was made, so you can't vote on it."** Your wallet had votes at the snapshot but holds none now, for example after selling its token or delegating its votes away. Votes count only while you still hold them.
 - **"You've already voted. Your vote shows here once it's indexed."** Your vote is recorded on chain. It appears in the list shortly.
+- **Voting closed before the time shown.** The proposal reached the fast-track threshold and passed early. No more votes can be cast.
 - **"Connect a wallet to vote."** Connect a wallet on the tribe's network.
 - **"This proposal changed since you opened it. Refresh and try again."** Voting may have closed, or the proposal was cancelled. Nothing was signed. Refresh the page.
 - **"Your reason is too long."** Shorten it, or post the rest as a comment under **Discussion**.

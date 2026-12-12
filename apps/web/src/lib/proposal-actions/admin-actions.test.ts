@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getTreasuryAssets } from '@/lib/assets-config';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { formatUtcDateTime } from '@/lib/dates';
 import { getProposalActionSummary } from '@/lib/proposal-call';
 
 import { MARKET_NEEDS_SALE_GATES } from './gate-actions';
@@ -105,9 +106,7 @@ describe('quick-buy pool proposal actions', () => {
     const legacy = openPoolHandler.deserialize({ ...action, expiresAt: '2030-01-01T00:00' });
     expect(openPoolHandler.buildCallVector(legacy, buildContext).args[2]).toBe(seconds);
     // One fixed UTC form, the same for every voter (BUG-CAP-9).
-    expect(getProposalActionSummary(action)).toContain(
-      `${new Date(Number(seconds) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC`
-    );
+    expect(getProposalActionSummary(action)).toContain(formatUtcDateTime(new Date(Number(seconds) * 1000)));
   });
 
   it('rejects an invalid price, asset, count or a past closing time', () => {

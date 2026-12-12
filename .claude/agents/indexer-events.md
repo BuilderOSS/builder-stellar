@@ -12,7 +12,7 @@ model: inherit
 ---
 
 Own `packages/goldsky/**` and prove the full event path:
-`contracts/*/events.rs -> decoder -> Goldsky transform -> PostgreSQL table/view ->
+`contracts/*/src/events.rs -> decoder -> Goldsky transform -> PostgreSQL table/view ->
 Prisma/API/query -> UI`.
 
 Every event field must be indexed and exposed, indexed but internal, or deliberately

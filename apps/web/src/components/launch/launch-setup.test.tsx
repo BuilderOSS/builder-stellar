@@ -9,7 +9,8 @@ const state = vi.hoisted(() => ({
   artwork: undefined as unknown,
   drive: {} as Record<string, unknown>,
   auction: undefined as unknown,
-  governance: undefined as unknown
+  governance: undefined as unknown,
+  vetoer: undefined as unknown
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
@@ -22,6 +23,7 @@ vi.mock('@/contexts/dao-context', () => {
       tokenName: 'Lantern Club',
       launchAdmin: `G${'A'.repeat(55)}`,
       auctionContractId: 'CAUCTION',
+      governorContractId: 'CGOVERNOR',
       marketplaceContractId: '',
       claimsContractId: '',
       status: 'pending'
@@ -46,9 +48,11 @@ vi.mock('swr', () => ({
     data:
       Array.isArray(key) && key[0] === 'launch-readiness'
         ? state.readiness
-        : typeof key === 'string' && key.endsWith('/auctions')
-          ? state.auction
-          : undefined,
+        : Array.isArray(key) && key[0] === 'governor-vetoer'
+          ? state.vetoer
+          : typeof key === 'string' && key.endsWith('/auctions')
+            ? state.auction
+            : undefined,
     error: undefined,
     isValidating: false,
     mutate: vi.fn()
@@ -60,7 +64,8 @@ vi.mock('@/lib/use-dao-deployment', () => ({ useDaoDeployment: () => ({ launchDa
 vi.mock('@/lib/deployment-config', () => ({
   getDeploymentConfig: () => ({ name: 'testnet', managerAddress: 'CMANAGER' })
 }));
-vi.mock('@/components/create-dao/launch-readiness', () => ({
+vi.mock('@/components/create-dao/launch-readiness', async (importActual) => ({
+  ...(await importActual<typeof import('@/components/create-dao/launch-readiness')>()),
   readLaunchReadiness: vi.fn(),
   launchReadinessIssues: () => []
 }));
@@ -86,6 +91,7 @@ const config = {
   tokenName: 'Lantern Club',
   launchAdmin: ADMIN,
   auctionContractId: 'CAUCTION',
+  governorContractId: 'CGOVERNOR',
   marketplaceContractId: '',
   claimsContractId: '',
   status: 'pending'
@@ -120,6 +126,7 @@ describe('LaunchSetup', () => {
     state.drive = {};
     state.auction = undefined;
     state.governance = undefined;
+    state.vetoer = { vetoer: null, until: null, pending: null };
   });
 
   it('names the pace from chain reads and gives the auction price its unit (BUG-W03-2, BUG-W03-3)', () => {
@@ -155,6 +162,25 @@ describe('LaunchSetup', () => {
     expect(html.replace(/<!-- -->/g, '')).toContain(
       'Your link /dao/lantern-club is claimed. Changing it later takes a vote.'
     );
+  });
+
+  it('shows no vetoer as a complete answer that doesn’t block launch', () => {
+    state.readiness = readiness({ supply: 3n });
+    state.artwork = artwork(2);
+    const html = render().replace(/<!-- -->/g, '');
+    expect(html).toContain(
+      'No vetoer. Members can veto a proposal by vote. With the fast track on, that vote needs the fast-track threshold.'
+    );
+    expect(html).toContain('Ready to launch.');
+  });
+
+  it('shows a named vetoer that hasn’t accepted as waiting, and still lets the tribe launch', () => {
+    state.readiness = readiness({ supply: 3n });
+    state.artwork = artwork(2);
+    state.vetoer = { vetoer: null, until: null, pending: { vetoer: `G${'V'.repeat(55)}`, until: null } };
+    const html = render().replace(/<!-- -->/g, '');
+    expect(html).toContain('Waiting for GVVV…VVVV to accept.');
+    expect(html).toContain('Ready to launch.');
   });
 
   it('starts the auction by default when the tribe was created with one, on any device', () => {

@@ -171,7 +171,63 @@ pub enum GovernorKey {
     /// Treasury). `cast_vote` accepts votes on these alone until the layout
     /// is current again.
     RecoveryProposal(BytesN<32>),
+    /// Instance: the vetoer, who may cancel any proposal that has not run
+    /// (`veto`). Absent: no vetoer.
+    Vetoer,
+    /// Instance: unix seconds from which the vetoer can no longer veto (the
+    /// sunset). Absent: no sunset.
+    VetoerUntil,
+    /// Instance: a vetoer the admin named with `set_vetoer` that has not yet
+    /// accepted (`accept_vetoer`).
+    PendingVetoer,
+    /// Instance: the fast track (`common::fast_track::FastTrack`). Absent: off.
+    FastTrack,
+    /// Persistent: a proposal's fast-track record (`ProposalFastTrack`),
+    /// written by `propose_urgent`, and by `propose` when early decision is
+    /// on, while the fast track is on. Lives as long as the proposal.
+    ProposalFastTrack(BytesN<32>),
+    /// Temporary: the id of the proposal `treasury.execute` is running,
+    /// written by every `consume`. Read only by the fast-track gate in `veto`
+    /// and `set_vetoer`; no getter.
+    Running,
+    /// Instance: the ledger at which the fast track was last turned off
+    /// (`set_fast_track(None)` while it was on). The fast-track gate in `veto`
+    /// and `set_vetoer` also applies to a running proposal snapshotted before
+    /// it, so turning the fast track off (in the same proposal, or in another
+    /// made at the same time) never lets a proposal made while it was on
+    /// cancel or name a vetoer below the threshold. Absent: never turned off.
+    FastTrackOffLedger,
 }
+
+/// A proposal's fast-track record, fixed when it is made
+/// (`proposal_fast_track`).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProposalFastTrack {
+    /// For votes needed to pass early: `max(1, ceil(supply * threshold_bps /
+    /// 10_000))` of the voting supply at the snapshot.
+    pub fast_votes: u128,
+    /// Made with `propose_urgent`: passes only at the threshold.
+    pub urgent: bool,
+    /// Queue delay if it reaches the threshold: the fast queue delay, capped
+    /// at the normal one, when it was made.
+    pub fast_queue_delay: u32,
+}
+
+/// A vetoer named by the admin and waiting to accept (`pending_vetoer`).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingVetoer {
+    /// The address that must call `accept_vetoer`.
+    pub vetoer: Address,
+    /// The sunset it takes on when it accepts, in unix seconds; `None` for
+    /// no sunset.
+    pub until: Option<u64>,
+}
+
+/// Longest a vetoer's term may be, in seconds (365 days): `set_vetoer` needs a
+/// sunset at most this far ahead. The tribe renews a vetoer by vote.
+pub const MAX_VETOER_TERM: u64 = 365 * 86_400;
 
 /// Most ids `proposal_ids` returns per call (each is one persistent read).
 pub const MAX_PROPOSAL_IDS_PAGE: u32 = 50;
@@ -256,7 +312,7 @@ pub(crate) mod key_samples {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{Env, IntoVal, Val};
 
-    pub const VARIANTS: usize = 7;
+    pub const VARIANTS: usize = 14;
 
     pub fn index(key: &GovernorKey) -> usize {
         match key {
@@ -267,6 +323,13 @@ pub(crate) mod key_samples {
             GovernorKey::ProposalCount => 4,
             GovernorKey::ProposalId(_) => 5,
             GovernorKey::RecoveryProposal(_) => 6,
+            GovernorKey::Vetoer => 7,
+            GovernorKey::VetoerUntil => 8,
+            GovernorKey::PendingVetoer => 9,
+            GovernorKey::FastTrack => 10,
+            GovernorKey::ProposalFastTrack(_) => 11,
+            GovernorKey::Running => 12,
+            GovernorKey::FastTrackOffLedger => 13,
         }
     }
 
@@ -283,6 +346,13 @@ pub(crate) mod key_samples {
             GovernorKey::ProposalCount,
             GovernorKey::ProposalId(0),
             GovernorKey::RecoveryProposal(id.clone()),
+            GovernorKey::Vetoer,
+            GovernorKey::VetoerUntil,
+            GovernorKey::PendingVetoer,
+            GovernorKey::FastTrack,
+            GovernorKey::ProposalFastTrack(id.clone()),
+            GovernorKey::Running,
+            GovernorKey::FastTrackOffLedger,
         ];
         common::testutils::assert_every_variant_sampled(
             "GovernorKey",

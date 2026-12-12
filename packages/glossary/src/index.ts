@@ -52,6 +52,27 @@ export const GLOSSARY = {
     plain: 'The wait between a vote passing and the proposal running, so members can review what will happen.',
     dao: 'The Governor’s queue delay, a timelock.',
     slug: 'safety-delay'
+  },
+  vetoer: {
+    term: 'Vetoer',
+    plain:
+      'An address a tribe can choose that may stop any proposal before it runs, until an end date. Most tribes have none.',
+    dao: 'The Governor’s optional vetoer, with a sunset (`vetoer_until`).',
+    slug: 'vetoer'
+  },
+  'fast-track': {
+    term: 'Fast track',
+    plain:
+      'An optional rule that lets a proposal pass within hours when members holding a large share of all votes, more than half, vote For. Off unless the tribe turns it on.',
+    dao: 'A supermajority threshold of the voting supply, with shorter timings for urgent proposals (`set_fast_track`).',
+    slug: 'fast-track'
+  },
+  'urgent-proposal': {
+    term: 'Urgent proposal',
+    plain:
+      'A proposal on the fast track. It has a shorter wait and a shorter vote, and passes only if its For votes reach the fast-track threshold.',
+    dao: 'A proposal made with `propose_urgent`: below the supermajority threshold it is defeated.',
+    slug: 'urgent-proposal'
   }
 } as const satisfies Record<string, GlossaryEntry>;
 

@@ -48,7 +48,7 @@ const errorRoot = css({
 });
 const errorIcon = css({ width: '5', height: '5', color: 'danger', mt: '0.5' });
 const errorTitle = css({ textStyle: 'subheading', fontSize: '0.9375rem', color: 'ink', margin: '0' });
-const errorBody = css({ textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', margin: '0', mt: '1' });
+const errorBody = css({ textStyle: 'caption', color: 'ink.muted', margin: '0', mt: '1' });
 const errorActions = css({ display: 'flex', flexWrap: 'wrap', gap: '2', mt: '3' });
 
 /** Something failed. Name it plainly, show the cause, offer a retry and a way out. */

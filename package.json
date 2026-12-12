@@ -2,7 +2,7 @@
   "name": "builder-stellar",
   "private": true,
   "license": "MIT",
-  "packageManager": "pnpm@10.12.4",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "prepare": "lefthook install",
     "dev": "pnpm --dir apps/web dev",
@@ -36,6 +36,6 @@
     "packages/*/*"
   ],
   "devDependencies": {
-    "lefthook": "^2.2.4"
+    "lefthook": "^2.3.1"
   }
 }

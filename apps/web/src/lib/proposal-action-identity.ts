@@ -9,7 +9,7 @@ export type ProposalActionIdentity = {
 
 export type ProposalDraftFinding = {
   severity: 'warning' | 'error';
-  kind: 'duplicate' | 'conflict' | 'high-risk' | 'order';
+  kind: 'duplicate' | 'conflict' | 'separate' | 'high-risk' | 'order';
   message: string;
   existingActionIndexes: number[];
 };
@@ -121,7 +121,13 @@ export function getProposalActionResourceKey(action: ProposalQueuedAction): stri
     case 'set-queue-delay':
     case 'set-proposal-threshold':
     case 'set-quorum-bps':
+    case 'set-vetoer':
+    case 'set-fast-track':
       return action.type;
+    case 'veto-proposal':
+      return `governance:veto:${String(action.proposalId ?? '')
+        .trim()
+        .toLowerCase()}`;
     case 'pause-auction':
     case 'unpause-auction':
       return 'auction:pause-state';
@@ -197,6 +203,9 @@ export function isHighRiskProposalAction(action: ProposalQueuedAction) {
     action.type === 'unregister-module' ||
     action.type === 'open-module' ||
     action.type === 'set-nqg-source' ||
+    action.type === 'set-vetoer' ||
+    action.type === 'veto-proposal' ||
+    action.type === 'set-fast-track' ||
     action.type === 'reinstate-nqg-round' ||
     ARTWORK_SETTINGS.has(action.type)
   );
@@ -210,6 +219,16 @@ function highRiskMessage(action: ProposalQueuedAction) {
     return 'Locks memberships: members can no longer sell their tokens, only give them back to the tribe or ask for a vote.';
   if (action.type === 'set-dao-recovery' && action.enabled === true)
     return 'Lets a vote move any member’s token without their signature.';
+  if (action.type === 'veto-proposal')
+    return 'Stops another proposal permanently when this one runs, even if members passed it. If the tribe’s fast track is off, a simple majority can pass this; if it is on, this runs only if it reaches the fast-track threshold.';
+  if (action.type === 'set-fast-track' && action.mode === 'off')
+    return 'Turns off the rule that vetoing a proposal or naming a vetoer by vote needs the fast-track threshold, for proposals made after this runs. Every proposal then takes the full voting and queue times.';
+  if (action.type === 'set-fast-track')
+    return 'Lets urgent proposals that reach this share of all votes For pass within hours, including ones that veto another proposal or change the rules. Compare it with the current fast track: a lower threshold or a shorter timing makes it easier to use.';
+  if (action.type === 'set-vetoer')
+    return action.mode === 'remove'
+      ? 'Removes the vetoer when it runs. Until then the vetoer can stop this proposal too.'
+      : 'Gives one address the power to stop any proposal before it runs, until the end date. Check the address and the date.';
   // BUG-W02-2: a payout read "can change who controls the tribe, how the treasury works, or token balances".
   if (action.type === 'transfer-sac-token')
     return 'Sends funds out of the treasury. Check the recipient and the amount: once the proposal runs, the payment cannot be undone.';
@@ -331,13 +350,13 @@ function prerequisiteFindings(
   if (previous >= 0 && existing[previous].type === 'treasury-authorize' && isTreasuryCall(action))
     order(
       'error',
-      'The action before this authorizes the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorization.',
+      'The action before this authorises the next outside call, and this one is the Treasury’s own. Put the purchase right after the authorisation.',
       [previous]
     );
   if (action.type === 'treasury-buy-listing' && (previous < 0 || existing[previous].type !== 'treasury-authorize'))
     order(
       'error',
-      'The treasury pays for a listing only with an authorization right before the purchase. Add it again from the Treasury page.'
+      'The treasury pays for a listing only with an authorisation right before the purchase. Add it again from the Treasury page.'
     );
 
   // Auction setters, cancel and recovering a token run only while auctions are paused (`when_paused`).
@@ -440,6 +459,23 @@ export function analyzeProposalAction(
   const identity = getProposalActionIdentity(action);
   const findings: ProposalDraftFinding[] = prerequisiteFindings(action, existing, state);
 
+  // GOV-01: changing the fast track in the same proposal as a veto or a vetoer nomination is how the
+  // fast-track gate would be sidestepped. The Governor refuses some orderings only when the proposal
+  // runs (VetoNotFastTrack, 7529); the app refuses every ordering, a conservative product rule, and
+  // says so before anyone votes. Neither action replaces the other, so it is its own kind.
+  const gateChange = (candidate: ProposalQueuedAction) => candidate.type === 'set-fast-track';
+  const gated = (candidate: ProposalQueuedAction) =>
+    candidate.type === 'veto-proposal' || (candidate.type === 'set-vetoer' && candidate.mode !== 'remove');
+  const partner = gateChange(action) ? existing.findIndex(gated) : gated(action) ? existing.findIndex(gateChange) : -1;
+  if (partner >= 0)
+    findings.push({
+      severity: 'error',
+      kind: 'separate',
+      message:
+        'One proposal can’t both change the fast track and veto a proposal or name a vetoer. Make them separate proposals.',
+      existingActionIndexes: [partner]
+    });
+
   // Pausing and resuming are ordered steps, not competing values: "pause → change → resume" is one
   // valid proposal. Only the same step twice in a row (with nothing undoing it in between) repeats.
   if (PAUSE_TOGGLES.has(action.type)) {
@@ -530,7 +566,7 @@ export function analyzeProposalAction(
     findings.push({
       severity: 'error',
       kind: 'conflict',
-      message: 'Another action in this draft changes the same resource to a different value.',
+      message: 'Another action in this proposal sets this to a different value. Keep one of them.',
       existingActionIndexes: [index]
     });
   });

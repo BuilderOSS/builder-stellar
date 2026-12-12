@@ -61,11 +61,13 @@ export function QuorumSettingForm(props: ActionFormProps<AdminValueDraft>) {
         value={props.value.value}
         disabled={props.disabled}
         min={0.01}
+        max={50}
+        error={error}
+        rangeMessage="Enter from 0.01% to 50%."
         helperAsTooltip
         helperText="Share of all votes that must be For or Abstain for a proposal to pass. With 100 votes, 10% means at least 10."
         onChange={(bps) => props.onChange({ value: String(bps) })}
       />
-      {error ? <FieldHelperText tone="error">{error}</FieldHelperText> : null}
     </Stack>
   );
 }

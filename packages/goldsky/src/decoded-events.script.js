@@ -166,6 +166,10 @@ function invoke(data) {
     ProposalQueued: ['proposal_id'], ProposalExecuted: ['proposal_id'], ProposalCancelled: ['proposal_id'],
     QueueDelayChanged: ['changed_by'], VotingDelayChanged: ['changed_by'], VotingPeriodChanged: ['changed_by'],
     ProposalThresholdChanged: ['changed_by'], QuorumBpsChanged: ['changed_by'], QuorumChanged: [],
+    // Governor vetoer (docs/SECURITY_MODEL.md): the veto, and the two-step handover.
+    ProposalVetoed: ['proposal_id'], VetoerNominated: ['changed_by'], VetoerChanged: [], VetoerNominationCleared: [],
+    // Governor supermajority fast track (docs/designs/supermajority-fast-track.md).
+    FastTrackChanged: ['changed_by'], ProposalFastTracked: ['proposal_id'], FastTrackReached: ['proposal_id'],
     // Treasury
     TreasuryInitialized: ['admin'], Execute: ['governor', 'target', 'proposal_id'],
     // Auction

@@ -135,7 +135,7 @@ export function HolderTokenDetail({ tokenId }: { tokenId: number }) {
                       <p className={muted}>
                         {data?.ownerSource === 'onchain'
                           ? 'Read live from the token contract'
-                          : 'From the indexer only; actions are paused until the chain can be read'}
+                          : 'From the tribe’s records only. Actions are paused until the network can be read.'}
                       </p>
                     </div>
                     {owner === viewer ? <Chip tone="yours">Yours</Chip> : null}

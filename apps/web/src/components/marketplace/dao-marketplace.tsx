@@ -25,6 +25,7 @@ import { DEPLOYMENT_ID } from '@/config/deployments.generated';
 import { useDaoContext } from '@/contexts/dao-context';
 import { canSellOnMarket } from '@/lib/dao-nav';
 import { daoRoute } from '@/lib/dao-routes';
+import { formatDate } from '@/lib/dates';
 import { formatFeePercent, parseMarketplaceAmount } from '@/lib/marketplace/amount';
 import { marketplaceAssetLabel, marketplaceDisplayAmount } from '@/lib/marketplace/asset-label';
 import { useDaoMarketplace, useMarketplaceListing } from '@/lib/marketplace/hooks';
@@ -230,7 +231,7 @@ export function DaoMarketplaceView({
                 <option value="all">Everything</option>
                 <option value="purchased">Sold</option>
                 <option value="cancelled">Cancelled</option>
-                <option value="expired">Expired and cleared</option>
+                <option value="expired">Ended and returned</option>
               </Select>
               {!canSell ? null : (
                 <div className={sellButton}>
@@ -332,7 +333,7 @@ export function DaoMarketplaceView({
                       key={sale.eventId}
                       title={`#${sale.tokenId}`}
                       meta={`${sale.kind === 'pool' ? 'New' : 'Resale'}${sale.poolId ? ` · pool ${sale.poolId}` : ''}${
-                        sale.at ? ` · ${new Date(sale.at).toLocaleDateString()}` : ''
+                        sale.at ? ` · ${formatDate(new Date(sale.at))}` : ''
                       }${sale.fee ? ` · resale fee ${marketplaceDisplayAmount(data.network, sale.paymentAsset, sale.fee)}` : ''}`}
                       trailing={
                         <Amount

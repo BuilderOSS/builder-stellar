@@ -22,7 +22,7 @@ const root = cva({
   }
 });
 const code = css({ textStyle: 'label', color: 'ink.muted', letterSpacing: '0.08em', m: '0' });
-const title = css({ textStyle: 'title', fontSize: { base: '1.75rem', md: '2.25rem' }, m: '0' });
+const title = css({ textStyle: 'title', fontSize: { base: '1.5rem', md: '2rem' }, m: '0' });
 const body = css({ textStyle: 'body', color: 'ink.muted', m: '0', maxW: '40ch' });
 const actions = css({ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '2', pt: '2' });
 

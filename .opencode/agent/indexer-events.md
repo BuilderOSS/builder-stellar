@@ -24,7 +24,7 @@ You own `packages/goldsky/**` and the event-to-read-model coverage contract. Use
 for Goldsky work. Use `event-read-model-audit` for every new or changed event.
 
 Maintain a complete path for each consumed event:
-`contracts/*/events.rs -> decoder -> Goldsky transform -> PostgreSQL table/view ->
+`contracts/*/src/events.rs -> decoder -> Goldsky transform -> PostgreSQL table/view ->
 Prisma/API/query -> UI`, or record a deliberate non-exposure decision.
 
 Regenerate checked-in pipeline output after template changes. Validate the generator,

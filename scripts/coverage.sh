@@ -28,7 +28,7 @@ export SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=0
 
 # Report on contract source only: not the e2e harness, the test-only mock adapter, or test modules.
 # Dependencies, OpenZeppelin included, are outside the workspace and never in the report.
-ignore='contracts/(e2e|vote-adapter-mock)/|/src/test(s)?(\.rs|/)|/src/[a-z_]*_test\.rs$|/src/testutils?\.rs$'
+ignore='contracts/(e2e|vote-adapter-mock)/|/src/test(s)?(\.rs|/)|/src/[a-z_]*_test\.rs$|/src/test_[a-z_]*\.rs$|/src/testutils?\.rs$'
 
 cargo llvm-cov clean --workspace
 cargo llvm-cov --locked --workspace --no-report

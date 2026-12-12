@@ -81,7 +81,6 @@ const choice = sva({
           '&[data-state=checked] > svg': { color: 'signal' }
         },
         text: { gap: '1' },
-        description: { fontSize: '0.875rem', lineHeight: '1.45' },
         // Number-free selection mark: the check cross-fades in when the card is picked.
         check: {
           display: 'grid',

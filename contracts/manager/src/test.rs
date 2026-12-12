@@ -294,6 +294,7 @@ fn test_create_dao_when_paused_fails() {
                 proposal_threshold: 1,
                 quorum_bps: 1,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 &env,
@@ -694,7 +695,7 @@ fn register_stub_implementations(env: &Env, client: &ManagerContractClient) {
         ("Token", 8, ("register_module", 3)),
         ("Metadata", 10, ("initialize", 0)),
         ("Auction", 10, ("initialize", 0)),
-        ("Governor", 10, ("initialize", 0)),
+        ("Governor", 11, ("initialize", 0)),
         ("Treasury", 4, ("initialize", 0)),
         ("Marketplace", 7, ("initialize", 0)),
         ("ClaimMinter", 6, ("initialize", 0)),
@@ -762,6 +763,7 @@ fn dao_params(env: &Env, deployer: &Address, nonce: u64) -> DaoCreationParams {
                 proposal_threshold: 1,
                 quorum_bps: 1000,
                 vote_source: crate::storage::VoteSource::Token,
+                fast_track: crate::storage::FastTrackSetting::Off,
             },
             modules: soroban_sdk::vec![
                 env,
@@ -1271,6 +1273,7 @@ mod real_dao {
                 1_000_u32,
                 manager.clone(),
                 hash.clone(),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         env.register_at(
@@ -1961,6 +1964,82 @@ mod real_dao {
         let mut ok = dao_params(&env, &deployer, 2);
         ok.initial_config.governance.quorum_bps = common::MAX_QUORUM_BPS;
         client.create_dao(&ok);
+    }
+
+    /// The fast track at creation: `On` is checked against the same bounds as
+    /// the Governor (`common::fast_track::check`), `Off` is the default.
+    #[test]
+    fn create_dao_checks_the_fast_track() {
+        use crate::storage::{FastTrackConfig, FastTrackSetting};
+        let (env, client, _admin) = setup();
+        register_stub_implementations(&env, &client);
+        let deployer = Address::generate(&env);
+        let good = FastTrackConfig {
+            threshold_bps: 7_500,
+            voting_delay: 300,
+            voting_period: 3_600,
+            queue_delay: common::fast_track::FAST_QUEUE_DELAY_MIN,
+            early_decision: false,
+        };
+        let bad = [
+            FastTrackConfig {
+                threshold_bps: 5_000,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                threshold_bps: 10_001,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                voting_delay: 299,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                voting_period: common::MAX_GOVERNANCE_DELAY + 1,
+                ..good.clone()
+            },
+            FastTrackConfig {
+                queue_delay: common::fast_track::FAST_QUEUE_DELAY_MIN - 1,
+                ..good.clone()
+            },
+        ];
+        for (nonce, config) in bad.into_iter().enumerate() {
+            let mut p = dao_params(&env, &deployer, nonce as u64);
+            p.initial_config.governance.fast_track = FastTrackSetting::On(config);
+            assert_eq!(
+                client.try_create_dao(&p),
+                Err(Ok(ManagerError::InvalidFastTrack))
+            );
+        }
+        let mut on = dao_params(&env, &deployer, 10);
+        on.initial_config.governance.fast_track = FastTrackSetting::On(FastTrackConfig {
+            threshold_bps: 5_001,
+            early_decision: true,
+            ..good.clone()
+        });
+        client.create_dao(&on);
+        let mut off = dao_params(&env, &deployer, 11);
+        off.initial_config.governance.fast_track = FastTrackSetting::Off;
+        client.create_dao(&off);
+    }
+
+    /// `FastTrackConfig` mirrors `common::fast_track::FastTrack` field for
+    /// field, so the Governor constructor decodes what the Manager sends.
+    #[test]
+    fn fast_track_config_encodes_like_the_shared_type() {
+        use crate::storage::FastTrackConfig;
+        use soroban_sdk::TryFromVal;
+        let env = Env::default();
+        let config = FastTrackConfig {
+            threshold_bps: 8_000,
+            voting_delay: 600,
+            voting_period: 7_200,
+            queue_delay: 3_600,
+            early_decision: true,
+        };
+        let val: soroban_sdk::Val = config.clone().into_val(&env);
+        let shared = common::fast_track::FastTrack::try_from_val(&env, &val).unwrap();
+        assert_eq!(shared, config.to_common());
     }
 
     /// Item 3: payment assets recorded at create_dao are asserted at launch.
@@ -2752,6 +2831,7 @@ mod real_dao {
                 1_000_u32,
                 dao.client.address.clone(),
                 native_hash(env),
+                None::<common::fast_track::FastTrack>,
             ),
         );
         register_code(env, &dao.client, &[&governor]);
@@ -5345,4 +5425,309 @@ fn create_module_checks_the_auction_time_buffer() {
         );
     }
     client.create_module(&token, &auction(common::MIN_AUCTION_TIME_BUFFER), &0);
+}
+
+// ============================================================================
+// Error paths the other tests do not reach
+// ============================================================================
+
+mod error_paths {
+    use super::*;
+    use soroban_sdk::testutils::Ledger as _;
+
+    /// A vote source that answers every read until told to fail: `mode` 1
+    /// fails the checkpoint reads, 2 fails `get_total_supply`.
+    #[contract]
+    struct ProbeSource;
+
+    #[contractimpl]
+    impl ProbeSource {
+        pub fn set_mode(e: Env, mode: u32) {
+            e.storage().instance().set(&0u32, &mode);
+        }
+        fn fails(e: &Env, mode: u32) {
+            if e.storage().instance().get::<_, u32>(&0u32) == Some(mode) {
+                panic!("probe source told to fail");
+            }
+        }
+        pub fn get_votes_at_checkpoint(e: Env, _account: Address, _ledger: u32) -> u128 {
+            Self::fails(&e, 1);
+            1
+        }
+        pub fn get_total_supply_at_checkpoint(e: Env, _ledger: u32) -> u128 {
+            Self::fails(&e, 1);
+            1
+        }
+        pub fn get_total_supply(e: Env) -> u128 {
+            Self::fails(&e, 2);
+            1
+        }
+        pub fn voting_supply_at_previous_ledger(_e: Env) -> u128 {
+            1
+        }
+        pub fn decimals(_e: Env) -> u32 {
+            0
+        }
+    }
+
+    fn probe_source(env: &Env) -> ProbeSourceClient<'static> {
+        ProbeSourceClient::new(env, &env.register(ProbeSource, ()))
+    }
+
+    fn manager_name(env: &Env) -> String {
+        String::from_str(env, "Manager")
+    }
+
+    #[test]
+    fn upgrade_manager_refuses_a_from_hash_other_than_the_running_one() {
+        let (env, client, _admin) = setup();
+        let to = BytesN::from_array(&env, &[2u8; 32]);
+        client.register_implementation(&manager_name(&env), &String::from_str(&env, "0.2.0"), &to);
+        assert_eq!(
+            client.try_upgrade_manager(&BytesN::from_array(&env, &[7u8; 32]), &to),
+            Err(Ok(ManagerError::InvalidVersion))
+        );
+    }
+
+    #[test]
+    fn upgrade_manager_refuses_a_revoked_or_non_manager_target() {
+        let (env, client, _admin) = setup();
+        let from = BytesN::from_array(&env, &[0u8; 32]);
+        let revoked = BytesN::from_array(&env, &[2u8; 32]);
+        client.register_implementation(
+            &manager_name(&env),
+            &String::from_str(&env, "0.2.0"),
+            &revoked,
+        );
+        client.revoke_implementation(&revoked);
+        assert_eq!(
+            client.try_upgrade_manager(&from, &revoked),
+            Err(Ok(ManagerError::ImplementationNotFound))
+        );
+
+        let token = BytesN::from_array(&env, &[3u8; 32]);
+        client.register_implementation(
+            &String::from_str(&env, "Token"),
+            &String::from_str(&env, "0.2.0"),
+            &token,
+        );
+        assert_eq!(
+            client.try_upgrade_manager(&from, &token),
+            Err(Ok(ManagerError::InvalidUpgradePath))
+        );
+    }
+
+    /// An approved target that is not the announced latest Manager never
+    /// applies, even once another hash is announced.
+    #[test]
+    fn upgrade_manager_refuses_a_target_other_than_the_announced_latest() {
+        let (env, client, _admin) = setup();
+        let from = BytesN::from_array(&env, &[0u8; 32]);
+        let approved = BytesN::from_array(&env, &[2u8; 32]);
+        let announced = BytesN::from_array(&env, &[3u8; 32]);
+        for (hash, version) in [
+            (&from, "0.1.0"),
+            (&approved, "0.2.0"),
+            (&announced, "0.3.0"),
+        ] {
+            client.register_implementation(
+                &manager_name(&env),
+                &String::from_str(&env, version),
+                hash,
+            );
+        }
+        client.approve_upgrade(&from, &approved);
+        client.set_latest_implementation(&manager_name(&env), &announced);
+        env.ledger()
+            .with_mut(|l| l.sequence_number += TEST_UPGRADE_DELAY + 1);
+        assert_eq!(
+            client.try_upgrade_manager(&from, &approved),
+            Err(Ok(ManagerError::UpgradeNotLatest))
+        );
+    }
+
+    /// With a past ledger to read, approval probes the checkpoint reads too.
+    #[test]
+    fn approve_vote_source_probes_the_checkpoint_reads() {
+        let (env, client, _admin) = setup();
+        env.ledger().set_sequence_number(10);
+        let name = String::from_str(&env, "Probe");
+        let source = probe_source(&env);
+        client.approve_vote_source(&source.address, &true, &name);
+        assert!(client.is_vote_source_approved(&source.address));
+
+        let failing = probe_source(&env);
+        failing.set_mode(&1);
+        assert_eq!(
+            client.try_approve_vote_source(&failing.address, &true, &name),
+            Err(Ok(ManagerError::InvalidVoteSource))
+        );
+        assert!(!client.is_vote_source_approved(&failing.address));
+    }
+
+    /// An approved source that stops answering `get_total_supply` blocks
+    /// the launch.
+    #[test]
+    fn launch_refuses_a_vote_source_that_stops_answering() {
+        let (env, client, _admin) = setup();
+        let source = probe_source(&env);
+        client.approve_vote_source(&source.address, &true, &String::from_str(&env, "Probe"));
+        let token = seed_pending_with_source(&env, &client, "probe-dao", &source.address);
+        source.set_mode(&2);
+        assert_eq!(
+            client.try_launch_dao(&token, &launch_cfg(&env)),
+            Err(Ok(ManagerError::InvalidVoteSource))
+        );
+        source.set_mode(&0);
+        client.launch_dao(&token, &launch_cfg(&env));
+    }
+
+    /// A registry entry that runs no WASM (here an address with no contract)
+    /// is refused like revoked code.
+    #[test]
+    fn launch_refuses_a_module_that_runs_no_wasm() {
+        let (env, client, _admin) = setup();
+        let token = seed_mock_pending(&env, &client, "no-wasm-dao");
+        env.as_contract(&token, || {
+            let mut entries: soroban_sdk::Vec<common::modules::ModuleEntry> =
+                env.storage().instance().get(&3u32).unwrap();
+            entries.push_back(common::modules::ModuleEntry {
+                kind: soroban_sdk::Symbol::new(&env, "vault"),
+                address: Address::generate(&env),
+                non_voting: true,
+            });
+            env.storage().instance().set(&3u32, &entries);
+        });
+        assert_eq!(
+            client.try_launch_dao(&token, &launch_cfg(&env)),
+            Err(Ok(ManagerError::PendingDaoUsesRevokedImplementation))
+        );
+    }
+
+    /// A drive opens only while the launch admin still holds the Token's
+    /// admin, which the launch hands over.
+    #[test]
+    fn open_assurance_refuses_when_the_launch_admin_no_longer_holds_the_token() {
+        let (env, client, _admin) = setup();
+        let token = seed_mock_pending(&env, &client, "drive-dao");
+        env.as_contract(&token, || {
+            env.storage()
+                .instance()
+                .set(&1u32, &Address::generate(&env));
+        });
+        let now = env.ledger().timestamp();
+        let list = crate::storage::AssuranceListParams {
+            root: BytesN::from_array(&env, &[1u8; 32]),
+            tree_uri: String::from_str(&env, "ipfs://bafytree"),
+            price: 10,
+            expires_at: now + 30 * 86_400,
+            total: 2,
+            threshold_claimers: 2,
+            deadline: now + 10 * 86_400,
+        };
+        assert_eq!(
+            client.try_open_assurance(&token, &list, &launch_cfg(&env)),
+            Err(Ok(ManagerError::LaunchAdminNotOwner))
+        );
+        assert!(client.get_assurance(&token).is_none());
+    }
+
+    fn rejects(client: &ManagerContractClient, params: &DaoCreationParams, error: ManagerError) {
+        assert_eq!(client.try_create_dao(params), Err(Ok(error)));
+    }
+
+    fn text(env: &Env, len: u32) -> String {
+        String::from_str(env, &"a".repeat(len as usize))
+    }
+
+    #[test]
+    fn create_dao_bounds_the_profile_and_strings() {
+        let (env, client, _admin) = setup();
+        register_stub_implementations(&env, &client);
+        let deployer = Address::generate(&env);
+        let base = dao_params(&env, &deployer, 1);
+
+        let mut p = base.clone();
+        p.initial_config.profile = String::from_str(&env, "");
+        rejects(&client, &p, ManagerError::StringEmpty);
+
+        let mut p = base.clone();
+        p.initial_config.profile = text(&env, common::MAX_PROFILE_LENGTH + 1);
+        rejects(&client, &p, ManagerError::StringTooLong);
+
+        // Over the Manager's general string cap.
+        let mut p = base.clone();
+        p.initial_config.renderer_base = text(&env, common::MAX_STRING_LENGTH + 1);
+        rejects(&client, &p, ManagerError::StringTooLong);
+
+        // Within that cap, but over OpenZeppelin's token name and symbol caps.
+        let mut p = base.clone();
+        p.initial_config.token_name = text(&env, 41);
+        rejects(&client, &p, ManagerError::StringTooLong);
+        let mut p = base.clone();
+        p.initial_config.token_symbol = text(&env, 11);
+        rejects(&client, &p, ManagerError::StringTooLong);
+
+        // The limits themselves are accepted.
+        let mut p = base;
+        p.initial_config.profile = text(&env, common::MAX_PROFILE_LENGTH);
+        p.initial_config.token_name = text(&env, 40);
+        p.initial_config.token_symbol = text(&env, 10);
+        env.cost_estimate().budget().reset_unlimited();
+        client.create_dao(&p);
+    }
+
+    #[test]
+    fn create_dao_bounds_the_reserve_price_and_the_secondary_fee() {
+        let (env, client, _admin) = setup();
+        register_stub_implementations(&env, &client);
+        let deployer = Address::generate(&env);
+        let base = dao_params(&env, &deployer, 1);
+
+        let mut p = base.clone();
+        let mut auction = auction_spec(&mut p);
+        auction.reserve_price = common::MIN_RESERVE_PRICE - 1;
+        set_auction_spec(&mut p, auction);
+        rejects(&client, &p, ManagerError::InvalidParamBounds);
+
+        let mut p = base.clone();
+        let Some(ModuleSpec::Marketplace(mut market)) = p.initial_config.modules.get(1) else {
+            panic!("dao_params lists the marketplace second");
+        };
+        market.secondary_fee_bps = common::MAX_FEE_BPS + 1;
+        p.initial_config
+            .modules
+            .set(1, ModuleSpec::Marketplace(market.clone()));
+        rejects(&client, &p, ManagerError::InvalidFee);
+
+        // The bounds themselves are accepted.
+        let mut auction = auction_spec(&mut p);
+        auction.reserve_price = common::MIN_RESERVE_PRICE;
+        set_auction_spec(&mut p, auction);
+        market.secondary_fee_bps = common::MAX_FEE_BPS;
+        p.initial_config
+            .modules
+            .set(1, ModuleSpec::Marketplace(market));
+        env.cost_estimate().budget().reset_unlimited();
+        client.create_dao(&p);
+    }
+
+    /// A Manager deployed before storage versions were recorded holds
+    /// layout 1: `migrate` reads a missing version as 1, so with code at
+    /// layout 1 there is nothing to migrate (not `StorageVersionNotSet`).
+    #[test]
+    fn migrate_reads_a_missing_storage_version_as_layout_one() {
+        let (env, client, _admin) = setup();
+        assert_eq!(crate::storage::STORAGE_VERSION, 1);
+        env.as_contract(&client.address, || {
+            env.storage().instance().remove(&common::ns(
+                &env,
+                common::upgrade::UpgradeKey::StorageVersion,
+            ));
+        });
+        assert_eq!(
+            client.try_migrate().err().unwrap().unwrap(),
+            common::CommonError::NothingToMigrate.into()
+        );
+    }
 }

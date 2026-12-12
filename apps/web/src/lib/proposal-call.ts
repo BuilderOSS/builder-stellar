@@ -5,9 +5,12 @@ import { Buffer } from 'buffer';
 import { knownAssetCode } from '@/lib/assets-config';
 import { artworkAdditionTitle, mintTitle } from '@/lib/contract-call-labels';
 import { parseProfile, plainSummary } from '@/lib/dao-profile';
+import { formatUtcDateTime } from '@/lib/dates';
 import { formatDuration } from '@/lib/duration';
+import { percentOfVotes } from '@/lib/fast-track';
 import { MODULE_LABELS, moduleLabelInSentence } from '@/lib/module-updates';
 import { isModuleKind, MODULE_COPY } from '@/lib/modules/kinds';
+import { fastTrackDraftFrom } from '@/lib/proposal-actions/fast-track-actions';
 import { gateText } from '@/lib/proposal-actions/gate-actions';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
 import type {
@@ -208,7 +211,7 @@ function seconds(value: unknown) {
 const MAX_DATE_MS = 8.64e15;
 
 /**
- * "4 Dec 2026, 12:30 UTC" for a unix time in seconds. Summaries can go into a proposal's text, which
+ * "4 December 2026 at 12:30 UTC" for a unix time in seconds. Summaries can go into a proposal's text, which
  * every voter reads, so they use one fixed form rather than the reader's locale and time zone.
  * Null for a time a Date cannot hold: the contracts take any future u64, and such an end is no end
  * in practice, so the sentence says so instead of "Invalid Date".
@@ -218,18 +221,10 @@ function utcDateTime(unixSeconds: unknown): string | null {
   if (!/^\d+$/.test(text)) return text;
   const ms = Number(text) * 1000;
   if (!Number.isFinite(ms) || ms > MAX_DATE_MS) return null;
-  const formatted = new Date(ms).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC'
-  });
-  return `${formatted} UTC`;
+  return formatUtcDateTime(new Date(ms));
 }
 
-/** "closing 4 Dec 2026, 12:30 UTC", or "with no closing date" for an end a Date cannot hold. */
+/** "closing 4 December 2026 at 12:30 UTC", or "with no closing date" for an end a Date cannot hold. */
 function closingText(unixSeconds: unknown) {
   const date = utcDateTime(unixSeconds);
   return date === null ? 'with no closing date' : `closing ${date}`;
@@ -302,6 +297,18 @@ export function getProposalActionSummary(action: ProposalQueuedAction) {
     return `Replace the tribe profile (revision ${action.expectedSeq}) with: ${profileSummary(String(action.profile ?? ''))}`;
   if (action.type === 'set-voting-delay' || action.type === 'set-voting-period' || action.type === 'set-queue-delay')
     return `${getProposalActionLabel(action.type)} to ${seconds(action.value || action.amount)}`;
+  if (action.type === 'veto-proposal')
+    return `Veto ${action.title || `proposal ${shortId(action.proposalId)}`} (ID ${action.proposalId}), so it never runs`;
+  if (action.type === 'set-fast-track') {
+    if (action.mode === 'off') return 'Turn the fast track off: every proposal takes the full voting and queue times';
+    const draft = fastTrackDraftFrom(action);
+    return `Turn the fast track on: urgent proposals need ${percentOfVotes(draft.thresholdBps)} of all votes For to pass; voting opens ${seconds(draft.votingDelay)} after one is made and stays open ${seconds(draft.votingPeriod)}, and a passed one waits ${seconds(draft.queueDelay)} before it can run${draft.earlyDecision ? `; normal proposals that reach ${percentOfVotes(draft.thresholdBps)} pass early too` : ''}`;
+  }
+  if (action.type === 'set-vetoer') {
+    if (action.mode === 'remove') return 'Remove the vetoer';
+    const until = utcDateTime(action.until);
+    return `Name ${action.vetoer || action.recipient} as the vetoer, ${until ? `able to veto until ${until}` : 'with no end date'}. It must accept the role`;
+  }
   if (action.type === 'set-proposal-threshold') {
     // The value is in the vote source's units; an NQG tribe's draft carries its decimals to read in votes.
     const raw = String(action.value || action.amount);

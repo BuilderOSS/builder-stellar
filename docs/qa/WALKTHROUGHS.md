@@ -49,7 +49,7 @@ Playwright (Node, apps/e2e)                     Browser (Chromium)
 
 ## One-time setup
 
-Prerequisites: Node 24+, pnpm 10, the Stellar CLI 28 (`stellar --version`), and Playwright's
+Prerequisites: Node 26 (`.nvmrc`; 24 or later works), pnpm 12, the Stellar CLI 28 (`stellar --version`), and Playwright's
 Chromium.
 
 ```bash
@@ -181,6 +181,10 @@ pnpm --dir apps/web exec vitest run src/lib/e2e-wallet scripts
 | W04 Setup and launch | `tests/w04-setup-launch.spec.ts` | `@chain` | Two tribes through artwork, founders, and launch; one takes the other's link first |
 | W05 Launch drive | `tests/w05-launch-drive.spec.ts` | `@chain` | Claims with a proof file, `launch_when_ready`, a refund, `release_slug` |
 
+On the W04 setup page, **Review (optional)** also has a **Fast track** row: it reads "Off: every proposal takes the full voting and queue times." for these tribes and never holds up launch. To check it on, choose **On** under the fast-track choice on the Governance step: the row then shows the threshold and urgent timings, with a reminder that founder and unsold tokens count against it.
+
+On the W04 setup page, **Review (optional)** has a **Veto** row: it reads "No vetoer. Members can still veto a proposal by vote." for these tribes, and never holds up launch. To check the other states by hand, create a tribe with **Name a vetoer** on the Governance step: the row offers **Name the vetoer**, then shows "Waiting for … to accept" until the vetoer accepts (in that row or in Manage → Voting rules), and launch stays possible throughout.
+
 Every tribe they make is named `E2E W03 …` with a slug starting `e2e-w03`, plus a run tag, because a
 launched link is claimed for good. The tribes' default image and renderer point at dev.tribes.build
 (BUG-W03-1), so they render there like any other tribe.
@@ -290,161 +294,49 @@ pnpm --dir apps/e2e preflight --require-manager
 
 ## W16: contract upgrades
 
-Written for the 0.4.0 dev Manager. On 0.6.x, rebuild the candidate from the commit the dev Manager runs and
-update `W16` in `apps/e2e/src/upgrades.ts` with the new hashes.
+W16 (`apps/e2e/tests/w16-upgrades.spec.ts`) has a member bring a live tribe up to the dev Manager's
+latest approved releases, by proposal: the notice on the tribe home, Manage → Contract upgrades, one
+proposal for the batch of modules and one for the Treasury (it runs proposals, so it upgrades alone),
+vote, queue, and execute. Then it checks that the chain runs the new code, that the page says
+"Everything is up to date", and that the activity feed has each upgrade.
 
-W16 (`apps/e2e/tests/w16-upgrades.spec.ts`) upgrades a live tribe's module by proposal on the dev
-Manager. It needs a release the Manager has approved, and only the platform admin
-(`testnet-admin`, the dev Manager's admin) can register and approve one. Walkthroughs never sign with
-that key: the admin runs the three steps below by hand.
+What it expects comes from the chain, by the app's own rule: a module is offered its latest release
+when the Manager approved its path there. A module whose path isn't approved stays where it is; the page
+shows it, and the run notes it. Module upgrades aren't held by the Manager's upgrade delay (that applies
+to the Manager's own upgrade): the waits are the tribe's own voting timings. Walkthroughs never sign
+with the platform admin key; registering and approving a release is the admin's own step.
 
-| Piece | Value |
-|---|---|
-| Fixture tribe | `e2e-w16` ("E2E Upgrades"), token `CDZAHLZEVT7UIFVYUG7QZRCSU5I55F47AD4L2ACIJUQHJF4ELDT54NKE`, artifact `deploys/dev-testnet-dao-16.json` |
-| Module | Metadata (`CBSPRAKJ2OPRKLLDTRTKY62PD6DDLWE26TAZ5B6DYD2WOQEGNGNRCQVA`), the app's "Artwork and profile" |
-| From | 0.4.0 `a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da`, storage version 1 |
-| To (test-only) | 0.4.1 `d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29`, storage version 2 |
+The tribe is chosen by environment:
 
-### The candidate
+| Variable | Meaning | Default |
+|---|---|---|
+| `E2E_W16_SLUG` | The tribe's link | `e2e-w16` |
+| `E2E_W16_ARTIFACT` | Its deploy artifact | `deploys/dev-testnet-dao-16.json` |
+| `E2E_W16_SIGNER` | A member who can pass proposals alone | `e2e-founder` |
 
-The 0.4.1 candidate is this checkout's Metadata with a test-only cargo feature,
-`e2e-upgrade-candidate`, which sets `STORAGE_VERSION` to 2 (no data rewrite: the two layouts are the
-same) and adds a contract-meta marker (`stellar contract info meta` shows `e2e_upgrade_candidate`). The
-storage version bump is the only change members could observe, and it is there on purpose: the
-release then needs `migrate()`, so W16 covers the upgrade and the migration in one proposal. It lives
-on the local throwaway branch `test-only/w16-metadata-0.4.1-candidate` and as
-[`w16-metadata-candidate.patch`](w16-metadata-candidate.patch); it is never merged. Rebuild it on a
-throwaway worktree of the commit the dev Manager runs (the build is reproducible on the same platform, a Mac
-on Apple silicon; see [reproducible builds](../REPRODUCIBLE_BUILDS.md)):
-
-```bash
-git worktree add -b test-only/w16-candidate ../w16-candidate HEAD
-```
-
-```bash
-cd ../w16-candidate && git apply docs/qa/w16-metadata-candidate.patch
-```
-
-```bash
-SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk stellar contract build --package metadata --features e2e-upgrade-candidate
-```
-
-The build prints `Wasm Hash: d243d792…4d78e29`. Any funded account can upload code; W16's operator
-did (transaction `33df77ec…198825b`, code TTL extended to ledger 6,326,328, about 30 days):
-
-```bash
-stellar contract upload --wasm target/wasm32v1-none/release/metadata.wasm --source-account e2e-w16-operator --network testnet
-```
-
-```bash
-stellar contract extend --wasm-hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29 --ledgers-to-extend 518400 --source-account e2e-w16-operator --network testnet
-```
-
-### The fixture tribe
-
-Core contracts only, the founder holds both tokens (so the founder alone passes proposals), 300s
-voting delay, voting period, and queue delay. `DEPLOY_IDENTITY` must be set: without it the script
-signs with `testnet-admin`.
-
-```bash
-E2E_TIMELINE=w16 E2E_APP_PORT=4366 E2E_MANAGER_ARTIFACT=deploys/dev-testnet-manager.json pnpm --dir apps/e2e preflight
-```
-
-```bash
-for phase in create_dao admin_checklist launch_dao; do DEPLOY_IDENTITY=e2e-w16-founder node scripts/deploy-dao.mjs $phase configs/e2e-walk-e2e-w16-dao.json configs/testnet-dev-manager.json; done
-```
-
-The fixture is single-use: once its proposal has run, Metadata is on 0.4.1 and the chain test stops
-with "already on the candidate". For another run, copy the config with the next nonce and slug
-(`e2e-w16b`, nonce 17) and update `W16` in `apps/e2e/src/upgrades.ts`.
-
-### Platform admin steps (the admin approves each one)
-
-Run in this order, from the repository root, as the dev Manager's admin. Each is one transaction,
-about 0.1 to 0.15 testnet XLM in fees (step 1 simulates at 0.133 XLM). Records are write-once.
-
-```bash
-MGR=CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY
-```
-
-1. Register the candidate as Metadata 0.4.1. Adds a registry record and nothing else: no tribe sees it
-   or can use it yet.
-
-   ```bash
-   stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- register_implementation --name Metadata --version 0.4.1 --wasm_hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29
-   ```
-
-2. Approve the path 0.4.0 → 0.4.1. From now on **every** dev tribe running Metadata `a378c228…` (every
-   tribe made since the dev Manager was deployed) *may* take the upgrade by its own vote; none is forced.
-   An approval can't be deleted, only made useless by revoking the target (undo step 2).
-
-   ```bash
-   stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- approve_upgrade --from_hash a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da --to_hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29
-   ```
-
-3. Announce 0.4.1 as Metadata's latest. The app only offers an upgrade (Manage → Contract upgrades, the
-   notice on the Manage overview and, for members, on the tribe home) for the latest release, so W16's
-   notice checks need this. It shows "Artwork and profile 0.4.0 → 0.4.1" on **every** dev tribe on
-   `a378c228…`, including other walkthrough tribes; run W16 when no other walkthrough checks those
-   screens, and undo it afterwards. It does **not** change what new tribes get: `create_dao` deploys
-   `current_implementations`, which stays on 0.4.0 (do not run `set_current_implementations`).
-
-   ```bash
-   stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- set_latest_implementation --name Metadata --wasm_hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29
-   ```
-
-Module upgrades don't wait for the Manager's `upgradeDelayLedgers` (720 ledgers on dev): that notice
-gates `upgrade_manager` only. W16 can start as soon as step 3 lands. Check (read-only, any key):
-
-```bash
-stellar contract invoke --id $MGR --network testnet --source-account e2e-w16-operator --send no -- is_upgrade_approved --from_hash a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da --to_hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29
-```
-
-```bash
-stellar contract invoke --id $MGR --network testnet --source-account e2e-w16-operator --send no -- latest_pointer --name Metadata
-```
+For the 0.8.0 release it ran on `release-070-nqg` (0.7.0 → 0.8.0, artifact
+`deploys/dev-testnet-dao-70002.json`, signed by `testnet-dev`) and on `e2e-w11` (from 0.4.0,
+`deploys/dev-testnet-dao-11.json`, `e2e-founder`). W11 and W14 use `e2e-w11`, so run them after its
+upgrade, not beside it.
 
 ### Run W16
-
-About 20 to 25 minutes: voting delay, voting period, and queue delay of 300s each.
 
 ```bash
 E2E_TIMELINE=w16 E2E_APP_PORT=4366 pnpm --dir apps/e2e build:app
 ```
 
 ```bash
-E2E_TIMELINE=w16 E2E_APP_PORT=4366 pnpm --dir apps/e2e test:e2e tests/w16-upgrades.spec.ts
+E2E_TIMELINE=w16 E2E_APP_PORT=4366 E2E_W16_SLUG=release-070-nqg E2E_W16_ARTIFACT=deploys/dev-testnet-dao-70002.json E2E_W16_SIGNER=testnet-dev pnpm --dir apps/e2e test:e2e tests/w16-upgrades.spec.ts
 ```
 
-The `@matrix` test reads the registry and the module first and checks the screens for that state
-(before the admin steps: up to date on 0.4.0; after: the notice and "1 upgrade available"; after the
-proposal: up to date on 0.4.1, storage version 2). The `@chain` test fails at once, naming the missing
-step, until all three admin steps have run. It then adds the upgrade (confirming the high-risk prompt)
-and the storage migration to one proposal, submits it, votes For, queues, executes, and checks
-`version()`, `wasm_hash()`, and `storage_version()` on chain, the app's Contract upgrades page, and the
-`Upgraded` and `Migrated` events in the activity feed. A run that stops after submitting resumes the
-tribe's open proposal on the next run (voting, queueing, or executing it) instead of opening a second
-one.
+The `@matrix` test reads the registry and the tribe's modules and checks the screens for that state.
+The `@chain` test proposes, votes, queues, and executes, then checks `version()` and `wasm_hash()` on
+chain, the Contract upgrades page, and the `Upgraded` events in the feed. A run that stops after
+submitting resumes with `E2E_RESUME=1`, carrying on the tribe's open proposal instead of opening a second
+one. Several upgrades show in the composer as one grouped item with each upgrade in a nested list.
 
-### Undo afterwards (optional, the admin approves each)
-
-1. Stop offering 0.4.1 to every other tribe: point Metadata's latest back at 0.4.0. Other tribes are
-   back to "up to date". `e2e-w16`, already on 0.4.1, shows "Newer release not approved", which is
-   true and harmless.
-
-   ```bash
-   stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- set_latest_implementation --name Metadata --wasm_hash a378c2282e883327a3a919e70280033cc87e0279b6be5c924ccbd035a57370da
-   ```
-
-2. Only if no tribe should ever take 0.4.1 again: revoke it. **Irreversible** (no un-revoke). It closes
-   the approved path for every tribe; `e2e-w16` keeps running 0.4.1 and the app shows it as
-   "Version withdrawn".
-
-   ```bash
-   stellar contract invoke --id $MGR --network testnet --source-account testnet-admin -- revoke_implementation --wasm_hash d243d7922b1a7e4d26c9e835b39175689978edc9df6fd484503dccb1b4d78e29
-   ```
-
-The registry record and the approval stay either way: records are write-once.
+An earlier version of W16 tested a migration with a test-only Metadata 0.4.1 candidate; its patch is
+kept as [`w16-metadata-candidate.patch`](w16-metadata-candidate.patch) for reference.
 
 ## The W09 and W15 fixtures
 
@@ -908,6 +800,91 @@ Bringing in a round, the composer's five NQG settings, the re-sync note on a mem
 dropped round each need a transaction; the unit tests in `apps/web` cover them (BUG-NQG-1 to 6 in
 `BUG_LEDGER.md`).
 
+## W23 to W25: the vetoer, veto by vote, and the fast track
+
+These cover the contracts 0.8.0 features. Shared helpers are in `apps/e2e/src/veto-fast-track.ts`.
+After each chain step the specs check that the app's API (the proposal route, the proposals list, and
+`/governance/settings`) agrees with the Governor, read with `stellar contract invoke --send=no`. The
+expected copy follows the web changes in the 0.8.0 polish pull request, so run them against a build
+that includes it.
+
+| Spec | Covers | Timeline |
+| --- | --- | --- |
+| `tests/w23-veto.spec.ts` | The vetoer, from creation to its end date, and veto by vote | `w23` |
+| `tests/w24-fast-track.spec.ts` | The fast track: creation, setup, urgent and early passing | `w24` |
+| `tests/w25-setup.spec.ts` | Brings `release-070-nqg` to a vetoer and a 60% fast track, once | `w25` |
+| `tests/w25-nqg-veto-fast-track.spec.ts` | Both features on NQG scores | `w25` |
+
+`@matrix` cases never submit a transaction (each holds `wallet.rejectNext('signTransaction', 20)` as a
+safety net). `@chain` cases run serially on their own timeline and sign real testnet transactions.
+Run the W23 `@chain` walk before its `@matrix` cases: some matrix cases use the passed proposal the walk
+leaves on E2E Veto.
+
+```bash
+E2E_TIMELINE=w23 E2E_APP_PORT=4373 E2E_MANAGER_ARTIFACT=deploys/dev-testnet-manager.json pnpm --dir apps/e2e test:e2e tests/w23-veto.spec.ts --grep @chain
+```
+
+```bash
+E2E_TIMELINE=w23 E2E_APP_PORT=4373 pnpm --dir apps/e2e test:e2e tests/w23-veto.spec.ts --grep-invert @chain
+```
+
+```bash
+E2E_TIMELINE=w24 E2E_APP_PORT=4374 E2E_MANAGER_ARTIFACT=deploys/dev-testnet-manager.json pnpm --dir apps/e2e test:e2e tests/w24-fast-track.spec.ts
+```
+
+```bash
+E2E_TIMELINE=w25 E2E_APP_PORT=4375 E2E_MANAGER_ARTIFACT=deploys/dev-testnet-manager.json pnpm --dir apps/e2e test:e2e tests/w25-setup.spec.ts tests/w25-nqg-veto-fast-track.spec.ts
+```
+
+A chain walk that stops part way resumes with `E2E_RESUME=1`: its proposals, votes, and tribes are kept
+in `apps/e2e/.state/<timeline>-<spec>.json`. Delete that file to start a fresh run.
+
+W25 signs with the NQG demo keys (`testnet-dev`, `alice`, `e2e-show-member-a`, and `e2e-show-member-b`;
+`E2E_NQG_OWNER` and `E2E_NQG_MEMBERS` change them). Don't run it beside `scripts/nqg-demo.mjs` or the
+keeper, which sign with the same keys.
+
+### The W23 to W25 fixtures
+
+| Fixture | Config | Artifact | State | Used by |
+| --- | --- | --- | --- | --- |
+| `veto`: E2E Veto | `configs/e2e-walk-w23-dao.json` | `deploys/dev-testnet-dao-2301.json` | Launched, fast track off, no vetoer | W23 composer cases |
+| `vetoSetup`: E2E Veto Setup | `configs/e2e-walk-w23-2-dao.json` | `deploys/dev-testnet-dao-2302.json` | In setup; member A named, never accepts | W23 checklist and Manage in setup |
+| `fastTrack`: E2E Fast Track | `configs/e2e-walk-w24-dao.json` | `deploys/dev-testnet-dao-2401.json` | Launched, fast track 75% with early decision | W24 composer cases |
+| `nqg`: `release-070-nqg` | `configs/release-0.7.0-nqg-dao.json` | `deploys/dev-testnet-dao-70002.json` | NQG, upgraded to 0.8.0 by W16 | W25 |
+
+E2E Veto Setup's nomination has an end date: when it passes, recreate the tribe with `vetoerUntil` about
+300 days ahead (`deploy-dao.mjs` refuses a date in the past or more than 365 days ahead).
+
+`w25-setup` does nothing when `release-070-nqg` already has `testnet-dev` as vetoer and a 60% fast track
+with early decision. Otherwise it names the vetoer by proposal, accepts it in Manage → Voting rules, and
+only then turns the fast track on: a passed proposal that turns the fast track on clears a nomination
+that hasn't been accepted. With the fast track already on, the vetoer proposal is urgent and needs 60%
+of all votes For.
+
+### W23 to W25 timings
+
+All three E2E fixtures use the 300 s contract minimum for the voting delay, voting period, and queue
+delay, and the fast track's timings are capped by them. W23 takes about 30 to 35 minutes of chain time,
+W24 about 25 to 30, and W25 about 20 to 25 after its setup. `release-070-nqg` keeps its own timings, so
+its setup takes longer.
+
+### What W23 to W25 cover
+
+- W23: the Create page's veto choice and its Review row; naming and accepting the vetoer from the
+  launch checklist and Manage, including after a reload; the vetoer vetoing from the proposal page;
+  giving up the role; veto by vote and naming a vetoer by vote; an ended vetoer and a lapsed
+  nomination; the High risk notes in the add dialog and on the proposal page.
+- W24: the Create page's fast track and its Review row; the checklist row and Apply now in setup;
+  Make this urgent; the Urgent and Can pass early badges and progress against the threshold; Passed
+  early, queue, and execute; an urgent proposal defeated below the threshold; a member who gives up
+  their vote after a proposal starts; naming a vetoer forced urgent; a fast-track change beside a veto
+  stopped with "This needs its own proposal"; changing the fast track by vote.
+- W25: the same on NQG scores, with votes and tallies in score units.
+
+Not covered, as not built: notifications for urgent proposals, keeper queueing of proposals that pass
+early, feed and share cards for the fast track, and the after-launch warning that members who never
+vote count against the threshold. See `TODOS.md`.
+
 ## When something fails
 
 | Failure | Meaning | What to do |
@@ -925,4 +902,4 @@ it (plan §3.6). No `test.skip` without a ledger id.
 ## Release check
 
 The E2E Wallet proves our code, not every wallet's. Once per release, sign in, vote, and sign out with
-Freighter on a real device against the release's preview deployment.
+Varial (formerly Freighter) on a real device against the release's preview deployment.

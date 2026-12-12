@@ -159,4 +159,8 @@ pub enum ManagerError {
     /// adapter's `activation_delay`: no scores could activate before the
     /// deadline, so a Met drive could never launch
     NqgDriveTooShort = 7154,
+    /// `governance.fast_track` is out of bounds (`common::fast_track::check`):
+    /// a threshold outside 5,001 to 10,000 basis points, or a timing outside
+    /// its bounds
+    InvalidFastTrack = 7155,
 }

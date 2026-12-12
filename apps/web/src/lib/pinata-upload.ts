@@ -299,7 +299,7 @@ export function validateUploadCompletion(
   if (data.sizeBytes > authorization.maxBytes) {
     return {
       valid: false,
-      error: `File size exceeds authorized limit of ${authorization.maxBytes} bytes`
+      error: `File size exceeds authorised limit of ${authorization.maxBytes} bytes`
     };
   }
 

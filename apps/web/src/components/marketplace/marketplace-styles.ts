@@ -9,7 +9,7 @@ const styles = {
   row: css({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '3', justifyContent: 'space-between' }),
   hero: css({
     maxW: '840px',
-    '& h1': { textStyle: 'display', fontSize: { base: '2rem', md: '2.75rem' }, m: '0', mb: '3' },
+    '& h1': { textStyle: 'display', fontSize: { base: '2rem', md: '2.5rem' }, m: '0', mb: '3' },
     '& p': { textStyle: 'body', fontSize: '1.0625rem', color: 'ink.muted', maxW: '62ch', m: '0' }
   }),
   eyebrow: css({ textStyle: 'label', color: 'ink.muted', m: '0' }),
@@ -28,7 +28,7 @@ const styles = {
     bg: 'surface',
     borderRadius: 'card',
     boxShadow: 'raised',
-    '& h2, & h3': { textStyle: 'heading', fontSize: '1.125rem', m: '0' },
+    '& h2, & h3': { textStyle: 'heading', fontSize: '1.0625rem', m: '0' },
     '& p': { m: '0' }
   }),
   /** Where a card's footer starts: pinned to the bottom so footers line up across a stretched row. */
@@ -75,7 +75,6 @@ const styles = {
   }),
   price: css({
     textStyle: 'title',
-    fontSize: '1.375rem',
     fontVariantNumeric: 'tabular-nums',
     overflowWrap: 'anywhere',
     '& span': { textStyle: 'label', color: 'ink.muted', ml: '1' }

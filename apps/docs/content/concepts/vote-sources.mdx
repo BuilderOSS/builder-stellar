@@ -24,7 +24,7 @@ The platform's stated policy is to approve only a source where no single party c
 
 Neural Quorum Governance (NQG) combines several measures of a member's standing into one score. With NQG, each member's voting power is their NQG score. Accounts with a score but no membership have no voting power.
 
-When a tribe chooses NQG, the platform creates its own NQG vote source along with the tribe, connected to the tribe's membership token and treasury. No separate approval is needed. The founder chooses which NQG contract supplies the scores. That contract's administrator sets every member's score, so members trust that administrator with their voting weights. The create flow offers NQG only where the platform has made it available, and only for memberships that change hands with the tribe's approval.
+When a tribe chooses NQG, the platform creates its own NQG vote source along with the tribe, connected to the tribe's membership token and treasury. No separate approval is needed. The founder chooses which NQG contract supplies the scores: one that someone else runs, or their own (see [NQG: get an NQG contract](/guides/nqg/contract)). That contract's administrator sets every member's score, so members trust that administrator with their voting weights. The create flow offers NQG only where the platform has made it available, and only for memberships that change hands with the tribe's approval.
 
 For crypto natives: the vote source is an `nqg-votes` contract. It copies each NQG round into a fixed snapshot, called an epoch, and gives voting power only to holders of the tribe's membership token. A proposal always counts votes with the epoch that was active when it was created, so a new round never changes a vote in progress. Votes have 9 decimal places. The tribe's treasury is its admin, so a proposal can point it at another NQG contract, change the wait before new scores count (from 1 day to 30 days), drop a copied round before it counts, or restore an earlier round. Pointing it at another NQG contract drops any copy in progress, so a copy from the old contract can't hold the change up. The proposal composer prepares these proposals under **Change a setting · Rules**, only for tribes that vote with NQG scores. See [NQG: change settings by vote](/guides/nqg/settings).
 
@@ -38,7 +38,7 @@ Membership is checked when a round is copied, and again when votes are read: an 
 
 After launch, someone who becomes a member gets voting power from the next NQG round. A proposal that changes who holds a membership says so on its page and links to **Voting rules**, where anyone can bring in that round. To count them sooner, the tribe can copy the current round again by a proposal: the note has **Propose copying the round again**, which adds that action to your proposal and opens the composer. Before launch anyone can copy the current round again, as long as no copy is in progress.
 
-Once a copy is complete and while it waits, anyone can also remove from it the scores of accounts that no longer hold a membership (`prune`), so the total that quorum is based on counts only members. The app does this before it makes the scores count. Until the next copy, a removed member's score still counts toward that total.
+Once a copy is complete and while it waits, anyone can also remove from it the scores of accounts that no longer hold a membership (`prune`), so the total that quorum is based on counts only members. The app does this before it makes the scores count. Until the next copy, a removed member's score still counts toward that total. The [fast-track](/concepts/proposals#fast-track) threshold is a share of the same total, so on an NQG tribe with the fast track on, the score of someone who has left counts against the threshold until then.
 
 Locked transfers stop memberships changing hands, but not new memberships from a sale. An account that buys a membership just before a copy gets its score, so a tribe that sells memberships uses its sale rules to decide who can buy.
 
@@ -72,6 +72,7 @@ Manage → Voting rules has a card, "How votes are counted", marked "Fixed at cr
 
 - [Votes and delegation](/concepts/votes-and-delegation)
 - [Create a tribe: voting rules](/guides/create/voting)
+- [NQG: get an NQG contract](/guides/nqg/contract)
 - [Vote with NQG scores](/guides/setup/nqg-scores)
 - [NQG: new rounds](/guides/nqg/new-rounds)
 - [NQG: change settings by vote](/guides/nqg/settings)

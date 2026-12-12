@@ -26,6 +26,8 @@ export type ProposalDraft = {
   step: ComposerStep;
   metadata: ProposalMetadata;
   queuedActions: ProposalQueuedAction[];
+  /** Submit with `propose_urgent` (the tribe's fast track): shorter timings, passes only at the threshold. */
+  urgent?: boolean;
   editingState: EditingState | null;
   validationErrors: ValidationResult | null;
   formMessage: string;
@@ -38,6 +40,7 @@ type ProposalComposerActions = {
   nextStep: (address: string, daoId: string) => void;
   prevStep: (address: string, daoId: string) => void;
   updateMetadata: (address: string, daoId: string, patch: Partial<ProposalMetadata>) => void;
+  setUrgent: (address: string, daoId: string, urgent: boolean) => void;
   /** Start a new action of a type the member picked, from its live value when known. Nothing is pre-selected. */
   beginCreate: (address: string, daoId: string, actionType: ProposalActionType, draftData?: unknown) => void;
   beginEdit: (address: string, daoId: string, index: number) => void;
@@ -68,11 +71,21 @@ type ProposalComposerActions = {
   clearFormMessage: (address: string, daoId: string) => void;
   setBusy: (address: string, daoId: string, busy: boolean) => void;
   reset: (address: string, daoId: string) => void;
+  /**
+   * GOV-01: an action that can't share the current proposal starts a new one. The current draft is set aside
+   * as it is (one per tribe) and the new draft holds only these actions. False, and nothing changes, when a
+   * draft is already set aside.
+   */
+  startSeparate: (address: string, daoId: string, actions: ProposalQueuedAction[]) => boolean;
+  /** Swap the current draft with the one set aside. An empty current draft is dropped rather than set aside. */
+  switchToSetAside: (address: string, daoId: string) => void;
   resetDraft: (address: string, daoId: string) => void;
 };
 
 type ProposalComposerStore = {
   draftsByWallet: Record<string, Record<string, ProposalDraft>>;
+  /** A second draft per wallet and tribe, kept as it was while a separate proposal is written. */
+  setAsideByWallet: Record<string, Record<string, ProposalDraft>>;
 } & ProposalComposerActions;
 
 const emptyMetadata: ProposalMetadata = { title: '', description: '', url: '' };
@@ -209,10 +222,36 @@ function updateDaoDraft(
   });
 }
 
+/** What a browser keeps of each draft: never a message, an error or a busy flag. */
+function persistedDrafts(byWallet: Record<string, Record<string, ProposalDraft>>) {
+  return Object.fromEntries(
+    Object.entries(byWallet ?? {}).map(([address, drafts]) => [
+      address,
+      Object.fromEntries(
+        Object.entries(drafts).map(([daoId, draft]) => [
+          daoId,
+          {
+            step: draft.step,
+            metadata: draft.metadata,
+            queuedActions: draft.queuedActions,
+            urgent: draft.urgent,
+            editingState: draft.editingState,
+            updatedAt: draft.updatedAt,
+            validationErrors: null,
+            formMessage: '',
+            busy: false
+          }
+        ])
+      )
+    ])
+  );
+}
+
 export const useProposalComposerStore = create<ProposalComposerStore>()(
   persist(
     (set, get) => ({
       draftsByWallet: {},
+      setAsideByWallet: {},
 
       setStep: (address, daoId, step) => updateDaoDraft(set, address, daoId, (draft) => withUpdatedAt(draft, { step })),
       nextStep: (address, daoId) =>
@@ -228,6 +267,9 @@ export const useProposalComposerStore = create<ProposalComposerStore>()(
         updateDaoDraft(set, address, daoId, (draft) =>
           withUpdatedAt(draft, { metadata: { ...draft.metadata, ...patch } })
         ),
+
+      setUrgent: (address, daoId, urgent) =>
+        updateDaoDraft(set, address, daoId, (draft) => withUpdatedAt(draft, { urgent })),
 
       beginCreate: async (address, daoId, actionType, draftData) => {
         const { getActionHandler } = await import('@/lib/proposal-actions/registry');
@@ -401,6 +443,52 @@ export const useProposalComposerStore = create<ProposalComposerStore>()(
           delete walletDrafts[daoId];
           return { draftsByWallet: { ...state.draftsByWallet, [walletAddress]: walletDrafts } };
         }),
+      startSeparate: (address, daoId, actions) => {
+        const walletAddress = normalizeWalletAddress(address);
+        const state = get();
+        if (!walletAddress || !actions.length || state.setAsideByWallet[walletAddress]?.[daoId]) return false;
+        const current = state.draftsByWallet[walletAddress]?.[daoId] ?? createEmptyDraft();
+        set({
+          setAsideByWallet: {
+            ...state.setAsideByWallet,
+            [walletAddress]: {
+              ...state.setAsideByWallet[walletAddress],
+              [daoId]: { ...current, validationErrors: null, formMessage: '', busy: false }
+            }
+          },
+          draftsByWallet: {
+            ...state.draftsByWallet,
+            [walletAddress]: {
+              ...state.draftsByWallet[walletAddress],
+              [daoId]: { ...createEmptyDraft(), queuedActions: actions, updatedAt: Date.now() }
+            }
+          }
+        });
+        return true;
+      },
+
+      switchToSetAside: (address, daoId) =>
+        set((state) => {
+          const walletAddress = normalizeWalletAddress(address);
+          const setAside = state.setAsideByWallet[walletAddress]?.[daoId];
+          if (!walletAddress || !setAside) return state;
+          const current = state.draftsByWallet[walletAddress]?.[daoId];
+          const nextSetAside = { ...state.setAsideByWallet[walletAddress] };
+          if (proposalDraftHasContent(current))
+            nextSetAside[daoId] = { ...current!, validationErrors: null, formMessage: '', busy: false };
+          else delete nextSetAside[daoId];
+          return {
+            setAsideByWallet: { ...state.setAsideByWallet, [walletAddress]: nextSetAside },
+            draftsByWallet: {
+              ...state.draftsByWallet,
+              [walletAddress]: {
+                ...state.draftsByWallet[walletAddress],
+                [daoId]: { ...setAside, updatedAt: Date.now() }
+              }
+            }
+          };
+        }),
+
       resetDraft: (address, daoId) =>
         updateDaoDraft(set, address, daoId, (draft) =>
           withUpdatedAt(draft, { editingState: null, validationErrors: null, formMessage: '' })
@@ -411,33 +499,22 @@ export const useProposalComposerStore = create<ProposalComposerStore>()(
       storage,
       onRehydrateStorage: () => (state) => {
         // With no saved drafts there is nothing to check, so the action registry isn't loaded.
-        if (!state || Object.keys(state.draftsByWallet ?? {}).length === 0) return;
+        if (
+          !state ||
+          (Object.keys(state.draftsByWallet ?? {}).length === 0 &&
+            Object.keys(state.setAsideByWallet ?? {}).length === 0)
+        )
+          return;
         void import('@/lib/proposal-actions/registry').then(({ isRegisteredActionType }) => {
-          const { draftsByWallet, changed } = sanitizeDrafts(state.draftsByWallet, isRegisteredActionType);
-          if (changed) useProposalComposerStore.setState({ draftsByWallet });
+          const current = sanitizeDrafts(state.draftsByWallet, isRegisteredActionType);
+          const setAside = sanitizeDrafts(state.setAsideByWallet ?? {}, isRegisteredActionType);
+          if (current.changed) useProposalComposerStore.setState({ draftsByWallet: current.draftsByWallet });
+          if (setAside.changed) useProposalComposerStore.setState({ setAsideByWallet: setAside.draftsByWallet });
         });
       },
       partialize: (state) => ({
-        draftsByWallet: Object.fromEntries(
-          Object.entries(state.draftsByWallet).map(([address, drafts]) => [
-            address,
-            Object.fromEntries(
-              Object.entries(drafts).map(([daoId, draft]) => [
-                daoId,
-                {
-                  step: draft.step,
-                  metadata: draft.metadata,
-                  queuedActions: draft.queuedActions,
-                  editingState: draft.editingState,
-                  updatedAt: draft.updatedAt,
-                  validationErrors: null,
-                  formMessage: '',
-                  busy: false
-                }
-              ])
-            )
-          ])
-        )
+        draftsByWallet: persistedDrafts(state.draftsByWallet),
+        setAsideByWallet: persistedDrafts(state.setAsideByWallet)
       })
     }
   )
@@ -454,6 +531,10 @@ export function proposalDraftHasContent(draft: ProposalDraft | undefined) {
     draft && (draft.queuedActions.length > 0 || draft.editingState || Object.values(draft.metadata).some(Boolean))
   );
 }
+
+/** The draft set aside for a separate proposal, if any. */
+export const selectSetAsideDraft = (address: string | null, daoId: string) => (state: ProposalComposerStore) =>
+  address ? (state.setAsideByWallet[normalizeWalletAddress(address)]?.[daoId] ?? null) : null;
 
 export const selectHasDraft = (address: string | null, daoId: string) => (state: ProposalComposerStore) => {
   if (!address) return false;

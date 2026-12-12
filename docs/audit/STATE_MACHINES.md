@@ -62,6 +62,8 @@ In the HandedOff state, one contract can still change: after a failed drive, the
 
 The Governor ([`governor/src/contract.rs`](../../contracts/governor/src/contract.rs)) stores four states: `Pending`, `Queued`, `Executed`, and `Canceled`. `Active`, `Succeeded`, `Defeated`, and `Expired` are computed from the clock and the tally whenever the state is read (`proposal_state_internal`), so they need no transaction.
 
+This is the 0.7.0 Governor. The Governor on `dev` after 0.7.0 adds `veto`, which cancels a Pending, Active, Succeeded, or Queued proposal, and the fast track: an early Succeeded while voting is open, an urgent proposal Defeated below its threshold, and a fast queue delay. Both are outside the 0.7.0 target ([status](README.md#contract-changes-on-dev-after-070)).
+
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: propose

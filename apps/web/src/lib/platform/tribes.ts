@@ -2,73 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { CLASS_LABELS, type RenewalClass, summarizeInventory } from '@/lib/chain-reads/renewal';
-import type { PlatformConfig } from '@/lib/platform/config';
+import { CLASS_LABELS } from '@/lib/chain-reads/renewal';
 import type { PlatformTribe } from '@/lib/platform/indexed';
-import { loadRenewalReport, type RenewalReport } from '@/lib/renewal-queries';
-import { classifyRemainingLedgers, type TtlStatus } from '@/lib/ttl-expiry';
+
+import type { TribeCheck, TribeHealth } from './tribe-health';
 
 /** How many tribes are checked at once: each check is a handful of RPC reads. */
 export const TRIBE_CHECK_CONCURRENCY = 3;
 
-export type TribeHealth = {
-  status: TtlStatus;
-  /** The class that expires first, and when (ledger); null when nothing could be dated. */
-  earliestClass: RenewalClass | null;
-  earliestLiveUntil: number | null;
-  latestLedger: number;
-  /** Items that must exist but are archived or gone. */
-  missing: number;
-  /** The tribe's contracts themselves were archived. */
-  bootstrap: boolean;
-};
+export { summarizeTribe, type TribeCheck, type TribeHealth } from './tribe-health';
 
 export type TribeRow =
   | { tribe: PlatformTribe; state: 'loading' }
   | { tribe: PlatformTribe; state: 'error'; error: string; checked?: number }
-  | { tribe: PlatformTribe; state: 'ready'; health: TribeHealth; checked?: number };
-
-/** The worst class of a tribe's storage, as the Renewal tab rates each one. */
-export function summarizeTribe(report: Pick<RenewalReport, 'inventory'>): TribeHealth {
-  const { inventory } = report;
-  const latestLedger = inventory.latestLedger;
-  if (inventory.bootstrap) {
-    return {
-      status: 'expired',
-      earliestClass: 'contracts',
-      earliestLiveUntil: null,
-      latestLedger,
-      missing: inventory.missing.length,
-      bootstrap: true
+  | {
+      tribe: PlatformTribe;
+      state: 'ready';
+      health: TribeHealth;
+      checked?: number;
+      /** When the server read this tribe's storage (ms), which can be before this page opened. */
+      checkedAt?: number;
     };
-  }
-  let status: TtlStatus = 'healthy';
-  let earliestClass: RenewalClass | null = null;
-  let earliestLiveUntil: number | null = null;
-  const rank: Record<TtlStatus, number> = { healthy: 0, soon: 1, critical: 2, expired: 3 };
-  for (const summary of summarizeInventory(inventory)) {
-    const classStatus =
-      summary.missing > 0 || summary.earliestLiveUntil === null
-        ? 'expired'
-        : classifyRemainingLedgers(summary.earliestLiveUntil - latestLedger);
-    if (rank[classStatus] > rank[status]) status = classStatus;
-    if (
-      summary.earliestLiveUntil !== null &&
-      (earliestLiveUntil === null || summary.earliestLiveUntil < earliestLiveUntil)
-    ) {
-      earliestLiveUntil = summary.earliestLiveUntil;
-      earliestClass = summary.cls;
-    }
-  }
-  return {
-    status,
-    earliestClass,
-    earliestLiveUntil,
-    latestLedger,
-    missing: inventory.missing.length,
-    bootstrap: false
-  };
-}
 
 const ORDER: Record<string, number> = { expired: 0, critical: 1, error: 2, soon: 3, loading: 4, healthy: 5 };
 
@@ -114,31 +68,41 @@ export async function eachLimited<T>(items: T[], limit: number, work: (item: T) 
   await Promise.all(runners);
 }
 
-function tribeReportConfig(config: PlatformConfig, tribe: PlatformTribe) {
-  return {
-    rpcUrl: config.rpcUrl,
-    passphrase: config.passphrase,
-    tokenContractId: tribe.contracts.token,
-    metadataContractId: tribe.contracts.metadata,
-    treasuryContractId: tribe.contracts.treasury,
-    governorContractId: tribe.contracts.governor,
-    auctionContractId: tribe.contracts.auction,
-    marketplaceContractId: tribe.contracts.marketplace,
-    claimsContractId: tribe.contracts.claims
-  };
-}
+type TribeList = { tribes: PlatformTribe[]; checks: Record<string, TribeCheck> };
 
-async function fetchTribes(): Promise<PlatformTribe[]> {
+async function fetchTribes(): Promise<TribeList> {
   const response = await fetch('/api/platform/tribes', { cache: 'no-store' });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return ((await response.json()) as { tribes: PlatformTribe[] }).tribes;
+  const body = (await response.json()) as Partial<TribeList>;
+  return { tribes: body.tribes ?? [], checks: body.checks ?? {} };
+}
+
+/** One tribe's check from the server: its cached result, or a new read with `fresh`. */
+async function fetchTribeCheck(tribe: PlatformTribe, fresh: boolean): Promise<TribeCheck> {
+  const params = new URLSearchParams({ daoId: tribe.daoId });
+  if (fresh) params.set('fresh', '1');
+  const response = await fetch(`/api/platform/tribes/health?${params}`, { cache: 'no-store' });
+  const body = (await response.json().catch(() => ({}))) as { check?: TribeCheck; message?: string };
+  if (!response.ok || !body.check) throw new Error(body.message || `HTTP ${response.status}`);
+  return body.check;
+}
+
+/** The oldest check among the rows read so far (ms), so "Checked …" never overstates how recent they are. */
+export function oldestCheckedAt(rows: TribeRow[] | null): number | null {
+  let oldest: number | null = null;
+  for (const row of rows ?? [])
+    if (row.state === 'ready' && row.checkedAt !== undefined && (oldest === null || row.checkedAt < oldest))
+      oldest = row.checkedAt;
+  return oldest;
 }
 
 /**
- * Every tribe's storage health, checked a few at a time from chain. Rows fill in as they finish;
- * each one can fail and be retried on its own.
+ * Every tribe's storage health, checked a few at a time by the server. The server keeps each result
+ * for a few minutes, so a reload fills in at once from what it holds and checks only the rest;
+ * `refresh` ("Check again") reads every tribe afresh. Rows fill in as they finish; each one can
+ * fail and be retried on its own.
  */
-export function usePlatformTribes(config: PlatformConfig) {
+export function usePlatformTribes() {
   const [rows, setRows] = useState<TribeRow[] | null>(null);
   const [listError, setListError] = useState('');
   // True once a full pass of checks has finished; a single retry afterwards doesn't unset it.
@@ -147,38 +111,50 @@ export function usePlatformTribes(config: PlatformConfig) {
   // Counts finished checks, so rows can be shown in the order their results arrived.
   const finished = useRef(0);
 
-  const check = useCallback(
-    async (tribe: PlatformTribe, run: number) => {
-      const update = (row: TribeRow) => {
-        if (run !== generation.current) return;
-        setRows((current) => current?.map((r) => (r.tribe.daoId === tribe.daoId ? row : r)) ?? current);
-      };
-      update({ tribe, state: 'loading' });
-      try {
-        const health = summarizeTribe(await loadRenewalReport(tribeReportConfig(config, tribe)));
-        update({ tribe, state: 'ready', health, checked: ++finished.current });
-      } catch (error) {
-        update({
-          tribe,
-          state: 'error',
-          error: error instanceof Error ? error.message : String(error),
-          checked: ++finished.current
-        });
-      }
-    },
-    [config]
-  );
+  const check = useCallback(async (tribe: PlatformTribe, run: number, fresh: boolean) => {
+    const update = (row: TribeRow) => {
+      if (run !== generation.current) return;
+      setRows((current) => current?.map((r) => (r.tribe.daoId === tribe.daoId ? row : r)) ?? current);
+    };
+    update({ tribe, state: 'loading' });
+    try {
+      const { health, checkedAt } = await fetchTribeCheck(tribe, fresh);
+      update({ tribe, state: 'ready', health, checkedAt, checked: ++finished.current });
+    } catch (error) {
+      update({
+        tribe,
+        state: 'error',
+        error: error instanceof Error ? error.message : String(error),
+        checked: ++finished.current
+      });
+    }
+  }, []);
 
   // Results land in promise callbacks, never synchronously in the effect.
   const start = useCallback(
-    (run: number) =>
+    (run: number, fresh: boolean) =>
       fetchTribes().then(
-        async (tribes) => {
+        async ({ tribes, checks }) => {
           if (run !== generation.current) return;
           setListError('');
           setSettled(false);
-          setRows(tribes.map((tribe) => ({ tribe, state: 'loading' })));
-          await eachLimited(tribes, TRIBE_CHECK_CONCURRENCY, (tribe) => check(tribe, run));
+          const held = (tribe: PlatformTribe) => (fresh ? undefined : checks[tribe.daoId]);
+          setRows(
+            tribes.map((tribe): TribeRow => {
+              const found = held(tribe);
+              return found
+                ? {
+                    tribe,
+                    state: 'ready',
+                    health: found.health,
+                    checkedAt: found.checkedAt,
+                    checked: ++finished.current
+                  }
+                : { tribe, state: 'loading' };
+            })
+          );
+          const unchecked = tribes.filter((tribe) => !held(tribe));
+          await eachLimited(unchecked, TRIBE_CHECK_CONCURRENCY, (tribe) => check(tribe, run, fresh));
           if (run === generation.current) setSettled(true);
         },
         (error: unknown) => {
@@ -192,12 +168,14 @@ export function usePlatformTribes(config: PlatformConfig) {
   );
 
   useEffect(() => {
-    void start(++generation.current);
+    void start(++generation.current, false);
   }, [start]);
 
-  const refresh = useCallback(() => start(++generation.current), [start]);
+  /** "Check again": every tribe read from chain now, past the server's cache. */
+  const refresh = useCallback(() => start(++generation.current, true), [start]);
 
-  const retry = useCallback((tribe: PlatformTribe) => void check(tribe, generation.current), [check]);
+  const retry = useCallback((tribe: PlatformTribe) => void check(tribe, generation.current, true), [check]);
   const checked = rows?.filter((row) => row.state !== 'loading').length ?? 0;
-  return { rows, listError, refresh, retry, checked, settled, total: rows?.length ?? 0 };
+  const checkedAt = settled ? oldestCheckedAt(rows) : null;
+  return { rows, listError, refresh, retry, checked, settled, total: rows?.length ?? 0, checkedAt };
 }

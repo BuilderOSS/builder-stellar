@@ -10,7 +10,7 @@ const kit = vi.hoisted(() => ({
   getNetwork: vi.fn(async () => ({ network: 'TESTNET', networkPassphrase: 'Test SDF Network ; September 2015' })),
   signTransaction: vi.fn(),
   get selectedModule() {
-    return { productId: walletConnect.selected ? 'wallet_connect' : 'freighter' };
+    return { productId: walletConnect.selected ? 'wallet_connect' : 'varial' };
   }
 }));
 const session = vi.hoisted(() => ({
@@ -39,7 +39,7 @@ describe('readSigningWallet', () => {
     expect(kit.getNetwork).toHaveBeenCalled();
   });
 
-  it('never calls getNetwork for WalletConnect wallets (Freighter mobile), using the session network', async () => {
+  it('never calls getNetwork for WalletConnect wallets (Varial on a phone), using the session network', async () => {
     walletConnect.selected = true;
     // The kit's WalletConnect module always rejects getNetwork.
     kit.getNetwork.mockRejectedValueOnce({

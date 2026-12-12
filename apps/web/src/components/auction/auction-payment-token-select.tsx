@@ -39,7 +39,7 @@ export function AuctionPaymentTokenSelect({
 
   return (
     <Stack gap="2">
-      <FieldLabel htmlFor={id}>Payment token</FieldLabel>
+      <FieldLabel htmlFor={id}>Payment asset</FieldLabel>
       <Select
         id={id}
         value={selectValue}

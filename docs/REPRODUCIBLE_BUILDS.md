@@ -121,7 +121,7 @@ refuses the flag); a local network never runs them.
 ## Verify a release
 
 Members checking an upgrade proposal and auditors checking a frozen tag run the same command. It needs
-git, Node 24, and Docker, and no keys:
+git, Node 24 or later, and Docker, and no keys:
 
 ```bash
 git clone https://github.com/BuilderOSS/builder-stellar.git

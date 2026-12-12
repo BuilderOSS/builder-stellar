@@ -17,6 +17,7 @@ import {
   summarizeInventory
 } from '@/lib/chain-reads/renewal';
 import type { DaoNetworkConfig } from '@/lib/dao-config';
+import { formatDateTime } from '@/lib/dates';
 import {
   quoteRenewal,
   type RenewalQuote,
@@ -34,7 +35,7 @@ const stack = css({ display: 'grid', gap: '5' });
 const rows = css({ display: 'grid' });
 const quoteBox = css({ display: 'grid', gap: '2', textStyle: 'body' });
 const muted = css({ textStyle: 'body', color: 'ink.muted', m: '0' });
-const mono = css({ textStyle: 'mono', fontSize: '0.8125rem' });
+const mono = css({ textStyle: 'mono' });
 const uncoveredList = css({ display: 'grid', gap: '1' });
 const actions = css({ display: 'flex', gap: '2', flexWrap: 'wrap', alignItems: 'center' });
 
@@ -61,13 +62,7 @@ const STATUS_TEXT: Record<TtlStatus, { label: string; tone: 'success' | 'warning
 };
 
 function when(liveUntil: number, latestLedger: number) {
-  return estimateDate(liveUntil, latestLedger, Date.now()).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit'
-  });
+  return formatDateTime(estimateDate(liveUntil, latestLedger, Date.now()));
 }
 
 function xlm(stroops: bigint) {

@@ -1,5 +1,6 @@
 import { warmInkPreset } from '@builder-stellar/design-tokens';
 import { defineConfig } from '@pandacss/dev';
+import { preset as presetBase } from '@pandacss/preset-base';
 import { preset as presetPanda } from '@pandacss/preset-panda';
 
 // The same Warm Ink · Dusk system as the app (packages/design-tokens, DESIGN.md).
@@ -18,6 +19,7 @@ export default defineConfig({
   minify: true,
   hash: { className: true, cssVar: false },
   strictPropertyValues: true,
-  presets: [presetPanda, warmInkPreset],
+  // Panda 2 adds no preset on its own: preset-base brings the utilities, conditions, and patterns.
+  presets: [presetBase, presetPanda, warmInkPreset],
   staticCss: { recipes: '*' }
 });

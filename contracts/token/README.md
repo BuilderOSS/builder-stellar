@@ -44,14 +44,15 @@ A first-time recipient without a delegate is self-delegated. Transfers move voti
 ```text
 transfer(from, to, token_id)
 transfer_from(spender, from, to, token_id)
-approve(owner, spender, token_id, expiration_ledger)
-balance(account); owner_of(token_id)
+approve(owner, spender, token_id, expiration_ledger); get_approved(token_id)
+approve_for_all(owner, operator, live_until_ledger); is_approved_for_all(owner, operator)
+balance(account); owner_of(token_id); token_uri(token_id)
 delegate(account, delegatee); get_delegate(account)
 get_votes(account); get_votes_at_checkpoint(account, ledger)
 total_supply(); get_total_supply(); get_total_supply_at_checkpoint(ledger)
 voting_supply_at_previous_ledger(); minted()
 num_checkpoints(account); metadata(); set_metadata(name, symbol)
-admin(); is_live(); launch(treasury, grants: Vec<MintGrant>); handoff(treasury)
+admin(); manager(); is_live(); launch(treasury, grants: Vec<MintGrant>); handoff(treasury)
 upgrade(from_hash, to_hash); migrate(); version(); wasm_hash(); storage_version()
 ```
 

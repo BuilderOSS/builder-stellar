@@ -46,8 +46,8 @@ const tx = await manager.create_dao({
     nonce: 1n,
     launch_admin: deployer,
     initial_config: {
-      /* token_name, token_symbol, profile, renderer_base, slug, governance,
-         modules, token_settings, transfer_agents */
+      /* token_name, token_symbol, profile, renderer_base, slug, governance
+         (including fast_track), modules, token_settings, transfer_agents */
     }
   }
 });
@@ -67,6 +67,15 @@ const { result } = await manager.get_dao_by_slug({ slug: 'my-dao' });
 | Upgrades            | `approve_upgrade`, `revoke_upgrade`, `is_upgrade_approved`, `upgrade_approved_ledger`, `upgrade_manager`, `migrate`, `storage_version` |
 | Vote sources        | `approve_vote_source`, `is_vote_source_approved`, `set_current_nqg_votes`, `current_nqg_votes`, `predict_vote_adapter` |
 | Admin / platform    | `propose_admin`, `accept_admin`, `cancel_pending_admin`, `get_admin`, `get_pending_admin`, `set_upgrade_delay`, `upgrade_delay`, `version`, `wasm_hash` |
+
+## Fast track
+
+`governance.fast_track` is a `FastTrackSetting`: `{ tag: 'Off', values: undefined }`
+or `{ tag: 'On', values: [FastTrackConfig] }`, where `FastTrackConfig` has
+`threshold_bps`, `voting_delay`, `voting_period`, `queue_delay`, and
+`early_decision`. The field is required; `create_dao` fails `InvalidFastTrack`
+(7155) when the settings are out of bounds. See the
+[Governor README](../../contracts/governor/README.md#supermajority-fast-track).
 
 ## Slugs
 

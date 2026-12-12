@@ -13,11 +13,14 @@ use stellar_governance::governor::{
 
 use crate::error::CustomGovernorError;
 use crate::events::{
-    emit_governor_initialized, emit_launched, emit_proposal_commented, emit_proposal_queued,
-    emit_proposal_scheduled, emit_proposal_threshold_changed, emit_queue_delay_changed,
-    emit_quorum_bps_changed, emit_voting_delay_changed, emit_voting_period_changed,
+    emit_fast_track_changed, emit_fast_track_reached, emit_governor_initialized, emit_launched,
+    emit_proposal_commented, emit_proposal_fast_tracked, emit_proposal_queued,
+    emit_proposal_scheduled, emit_proposal_threshold_changed, emit_proposal_vetoed,
+    emit_queue_delay_changed, emit_quorum_bps_changed, emit_vetoer_changed, emit_vetoer_nominated,
+    emit_vetoer_nomination_cleared, emit_voting_delay_changed, emit_voting_period_changed,
 };
 use crate::storage::*;
+use common::fast_track::{FastTrack, FastTrackFault};
 
 /// The governor's `name()`.
 pub const GOVERNOR_NAME: &str = "MvpDaoGovernor";
@@ -38,6 +41,11 @@ impl DaoGovernorContract {
     /// `GovernorLaunched`. A second call panics with `AlreadyLive`;
     /// `treasury` must be the Treasury wired at construction
     /// (`TreasuryMismatch`). Proposals can be made only after this.
+    ///
+    /// A vetoer the launch admin named that has not accepted lapses here
+    /// (the pending nomination is cleared, emitting `VetoerNominationCleared`):
+    /// after launch only a vote names a vetoer. A vetoer that accepted keeps
+    /// the role.
     pub fn launch(e: &Env, treasury: Address) {
         Self::require_current_layout(e);
         let manager = Self::manager(e);
@@ -46,6 +54,7 @@ impl DaoGovernorContract {
         if treasury != Self::treasury(e) {
             panic_with_error!(e, CustomGovernorError::TreasuryMismatch);
         }
+        Self::clear_pending_vetoer(e);
         common::admin::handoff_once(e, &treasury);
         common::ttl::extend_instance(e);
         emit_launched(e, &treasury);
@@ -99,11 +108,17 @@ impl DaoGovernorContract {
     ///   outside `MIN_QUEUE_DELAY..=MAX_QUEUE_DELAY`;
     /// - `InvalidProposalThreshold` if `proposal_threshold` is zero;
     /// - `InvalidQuorumBps` if `quorum_bps` is outside
-    ///   `1..=common::MAX_QUORUM_BPS` (5,000).
+    ///   `1..=common::MAX_QUORUM_BPS` (5,000);
+    /// - `InvalidFastTrackBps` / `InvalidFastTrackTiming` if `fast_track` is
+    ///   given and out of bounds (`common::fast_track::check`).
+    ///
+    /// `fast_track` is the tribe's supermajority fast track, or `None` for off
+    /// (the default); the admin can change it later (`set_fast_track`).
     ///
     /// # Events
     ///
-    /// Emits a `GovernorInitialized` event with all initialization parameters.
+    /// Emits a `GovernorInitialized` event with all initialization parameters,
+    /// and `FastTrackChanged` when the tribe starts with a fast track.
     pub fn __constructor(
         e: &Env,
         admin: Address,
@@ -116,6 +131,7 @@ impl DaoGovernorContract {
         quorum_bps: u32,
         manager: Address,
         current_hash: BytesN<32>,
+        fast_track: Option<FastTrack>,
     ) {
         Self::validate_params(
             e,
@@ -125,6 +141,9 @@ impl DaoGovernorContract {
             proposal_threshold,
             quorum_bps,
         );
+        if let Some(config) = &fast_track {
+            Self::check_fast_track(e, config);
+        }
 
         common::admin::init(e, &admin);
         e.storage()
@@ -155,6 +174,12 @@ impl DaoGovernorContract {
             proposal_threshold,
             quorum_bps,
         );
+        if let Some(config) = fast_track {
+            e.storage()
+                .instance()
+                .set(&common::ns(e, GovernorKey::FastTrack), &config);
+            emit_fast_track_changed(e, &admin, None, Some(config));
+        }
     }
 
     /// Replaces this Governor's code with `to_hash`. Admin only: the launch
@@ -357,6 +382,315 @@ impl DaoGovernorContract {
         emit_quorum_bps_changed(e, &admin, old_value, quorum_bps);
     }
 
+    /// Sets the supermajority fast track, or turns it off with `None`
+    /// (docs/designs/supermajority-fast-track.md). Admin only: the launch
+    /// admin during setup, a passed proposal once live. Bounds: the
+    /// threshold within `FAST_TRACK_MIN_BPS..=10_000` (`InvalidFastTrackBps`),
+    /// the voting delay and period within the governance timing bounds and the
+    /// queue delay within `FAST_QUEUE_DELAY_MIN..=MAX_QUEUE_DELAY`
+    /// (`InvalidFastTrackTiming`).
+    ///
+    /// Applies to proposals made after the change: each proposal keeps the
+    /// fast-track record it was made with, so turning it off never strands an
+    /// open urgent proposal. Turning it off records the ledger, so the gate on
+    /// cancelling and naming a vetoer by vote still holds for proposals made
+    /// before then (`veto`, `set_vetoer`). A passed proposal that turns it on
+    /// clears a pending vetoer nomination (`VetoerNominationCleared`). Emits
+    /// `FastTrackChanged`.
+    pub fn set_fast_track(e: &Env, config: Option<FastTrack>) {
+        Self::require_current_layout(e);
+        let admin = common::admin::require_admin(e);
+        common::ttl::extend_instance(e);
+        let instance = e.storage().instance();
+        let key = common::ns(e, GovernorKey::FastTrack);
+        let old: Option<FastTrack> = instance.get(&key);
+        match &config {
+            Some(config) => {
+                Self::check_fast_track(e, config);
+                instance.set(&key, config);
+                // A vetoer nominated by vote while the fast track was off took
+                // a simple majority; once it is on, naming one needs the
+                // threshold, so a vote that turns it on clears the nomination.
+                if old.is_none() && admin == Self::treasury(e) {
+                    Self::clear_pending_vetoer(e);
+                }
+            }
+            None => {
+                instance.remove(&key);
+                if old.is_some() {
+                    instance.set(
+                        &common::ns(e, GovernorKey::FastTrackOffLedger),
+                        &e.ledger().sequence(),
+                    );
+                }
+            }
+        }
+        emit_fast_track_changed(e, &admin, old, config);
+    }
+
+    /// The fast track as set, or `None` when it is off.
+    pub fn fast_track(e: &Env) -> Option<FastTrack> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::FastTrack))
+    }
+
+    /// The fast track as proposals made now use it: each timing capped at its
+    /// normal counterpart, so fast is never slower than normal. `None` when off.
+    pub fn fast_track_effective(e: &Env) -> Option<FastTrack> {
+        Self::fast_track(e).map(|config| FastTrack {
+            threshold_bps: config.threshold_bps,
+            voting_delay: config.voting_delay.min(Self::voting_delay(e)),
+            voting_period: config.voting_period.min(Self::voting_period(e)),
+            queue_delay: config.queue_delay.min(Self::queue_delay(e)),
+            early_decision: config.early_decision,
+        })
+    }
+
+    /// A proposal's fast-track record, fixed when it was made, or `None` for
+    /// a proposal made without one.
+    pub fn proposal_fast_track(e: &Env, proposal_id: BytesN<32>) -> Option<ProposalFastTrack> {
+        Self::fast_record(e, &proposal_id)
+    }
+
+    /// Makes an urgent proposal: the checks and arguments of `propose`, with
+    /// the fast track's shorter voting delay and period (each capped at the
+    /// normal one). It passes only if its For votes reach the fast-track
+    /// threshold (and its For and Abstain votes the quorum); otherwise it is
+    /// Defeated when its vote ends. It passes as soon as it reaches them.
+    ///
+    /// Fails `FastTrackOff` while the fast track is off,
+    /// `UrgentNeedsProposer` unless the description ends with
+    /// `#proposer=<proposer>` (so nobody can take its id first with a normal
+    /// proposal), and `StorageVersionMismatch` while a migration is due
+    /// (recovery proposals take the normal timings). Emits what `propose`
+    /// emits, plus `ProposalFastTracked`.
+    pub fn propose_urgent(
+        e: &Env,
+        targets: Vec<Address>,
+        functions: Vec<Symbol>,
+        args: Vec<Vec<Val>>,
+        description: String,
+        proposer: Address,
+    ) -> BytesN<32> {
+        Self::propose_internal(e, targets, functions, args, description, proposer, true)
+    }
+
+    /// Names a vetoer or removes the current one. Admin only: the launch
+    /// admin during setup, a passed proposal once live.
+    ///
+    /// - `Some(vetoer)`: records it as pending, with sunset `until` (unix
+    ///   seconds), which is required and at most `MAX_VETOER_TERM` (365 days)
+    ///   ahead. Nothing changes until `vetoer` calls `accept_vetoer`, so a
+    ///   mistyped address never becomes the vetoer. A later call replaces the
+    ///   pending one. A nomination made in setup that is not accepted by
+    ///   launch lapses there. Emits `VetoerNominated`.
+    /// - `None`: removes the vetoer, its sunset and any pending vetoer at
+    ///   once (`until` is ignored). Emits `VetoerChanged` when there was a
+    ///   vetoer to remove, and `VetoerNominationCleared` when there was a
+    ///   pending one.
+    ///
+    /// A missing sunset, one at or before now, or one more than
+    /// `MAX_VETOER_TERM` ahead fails `InvalidVetoerSunset`. While the fast
+    /// track is on, or was on when the passed proposal was made, `Some` from
+    /// that proposal needs it to have reached its fast-track threshold (`VetoNotFastTrack`,
+    /// `VetoBelowThreshold`); removing a vetoer stays a normal proposal. A proposal that
+    /// calls this can itself be vetoed while the vetoer is active: the sunset,
+    /// not removal, is what bounds the role (see `docs/SECURITY_MODEL.md`).
+    pub fn set_vetoer(e: &Env, vetoer: Option<Address>, until: Option<u64>) {
+        Self::require_current_layout(e);
+        let admin = common::admin::require_admin(e);
+        common::ttl::extend_instance(e);
+        let instance = e.storage().instance();
+        match vetoer {
+            Some(vetoer) => {
+                // While the fast track is on, naming a vetoer by vote needs the
+                // same agreement as cancelling by vote.
+                if admin == Self::treasury(e) {
+                    Self::require_fast_track_gate(e);
+                }
+                Self::check_vetoer_term(e, until);
+                let pending = PendingVetoer { vetoer, until };
+                instance.set(&common::ns(e, GovernorKey::PendingVetoer), &pending);
+                emit_vetoer_nominated(e, &admin, &pending);
+            }
+            None => {
+                Self::clear_pending_vetoer(e);
+                let old = Self::vetoer(e);
+                Self::clear_vetoer(e);
+                // Only a removal changes the vetoer: with none set, there is nothing to announce.
+                if old.is_some() {
+                    emit_vetoer_changed(e, old, None, None);
+                }
+            }
+        }
+    }
+
+    /// The pending vetoer named by `set_vetoer` takes the role, with the
+    /// sunset named with it, replacing any current vetoer. Needs the pending
+    /// vetoer's auth (`NoPendingVetoer` if none). Fails `InvalidVetoerSunset`
+    /// if that sunset has passed in the meantime. Emits `VetoerChanged`.
+    pub fn accept_vetoer(e: &Env) {
+        Self::require_current_layout(e);
+        common::ttl::extend_instance(e);
+        let instance = e.storage().instance();
+        let key = common::ns(e, GovernorKey::PendingVetoer);
+        let pending: PendingVetoer = instance
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(e, CustomGovernorError::NoPendingVetoer));
+        pending.vetoer.require_auth();
+        Self::check_vetoer_sunset(e, pending.until);
+
+        let old = Self::vetoer(e);
+        instance.remove(&key);
+        instance.set(&common::ns(e, GovernorKey::Vetoer), &pending.vetoer);
+        match pending.until {
+            Some(until) => instance.set(&common::ns(e, GovernorKey::VetoerUntil), &until),
+            None => instance.remove(&common::ns(e, GovernorKey::VetoerUntil)),
+        }
+        emit_vetoer_changed(e, old, Some(pending.vetoer), pending.until);
+    }
+
+    /// The vetoer gives up the role at once. Needs the vetoer's auth
+    /// (`NoVetoer` if none). A pending vetoer, if any, is kept and may still
+    /// accept. Emits `VetoerChanged`.
+    ///
+    /// Not behind the storage-layout gate, like `veto`: it only removes the
+    /// vetoer's keys, and a vetoer must be able to give up a power it can
+    /// still use while a migration is due.
+    pub fn renounce_vetoer(e: &Env) {
+        common::ttl::extend_instance(e);
+        let vetoer = Self::require_vetoer(e);
+        vetoer.require_auth();
+        Self::clear_vetoer(e);
+        emit_vetoer_changed(e, Some(vetoer), None, None);
+    }
+
+    /// Cancels a proposal that has not run, and returns nothing. `caller`
+    /// is either:
+    ///
+    /// - the vetoer, with its auth, before its sunset when one is set
+    ///   (`NoVetoer` if there is none, `NotVetoer` for another address,
+    ///   `VetoerExpired` at or after the sunset); or
+    /// - the Treasury, with its auth: a passed proposal whose action is
+    ///   `veto` (the members cancel another proposal by vote). This works
+    ///   whether or not a vetoer is set, and the sunset does not apply. While
+    ///   the fast track is on, or was on when the proposal now executing was
+    ///   made, that proposal must have reached its fast-track threshold (`VetoNotFastTrack`, `VetoBelowThreshold`).
+    ///
+    /// The proposal must be Pending, Active, Succeeded or Queued
+    /// (`ProposalNotVetoable` otherwise; `ProposalNotFound` for an unknown
+    /// id). A proposal cannot veto itself: its id commits to its own
+    /// arguments, and `consume` marks it Executed before its actions run.
+    ///
+    /// The stored state becomes `Canceled`, so `queue` and `consume` refuse
+    /// it and `treasury.execute` cannot run it. Emits OpenZeppelin
+    /// `ProposalCancelled` and then `ProposalVetoed { vetoed_by, by_tribe }`.
+    ///
+    /// Not behind the storage-layout gate: while a migration is due, only
+    /// recovery proposals can advance, and the vetoer may still stop one.
+    pub fn veto(e: &Env, proposal_id: BytesN<32>, caller: Address) {
+        common::ttl::extend_instance(e);
+        let by_tribe = caller == Self::treasury(e);
+        if by_tribe {
+            caller.require_auth();
+            // With the fast track on, cancelling by vote needs the proposal now
+            // executing to have reached its threshold; with it off, any passed
+            // proposal may cancel (the members' veto is always on).
+            Self::require_fast_track_gate(e);
+        } else {
+            let vetoer = Self::require_vetoer(e);
+            if caller != vetoer {
+                panic_with_error!(e, CustomGovernorError::NotVetoer);
+            }
+            caller.require_auth();
+            if let Some(until) = Self::vetoer_until(e) {
+                if e.ledger().timestamp() >= until {
+                    panic_with_error!(e, CustomGovernorError::VetoerExpired);
+                }
+            }
+        }
+
+        let mut proposal = Self::get_proposal(e, &proposal_id);
+        match Self::proposal_state_internal(e, &proposal_id, &proposal) {
+            ProposalState::Pending
+            | ProposalState::Active
+            | ProposalState::Succeeded
+            | ProposalState::Queued => {}
+            _ => panic_with_error!(e, CustomGovernorError::ProposalNotVetoable),
+        }
+
+        proposal.state = ProposalState::Canceled;
+        Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_THRESHOLD);
+        emit_proposal_cancelled(e, &proposal_id);
+        emit_proposal_vetoed(e, &proposal_id, &caller, by_tribe);
+    }
+
+    /// The vetoer, or `None`. A vetoer past its sunset (`vetoer_until`) is
+    /// still returned but can no longer veto.
+    pub fn vetoer(e: &Env) -> Option<Address> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::Vetoer))
+    }
+
+    /// The vetoer's sunset in unix seconds: `veto` works only before it.
+    /// `None` when there is no sunset (or no vetoer).
+    pub fn vetoer_until(e: &Env) -> Option<u64> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::VetoerUntil))
+    }
+
+    /// The vetoer named by `set_vetoer` that has not yet accepted, if any.
+    pub fn pending_vetoer(e: &Env) -> Option<PendingVetoer> {
+        e.storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::PendingVetoer))
+    }
+
+    fn require_vetoer(e: &Env) -> Address {
+        Self::vetoer(e).unwrap_or_else(|| panic_with_error!(e, CustomGovernorError::NoVetoer))
+    }
+
+    /// Removes a pending nomination, if any, and emits `VetoerNominationCleared`.
+    fn clear_pending_vetoer(e: &Env) {
+        let key = common::ns(e, GovernorKey::PendingVetoer);
+        let instance = e.storage().instance();
+        if let Some(pending) = instance.get::<_, PendingVetoer>(&key) {
+            instance.remove(&key);
+            emit_vetoer_nomination_cleared(e, &pending.vetoer);
+        }
+    }
+
+    fn clear_vetoer(e: &Env) {
+        let instance = e.storage().instance();
+        instance.remove(&common::ns(e, GovernorKey::Vetoer));
+        instance.remove(&common::ns(e, GovernorKey::VetoerUntil));
+    }
+
+    /// A nomination's sunset: required, after now, and at most
+    /// `MAX_VETOER_TERM` ahead, so no vetoer holds the role for good (it can
+    /// veto its own removal, so the sunset is what bounds it).
+    fn check_vetoer_term(e: &Env, until: Option<u64>) {
+        let Some(until) = until else {
+            panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+        };
+        let now = e.ledger().timestamp();
+        if until <= now || until - now > MAX_VETOER_TERM {
+            panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+        }
+    }
+
+    /// A sunset, when given, must be after now.
+    fn check_vetoer_sunset(e: &Env, until: Option<u64>) {
+        if let Some(until) = until {
+            if until <= e.ledger().timestamp() {
+                panic_with_error!(e, CustomGovernorError::InvalidVetoerSunset);
+            }
+        }
+    }
+
     /// Marks a Queued proposal Executed and returns its id. Only callable by
     /// the stored Treasury (`treasury.require_auth()`, satisfied when the
     /// Treasury is the direct invoker). Called from `treasury.execute`, which
@@ -406,6 +740,12 @@ impl DaoGovernorContract {
 
         proposal.state = ProposalState::Executed;
         Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_THRESHOLD);
+        // The proposal `treasury.execute` is about to run, for the fast-track
+        // gate in `veto` and `set_vetoer`. Written on every call, so it always
+        // names the proposal now running however those are reached.
+        e.storage()
+            .temporary()
+            .set(&common::ns(e, GovernorKey::Running), &proposal_id);
         emit_proposal_executed(e, &proposal_id);
 
         proposal_id
@@ -576,6 +916,7 @@ impl DaoGovernorContract {
         let mut mint_actions: u32 = 0;
         let mut mint_bytes: u64 = 0;
         for i in 0..targets.len() {
+            // The `else` is unreachable: `propose` checks the lengths before it calls this.
             let (Some(target), Some(function), Some(call_args)) =
                 (targets.get(i), functions.get(i), args.get(i))
             else {
@@ -680,14 +1021,124 @@ impl DaoGovernorContract {
         if quorum_bps == 0 || total_supply == 0 {
             return 0;
         }
-        // Ceiling division: never less than the intended percentage.
-        let Some(product) = total_supply.checked_mul(quorum_bps) else {
+        // `ceil(total_supply * quorum_bps / 10_000)`, never less than the
+        // intended percentage, without the full product (VS-04): the whole
+        // multiples of 10,000 first, then the remainder's share, rounded up.
+        // `quorum_bps` is at most 10,000, so the result is at most the supply
+        // and never overflows; a supply near `u128::MAX` still proposes.
+        let part = ((total_supply % BPS_DENOMINATOR) * quorum_bps + BPS_ROUNDING_ADJUSTMENT)
+            / BPS_DENOMINATOR;
+        let Some(required) = (total_supply / BPS_DENOMINATOR)
+            .checked_mul(quorum_bps)
+            .and_then(|whole| whole.checked_add(part))
+        else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };
-        let Some(adjusted) = product.checked_add(BPS_ROUNDING_ADJUSTMENT) else {
+        required
+    }
+
+    /// Panics `InvalidFastTrackBps` / `InvalidFastTrackTiming` unless the fast
+    /// track is within `common::fast_track::check`'s bounds.
+    fn check_fast_track(e: &Env, config: &FastTrack) {
+        match common::fast_track::check(config) {
+            Ok(()) => {}
+            Err(FastTrackFault::Threshold) => {
+                panic_with_error!(e, CustomGovernorError::InvalidFastTrackBps)
+            }
+            Err(FastTrackFault::Timing) => {
+                panic_with_error!(e, CustomGovernorError::InvalidFastTrackTiming)
+            }
+        }
+    }
+
+    fn fast_record_key(e: &Env, proposal_id: &BytesN<32>) -> (Symbol, GovernorKey) {
+        common::ns(e, GovernorKey::ProposalFastTrack(proposal_id.clone()))
+    }
+
+    fn fast_record(e: &Env, proposal_id: &BytesN<32>) -> Option<ProposalFastTrack> {
+        e.storage()
+            .persistent()
+            .get(&Self::fast_record_key(e, proposal_id))
+    }
+
+    /// Whether a proposal's votes reached its fast-track threshold: For at least
+    /// `fast_votes` and For plus Abstain at least its quorum.
+    fn reached(
+        e: &Env,
+        record: &ProposalFastTrack,
+        counts: &governor::ProposalVoteCounts,
+        quorum: u128,
+    ) -> bool {
+        let Some(participation) = counts.for_votes.checked_add(counts.abstain_votes) else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };
-        adjusted / BPS_DENOMINATOR
+        counts.for_votes >= record.fast_votes && participation >= quorum
+    }
+
+    /// The fast-track gate for the Treasury's `veto` and `set_vetoer(Some)`.
+    /// It applies while the fast track is on, and also to a running proposal
+    /// snapshotted before the fast track was last turned off: the gate is
+    /// decided by whether the fast track was on when the proposal was made,
+    /// not by the live setting, which the same proposal (or a parallel one)
+    /// could have turned off first. A proposal made while it was off, and
+    /// still off, may cancel by simple majority (the members' veto is always on).
+    fn require_fast_track_gate(e: &Env) {
+        if Self::fast_track(e).is_some() {
+            return Self::require_running_reached(e);
+        }
+        let off: Option<u32> = e
+            .storage()
+            .instance()
+            .get(&common::ns(e, GovernorKey::FastTrackOffLedger));
+        let Some(off) = off else { return };
+        let running: Option<BytesN<32>> = e
+            .storage()
+            .temporary()
+            .get(&common::ns(e, GovernorKey::Running));
+        let made_while_on = match &running {
+            Some(running) => Self::get_proposal(e, running).vote_snapshot < off,
+            None => true,
+        };
+        if made_while_on {
+            Self::require_running_reached(e);
+        }
+    }
+
+    /// The fast-track threshold check for the gate:
+    /// the proposal now executing (`Running`, written by `consume`) must have
+    /// a fast-track record (`VetoNotFastTrack`) and have reached it
+    /// (`VetoBelowThreshold`). Reads the record and the tally directly: the
+    /// running proposal is already Executed.
+    fn require_running_reached(e: &Env) {
+        let running: Option<BytesN<32>> = e
+            .storage()
+            .temporary()
+            .get(&common::ns(e, GovernorKey::Running));
+        let Some(running) = running else {
+            panic_with_error!(e, CustomGovernorError::VetoNotFastTrack);
+        };
+        let Some(record) = Self::fast_record(e, &running) else {
+            panic_with_error!(e, CustomGovernorError::VetoNotFastTrack);
+        };
+        let quorum = Self::get_proposal(e, &running).quorum;
+        let counts = governor::get_proposal_vote_counts(e, &running);
+        if !Self::reached(e, &record, &counts, quorum) {
+            panic_with_error!(e, CustomGovernorError::VetoBelowThreshold);
+        }
+    }
+
+    /// Whether `description` ends with `#proposer=` and the proposer's
+    /// strkey (`check_proposer_suffix` has already refused another address).
+    fn has_proposer_suffix(e: &Env, description: &String, proposer: &Address) -> bool {
+        let len = description.len();
+        if len < PROPOSER_SUFFIX_LEN {
+            return false;
+        }
+        let bytes = description.to_bytes();
+        let start = len - PROPOSER_SUFFIX_LEN;
+        let marker_end = start + PROPOSER_SUFFIX_MARKER.len() as u32;
+        bytes.slice(start..marker_end) == Bytes::from_slice(e, PROPOSER_SUFFIX_MARKER)
+            && bytes.slice(marker_end..len) == proposer.to_string().to_bytes()
     }
 
     /// Single source of truth for governance parameter bounds. Used by the
@@ -804,6 +1255,10 @@ impl DaoGovernorContract {
             threshold,
             PROPOSAL_TTL_EXTEND_TO,
         );
+        let fast_key = Self::fast_record_key(e, proposal_id);
+        if persistent.has(&fast_key) {
+            persistent.extend_ttl(&fast_key, threshold, PROPOSAL_TTL_EXTEND_TO);
+        }
     }
 
     fn get_proposal(e: &Env, proposal_id: &BytesN<32>) -> ProposalCoreTime {
@@ -851,6 +1306,7 @@ impl DaoGovernorContract {
             ProposalState::Queued => {
                 // Check if queued proposal has expired (14 days after ETA)
                 let now = e.ledger().timestamp();
+                // Unreachable: `eta` is under the u32 deadline plus MAX_QUEUED_LIFETIME, far below u64::MAX.
                 let Some(expiration_time) = proposal.eta.checked_add(PROPOSAL_EXPIRATION_PERIOD)
                 else {
                     panic_with_error!(e, GovernorError::MathOverflow);
@@ -874,19 +1330,36 @@ impl DaoGovernorContract {
             return ProposalState::Pending;
         }
 
+        // A proposal with a fast-track record passes as soon as it reaches the
+        // threshold, and an urgent one passes only at it. Without a record,
+        // the Active path reads nothing more.
+        let record = Self::fast_record(e, proposal_id);
+        let quorum = proposal.quorum;
+
         if now < end {
+            if let Some(record) = &record {
+                let counts = governor::get_proposal_vote_counts(e, proposal_id);
+                if Self::reached(e, record, &counts, quorum) {
+                    return ProposalState::Succeeded;
+                }
+            }
             return ProposalState::Active;
         }
 
-        let quorum = proposal.quorum;
         let counts = governor::get_proposal_vote_counts(e, proposal_id);
+        // Unreachable with the approved vote sources: votes at one snapshot sum to at most a u128 supply.
         let Some(participation) = counts.for_votes.checked_add(counts.abstain_votes) else {
             panic_with_error!(e, GovernorError::MathOverflow);
         };
+        let passed = match &record {
+            Some(record) if record.urgent => Self::reached(e, record, &counts, quorum),
+            _ => participation >= quorum && counts.for_votes > counts.against_votes,
+        };
 
-        if participation >= quorum && counts.for_votes > counts.against_votes {
+        if passed {
             // A Succeeded proposal that is never queued expires 14 days after
             // the vote ends (boundary: `now >= vote_end + period` is Expired).
+            // Unreachable: `propose` keeps `vote_end` within a u32, so adding 14 days fits a u64.
             let Some(expiration_time) = end.checked_add(PROPOSAL_EXPIRATION_PERIOD) else {
                 panic_with_error!(e, GovernorError::MathOverflow);
             };
@@ -897,6 +1370,196 @@ impl DaoGovernorContract {
         } else {
             ProposalState::Defeated
         }
+    }
+
+    /// `propose` and `propose_urgent`: the same checks; `urgent` takes the
+    /// fast timings and writes a fast-track record that only passes at the
+    /// threshold.
+    #[allow(clippy::too_many_arguments)]
+    fn propose_internal(
+        e: &Env,
+        targets: Vec<Address>,
+        functions: Vec<Symbol>,
+        args: Vec<Vec<Val>>,
+        description: String,
+        proposer: Address,
+        urgent: bool,
+    ) -> BytesN<32> {
+        // While a migration is due, only a recovery proposal may be made
+        // (see `is_recovery`); it is marked so that votes on it are accepted.
+        let recovering = Self::require_current_layout_or_recovery(e, &targets, &functions);
+        common::ttl::extend_instance(e);
+        common::lifecycle::require_live(e);
+        proposer.require_auth();
+        let fast_track = Self::fast_track(e);
+        if urgent {
+            // Recovery proposals take the normal timings: while a migration is
+            // due nobody can cancel by vote, so no fast path to new code.
+            if recovering {
+                panic_with_error!(e, CustomGovernorError::StorageVersionMismatch);
+            }
+            if fast_track.is_none() {
+                panic_with_error!(e, CustomGovernorError::FastTrackOff);
+            }
+        }
+        // Votes delegated to the Treasury are not the Treasury's to use.
+        if proposer == Self::treasury(e) {
+            panic_with_error!(e, GovernorError::InsufficientProposerVotes);
+        }
+
+        // Votes and the voting supply are both read at the previous ledger
+        // (the snapshot). Using this ledger's supply instead would let a
+        // holder escrow tokens in the Marketplace in the proposing ledger
+        // (lowering the supply) while still voting with them. Both reads
+        // touch only the latest checkpoints, never archived history.
+        //
+        // The supply fixes the quorum, `ceil(voting_supply * quorum_bps /
+        // 10_000)`, and caps the threshold, so a DAO whose voting supply is
+        // below its threshold (set before founder tokens were minted, or
+        // after members gave tokens back) can still propose.
+        let voting_supply = Self::votes(e).voting_supply_at_previous_ledger();
+        let proposal_threshold = Self::threshold_for_supply(e, voting_supply);
+        let current_ledger = e.ledger().sequence();
+        let snapshot_ledger = current_ledger.saturating_sub(1);
+        let proposer_votes = Self::votes(e).get_votes_at_checkpoint(&proposer, &snapshot_ledger);
+        if proposer_votes < proposal_threshold {
+            panic_with_error!(e, GovernorError::InsufficientProposerVotes);
+        }
+
+        if targets.is_empty() {
+            panic_with_error!(e, GovernorError::EmptyProposal);
+        }
+        if targets.len() > MAX_PROPOSAL_ACTIONS {
+            panic_with_error!(e, CustomGovernorError::TooManyActions);
+        }
+        if targets.len() != functions.len() || targets.len() != args.len() {
+            panic_with_error!(e, GovernorError::InvalidProposalLength);
+        }
+        if description.len() > governor::MAX_DESCRIPTION_LENGTH {
+            panic_with_error!(e, GovernorError::DescriptionTooLong);
+        }
+        Self::check_proposer_suffix(e, &description, &proposer);
+        // An urgent proposal must name its proposer, so nobody can take its id
+        // first with a normal proposal of the same actions and description.
+        if urgent && !Self::has_proposer_suffix(e, &description, &proposer) {
+            panic_with_error!(e, CustomGovernorError::UrgentNeedsProposer);
+        }
+        Self::check_actions(e, &targets, &functions, &args);
+
+        let description_hash = e.crypto().keccak256(&description.to_bytes()).to_bytes();
+        let proposal_id =
+            governor::hash_proposal(e, &targets, &functions, &args, &description_hash);
+
+        if e.storage()
+            .persistent()
+            .has(&Self::proposal_key(e, &proposal_id))
+        {
+            panic_with_error!(e, GovernorError::ProposalAlreadyExists);
+        }
+
+        // An urgent proposal uses the fast timings, each capped at its normal
+        // counterpart so fast is never slower than normal.
+        let (voting_delay, voting_period) = match (&fast_track, urgent) {
+            (Some(config), true) => (
+                config.voting_delay.min(Self::voting_delay(e)),
+                config.voting_period.min(Self::voting_period(e)),
+            ),
+            _ => (Self::voting_delay(e), Self::voting_period(e)),
+        };
+        let now = e.ledger().timestamp();
+        let vote_start = now
+            .checked_add(voting_delay as u64)
+            .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
+        let vote_end = vote_start
+            .checked_add(voting_period as u64)
+            .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
+
+        let seq = Self::next_proposal_seq(e);
+        let proposal = ProposalCoreTime {
+            proposer: proposer.clone(),
+            vote_snapshot: snapshot_ledger,
+            vote_start, // No conversion needed - already u64
+            vote_end,   // No conversion needed - already u64
+            eta: 0,
+            state: ProposalState::Pending,
+            seq,
+            quorum: Self::quorum_of(e, voting_supply, Self::quorum_bps(e) as u128),
+        };
+
+        // The id list entry first: set_proposal renews both.
+        e.storage()
+            .persistent()
+            .set(&Self::proposal_id_key(e, seq), &proposal_id);
+        Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_EXTEND_TO);
+        if recovering {
+            // Read only by `cast_vote`, within the voting delay and period
+            // (60 days at most), so one TTL covers it.
+            let key = common::ns(e, GovernorKey::RecoveryProposal(proposal_id.clone()));
+            let persistent = e.storage().persistent();
+            persistent.set(&key, &true);
+            persistent.extend_ttl(&key, PROPOSAL_TTL_EXTEND_TO, PROPOSAL_TTL_EXTEND_TO);
+        }
+        // The fast-track record, fixed now from the same supply as the quorum:
+        // for every urgent proposal, and for a normal one when early decision
+        // is on, except a recovery proposal, which keeps the normal path.
+        // Renewed with the proposal (`extend_proposal_ttl`).
+        let record = match &fast_track {
+            Some(config) if urgent || (config.early_decision && !recovering) => {
+                Some(ProposalFastTrack {
+                    fast_votes: Self::quorum_of(e, voting_supply, config.threshold_bps as u128)
+                        .max(1),
+                    urgent,
+                    fast_queue_delay: config.queue_delay.min(Self::queue_delay(e)),
+                })
+            }
+            _ => None,
+        };
+        if let Some(record) = &record {
+            let key = Self::fast_record_key(e, &proposal_id);
+            let persistent = e.storage().persistent();
+            persistent.set(&key, record);
+            persistent.extend_ttl(&key, PROPOSAL_TTL_EXTEND_TO, PROPOSAL_TTL_EXTEND_TO);
+        }
+        // Unreachable in practice: it needs u32::MAX proposals, each paying its own storage.
+        let Some(next) = seq.checked_add(1) else {
+            panic_with_error!(e, GovernorError::MathOverflow);
+        };
+        e.storage()
+            .instance()
+            .set(&common::ns(e, GovernorKey::ProposalCount), &next);
+
+        // OpenZeppelin's ProposalCreated documents `vote_end` as a ledger number; this governor
+        // passes the unix-seconds deadline instead. Read the vote window from ProposalScheduled.
+        // The u32 holds timestamps until 2106, which is accepted for this contract version.
+        let deadline = proposal
+            .vote_end
+            .try_into()
+            .unwrap_or_else(|_| panic_with_error!(e, GovernorError::MathOverflow));
+
+        emit_proposal_created(
+            e,
+            &proposal_id,
+            &proposer,
+            &targets,
+            &functions,
+            &args,
+            proposal.vote_snapshot,
+            deadline,
+            &description,
+        );
+        emit_proposal_scheduled(
+            e,
+            &proposal_id,
+            proposal.vote_start,
+            proposal.vote_end,
+            proposal.vote_snapshot,
+            proposal.quorum,
+        );
+        if let Some(record) = &record {
+            emit_proposal_fast_tracked(e, &proposal_id, record.fast_votes, record.urgent);
+        }
+
+        proposal_id
     }
 }
 
@@ -948,7 +1611,8 @@ impl Governor for DaoGovernorContract {
 
     /// Queues a Succeeded proposal and returns its id. Anyone may call it;
     /// `_eta` and `_operator` are ignored. Sets the ETA to now plus the queue
-    /// delay: `treasury.execute` can run the proposal from the ETA until 14
+    /// delay (the fast queue delay recorded at `propose`, for a proposal that
+    /// reached its fast-track threshold): `treasury.execute` can run the proposal from the ETA until 14
     /// days after it (`PROPOSAL_EXPIRATION_PERIOD`). Fails
     /// `ProposalAlreadyExecuted` for an Executed proposal and
     /// `ProposalNotSuccessful` in any other state, including a Succeeded
@@ -984,17 +1648,43 @@ impl Governor for DaoGovernorContract {
             _ => panic_with_error!(e, GovernorError::ProposalNotSuccessful),
         }
 
+        // A proposal that reached its fast-track threshold queues with the fast
+        // queue delay fixed when it was made; any other with the normal one.
+        let delay = match Self::fast_record(e, &proposal_id) {
+            Some(record)
+                if Self::reached(
+                    e,
+                    &record,
+                    &governor::get_proposal_vote_counts(e, &proposal_id),
+                    proposal.quorum,
+                ) =>
+            {
+                record.fast_queue_delay
+            }
+            _ => Self::queue_delay(e),
+        };
         let now = e.ledger().timestamp();
+        // Unreachable: a Succeeded proposal is queued before its u32 deadline plus 14 days.
         let eta = now
-            .checked_add(Self::queue_delay(e) as u64)
+            .checked_add(delay as u64)
             .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
 
         proposal.eta = eta;
         proposal.state = ProposalState::Queued;
         // Always renew here: the TTL set at `propose` covers the proposal
         // only until its queue window closes (up to 74 days), not the queue
-        // delay and execution window that follow (up to 44 more).
+        // delay and execution window that follow (up to 44 more). This renews
+        // the fast-track record too; the tally is renewed below, since the
+        // fast-track gate in `veto` reads both when the proposal runs.
         Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_EXTEND_TO);
+        let tally = governor::storage::GovernorStorageKey::ProposalVote(proposal_id.clone());
+        if e.storage().persistent().has(&tally) {
+            e.storage().persistent().extend_ttl(
+                &tally,
+                PROPOSAL_TTL_EXTEND_TO,
+                PROPOSAL_TTL_EXTEND_TO,
+            );
+        }
 
         emit_proposal_queued(e, &proposal_id, eta);
 
@@ -1024,6 +1714,7 @@ impl Governor for DaoGovernorContract {
     fn proposal_deadline(e: &Env, proposal_id: BytesN<32>) -> u32 {
         // Convert u64 timestamp to u32 for trait compatibility
         // This is safe for practical purposes (works until year 2106)
+        // Unreachable: `propose` refuses a `vote_end` that does not fit a u32.
         Self::get_proposal(e, &proposal_id)
             .vote_end
             .try_into()
@@ -1058,7 +1749,10 @@ impl Governor for DaoGovernorContract {
     /// previous ledger, so tokens minted in the proposing ledger count toward
     /// none of them. The quorum is fixed now and stored on the proposal.
     /// Voting runs from now plus the voting delay for the voting period.
-    /// Emits OpenZeppelin `ProposalCreated` and `ProposalScheduled`.
+    /// While the fast track is on with early decision, the proposal also gets
+    /// a fast-track record and passes as soon as it reaches the threshold.
+    /// Emits OpenZeppelin `ProposalCreated` and `ProposalScheduled`, and
+    /// `ProposalFastTracked` with a record.
     fn propose(
         e: &Env,
         targets: Vec<Address>,
@@ -1067,131 +1761,7 @@ impl Governor for DaoGovernorContract {
         description: String,
         proposer: Address,
     ) -> BytesN<32> {
-        // While a migration is due, only a recovery proposal may be made
-        // (see `is_recovery`); it is marked so that votes on it are accepted.
-        let recovering = Self::require_current_layout_or_recovery(e, &targets, &functions);
-        common::ttl::extend_instance(e);
-        common::lifecycle::require_live(e);
-        proposer.require_auth();
-        // Votes delegated to the Treasury are not the Treasury's to use.
-        if proposer == Self::treasury(e) {
-            panic_with_error!(e, GovernorError::InsufficientProposerVotes);
-        }
-
-        // Votes and the voting supply are both read at the previous ledger
-        // (the snapshot). Using this ledger's supply instead would let a
-        // holder escrow tokens in the Marketplace in the proposing ledger
-        // (lowering the supply) while still voting with them. Both reads
-        // touch only the latest checkpoints, never archived history.
-        //
-        // The supply fixes the quorum, `ceil(voting_supply * quorum_bps /
-        // 10_000)`, and caps the threshold, so a DAO whose voting supply is
-        // below its threshold (set before founder tokens were minted, or
-        // after members gave tokens back) can still propose.
-        let voting_supply = Self::votes(e).voting_supply_at_previous_ledger();
-        let proposal_threshold = Self::threshold_for_supply(e, voting_supply);
-        let current_ledger = e.ledger().sequence();
-        let snapshot_ledger = current_ledger.saturating_sub(1);
-        let proposer_votes = Self::votes(e).get_votes_at_checkpoint(&proposer, &snapshot_ledger);
-        if proposer_votes < proposal_threshold {
-            panic_with_error!(e, GovernorError::InsufficientProposerVotes);
-        }
-
-        if targets.is_empty() {
-            panic_with_error!(e, GovernorError::EmptyProposal);
-        }
-        if targets.len() > MAX_PROPOSAL_ACTIONS {
-            panic_with_error!(e, CustomGovernorError::TooManyActions);
-        }
-        if targets.len() != functions.len() || targets.len() != args.len() {
-            panic_with_error!(e, GovernorError::InvalidProposalLength);
-        }
-        if description.len() > governor::MAX_DESCRIPTION_LENGTH {
-            panic_with_error!(e, GovernorError::DescriptionTooLong);
-        }
-        Self::check_proposer_suffix(e, &description, &proposer);
-        Self::check_actions(e, &targets, &functions, &args);
-
-        let description_hash = e.crypto().keccak256(&description.to_bytes()).to_bytes();
-        let proposal_id =
-            governor::hash_proposal(e, &targets, &functions, &args, &description_hash);
-
-        if e.storage()
-            .persistent()
-            .has(&Self::proposal_key(e, &proposal_id))
-        {
-            panic_with_error!(e, GovernorError::ProposalAlreadyExists);
-        }
-
-        let now = e.ledger().timestamp();
-        let vote_start = now
-            .checked_add(Self::voting_delay(e) as u64)
-            .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
-        let vote_end = vote_start
-            .checked_add(Self::voting_period(e) as u64)
-            .unwrap_or_else(|| panic_with_error!(e, GovernorError::MathOverflow));
-
-        let seq = Self::next_proposal_seq(e);
-        let proposal = ProposalCoreTime {
-            proposer: proposer.clone(),
-            vote_snapshot: snapshot_ledger,
-            vote_start, // No conversion needed - already u64
-            vote_end,   // No conversion needed - already u64
-            eta: 0,
-            state: ProposalState::Pending,
-            seq,
-            quorum: Self::quorum_of(e, voting_supply, Self::quorum_bps(e) as u128),
-        };
-
-        // The id list entry first: set_proposal renews both.
-        e.storage()
-            .persistent()
-            .set(&Self::proposal_id_key(e, seq), &proposal_id);
-        Self::set_proposal(e, &proposal_id, &proposal, PROPOSAL_TTL_EXTEND_TO);
-        if recovering {
-            // Read only by `cast_vote`, within the voting delay and period
-            // (60 days at most), so one TTL covers it.
-            let key = common::ns(e, GovernorKey::RecoveryProposal(proposal_id.clone()));
-            let persistent = e.storage().persistent();
-            persistent.set(&key, &true);
-            persistent.extend_ttl(&key, PROPOSAL_TTL_EXTEND_TO, PROPOSAL_TTL_EXTEND_TO);
-        }
-        let Some(next) = seq.checked_add(1) else {
-            panic_with_error!(e, GovernorError::MathOverflow);
-        };
-        e.storage()
-            .instance()
-            .set(&common::ns(e, GovernorKey::ProposalCount), &next);
-
-        // OpenZeppelin's ProposalCreated documents `vote_end` as a ledger number; this governor
-        // passes the unix-seconds deadline instead. Read the vote window from ProposalScheduled.
-        // The u32 holds timestamps until 2106, which is accepted for this contract version.
-        let deadline = proposal
-            .vote_end
-            .try_into()
-            .unwrap_or_else(|_| panic_with_error!(e, GovernorError::MathOverflow));
-
-        emit_proposal_created(
-            e,
-            &proposal_id,
-            &proposer,
-            &targets,
-            &functions,
-            &args,
-            proposal.vote_snapshot,
-            deadline,
-            &description,
-        );
-        emit_proposal_scheduled(
-            e,
-            &proposal_id,
-            proposal.vote_start,
-            proposal.vote_end,
-            proposal.vote_snapshot,
-            proposal.quorum,
-        );
-
-        proposal_id
+        Self::propose_internal(e, targets, functions, args, description, proposer, false)
     }
 
     /// Casts `voter`'s vote and returns its weight: 0 Against, 1 For,
@@ -1237,7 +1807,27 @@ impl Governor for DaoGovernorContract {
         if voter == Self::treasury(e) {
             panic_with_error!(e, CustomGovernorError::ZeroVotingWeight);
         }
-        let voter_weight = Self::votes(e).get_votes_at_checkpoint(&voter, &proposal.vote_snapshot);
+        // The voter's weight is the lesser of their votes at the proposal's
+        // snapshot and at the ledger before this vote (VS-01). Power held only
+        // around the snapshot (rented, borrowed, or delegated for one ledger
+        // and handed back) counts for nothing. Only these two ledgers are
+        // read, not every ledger between them: power borrowed again for the
+        // ledger before the vote still counts (an accepted limit, design
+        // §8.9). No single ledger decides the weight, and the sum of weights can
+        // never exceed the supply at the snapshot, so the quorum and the
+        // fast-track threshold fixed at `propose` stay sound.
+        let votes = Self::votes(e);
+        let at_snapshot = votes.get_votes_at_checkpoint(&voter, &proposal.vote_snapshot);
+        let voter_weight = if at_snapshot == 0 {
+            0
+        } else {
+            let before_vote = e
+                .ledger()
+                .sequence()
+                .saturating_sub(1)
+                .max(proposal.vote_snapshot);
+            at_snapshot.min(votes.get_votes_at_checkpoint(&voter, &before_vote))
+        };
 
         // Prevent voting with zero weight (spam/griefing protection)
         if voter_weight == 0 {
@@ -1262,6 +1852,15 @@ impl Governor for DaoGovernorContract {
             HAS_VOTED_TTL,
         );
         emit_vote_cast(e, &voter, &proposal_id, vote_type, voter_weight, &reason);
+        // The vote that takes a proposal to its fast-track threshold (For and
+        // quorum) decides it early, and voting closes with it. The proposal was
+        // Active before this vote, so this fires once.
+        if let Some(record) = Self::fast_record(e, &proposal_id) {
+            let counts = governor::get_proposal_vote_counts(e, &proposal_id);
+            if Self::reached(e, &record, &counts, proposal.quorum) {
+                emit_fast_track_reached(e, &proposal_id, counts.for_votes);
+            }
+        }
 
         voter_weight
     }

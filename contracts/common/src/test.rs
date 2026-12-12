@@ -752,3 +752,196 @@ fn set_delay_reduction_after_a_due_reduction_waits_the_committed_notice() {
     advance(&e, 1);
     assert_eq!(c.delay(), 500);
 }
+
+/// `fast_track::check` and the sale gates, at every bound (the contract-test
+/// pass of 2026-12: these are shared code, checked here rather than only
+/// through the Governor, Manager, and sale modules that call them).
+mod fast_track_and_gate {
+    use crate::fast_track::{
+        check, FastTrack, FastTrackFault, FAST_QUEUE_DELAY_MIN, FAST_TRACK_MIN_BPS,
+    };
+    use crate::gate::{AllowlistGate, GateRefusal, SaleGate};
+    use crate::{merkle, BPS_DENOMINATOR, MAX_GOVERNANCE_DELAY, MIN_GOVERNANCE_DELAY};
+    use soroban_sdk::{
+        contract, contractimpl, symbol_short, testutils::Address as _, vec, Address, BytesN, Env,
+        String, Vec,
+    };
+
+    fn valid() -> FastTrack {
+        FastTrack {
+            threshold_bps: FAST_TRACK_MIN_BPS,
+            voting_delay: MIN_GOVERNANCE_DELAY,
+            voting_period: MIN_GOVERNANCE_DELAY,
+            queue_delay: FAST_QUEUE_DELAY_MIN,
+            early_decision: false,
+        }
+    }
+
+    fn with(f: impl Fn(&mut FastTrack)) -> Result<(), FastTrackFault> {
+        let mut c = valid();
+        f(&mut c);
+        check(&c)
+    }
+
+    #[test]
+    fn fast_track_bounds_are_inclusive_and_exact() {
+        assert_eq!(check(&valid()), Ok(()));
+        // Threshold: 5,001..=10,000.
+        assert_eq!(
+            with(|c| c.threshold_bps = FAST_TRACK_MIN_BPS - 1),
+            Err(FastTrackFault::Threshold)
+        );
+        assert_eq!(
+            with(|c| c.threshold_bps = 0),
+            Err(FastTrackFault::Threshold)
+        );
+        assert_eq!(with(|c| c.threshold_bps = BPS_DENOMINATOR), Ok(()));
+        assert_eq!(
+            with(|c| c.threshold_bps = BPS_DENOMINATOR + 1),
+            Err(FastTrackFault::Threshold)
+        );
+        // A bad threshold is reported before a bad timing.
+        assert_eq!(
+            with(|c| {
+                c.threshold_bps = 1;
+                c.voting_delay = 0;
+            }),
+            Err(FastTrackFault::Threshold)
+        );
+        // Each timing on its own, at and past each end.
+        for field in 0..3 {
+            let set = |c: &mut FastTrack, v: u32| match field {
+                0 => c.voting_delay = v,
+                1 => c.voting_period = v,
+                _ => c.queue_delay = v,
+            };
+            let floor = if field == 2 {
+                FAST_QUEUE_DELAY_MIN
+            } else {
+                MIN_GOVERNANCE_DELAY
+            };
+            assert_eq!(with(|c| set(c, floor)), Ok(()), "field {field}");
+            assert_eq!(
+                with(|c| set(c, floor - 1)),
+                Err(FastTrackFault::Timing),
+                "field {field}"
+            );
+            assert_eq!(
+                with(|c| set(c, MAX_GOVERNANCE_DELAY)),
+                Ok(()),
+                "field {field}"
+            );
+            assert_eq!(
+                with(|c| set(c, MAX_GOVERNANCE_DELAY + 1)),
+                Err(FastTrackFault::Timing),
+                "field {field}"
+            );
+        }
+        // The queue delay's floor is the hour, not the governance minimum.
+        assert_eq!(
+            with(|c| c.queue_delay = MIN_GOVERNANCE_DELAY),
+            Err(FastTrackFault::Timing)
+        );
+    }
+
+    /// A stand-in for the Token: `balance` is 1 for the one holder it knows.
+    #[contract]
+    struct Nft;
+
+    #[contractimpl]
+    impl Nft {
+        pub fn set_holder(e: Env, holder: Address) {
+            e.storage()
+                .instance()
+                .set(&symbol_short!("holder"), &holder);
+        }
+        pub fn balance(e: Env, account: Address) -> u32 {
+            let holder: Option<Address> = e.storage().instance().get(&symbol_short!("holder"));
+            u32::from(holder == Some(account))
+        }
+    }
+
+    fn uri(e: &Env, s: &str) -> String {
+        String::from_str(e, s)
+    }
+
+    #[test]
+    fn gates_validate_admit_and_describe() {
+        let e = Env::default();
+        let nft = NftClient::new(&e, &e.register(Nft, ()));
+        let (holder, other) = (Address::generate(&e), Address::generate(&e));
+        nft.set_holder(&holder);
+        let none: Vec<BytesN<32>> = Vec::new(&e);
+
+        // Open admits anyone; Holders only a holder.
+        assert!(SaleGate::Open.is_open());
+        assert!(!SaleGate::Holders.is_open());
+        assert_eq!(
+            SaleGate::Open.check(&e, &nft.address, &other, &none),
+            Ok(())
+        );
+        assert_eq!(
+            SaleGate::Holders.check(&e, &nft.address, &holder, &none),
+            Ok(())
+        );
+        assert_eq!(
+            SaleGate::Holders.check(&e, &nft.address, &other, &none),
+            Err(GateRefusal::NotAHolder)
+        );
+
+        // An allowlist of `holder` and `other`.
+        let a = merkle::leaf_hash(&e, &holder, merkle::ALLOWLIST_LEAF_AMOUNT);
+        let b = merkle::leaf_hash(&e, &other, merkle::ALLOWLIST_LEAF_AMOUNT);
+        let root = merkle::node_hash(&e, &a, &b);
+        let list = SaleGate::Allowlist(AllowlistGate {
+            root: root.clone(),
+            tree_uri: uri(&e, "ipfs://bafy/tree.json"),
+        });
+        assert!(!list.is_open());
+        assert!(list.is_valid());
+        assert_eq!(
+            list.check(&e, &nft.address, &other, &vec![&e, a.clone()]),
+            Ok(())
+        );
+        assert_eq!(
+            list.check(&e, &nft.address, &other, &vec![&e, b.clone()]),
+            Err(GateRefusal::NotOnAllowlist)
+        );
+        let stranger = Address::generate(&e);
+        assert_eq!(
+            list.check(&e, &nft.address, &stranger, &vec![&e, a]),
+            Err(GateRefusal::NotOnAllowlist)
+        );
+        assert_eq!(list.root(&e), root);
+        assert_eq!(list.tree_uri(&e), uri(&e, "ipfs://bafy/tree.json"));
+        assert_eq!(list.kind(&e), soroban_sdk::Symbol::new(&e, "allowlist"));
+
+        // Validity: a zero root, or a URI that is not ipfs://, is refused.
+        let zero = BytesN::from_array(&e, &[0u8; 32]);
+        for (r, u, ok) in [
+            (zero.clone(), "ipfs://bafy/tree.json", false),
+            (root.clone(), "https://example.com/tree.json", false),
+            (root.clone(), "ipfs://", false),
+            (root.clone(), "ipfs://x", true),
+        ] {
+            let gate = SaleGate::Allowlist(AllowlistGate {
+                root: r,
+                tree_uri: uri(&e, u),
+            });
+            assert_eq!(gate.is_valid(), ok, "{u}");
+        }
+        for gate in [SaleGate::Open, SaleGate::Holders] {
+            assert!(gate.is_valid());
+            assert_eq!(gate.root(&e), zero);
+            assert_eq!(gate.tree_uri(&e), uri(&e, ""));
+        }
+        assert_eq!(
+            SaleGate::Open.kind(&e),
+            soroban_sdk::Symbol::new(&e, "open")
+        );
+        assert_eq!(
+            SaleGate::Holders.kind(&e),
+            soroban_sdk::Symbol::new(&e, "holders")
+        );
+    }
+}

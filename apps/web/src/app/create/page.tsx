@@ -12,7 +12,12 @@ import { DiscardDraftDialog } from '@/components/drafts/discard-draft-dialog';
 import { useWorkspaceSync } from '@/components/local-workspace/workspace-sync';
 import { Button, Callout, PageHeader } from '@/components/ui';
 import { getNetworkConfig } from '@/config/networks';
-import { configuredCreationNetwork, draftConfigurationSchema, validateCreationAssets } from '@/lib/create-dao-schema';
+import {
+  configuredCreationNetwork,
+  draftConfigurationSchema,
+  validateCreationAssets,
+  vetoerTermIssues
+} from '@/lib/create-dao-schema';
 import {
   errorsFromZod,
   type FieldError,
@@ -216,6 +221,16 @@ export default function CreateDaoPage() {
       validateCreationAssets(parsed.data, network);
     } catch (e) {
       setPageError((e as Error).message);
+      return;
+    }
+    // The vetoer's end date depends on the clock: check it for a new creation only, never when
+    // recovering one already signed (its record is frozen and Setup checks the date again).
+    const vetoTerm = rebroadcast || draft.deployment ? [] : vetoerTermIssues(parsed.data.governance, Date.now());
+    if (vetoTerm.length) {
+      const store = useCreateDaoStore.getState();
+      for (const issue of vetoTerm) store.setValidationError(issue.path.slice(1).join('.'), issue.message);
+      focusFirstInvalid();
+      setPageError('One field needs attention. We took you to it.');
       return;
     }
     operation.current = true;

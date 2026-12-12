@@ -83,7 +83,9 @@ export async function fillCreateForm(page: Page, form: TribeForm) {
   await page.getByLabel('Tribe name').fill(form.name);
   // The link follows the name until you type your own.
   await page.getByLabel('Link', { exact: true }).fill(form.slug);
-  await expect(page.getByText(`/dao/${form.slug}`, { exact: true })).toBeVisible();
+  // The preview line: "/dao/<slug>", then " · filled in from the name" while it follows the name.
+  const slug = form.slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await expect(page.getByText(new RegExp(`^/dao/${slug}( · .+)?$`))).toBeVisible();
   await page.getByRole('textbox', { name: 'Description' }).fill(`${form.name}: a walkthrough tribe on testnet.`);
   await continueButton(page).click();
 

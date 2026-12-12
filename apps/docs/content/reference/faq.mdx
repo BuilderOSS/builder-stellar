@@ -6,11 +6,11 @@ No. Tribe Builder runs on Stellar testnet. Test XLM has no value, so you can try
 
 ### Which wallets work?
 
-In a browser: Freighter, xBull, LOBSTR, Albedo, Hana, and others. On a phone: a wallet that supports WalletConnect, such as Freighter Mobile, when the app offers it.
+In a browser: Varial (formerly Freighter), xBull, LOBSTR, Albedo, Hana, and others. On a phone: a wallet that supports WalletConnect, such as Varial's mobile app, when the app offers it.
 
 ### How do I get test XLM?
 
-Your account needs some XLM to exist on Stellar and to pay network fees. On testnet, XLM is free from Friendbot, Stellar's test faucet. Many wallets, Freighter included, can fund a new testnet account with Friendbot. See [Your first 10 minutes](/start/first-10-minutes).
+Your account needs some XLM to exist on Stellar and to pay network fees. On testnet, XLM is free from Friendbot, Stellar's test faucet. Many wallets, Varial included, can fund a new testnet account with Friendbot. See [Your first 10 minutes](/start/first-10-minutes).
 
 ### Does signing in cost anything?
 
@@ -66,11 +66,15 @@ Any wallet with at least the tribe's votes needed to propose. See [Write a propo
 
 ### A proposal passed. Why hasn't anything happened?
 
-A passed proposal doesn't run by itself. Someone has to queue it, wait for the safety delay, and then execute it. Any wallet can do both steps, and pays the network fee. A passed proposal that is never queued expires 14 days after voting ends. A queued proposal expires 14 days after its safety delay ends. See [Queue and execute](/guides/proposals/queue-and-execute).
+A passed proposal doesn't run by itself. Someone has to queue it, wait for the safety delay, and then execute it. Any wallet can do both steps, and pays the network fee. A passed proposal that is never queued expires 14 days after its vote was due to end. A queued proposal expires 14 days after its safety delay ends. See [Queue and execute](/guides/proposals/queue-and-execute).
 
 ### Can a queued proposal be stopped?
 
-Not by a vote. Once a proposal is queued, only its expiry stops it. Its author can cancel it only before voting ends, and only before anyone has voted. See [Cancel a proposal](/guides/proposals/cancel).
+Yes, in two ways, as long as it hasn't run yet. If the tribe has a vetoer, the vetoer can stop it until the vetoer's end date. Members can also pass a proposal with **Veto a proposal**, but it must pass and run before the queued proposal does. With the normal timings that is often too late. With the [fast track](/concepts/proposals#fast-track) on, the veto proposal is urgent and can arrive in time, but it needs the threshold. Its author can withdraw a proposal only before voting ends, and only before anyone has voted. See [Veto](/concepts/proposals#veto) and [Stop someone else's proposal](/guides/proposals/cancel#stop-someone-elses-proposal).
+
+### What is an urgent proposal?
+
+A proposal for a decision that can't wait, in a tribe that has the fast track on. It has a shorter wait and a shorter vote, and passes only if its For votes reach the fast-track threshold, a share of all votes above 50%. A majority of the votes cast isn't enough. Members who don't vote count against it. If it reaches the threshold, voting closes at once and it shows **Passed early**. See [Urgent proposals](/guides/proposals/write#urgent-proposals).
 
 ### Where are my proposal drafts saved?
 

@@ -75,7 +75,7 @@ export function ArtworkSetup({ daoId, config }: { daoId: string; config: DaoNetw
             wallet.walletNetworkIssue ||
             (wallet.walletNetworkPassphrase && wallet.walletNetworkPassphrase !== config.passphrase)
           )
-            throw new Error('Connect the launch admin wallet on the DAO network');
+            throw new Error('Connect the launch admin wallet on this tribe’s network.');
         };
         checkWallet();
         const complete = () => {

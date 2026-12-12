@@ -5,6 +5,7 @@ import { css } from 'styled-system/css';
 
 import { Badge, Callout, FieldHelperText } from '@/components/ui';
 import { useDaoContext } from '@/contexts/dao-context';
+import { useGovernorSettings } from '@/lib/admin-queries';
 import { ACTION_SOURCES, defaultSourceKey } from '@/lib/proposal-actions/action-request';
 import { ACTION_CATALOG, type CurrentValue } from '@/lib/proposal-actions/catalog';
 import { getActionHandler } from '@/lib/proposal-actions/registry';
@@ -12,6 +13,7 @@ import type { ProposalActionType, ValidationResult } from '@/lib/proposal-action
 import { useEditingAction } from '@/lib/proposal-actions/use-editing-action';
 import { useProposeAction } from '@/lib/proposal-actions/use-propose-action';
 import { getProposalActionSummary } from '@/lib/proposal-call';
+import { proposalRunDelaySeconds } from '@/lib/vetoer';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 
 import { actionAuthorityText, ActionSubmit } from './action-submit';
@@ -70,7 +72,14 @@ export function SettingActionCard<TData extends object>({
   });
   const value = (draft ?? current?.draft ?? handler.getDefaultValues()) as TData;
   const unchanged = !draft || JSON.stringify(draft) === JSON.stringify(current?.draft);
-  const context = { config, session: { address, kit: null } };
+  const governor = useGovernorSettings(config, address || undefined).data;
+  const context = {
+    config,
+    session: { address, kit: null },
+    // A direct (setup) change runs now; a proposal runs after its voting cycle.
+    proposalRunDelaySeconds: direct ? 0 : proposalRunDelaySeconds(governor),
+    direct
+  };
 
   async function submit() {
     setMessage('');
@@ -125,7 +134,7 @@ export function SettingActionCard<TData extends object>({
         }}
       />
       <PendingValue
-        now={current?.text ?? '—'}
+        now={current?.text ?? 'Not available'}
         pending={editing.editing || localEdit ? undefined : pending}
         onEdit={
           pending && !direct
@@ -145,6 +154,7 @@ export function SettingActionCard<TData extends object>({
         disabled={busy || !canAct}
         validationErrors={errors ?? undefined}
         network={config.name}
+        direct={direct}
       />
       {message ? <Callout variant="warning" title={message} /> : null}
       <div className={footer}>

@@ -61,14 +61,13 @@ const COMMENT_ELEMENTS = [
 const root = css({
   color: 'ink',
   textStyle: 'body',
-  fontSize: '1rem',
   lineHeight: '1.7',
   overflowWrap: 'anywhere',
   '& > :first-child': { mt: '0' },
   '& > :last-child': { mb: '0' },
   '& p': { m: '0', mb: '3' },
-  '& h2': { textStyle: 'heading', fontSize: '1.25rem', mt: '6', mb: '2' },
-  '& h3': { textStyle: 'subheading', fontSize: '1.0625rem', mt: '5', mb: '2' },
+  '& h2': { textStyle: 'heading', mt: '6', mb: '2' },
+  '& h3': { textStyle: 'subheading', mt: '5', mb: '2' },
   '& h4, & h5, & h6': { textStyle: 'label', fontSize: '0.9375rem', mt: '4', mb: '1.5' },
   '& ul, & ol': { m: '0', mb: '3', pl: '5' },
   // Preflight removes list markers; markdown lists need them back.
@@ -88,7 +87,6 @@ const root = css({
   '& blockquote > p:last-child': { mb: '0' },
   '& code': {
     textStyle: 'mono',
-    fontSize: '0.875em',
     px: '1',
     py: '0.5',
     borderRadius: 'sm',
@@ -104,7 +102,7 @@ const root = css({
     '& code': { p: '0', bg: 'transparent' }
   },
   '& hr': { border: '0', borderTopWidth: '1px', borderColor: 'rule', my: '5' },
-  '& table': { width: '100%', borderCollapse: 'collapse', mb: '3', textStyle: 'caption', fontSize: '0.875rem' },
+  '& table': { width: '100%', borderCollapse: 'collapse', mb: '3', textStyle: 'caption' },
   '& th, & td': { py: '2', px: '2.5', textAlign: 'left', borderBottomWidth: '1px', borderColor: 'rule' },
   '& th': { color: 'ink.muted', fontWeight: '600' },
   '& input[type=checkbox]': { mr: '1.5', accentColor: 'var(--colors-signal)' }
@@ -113,7 +111,7 @@ const comment = css({
   fontSize: '0.9375rem',
   lineHeight: '1.6',
   '& p': { mb: '2' },
-  '& h2, & h3, & h4, & h5, & h6': { fontSize: '1rem', mt: '3', mb: '1' },
+  '& h2, & h3, & h4, & h5, & h6': { fontSize: '1.0625rem', mt: '3', mb: '1' },
   // A picture in a comment supports the words; it shouldn't take over the thread.
   '& img': { maxH: '80', width: 'auto', my: '2' }
 });

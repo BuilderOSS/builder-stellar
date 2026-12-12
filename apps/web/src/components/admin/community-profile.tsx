@@ -80,7 +80,7 @@ const stepRow = css({
   _motionReduce: { '@starting-style': { transform: 'none' } }
 });
 const stepTitle = css({ textStyle: 'body', fontWeight: '600', color: 'ink', display: 'block' });
-const stepDetail = css({ textStyle: 'mono', fontSize: '0.8125rem', color: 'ink.muted', overflowWrap: 'anywhere' });
+const stepDetail = css({ textStyle: 'mono', color: 'ink.muted', overflowWrap: 'anywhere' });
 const footer = css({ display: 'flex', justifyContent: 'flex-end', gap: '2', flexWrap: 'wrap' });
 const linkStatus = css({
   display: 'flex',

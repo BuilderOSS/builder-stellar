@@ -289,4 +289,13 @@ describe('platform sections', () => {
     expect(sectionAttention(items, 'factory')).toEqual({ count: 2, tone: 'warning' });
     expect(sectionAttention(items, 'tribes')).toBeNull();
   });
+
+  it('counts tribes, not kinds of problem, on the Tribes badge', () => {
+    const items = [
+      { id: 'tribes-urgent', title: '', detail: '', tone: 'danger', section: 'tribes', count: 19 },
+      { id: 'tribes-soon', title: '', detail: '', tone: 'warning', section: 'tribes', count: 58 },
+      { id: 'tribes-unread', title: '', detail: '', tone: 'warning', section: 'tribes', count: 2 }
+    ] as const;
+    expect(sectionAttention(items, 'tribes')).toEqual({ count: 79, tone: 'danger' });
+  });
 });

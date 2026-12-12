@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 
 import { limitApiRequest } from '@/lib/api-rate-limit';
 import { AuthError, getAuthOrigin, requireAuthenticatedSession } from '@/lib/auth/server';
+import { describeContractError } from '@/lib/contract-errors';
 import { ClaimError } from '@/lib/minter/identity';
 import { claimActionSchema, prepareClaim } from '@/lib/minter/service';
 import { RestoreRequiredError, restoreResponseBody } from '@/lib/restore-required';
@@ -45,7 +46,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ dao
         ? error.message
         : error instanceof ZodError
           ? 'Invalid list, allocation, count, proof or price. The claimer and contracts must not be supplied.'
-          : 'Claim simulation did not pass. Check eligibility, previous claims, network and XLM for fees. Nothing was signed or submitted.';
+          : // A contract refusal (already claimed, expired, sold out) has its own words; anything else stays generic.
+            (describeContractError(error) ??
+            'The claim check did not pass. Check eligibility, previous claims, network and XLM for fees. Nothing was signed or submitted.');
     // Anything else is an unexpected simulation or RPC failure: its detail stays in the log.
     if (status === 422) console.error('[api:claim-prepare]', error);
     return NextResponse.json({ message }, { status, headers });

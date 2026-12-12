@@ -47,7 +47,7 @@ import { useAuthSessionStore } from '@/stores/auth-session-store';
 /** A renderer change goes to a vote with its reasons; this is the shortest reason we accept. */
 const MIN_REASON = 20;
 
-const current = css({ textStyle: 'mono', fontSize: '0.8125rem', color: 'ink', m: '0', overflowWrap: 'anywhere' });
+const current = css({ textStyle: 'mono', color: 'ink', m: '0', overflowWrap: 'anywhere' });
 
 export default function ArtworkAdminPage() {
   const { daoId, daoConfig: config } = useDaoContext();

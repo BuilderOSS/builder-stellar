@@ -8,7 +8,7 @@ import type { DeploymentRecord } from '@/stores/create-dao-store';
 
 import styles from './workspace-styles';
 
-const titleClass = css({ textStyle: 'title', fontSize: '1.375rem', m: '0' });
+const titleClass = css({ textStyle: 'title', m: '0' });
 
 export function DeploymentProgress({
   state,

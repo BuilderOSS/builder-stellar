@@ -33,7 +33,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [The docs site](DOCS_SITE.md): how `apps/docs` (docs.tribes.build) is built, checked, themed, and deployed, and how screenshots get into it
 - [Monitor the application](MONITORING.md), with the alerting plan
 - [Key custody and rotation](KEY_CUSTODY.md): every secret, where it is stored, and how to replace it
-- [Incident runbook](INCIDENT_RUNBOOK.md): a leaked key or secret, a hostile module, a malformed event, pausing the factory
+- [Incident runbook](INCIDENT_RUNBOOK.md): a leaked key or secret, a hostile proposal in a tribe, a hostile module, a malformed event, pausing the factory
 - [Who pays for storage, role by role](STORAGE_COSTS.md)
 - [Storage, TTL, and rent reference](TTL_ECONOMICS.md)
 - [Revenue: paying for the platform (proposed)](REVENUE.md)
@@ -44,7 +44,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 ## Reference and explanation
 
 - [Database view catalogue](DATABASE_SCHEMA.md)
-- [Security and authority model](SECURITY_MODEL.md): admin model, voting supply, batch budget, error codes
+- [Security and authority model](SECURITY_MODEL.md): admin model, voting supply, the vetoer and the fast track, batch budget, error codes
 - [Proposal actions](PROPOSAL_ACTIONS.md): each composer action's contract call, who authorises it, its prerequisites, failure codes, and tests
 - [Storage design and decisions](STORAGE_DIET.md): the chain-only rule, what lives in events, the profile JSON, one-sweep renewal, and the decision log the code cites
 - [Membership models (design)](designs/membership-models.md): mint allowances, the module registry, ClaimMinter, the assurance launch, and quick-buy pools; retires the shared Minter
@@ -52,6 +52,8 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Private sales (design)](designs/private-sales.md): who may bid and buy, the sale gates on the Auction and the Marketplace, invite lists, and members-only pools
 - [Governance adapter (design)](designs/governance-adapter.md): the Governor's vote source interface, the Manager's approved sources, and how to write an adapter
 - [Neural Quorum Governance compatibility (design)](designs/nqg-compatibility.md): what NQG exposes on chain and how a Governor can take its votes through an adapter
+- [Supermajority fast track (design)](designs/supermajority-fast-track.md): urgent proposals and early decision at a supermajority of the voting supply, the threshold on cancelling by vote, and the threat model
+- [Veto powers and fast-tracked proposals (research)](research/veto-and-fast-track.md): the research behind the vetoer and the fast track
 - [Circle, a savings-and-loan module (design, draft)](designs/savings-circle.md): dues, stamps, loans, periods, and share-out inside a Circle; not built
 - [Saccos as tribes (design, draft)](designs/sacco-tribes.md): a no-money Sacco Ledger tribe first, then the Circle with M-Pesa ramps, then a Sacco module
 - [Fundraisers in tribes (design, draft)](designs/fundraiser.md): a Fundraiser template on the general tribe, indexed gifts, M-Pesa giving without a wallet, and closing a tribe
@@ -68,7 +70,9 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Dev contracts 0.6.0 plan](plans/release-dev-contracts-0.6.0.md): contracts 0.6.0, NQG and private sales on dev.tribes.build, with the cut-over for the Manager's argument change
 - [Dev contracts 0.6.1 plan](plans/release-dev-contracts-0.6.1.md): contracts 0.6.1, with the security audit's fixes, on dev.tribes.build; release 2 waits for it
 - [Release 2 plan](plans/release-main-2.md): the second `dev` to `main` promotion, contracts 0.6.1 (with the security audit's fixes) on the production Manager
-- [Release 3 plan](plans/release-main-3.md): the third `dev` to `main` promotion, contracts 0.7.0 (OpenZeppelin v0.8.0, soroban-sdk 28, and the internal 0.7.0 audit's fixes) on the production Manager, then the NQG showcase site.
+- [Dev contracts 0.7.0 plan](plans/release-dev-contracts-0.7.0.md): contracts 0.7.0 on dev.tribes.build
+- [Dev contracts 0.8.0 plan](plans/release-dev-contracts-0.8.0.md): the vetoer and the fast track (Governor, Manager, and NqgVotes 0.8.0) on dev.tribes.build
+- [Release 3 plan](plans/release-main-3.md): the third `dev` to `main` promotion, contracts 0.7.0 (OpenZeppelin v0.8.0, soroban-sdk 28, and the internal 0.7.0 audit's fixes) on the production Manager, then the NQG showcase site
 - [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the design record for the real-app walkthrough suite, docs.tribes.build, and both themes
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them

@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   collectLatest,
+  setVetoerParams,
   LEDGERS_PER_DAY,
   namespacedKeyXdr,
   nextExtendTarget,
@@ -101,4 +102,12 @@ test('a revoked latest still has its pointer renewed, but not its hash', () => {
   const got = collectLatest(view, ['Manager', 'Token', 'ClaimMinter']);
   assert.deepEqual(got.pointerNames, ['Manager', 'Token']);
   assert.deepEqual(got.hashes, [{ hash: h, label: 'Token (latest)' }]);
+});
+
+test('set_vetoer arguments are JSON for the CLI: a quoted address, null to remove', () => {
+  const G = 'GDQB6R74Q5K4MOCKPB3NLB7SX4BQR7DTXA3BGNKIVMZEXBEKCK4NQPFU';
+  // A bare address is what the CLI refused ("Invalid JSON in argument 'vetoer'").
+  assert.deepEqual(setVetoerParams(G, 1797357575), { vetoer: `"${G}"`, until: '1797357575' });
+  assert.equal(JSON.parse(setVetoerParams(G, 1).vetoer), G);
+  assert.deepEqual(setVetoerParams(null, null), { vetoer: 'null', until: 'null' });
 });

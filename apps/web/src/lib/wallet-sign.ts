@@ -14,7 +14,7 @@ export class WalletNetworkError extends Error {
   }
 }
 
-/** Whether the connected wallet came through WalletConnect (mobile wallets, Freighter's in-app browser). */
+/** Whether the connected wallet came through WalletConnect (mobile wallets, Varial's in-app browser). */
 export function isWalletConnectSelected() {
   try {
     return StellarWalletsKit.selectedModule.productId === 'wallet_connect';
@@ -71,7 +71,7 @@ export async function signSep10Challenge(
 
 /**
  * The account and network the wallet will sign with, for the "is this still the reviewed wallet?"
- * checks before a transaction. WalletConnect wallets (including Freighter's mobile in-app browser)
+ * checks before a transaction. WalletConnect wallets (including Varial's mobile in-app browser)
  * can't report their network: the kit's `getNetwork` always throws for them. Their session is opened
  * for this app's network, so use the network the session recorded at connect time instead.
  */

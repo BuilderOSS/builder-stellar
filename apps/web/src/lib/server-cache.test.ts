@@ -5,6 +5,7 @@ import {
   clearServerCache,
   estimateBytes,
   invalidateCached,
+  peekCached,
   serverCacheUsage,
   setServerCacheLimits
 } from './server-cache';
@@ -25,6 +26,18 @@ describe('server cache', () => {
     expect([a, b]).toEqual(['v', 'v']);
     expect(await cached('k', 60_000, load)).toBe('v');
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('peeks at a fresh value without starting a load, and not at a pending or expired one', async () => {
+    let finish: (value: string) => void = () => undefined;
+    const pending = cached('k', 60_000, () => new Promise<string>((resolve) => (finish = resolve)));
+    expect(peekCached('k')).toBeUndefined();
+    finish('v');
+    await pending;
+    expect(peekCached('k')).toBe('v');
+    expect(peekCached('missing')).toBeUndefined();
+    await cached('short', -1, async () => 'old');
+    expect(peekCached('short')).toBeUndefined();
   });
 
   it('does not keep a failure', async () => {

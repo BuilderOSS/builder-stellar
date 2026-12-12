@@ -12,12 +12,17 @@ import {
   pickerEntries,
   settingForm,
   type SettingValues,
+  unchangedSwitchMessage,
   valuesAfterDraft
 } from './catalog';
 import { config } from './test-fixtures';
 
 const values: SettingValues = {
   voteDecimals: 0,
+  fastTrack: {
+    config: { thresholdBps: 7500, votingDelay: 3600, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false },
+    effective: { thresholdBps: 7500, votingDelay: 3600, votingPeriod: 21600, queueDelay: 3600, earlyDecision: false }
+  },
   governor: {
     votingDelay: 86_400,
     votingPeriod: 259_200,
@@ -107,6 +112,48 @@ describe('action catalog', () => {
       expect(actionAvailability(type, config, {})).toEqual({ available: true });
     }
     expect(actionAvailability('close-pool', config, { marketHasSaleGates: false })).toEqual({ available: true });
+  });
+
+  it('asks for a Governor upgrade before the vetoer actions when the Governor has no veto', () => {
+    for (const type of ['set-vetoer', 'veto-proposal'] as const) {
+      expect(actionAvailability(type, config, { governorHasVeto: false })).toMatchObject({
+        available: false,
+        fixHref: 'admin/upgrades'
+      });
+      expect(actionAvailability(type, config, { governorHasVeto: true })).toEqual({ available: true });
+      expect(actionAvailability(type, config, {})).toEqual({ available: true });
+    }
+  });
+
+  it('asks for a Governor upgrade before the fast track, and starts an edit from the current one', () => {
+    expect(actionAvailability('set-fast-track', config, { fastTrack: null })).toMatchObject({
+      available: false,
+      fixHref: 'admin/upgrades'
+    });
+    expect(actionAvailability('set-fast-track', config, values)).toEqual({ available: true });
+    const current = getActionMeta('set-fast-track').currentValue!;
+    expect(current(values)?.text).toBe('On, 75% of all votes');
+    // Off: the edit starts from the app's defaults, turned on.
+    expect(current({ fastTrack: { config: null, effective: null } })).toMatchObject({
+      text: 'Off',
+      draft: { mode: 'on', thresholdBps: 7500 }
+    });
+    expect(current({})).toBeNull();
+  });
+
+  it('refuses a switch set to the value it will already have, which could never run (BUG-080-16)', () => {
+    const live = values.membership!.settings.daoRecovery;
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', live, values, [])).toBe(
+      `DAO recovery is already ${live ? 'on' : 'off'}. Switch it ${live ? 'off' : 'on'} to propose a change.`
+    );
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', !live, values, [])).toBeNull();
+    // An earlier step in the draft changes it first: the same value is now a change back, or no change.
+    const earlier = [{ type: 'set-dao-recovery' as const, enabled: !live }];
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', live, values, earlier)).toBeNull();
+    expect(unchangedSwitchMessage('set-dao-recovery', 'DAO recovery', !live, values, earlier)).toBe(
+      `DAO recovery is already ${!live ? 'on' : 'off'} by this point in the proposal. Switch it ${!live ? 'off' : 'on'} to propose a change.`
+    );
+    expect(unchangedSwitchMessage('pause-auction', 'Pause auctions', true, values, [])).toBeNull();
   });
 
   it('counts what the draft already does before the action is added (BUG-W09-3)', () => {

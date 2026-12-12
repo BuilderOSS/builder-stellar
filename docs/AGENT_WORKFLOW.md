@@ -29,8 +29,13 @@ Only when the user asks for a release, and only from a written plan
 
 1. Plan what ships: contract releases (`docs/CONTRACT_UPGRADES.md`), database migrations,
    the pipeline (`packages/goldsky/prod.env`), and Vercel variables on `builder-stellar-web`.
+   Check every upgrade approval in the plan against the release rule: the Manager never
+   approves an upgrade from a Governor with the fast-track gate to code without it
+   (`SECURITY_MODEL.md`, the fast-track gate; GOV-06 in the December 2026 review).
 2. Rehearse contract upgrades on a copy of production, then run the production steps in the
    plan's order. Each outward-facing step needs the user's go-ahead when it runs.
+   Never approve an upgrade path from a Governor with the fast track to code without it: that
+   removes the threshold on cancelling by vote ([contract upgrades](CONTRACT_UPGRADES.md#rolling-back)).
 3. Open one pull request from `dev` into `main`. `main` requires one approving review, so it
    is merged by a reviewer or by the user's admin merge, never by an agent alone.
 4. Verify the production build's log ("Web deployment set to manager:CCLBJAC5…"), smoke-test
@@ -107,7 +112,7 @@ has four jobs:
 - **Secret Scan:** gitleaks over the whole history.
 
 CodeQL runs in its own workflow, and the Contract release build workflow rebuilds release
-tags (`docs/REPRODUCIBLE_BUILDS.md`). CI uses Node 24 LTS from `.nvmrc` and the Rust
+tags (`docs/REPRODUCIBLE_BUILDS.md`). CI uses Node 26 LTS from `.nvmrc` and the Rust
 toolchain from `rust-toolchain.toml`, runs Cargo with `--locked`, and installs dependencies
 on every run. Configuration changes belong to implementation owners, not docs-steward.
 

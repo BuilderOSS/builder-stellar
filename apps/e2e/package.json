@@ -18,12 +18,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@playwright/test": "1.65.1",
-    "@stellar/stellar-sdk": "^17.4.0"
+    "@playwright/test": "1.65.2",
+    "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "typescript": "^5.8.0",
-    "vitest": "^4.1.12"
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

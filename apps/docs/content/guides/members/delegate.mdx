@@ -6,7 +6,7 @@ You can let someone else vote with your tokens. They become your [delegate](/ref
 
 - You need to hold at least one of the tribe's tokens, in a wallet connected and signed in on the tribe's network.
 - The tribe must count votes by token. If its votes come from another source, delegating a token doesn't move votes, and the app doesn't offer it. See [Vote sources](/concepts/vote-sources/).
-- Have your delegate's Stellar address ready. It starts with G or C.
+- Have your delegate's Stellar address ready. It starts with G or C. You can also type a name such as `alice.xlm` ([Wallets and Stellar basics](/concepts/wallets-and-stellar/)).
 - Your delegate can't be the tribe's treasury, or a tribe contract that holds memberships without votes, such as its auction or market.
 - Some tribes only let you delegate to members. A member here is someone who holds a token that isn't listed for sale.
 - Keep a small amount of XLM for the network fee.
@@ -38,7 +38,9 @@ You can let someone else vote with your tokens. They become your [delegate](/ref
 
 ## When the change counts
 
-Each proposal counts votes at a fixed point in time, called its snapshot: the ledger before the proposal was made. A delegation counts for proposals whose snapshot comes after it. It doesn't change votes on a proposal that has already been made, even during the wait before voting opens. See [Votes and delegation](/concepts/votes-and-delegation/).
+Each proposal counts votes at a fixed point in time, called its snapshot: the ledger before the proposal was made. A delegation counts for proposals whose snapshot comes after it. It doesn't add votes on a proposal that has already been made, even during the wait before voting opens. Delegating away, though, lowers your votes on open proposals you haven't voted on yet: a vote counts the lower of what you held at the snapshot and what you hold when you vote. See [Votes and delegation](/concepts/votes-and-delegation/).
+
+If the tribe has the [fast track](/concepts/proposals#fast-track) on, votes that nobody uses count against its threshold. If you don't plan to vote, delegating to someone who does helps urgent proposals, and vetoes by vote, reach the threshold.
 
 ## What happens on chain
 
@@ -61,6 +63,7 @@ You pay the Stellar network fee in XLM. Delegations are public on chain.
 - **"Live ownership has to load before you can act."** The app couldn't read the token from the chain. Refresh the page.
 - **"Switch your wallet to this tribe's network."** Change the network in your wallet, then try again.
 - **"You no longer own this token. Refresh before trying again."** The token moved. Open another token you hold, or refresh.
+- **"Waiting for confirmation…"** Your delegation was sent, but the network hasn't confirmed it yet. This is not a failure. Choose **Check the transaction** to see it on the network explorer, or **Check again** to look once more. Don't send it again until you have checked.
 - **Your votes didn't change on an open proposal.** That proposal counts votes from its snapshot. The delegation applies to later proposals.
 
 ## Related

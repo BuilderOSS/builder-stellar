@@ -30,6 +30,8 @@ A [proposal](/reference/glossary#proposal) is a suggestion that members vote on.
      alt="The In this proposal list with two numbered actions and the Add an action button"
    />
 
+   If the tribe has the [fast track](/concepts/proposals#fast-track) on, you can turn on **Make this urgent** below the actions. Its description gives the threshold and the timings, for example "This proposal passes only if members holding 75% of all votes vote For, and For and Abstain together meet the quorum. Voting opens in 1 hour and closes 6 hours later." A proposal that vetoes another or names a vetoer is always urgent. See [Urgent proposals](#urgent-proposals) before you choose it.
+
 5. **Go to review.** Choose **Next: review**. The button is available once the proposal has a title, a reason, and at least one action. If something is missing, a line under the button says what to add.
 
    <Shot id="proposals/write/05" alt="The Next: review button, with a note saying what is still missing" />
@@ -42,9 +44,23 @@ A [proposal](/reference/glossary#proposal) is a suggestion that members vote on.
 
    <Shot id="proposals/write/07" alt="The Submit this proposal? dialog over the Review step" />
 
+### Urgent proposals
+
+An urgent proposal is for a decision that can't wait for the normal timings. You can make one only when the tribe's fast track is on.
+
+- **It is faster.** Voting opens after the fast track's shorter wait and stays open for its shorter voting period. Each is never longer than the tribe's normal one.
+- **It needs the threshold.** It passes only if its For votes reach the fast-track threshold, a share of all votes that is more than half. A majority of the votes cast isn't enough. Members who don't vote count against it. For and Abstain together must also reach the [quorum](/reference/glossary#quorum).
+- **It can pass before voting closes.** As soon as For reaches the threshold, voting closes and the proposal shows **Passed early**.
+- **It fails if it doesn't reach the threshold.** When voting closes below the threshold, it doesn't pass, whatever the majority, and nothing runs.
+- **Its safety delay is shorter.** Once queued, it waits the fast track's safety delay, at least one hour, before it can run.
+
+A proposal with the action **Veto a proposal**, or one that names a vetoer, is always urgent while the fast track is on. You can't turn **Make this urgent** off for it, because while the fast track is on these actions run only from a proposal that reached the threshold. The action's row in the proposal says so with the tribe's threshold, for example "Vetoing needs 75% of all votes For while the fast track is on." or "Naming a vetoer needs 75% of all votes For while the fast track is on." Removing a vetoer is a normal proposal.
+
+The Review step repeats the terms under **Urgent proposal**, and the **Submit this proposal?** dialog says it goes to an urgent vote.
+
 ### Drafts
 
-Your draft is saved on this browser, for this wallet and this tribe. It is a local draft: no one else can see it, and nothing is on chain until you submit. Actions you add from Manage, Treasury, or Claims join the same draft. To start again, choose **Discard draft**.
+Your draft is saved on this browser, for this wallet and this tribe. It is a local draft: no one else can see it, and nothing is on chain until you submit. Actions you add from Manage, Treasury, or Claims join the same draft. To start again, choose **Discard draft**. If you started a separate proposal from **This needs its own proposal**, your other draft is saved too: **Switch to it** at the top of the composer swaps between the two.
 
 ## What happens on chain
 
@@ -55,6 +71,8 @@ The Governor records a snapshot of everyone's voting power at the ledger before 
 
 Voting opens after the tribe's wait before voting opens (the voting delay), and stays open for the voting period. Both are set in **Manage → Voting rules**.
 
+An urgent proposal calls `propose_urgent` instead. It takes the same checks and arguments, uses the fast track's voting delay and period (each capped at the normal one), and stores the proposal's fast-track record: the For votes it needs, worked out from the voting supply at the snapshot. The description must end with the proposer's address (`#proposer=` and the address), which the app adds to every proposal it submits, so that nobody can take the proposal's id first with a copy. A proposal keeps its record even if the tribe later changes or turns off the fast track.
+
 You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The proposal, its description, and its actions are public on chain once the transaction is confirmed. The app reads proposals from an index, which can be a few moments behind.
 
 </Disclosure>
@@ -63,8 +81,9 @@ You pay the Stellar network fee in XLM. Tribe Builder takes no fee. The proposal
 
 - **"You can't propose yet."** Your wallet isn't a member, or has fewer votes than the tribe needs to propose. The message shows the number needed and your current voting power. You can [ask someone to delegate](/guides/members/delegate/) votes to you.
 - **"You can keep drafting, but can't submit yet."** Your draft is kept. **Submit proposal** stays off until your wallet has enough votes.
-- **"Some actions repeat or clash."** Go back to the Write step and remove or replace the flagged action.
+- **"Some actions can't go in this proposal as they are."** Go back to the Write step and fix the actions marked in red.
 - **"Check the order of actions."** The proposal can be submitted, but an action depends on one that comes after it, so the proposal would fail when it runs. Move the actions into the right order.
+- **Make this urgent isn't there.** The tribe's fast track is off. Make a normal proposal, or propose turning the fast track on first.
 - **The description is too long.** The line under **Why** says how many bytes over you are. Shorten the title, the reason, or the links until it shows bytes left.
 - **"Your proposal was created" with "We couldn't open it automatically."** The transaction is confirmed. Choose **Open proposal**. Its details can take a moment to appear.
 - **The wallet was signed but the page shows an error.** Check the transaction in the notification before you try again. If it was confirmed, the proposal exists and appears in the list shortly.

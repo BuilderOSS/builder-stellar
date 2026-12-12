@@ -12,7 +12,7 @@ export const card = css({
   boxShadow: 'raised'
 });
 export const title = css({ textStyle: 'heading', m: '0' });
-export const muted = css({ textStyle: 'caption', fontSize: '0.875rem', color: 'ink.muted', m: '0', mt: '1' });
+export const muted = css({ textStyle: 'caption', color: 'ink.muted', m: '0', mt: '1' });
 export const fields = css({
   display: 'grid',
   gap: '3',

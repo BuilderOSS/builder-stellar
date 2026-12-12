@@ -30,7 +30,7 @@ The treasury's own upgrade goes in a proposal by itself. The treasury runs the p
 
 When a release changes how a contract stores its data, the proposal also includes a migration step straight after the upgrade, in the same proposal. The treasury is the exception: its migration is a separate step after its upgrade proposal has run, for the same reason its upgrade goes alone.
 
-No contract runs while its stored data is waiting for a migration: anything that would change it is refused, while reading it still works. A tribe can still vote, so a skipped migration is always fixed by proposal.
+No contract runs while its stored data is waiting for a migration: anything that would change it is refused, while reading it still works. A tribe can still vote, so a skipped migration is always fixed by proposal. That proposal takes the normal timings: urgent proposals are refused while a migration is due, and a proposal made then can't pass early, even on a tribe with the fast track on.
 
 - Anyone can run the migration of the governor, the treasury, and the claims module, and it needs no proposal. During a launch drive nobody can make proposals, so refunds never wait for one.
 - The token, metadata, auction, and market migrate by proposal, in the same proposal as their upgrade. A token minted while the metadata migration is due has no artwork until the tribe seeds it with "Seed traits for a token".
@@ -48,6 +48,10 @@ The platform can withdraw a release, for example after finding a problem. This i
 The platform can also withdraw its approval of one upgrade path, for example one approved by mistake. An upgrade along that path is then refused, even in a proposal that has already passed. If the path is approved again, any upgrade notice starts over.
 
 There is no downgrade button. Going back to an older release needs a new approved path and another upgrade.
+
+## Upgrades and the fast track
+
+The [fast track](/concepts/proposals#fast-track) needs a Governor from a release that includes it. A tribe on an older Governor upgrades it first, in Manage → Contract upgrades, and can then turn the fast track on. Proposals made before the upgrade keep working after it.
 
 ## Platform contracts
 

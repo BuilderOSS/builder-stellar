@@ -15,7 +15,7 @@ const stat = css({
   '& dt': { textStyle: 'caption', color: 'ink.muted' },
   '& dd': { m: '0' }
 });
-const statValue = css({ textStyle: 'title', fontSize: '1.375rem', fontVariantNumeric: 'tabular-nums', color: 'ink' });
+const statValue = css({ textStyle: 'title', fontVariantNumeric: 'tabular-nums', color: 'ink' });
 const issues = css({ m: '0', mt: '2', pl: '4', display: 'grid', gap: '1', textStyle: 'caption', color: 'ink' });
 const table = css({
   width: '100%',
@@ -25,7 +25,7 @@ const table = css({
   '& td': { py: '2', borderTopWidth: '1px', borderColor: 'rule', color: 'ink' },
   '& th:last-child, & td:last-child': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
 });
-const mono = css({ textStyle: 'mono', fontSize: '0.8125rem' });
+const mono = css({ textStyle: 'mono' });
 
 function lineLabel(lines: number[]) {
   return lines.length === 2 ? `lines ${lines[0]} and ${lines[1]}` : `lines ${lines.join(', ')}`;

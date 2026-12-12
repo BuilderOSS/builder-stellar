@@ -43,7 +43,7 @@ const tile = css({
 const tileHead = css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '2' });
 const tileLabel = css({ textStyle: 'label', color: 'ink', m: '0' });
 const tileDetail = css({ textStyle: 'caption', color: 'ink.muted', m: '0' });
-const errorList = css({ m: '0', pl: '5', display: 'grid', gap: '1', textStyle: 'mono', fontSize: '0.8125rem' });
+const errorList = css({ m: '0', pl: '5', display: 'grid', gap: '1', textStyle: 'mono' });
 
 /** One area of the platform: its name, one status and one line, linking to its page. */
 function StatusTile({

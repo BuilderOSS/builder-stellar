@@ -51,7 +51,7 @@ describe('marketplace wallet and confirmation safety', () => {
   });
   it('never swallows an on-chain failure or reports it as pending/success', async () => {
     const getTransaction = vi.fn().mockResolvedValue({ status: 'FAILED' });
-    await expect(confirmMarketplaceTransaction({ getTransaction }, 'hash')).rejects.toThrow('failed on-chain');
+    await expect(confirmMarketplaceTransaction({ getTransaction }, 'hash')).rejects.toThrow('failed on the network');
     expect(getTransaction).toHaveBeenCalledTimes(1);
   });
   it('waits through NOT_FOUND and only reports confirmed success', async () => {
@@ -72,7 +72,7 @@ describe('marketplace wallet and confirmation safety', () => {
       'hash',
       { interval: 10, timeout: 20 }
     );
-    const expectation = expect(promise).rejects.toThrow('do not submit a duplicate');
+    const expectation = expect(promise).rejects.toThrow('so you don’t send it twice');
     await vi.advanceTimersByTimeAsync(20);
     await expectation;
   });

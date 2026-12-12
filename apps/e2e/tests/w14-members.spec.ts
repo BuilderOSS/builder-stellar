@@ -205,16 +205,16 @@ test.describe.serial('W14 members', { tag: '@chain' }, () => {
     await signInAs(page, wallet, MEMBER);
     const controls = await openToken(page, tribe, FIRST);
     await choose(controls, 'Approve');
-    await controls.getByLabel('Spender address').fill(other);
+    await controls.getByLabel('Address allowed to move it').fill(other);
     await controls.getByRole('button', { name: 'Use a short approval (about 10 minutes)' }).click();
-    await expect(controls.getByLabel('Approval ends at network position')).toHaveValue(/^\d+$/);
+    await expect(controls.getByLabel('Approval ends', { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     await reviewAndSign(controls, wallet, MEMBER, new RegExp(`#${FIRST}`));
     expect(approvedFor(tribe, FIRST)).toBe(other);
 
     await choose(controls, 'Cancel token approval');
     // The live approval is shown before it is cancelled (BUG-W11-2).
     await waitForVisible(controls.getByText('Approved now'), 'current approval shown');
-    await reviewAndSign(controls, wallet, MEMBER, /Revoke the single-token approval/);
+    await reviewAndSign(controls, wallet, MEMBER, /Cancel the permission to move token #/);
     expect(approvedFor(tribe, FIRST)).toBeNull();
   });
 

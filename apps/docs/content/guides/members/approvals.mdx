@@ -5,7 +5,7 @@ An approval lets another account or contract move one of your tokens for you, un
 ## Before you start
 
 - Connect and sign in with the wallet that holds the token, on the tribe's network.
-- Have the spender's Stellar address ready. A spender is the account or contract you allow to move the token. It starts with G or C.
+- Have the spender's Stellar address ready. A spender is the account or contract you allow to move the token. Its address starts with G or C. You can also type a name such as `alice.xlm` ([Wallets and Stellar basics](/concepts/wallets-and-stellar/)).
 - In a tribe with locked memberships, the only spender you can approve is the tribe's Treasury.
 - Keep a small amount of XLM for the network fee.
 
@@ -25,11 +25,11 @@ You don't need this page to sell on the tribe's market. The sell form asks for i
 
    <Shot id="members/approvals/03" alt="A spender address entered in the Spender address field" />
 
-4. **Set when the approval ends.** **Approval ends at network position** takes a ledger number, not a date. The network adds one about every 5 seconds. **Use a short approval (about 10 minutes)** fills in a value for you. For **Approve the tribe**, **Last long enough for a vote (about 120 days)** is filled in automatically. The field then shows the approximate end date.
+4. **Set when the approval ends.** Choose a date and time in **Approval ends**, in your own time zone. It must be in the future and no more than 180 days away, the longest the network keeps an approval. **Use a short approval (about 10 minutes)** fills in a time for you. For **Approve the tribe**, **Last long enough for a vote (about 120 days)** is filled in automatically. Below the field, the page shows when the approval ends, with the time zone.
 
-   <Shot id="members/approvals/04" alt="The approval end field filled in, with the approximate end date below it" />
+   <Shot id="members/approvals/04" alt="The approval end field filled in, with the end date and time below it" />
 
-5. **Review, then sign and send.** Choose **Review** to see the summary. It names the spender, the token, and the end, and says ownership doesn't change. Choose **Sign and send**, then sign in your wallet.
+5. **Review, then sign and send.** Choose **Review** to see the summary. It names the spender, the token, and the end, and says ownership doesn't change. Below it, the review shows when the approval ends in your time. Choose **Sign and send**, then sign in your wallet.
 
    <Shot id="members/approvals/05" alt="The approval review with the summary and the Sign and send button" />
 
@@ -42,6 +42,8 @@ Choose **Cancel token approval** ("Remove permission to transfer this token"). T
 <Disclosure title="Contracts, fees, and waits">
   **Approve** calls `approve` on the tribe's Token contract, with you as owner, the spender, the token, and the expiration ledger. Each token has one single-token approval at a time, so a new approval replaces the old one. It is cleared when the token moves, and it ends at the expiration ledger.
 
+The app turns the date you choose into that ledger when you choose **Review**. It reads the network's latest ledger and counts about 5 seconds a ledger, so the approval ends close to the time you chose. An approval is a temporary entry on the network, and the network keeps one for at most its maximum entry lifetime (about 180 days), so the app refuses a later end.
+
 **Cancel token approval** calls `approve` again with an expiration of 0, which removes the single-token approval. It doesn't change collection-wide operator approvals (`approve_for_all`), which this page doesn't create.
 
 In a tribe with locked memberships, the Token refuses an approval to any spender except the Treasury (`TransfersLocked`). The approval to the Treasury lasts about 120 days. The longest possible proposal timeline is 118 days: up to 30 days each for the voting delay, voting period, and safety delay, plus 14 days to queue and 14 days to run.
@@ -52,10 +54,12 @@ You pay the Stellar network fee in XLM. Approvals are public on chain.
 
 ## If something goes wrong
 
-- **"The approval must end in the future."** The ledger number has passed. Use the button to fill in a new end, then review again.
+- **"Choose a date and time in the future."**, **"The approval must end in the future."**, or **"The approval end has passed."** The time you chose has passed. Choose a later time, or use the button to fill one in, then review again.
+- **"The network keeps an approval for at most 180 days. Choose an earlier date."** The end is too far away. Choose a date within 180 days.
 - **"Choose a different spender."** You entered your own address.
 - **"Memberships in this tribe are locked. You can only approve the tribe Treasury."** Use **Approve the tribe**.
-- **"We couldn't read the network's current position."** Try the button again, or enter a ledger number yourself.
+- **"We couldn't read the network's current position."** The app needs the network's latest ledger to turn your date into an end. Choose **Review** again in a moment.
+- **"Waiting for confirmation…"** Your approval or cancellation was sent, but the network hasn't confirmed it yet. This is not a failure. Choose **Check the transaction** to see it on the network explorer, or **Check again** to look once more. Don't send it again until you have checked.
 - **The approval ended before the vote finished.** Approve the tribe again. A proposal can only move the token while the approval is in force.
 
 ## Related

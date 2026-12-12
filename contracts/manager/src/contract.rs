@@ -1061,6 +1061,7 @@ impl ManagerContract {
                 governance.quorum_bps,
                 env.current_contract_address(),
                 governor_wasm.clone(),
+                governance.fast_track.to_common(),
             ),
         );
 
@@ -2245,6 +2246,7 @@ impl ManagerContract {
     fn require_drive_code(env: &Env, claim_minter: &Address) -> Result<(), ManagerError> {
         let running = match claim_minter.executable() {
             Some(Executable::Wasm(hash)) => hash,
+            // Unreachable: `require_dao_code` runs first and refuses a module that runs no WASM.
             _ => return Err(ManagerError::DriveCodeNotAllowed),
         };
         let current: Option<BytesN<32>> = env
@@ -2381,6 +2383,7 @@ impl ManagerContract {
             .get(&common::ns(env, key.clone()))
             .ok_or(ManagerError::CurrentImplementationsNotSet)?;
         let implementation = Self::active_implementation(env, &hash)?;
+        // Unreachable: the setters check the name, and a registered hash keeps its name.
         if implementation.name != String::from_str(env, expected_name) {
             return Err(ManagerError::ImplementationNotFound);
         }
@@ -2639,6 +2642,11 @@ impl ManagerContract {
         }
         if config.governance.proposal_threshold == 0 {
             return Err(ManagerError::InvalidProposalThreshold);
+        }
+        if let Some(fast_track) = config.governance.fast_track.to_common() {
+            if common::fast_track::check(&fast_track).is_err() {
+                return Err(ManagerError::InvalidFastTrack);
+            }
         }
 
         // Every module is optional; each kind at most once.

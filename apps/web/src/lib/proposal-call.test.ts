@@ -63,7 +63,7 @@ describe('restored mint allocation summaries', () => {
     expect(
       getProposalActionSummary({ ...pool, asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC' })
     ).toBe(
-      'Open a quick-buy pool: 3 tokens at 1 XLM each, at most 1 per wallet and 2 sold every 24h, closing 15 Jan 2027, 08:00 UTC'
+      'Open a quick-buy pool: 3 tokens at 1 XLM each, at most 1 per wallet and 2 sold every 24h, closing 15 January 2027 at 08:00 UTC'
     );
     expect(getProposalActionSummary({ ...pool, asset: recipient })).toContain(`at 1 of asset ${recipient} each`);
   });
@@ -95,7 +95,7 @@ describe('restored mint allocation summaries', () => {
 
     it('summarises a claim list with its closing date in UTC', () => {
       expect(getProposalActionSummary({ ...claimList, expiresAt: '1800000000' })).toBe(
-        'Open a claim list of 12 tokens at 0 base units each, closing 15 Jan 2027, 08:00 UTC; the full list is at ipfs://bafyclaims'
+        'Open a claim list of 12 tokens at 0 base units each, closing 15 January 2027 at 08:00 UTC; the full list is at ipfs://bafyclaims'
       );
     });
 
@@ -115,9 +115,8 @@ describe('restored mint allocation summaries', () => {
     });
 
     it('keeps the last date a Date can hold', () => {
-      // The month's short name varies between ICU versions ("Sep", "Sept").
       expect(getProposalActionSummary({ ...claimList, expiresAt: String(8.64e12) })).toMatch(
-        /, closing 13 \w+ 275760, 00:00 UTC;/
+        /, closing 13 September 275760 at 00:00 UTC;/
       );
     });
   });

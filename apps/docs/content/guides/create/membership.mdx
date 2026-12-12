@@ -10,6 +10,7 @@ Membership is section 2 of **Build a tribe**. You choose how people become membe
 ## Steps
 
 1. Under **How do people join?**, choose one option. Each option decides which modules your tribe is created with. A module is a contract that sells or gives out memberships. See [Modules](/concepts/modules).
+
    - **Daily auction** (Recommended): one new token is auctioned at a time, and each sale goes to the [treasury](/reference/glossary#treasury). Creates an auction.
    - **Auction + resale**: auctions, and members can also resell their tokens to others. Creates an auction and a market.
    - **Fixed-price sales**: the tribe sells tokens at a set price from quick-buy pools. Members open each pool by vote after launch. Creates a market.
@@ -21,16 +22,19 @@ Membership is section 2 of **Build a tribe**. You choose how people become membe
    />
 
 2. Under **Who can hold a membership?**, choose one option.
+
    - **Open membership**: members can sell, give, or [delegate](/reference/glossary#delegate) their tokens freely.
    - **Members-only club**: a membership changes hands only with the tribe's approval, votes stay among members, and the tribe can move any membership by vote, for example when a member loses access to their wallet.
 
    <Shot id="create/membership/02" alt="The Who can hold a membership? choices with Open membership selected" />
 
 3. If your tribe has an auction or a market, choose under **Who can join?**.
+
    - **Anyone can join**: anyone with a Stellar wallet can bid or buy.
    - **Approved wallets only**: only wallets you approve can bid or buy. You choose them in setup, before launch: members only, or a published invite list. This also locks memberships, and lets members resell to approved wallets. Switching back to **Anyone can join** unlocks them again, unless you chose a members-only club. See [Private sales](/guides/setup/private-sales).
 
 4. Open **Advanced settings** if you want to change the defaults. The groups you see depend on your choice in step 1.
+
    - **Auctions**: **Bids are in** (XLM or USDC), **Starting price** (the lowest first bid, at least 0.0001, up to 7 decimal places; default 1), **Each auction lasts** (5 minutes to 30 days; default 1 day), and **A late bid adds** (a bid near the end extends the auction by this much, 1 minute to 1 day; default 15 minutes).
    - **Market**: **Prices are in** (XLM or USDC) and **Fee on resales** (paid by the seller, from 0% to 25%; default 5%).
    - **Membership rules**: the three rules behind step 2, one checkbox each. A mix that matches neither option is shown as your own mix.

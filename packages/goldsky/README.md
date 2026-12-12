@@ -312,6 +312,21 @@ share topics (enforced by `contractEvents()`). Each module's launch event has it
 | `UpgradeApprovalRevoked` | manager | `from_hash`, `to_hash` | `ledger` | admin `manager.upgrade_approval_revoked` |
 | `EpochPruned` | nqg-votes | `epoch` | `pruned`, `members`, `total` | admin `nqg-votes.epoch_pruned` |
 
+### Event changes for the vetoer and the fast track
+
+| Event | Contract | Topics | Data | Feed |
+|---|---|---|---|---|
+| `ProposalVetoed` | governor | `proposal_id` | `vetoed_by`, `by_tribe` | governance `governance.proposal_vetoed`: "vetoed by the tribe" or "vetoed by the vetoer"; follows OpenZeppelin `ProposalCancelled` |
+| `VetoerNominated` | governor | `changed_by` | `pending`, `until` | admin `governance.vetoer_nominated` |
+| `VetoerChanged` | governor | none | `old_vetoer`, `new_vetoer`, `until` | public `governance.vetoer_changed` |
+| `VetoerNominationCleared` | governor | none | `vetoer` | admin `governance.vetoer_nomination_cleared` |
+| `FastTrackChanged` | governor | `changed_by` | `old`, `new` (each a `FastTrack` or null) | public `governance.fast_track_changed` |
+| `ProposalFastTracked` | governor | `proposal_id` | `fast_votes`, `urgent` | governance `governance.proposal_fast_tracked` |
+| `FastTrackReached` | governor | `proposal_id` | `for_votes`, `at` | public `governance.fast_track_reached` |
+
+The views read these without a replay: `governance.proposals` (migrations 0020 and 0021) and
+`governance.settings` (0021). See [supermajority fast track](../../docs/designs/supermajority-fast-track.md).
+
 ### Event changes for private sales
 
 | Event | Contract | Topics | Data | Feed |

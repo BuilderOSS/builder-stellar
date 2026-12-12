@@ -5,9 +5,9 @@ Members can sell a membership token they hold on the tribe's market. You choose 
 ## Before you start
 
 - You need a token from this tribe in your wallet. Connect and sign in with that wallet, on the tribe's network. Testnet is the live network today.
-- The tribe must have launched, and its market must be open. The sell options don't appear in a tribe without a market, with its market turned off, or with locked memberships, unless the tribe is private and lets members resell to approved wallets ([Private sales](/guides/setup/private-sales)). In a private tribe, listing takes one signature: there is no Allow step. While the market is paused, or before it opens, the form says "New listings are paused while the market is paused or hasn't opened."
+- The tribe must have launched, and its market must be open. The sell options don't appear in a tribe without a market, with its market turned off, or with locked memberships, unless the tribe is private and lets members resell to approved wallets ([Private sales](/guides/setup/private-sales)). In that case, listing takes one signature: there is no Allow step. While the market is paused, or before it opens, the form says "New listings are paused while the market is paused or hasn't opened."
 - Listing usually takes two signatures, so keep a small amount of XLM for two network fees.
-- Prices are in the market's payment asset, XLM or USDC. To sell for USDC, your wallet needs a USDC trustline (a setting that lets your account hold USDC) with room to receive the proceeds. If it doesn't have one, the form shows **Add a USDC trustline**.
+- Prices are in the market's payment asset, XLM or USDC. To sell for USDC, your wallet needs to accept USDC, with a limit high enough to receive the proceeds. Accepting an asset is a one-time setting that lets your account hold it (on Stellar this is called a trustline). If your wallet doesn't accept USDC yet, the form shows **Allow USDC in your wallet**.
 
 ## Steps
 
@@ -90,7 +90,7 @@ The fee and asset in force are stored with the listing. A later change by the tr
 
 While the Marketplace contract holds the token, it carries no vote and doesn't count towards [quorum](/reference/glossary#quorum). The vote comes back when the token returns to you.
 
-When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset, so on a very small price it can be zero. The tribe sets it by vote. You are paid in the listing's asset when it sells, so keep your trustline for that asset: if your wallet can't receive it, no one can buy the listing until you add the trustline again or cancel.
+When the token sells, the buyer pays the price in the listing's asset. In the same transaction, the resale fee goes to the tribe's [Treasury](/reference/glossary#treasury), the rest goes to you, and the token goes to the buyer. The fee is a percentage of the price, at most 25%, rounded down to the smallest unit of the asset, so on a very small price it can be zero. The tribe sets it by vote. You are paid in the listing's asset when it sells, so keep that asset allowed in your wallet: if your wallet can't receive it, no one can buy the listing until you allow the asset again or cancel.
 
 The tribe's storage renewal keeps an open listing alive until it ends, and not after. A listing that ended without a sale can still be cancelled or returned to you at any time, even after the network has archived it.
 
@@ -107,7 +107,7 @@ Each signature pays a Stellar network fee in XLM. Tribe Builder takes no fee. Li
 - **"The payment asset or fee changed."**, **"The resale fee increased since you reviewed it."**, or **"The marketplace payment asset changed since you reviewed it."** The tribe changed the market's terms. Nothing was listed. Reload the page, review the new terms, and list again.
 - **"This token already has a listing."** Reload the Market page. The listing appears under **Your listings**.
 - **"Memberships in this tribe are locked, so tokens cannot be listed for sale."** Members voted to lock memberships. Selling is not available while they are locked.
-- **"Your USDC trustline has insufficient capacity to receive these sale proceeds."** Raise your trustline's limit in your wallet, then list again.
+- **"Your wallet's USDC limit is too low to receive these sale proceeds."** Raise the USDC limit in your wallet, then list again.
 - **"Signing was cancelled. No new transaction was submitted."** You closed or declined the wallet request. Choose **Sign and send** again when you are ready.
 - **You stopped after the Allow step.** Nothing is listed, and your token stays in your wallet. Choose **List for sale** again. If the permission is still live, the Allow step is skipped.
 - **The listing stays Updating.** The listing is confirmed, but the index doesn't show it yet. If it hasn't appeared after a few minutes, reload the page and check the transaction from the dialog.

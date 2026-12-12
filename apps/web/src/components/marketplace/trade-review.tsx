@@ -24,7 +24,7 @@ const ACTION_TITLE: Record<MarketplaceAction['action'], string> = {
   approve: 'Allow the market to hold your token',
   list: 'List your token',
   revoke: 'Remove the permission',
-  trustline: 'Add a USDC trustline'
+  trustline: 'Allow USDC in your wallet'
 };
 
 /** The prepared summary, its network fee and, once signed, the transaction. */

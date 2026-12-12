@@ -13,7 +13,7 @@ For crypto natives: an onchain treasury contract that custodies the tribe's asse
 - Fixed-price sales from the market pay the treasury.
 - Paid claim lists pay the treasury. In a launch drive, payments wait in escrow until the tribe launches.
 - The market's resale fee, if the tribe sets one, goes to the treasury.
-- Anyone can send XLM or USDC from their wallet with "Add funds". It then belongs to the tribe and is spent only by vote.
+- Anyone can send XLM or USDC from their wallet with "Add funds". It then belongs to the tribe and is spent only by vote. If the network is slow to confirm a contribution, the page shows "Waiting for confirmation…" with a link to the transaction and **Check again**. Check it before you send the same amount again.
 
 ## How funds move
 
@@ -40,7 +40,7 @@ Amara proposes paying 2,400 XLM to Kenji for design work. The proposal passes. A
 ## What the treasury doesn't protect against
 
 - **A majority vote.** A proposal that passes can spend anything the treasury holds. The protection is that members can read every action, and that the safety delay gives time to review it.
-- **No veto after queueing.** Once a proposal is queued, only expiry stops it.
+- **Late vetoes.** Once a proposal is queued, only the tribe's [vetoer](/concepts/proposals#veto), a members' proposal that vetoes it and runs first, or expiry stops it.
 - **The asset's own issuer.** Some Stellar assets let their issuer freeze or reclaim balances. Funds held in such an asset depend on that issuer. Tribes should set prices and make payments in assets without these powers, such as XLM.
 
 ## Related

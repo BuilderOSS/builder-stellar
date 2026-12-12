@@ -1,0 +1,573 @@
+{
+  "note": "After the 0.8.0 admin steps on 9 December 2026: Manager 0.8.0, Governor latest and current 0.8.0, NqgVotes 0.8.0 current, Governor paths 0.4.0 (8bc3a922) and 0.6.1 (0772f78c) to 0.8.0 approved.",
+  "recordedAt": "2026-12-09T05:42:32.997Z",
+  "manager": "CDZOPJBWJXTISKCLWRARXM4BOXRCVRMMJMPLDYRV4OUAXQPHGQ26RTYY",
+  "version": "0.8.0",
+  "wasm_hash": "7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02",
+  "storage_version": 1,
+  "upgrade_delay": 720,
+  "current_implementations": {
+    "auction": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627",
+    "claims": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534",
+    "governor": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c",
+    "marketplace": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa",
+    "metadata": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117",
+    "token": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380",
+    "treasury": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+  },
+  "current_nqg_votes": "3466b449ff7203fa17775d7a0ada259753d6f68f4e321dc941a9291386ce8cf8",
+  "latest": {
+    "Manager": {
+      "set_ledger": 6153379,
+      "wasm_hash": "7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02"
+    },
+    "Token": {
+      "set_ledger": 6082816,
+      "wasm_hash": "8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380"
+    },
+    "Metadata": {
+      "set_ledger": 6082817,
+      "wasm_hash": "48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117"
+    },
+    "Auction": {
+      "set_ledger": 6082818,
+      "wasm_hash": "11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627"
+    },
+    "Governor": {
+      "set_ledger": 6154250,
+      "wasm_hash": "f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c"
+    },
+    "Treasury": {
+      "set_ledger": 6082820,
+      "wasm_hash": "af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920"
+    },
+    "Marketplace": {
+      "set_ledger": 6082821,
+      "wasm_hash": "59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa"
+    },
+    "ClaimMinter": {
+      "set_ledger": 6082823,
+      "wasm_hash": "727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534"
+    },
+    "NqgVotes": null
+  },
+  "tribes": [
+    {
+      "slug": "e2e-market",
+      "name": "E2E Market",
+      "status": "operational",
+      "governor": "CAJTADOKY23DABUG5LXSZUSEMVII3SESU54OVXQFOVZVL62GCENPXW7L",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w02",
+      "name": "E2E Discover",
+      "status": "operational",
+      "governor": "CAWI3D4VBNZE5Q2FPDKZCLIAJ5IWNOFBBQEKG57H3PK4YIZXNQY3QQ63",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w11",
+      "name": "E2E Pools",
+      "status": "operational",
+      "governor": "CA46DIWTVE7BHZTN4ZI2SJTLGPCFYJM75XOHQOS3NTA4CQWH4FXMSCG3",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w11-2",
+      "name": "E2E Members",
+      "status": "operational",
+      "governor": "CAAMDPEU2EPMBIY4FOHJ4P3RHYSMFFOPCWELLJASG66XUIKQADMNYRRG",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w07",
+      "name": "E2E Proposals",
+      "status": "operational",
+      "governor": "CBC6CICHFLY74JJYV6FF7UN62JLHXA7BTRMBSAIOWBLLOLEULJZV3OWM",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w06",
+      "name": "E2E Auction",
+      "status": "operational",
+      "governor": "CATSKJMETQ2ZCQZXQU5O6EY3XSX4IMYYJY7QWNKB2QQF35RK25NTQLCH",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w09",
+      "name": "E2E Actions",
+      "status": "operational",
+      "governor": "CAYF23FXFUMP6QYQDZMS4ISKXIKXJT374P2DGFJQGVKOYISPKU565K35",
+      "governor_wasm_hash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+      "governor_version": "0.7.0"
+    },
+    {
+      "slug": "e2e-w11-3",
+      "name": "E2E Members Only",
+      "status": "operational",
+      "governor": "CAMSIYKYC45HIGUGT2SBO2XK2A2CGJRXDOAXKUJFRZNGCPMXOUGFB6Q2",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w06-2",
+      "name": "E2E Claims",
+      "status": "pending",
+      "governor": "CDGACKDSDK6R7TEB5NJDRL3MZICTD5DWA5AXMB3KPWYE27F5AAU6WKK2",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w09-2",
+      "name": "E2E Manage",
+      "status": "operational",
+      "governor": "CAJIWWNMVN4MENVLN5ZWLMVWXDYNA6UBLIRVR2KICMTA2ENWYVMM7L77",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w09-3",
+      "name": "E2E Setup",
+      "status": "pending",
+      "governor": "CA3M6UZTNNFSUVNJBCD5GY3BQ5CYYAZ5ON4MSMBZXJHN7M5XH3W3RSB5",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w16",
+      "name": "E2E Upgrades",
+      "status": "operational",
+      "governor": "CB2O6RY4TRB3Z2EVZ5ZNO6H6FMJLZPHW7JRN327QVCAJIV4L7YVGGW5U",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n2krup",
+      "name": "E2E W03 Auction n2krup",
+      "status": "pending",
+      "governor": "CCS3XQV2OPVC5HDSJESVC6IYGFVVRHYF355XQCST2TWKJKWQTC6NJE6G",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-ready-301",
+      "name": "E2E W03 Drive Ready 301",
+      "status": "operational",
+      "governor": "CAUCLHDPGDCQZVYFBOFCIRBX2FAIXDX63WZAXHC4RPXQ2OIJO2UC6NEN",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n2rbi2",
+      "name": "E2E W03 Auction n2rbi2",
+      "status": "pending",
+      "governor": "CDMMMNKL5PIHODUO6RKA547KMAIELJEX74LKJPOOPG5KMZ7YWY73SMQV",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n2v8w3",
+      "name": "E2E W03 Auction n2v8w3",
+      "status": "pending",
+      "governor": "CA2BNBKSI2KCV6CKPIRBKJEB2NU65YAXH7UN5MCAYE7DRIPX4ZZRMXYX",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-fix-n2vta5",
+      "name": "E2E W03 Fixed n2vta5",
+      "status": "pending",
+      "governor": "CA3DV5EFXRXNGC43QZPK63DF5G5LOBKWN5E4YG6SL6SYGY5KGLQ5MGB4",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n2wbb3",
+      "name": "E2E W03 Setup n2wbb3",
+      "status": "pending",
+      "governor": "CB33C6YCYLXUH4ZF3I4QJ5WGOML7BHMWTGSQO5FTSNQ64EKN3UK4W2FX",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-fail-302",
+      "name": "E2E W03 Drive Fail 302",
+      "status": "pending",
+      "governor": "CDV3JIGXAEHRCOT2UC5RRNUDH6UQ7EIZJUNLSY27IMM2VE45RBFDMILH",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n314cd",
+      "name": "E2E W03 Setup n314cd",
+      "status": "pending",
+      "governor": "CC2YTPMPEPZ3Y7FIV66CTDCTOMNT3AUIGMTXR4OUKDT4IY2TZFMHDA6N",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n314cd",
+      "name": "E2E W03 Rival n314cd",
+      "status": "pending",
+      "governor": "CBEL3VE363IL2KL7LH4RRS7SXS5DICL3E7QSW3EVHBAE3CT4GSNTB22W",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set2-n34y9v",
+      "name": "E2E W03 Setup n34y9v",
+      "status": "operational",
+      "governor": "CDLE5FV4JTV2WHVS6GTZ7PEEMAJUTRIZQ5OBFKW4KXUAUUG2UUOZTIEA",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n34y9v",
+      "name": "E2E W03 Rival n34y9v",
+      "status": "operational",
+      "governor": "CC5Y4OOUX4YTVI7XAPPQ4CTTIFKUS32RTRNACRIJ5YIYJLU7UX2SISF5",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795064687",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CDQWW4OLTHLTD6OEOIYPQIYUVDFLD7FMCEI7DJZUG4QUK64Y4SLZNECM",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set2-n39ir8",
+      "name": "E2E W03 Setup n39ir8",
+      "status": "operational",
+      "governor": "CAIJZIEXLSZCALWNGT3G24ESMRLCONIAZD6L2IURZN3R2Y723HJ55ZVA",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n39ir8",
+      "name": "E2E W03 Rival n39ir8",
+      "status": "operational",
+      "governor": "CCPJGLGUVUMP4RFFMCUH4WPNXLF4DWSHVZJFA66WVQJXN35KKT5U3ZVH",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795064938",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CADZHMOLCTQ6SDXPZPYRJKPZSW5KYISANA2JO3M5LYCKVCCREK2X27KR",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-ready-303",
+      "name": "E2E W03 Drive Ready 303",
+      "status": "operational",
+      "governor": "CBTMD7PISOWIDBQAY76CY5HJQK2XB2ROMUOAQKX3VFXN2ITOWZXYS4RB",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-fail-304",
+      "name": "E2E W03 Drive Fail 304",
+      "status": "pending",
+      "governor": "CCG7OZ5TI3NHSNJBTA7IYVKJXRQ5IAUJKHEGNHQLOBGATTV4KOI4HROD",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n3fw7l",
+      "name": "E2E W03 Auction n3fw7l",
+      "status": "pending",
+      "governor": "CBJGJHFAFO45C2GIF45XDKRTNLW3JUJDGXJQY3FH2E5RHURBCRUNOGXY",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-fix-n3gepk",
+      "name": "E2E W03 Fixed n3gepk",
+      "status": "pending",
+      "governor": "CAU2HUDDWVW56QTBGEQ6UBAZW755UFBHZDAOLYT3LBM7CE2ZV7TZ6G4Q",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set2-n3qt4j",
+      "name": "E2E W03 Setup n3qt4j",
+      "status": "operational",
+      "governor": "CBVEFT5BEGGIIOVRH6EH73SKHZRYGCH4AS646TDHNBFEQFGBSZADCOGE",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n3qt4j",
+      "name": "E2E W03 Rival n3qt4j",
+      "status": "operational",
+      "governor": "CCGJXHQXGEVKEL2UAUARHMLICQ6MDSOY5UURDHK3TVOOGV6XS4NQKEHU",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795065906",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CB7QAYSTSTRH57CEX5Z3BTUPKEXYUXHSIWXAJEP66VTQCCAXE5GF6VSQ",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n3z1d4",
+      "name": "E2E W03 Auction n3z1d4",
+      "status": "pending",
+      "governor": "CB7QQELGESJWGPLSH4I4DEOA3VDF4BVP7NNOIIPZKOYOMOEXIVLJVPQS",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-fix-n3zk5k",
+      "name": "E2E W03 Fixed n3zk5k",
+      "status": "pending",
+      "governor": "CDF7OJX7AAZ2AWZ2UCGFH54OFCK73C2PX5DC3JTCD75NGFSLAHPOZOJW",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-ready-305",
+      "name": "E2E W03 Drive Ready 305",
+      "status": "operational",
+      "governor": "CA54TPEN6262C34HTCG7UJOTKPPDT4CJQZ5AU5MQJ2BP452ZRXNYO5ZN",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-fail-306",
+      "name": "E2E W03 Drive Fail 306",
+      "status": "pending",
+      "governor": "CB2YXKMA4LH6N7YUPUR24X3IXLWILP6IEWN7VSVOBE56K6R5EM5X22Q2",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795066763",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CDIB2VA3FFOTW34S2CYIGWTKAI5LPSMB6B26ODBIDT4UWYRJJV5TARWX",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-n4fdq2",
+      "name": "E2E W03 Auction n4fdq2",
+      "status": "pending",
+      "governor": "CBHNF7JIRSDB7EHJANWEKSOPX2RRJPKX5IPRLA34BS576HHGJNVS2EVH",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-fix-n4fu6k",
+      "name": "E2E W03 Fixed n4fu6k",
+      "status": "pending",
+      "governor": "CBDRKH2GDCSO3LYUURJMGDYNVM5TLQVNHIQQTG34CSRRXWPQUBFFBZ4O",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set2-n4gdfe",
+      "name": "E2E W03 Setup n4gdfe",
+      "status": "operational",
+      "governor": "CBXBLSFB2BMFGT46NUBQBVP4X3R7R3RR5QLCAB2IAS5HMH55WLCXTOZF",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-n4gdfe",
+      "name": "E2E W03 Rival n4gdfe",
+      "status": "operational",
+      "governor": "CD3MKTD2SEEZ2LCBPSLLHHKPLGCCZ53IDOMJ2EJRGNCJFH35BOFXI6L2",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795067479",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CAHUNRN3V6LRJW62TVR3NROXWG6RQFAPTFRR26SXNNNEQQSP2UR4HZZI",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795068190",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CALOZI5XXHUU2OBGRGCAYBO2FUBOGKVWA6GXROEUWFX56YBJ7NMEJDIC",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795068900",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CAFJRLYG7PHQ7JQU6KEM4AWWVJJ65CCJUKB74R3JYWHLEZVGMSUZHNNQ",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795069821",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CDESXS4Q7YOFNIMFHVRZHH3RN262JSYBPAOQOWW75RAXVPBXGTZ36P6V",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "lamplight",
+      "name": "Lamplight",
+      "status": "operational",
+      "governor": "CDFVGFGZM54VHTD3VZUZO3QBTEJSVBH5UFT4QQHYCYIZ723BFJG2BCFU",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "lamplight-lantern-walk",
+      "name": "Lamplight Lantern Walk",
+      "status": "pending",
+      "governor": "CAUVKOPCKUTU6Y5EZ6GM6XM56VORNT3ZG4DP6DDWSRAIAIOVMTMEYTYV",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "lamplight-paper-studio",
+      "name": "Lamplight Paper Studio",
+      "status": "pending",
+      "governor": "CAFLFVEP6W4FFMKD2YW4CQWAZNJRU7XJ6VRDEEU2HH7B7IJNZVGXPPEQ",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "lamplight-workshop-guests",
+      "name": "Lamplight Workshop Guests",
+      "status": "pending",
+      "governor": "CD34KIXWEZK45C7DEIVAXC34ACFUXCDQ77D7ESN4GIQUECUBWJ7OD5RT",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-ready-307",
+      "name": "E2E W03 Drive Ready 307",
+      "status": "operational",
+      "governor": "CDIEJ2UGGTEYCKHTH62IPW7RYXFTTVMFYZFHDLQI5RUABZEF2VRUSHJF",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-drive-fail-308",
+      "name": "E2E W03 Drive Fail 308",
+      "status": "pending",
+      "governor": "CDNIAG6MPFPZTNAQ4RLDB4SW3I4KKBU6DIJJDGGNAX77454YDZJF2XJ4",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-auc-ofz4cg",
+      "name": "E2E W03 Auction ofz4cg",
+      "status": "pending",
+      "governor": "CDLSQUFNQGNFS6JJDJXHRC2DRKC7HT5K5UCX557EZAMW3JEX5R5BBDJL",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-fix-ofzqs3",
+      "name": "E2E W03 Fixed ofzqs3",
+      "status": "pending",
+      "governor": "CARTDEXOVSDTVLTIRXNOEKVMC2OJ3PGYU2MF5PYPPG66E7HLG4UTIM7J",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set2-og04q5",
+      "name": "E2E W03 Setup og04q5",
+      "status": "operational",
+      "governor": "CD72UTX7IRXCYCUS5FKRNTUI6JHQNTQALZKDZL7FG5CA2WT63GE4WY4Q",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-w03-set-og04q5",
+      "name": "E2E W03 Rival og04q5",
+      "status": "operational",
+      "governor": "CA6IQDPEOAJ3KXDX5555DFEB7L3IKHZSISNXQ7ONEBNL2ZV5YLATMCXP",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795148415",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CCZU7XVCW4HBVLALM73ZXPOIXKMCCKNLMJBJHUVCCN7NT6GITFFTF4YA",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "e2e-drive-1795155965",
+      "name": "E2E Drive",
+      "status": "pending",
+      "governor": "CD7ALHJ7FRMWNQSXTKGJKQ7BTBHGIPFDO2UQRGPVPMUMNAVUTR35AIJJ",
+      "governor_wasm_hash": "8bc3a9223bb083f4d91bd342becd89f9b35acec40da76e7def89deac44465807",
+      "governor_version": "0.4.0"
+    },
+    {
+      "slug": "hamsters",
+      "name": "Hamsters",
+      "status": "operational",
+      "governor": "CC6V54XTOADTNL5JXOTU2L4FV73EAQ3WLENEDEYKDBATSZI4HLLNICRE",
+      "governor_wasm_hash": "0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e",
+      "governor_version": "0.6.1"
+    },
+    {
+      "slug": "release-061-nqg",
+      "name": "Release 0.6.1 NQG",
+      "status": "operational",
+      "governor": "CDX6CJOQFHL2UEJ5C6RFKYNOZIVK2LZRWYZM22ECMKSSCJKPCYHGOPNX",
+      "governor_wasm_hash": "0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e",
+      "governor_version": "0.6.1"
+    },
+    {
+      "slug": "release-061-token",
+      "name": "Release 0.6.1 Token",
+      "status": "operational",
+      "governor": "CA7WT7OXIN3AYGBKK2XW34RPCJ7K2MJCMTWMFALEF5JGKVTJNC6CPB74",
+      "governor_wasm_hash": "0772f78cf8487408abffde6b219426d2b21b8afbdcdbd152352f355780c1412e",
+      "governor_version": "0.6.1"
+    },
+    {
+      "slug": "release-070-token",
+      "name": "Release 0.7.0 Token",
+      "status": "operational",
+      "governor": "CCO2TBFM2Q5X3KLCDWULBPZJ3D4DN4CZVMSCA3QPOOIQ7YV4V5AK33D3",
+      "governor_wasm_hash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+      "governor_version": "0.7.0"
+    },
+    {
+      "slug": "release-070-nqg",
+      "name": "Release 0.7.0 NQG",
+      "status": "operational",
+      "governor": "CCBASHUAJH2WNLPGSG7KAXJCXKAMV7QRJRWOHDHQBMNVVMM6M5SJJ2PR",
+      "governor_wasm_hash": "d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9",
+      "governor_version": "0.7.0"
+    }
+  ],
+  "governorVersions": {
+    "0.4.0": 58,
+    "0.7.0": 3,
+    "0.6.1": 3
+  }
+}

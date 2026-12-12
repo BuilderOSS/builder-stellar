@@ -74,10 +74,11 @@ const button = defineRecipe({
         '@media (hover: hover) and (pointer: fine)': { _hover: { bg: 'danger.wash' } }
       }
     },
+    // Label sizes sit on the DESIGN.md type scale: 13 (small), 15 (medium), and 17 (large).
     size: {
-      sm: { minH: '9', px: '3', fontSize: '0.875rem', '@media (pointer: coarse)': { minH: 'touch' } },
+      sm: { minH: '9', px: '3', fontSize: '0.8125rem', '@media (pointer: coarse)': { minH: 'touch' } },
       md: { minH: 'touch', px: '4' },
-      lg: { minH: '12', px: '5', fontSize: '1rem' }
+      lg: { minH: '12', px: '5', fontSize: '1.0625rem' }
     },
     iconOnly: {
       true: { px: '0', minW: 'touch', aspectRatio: '1' }
@@ -86,7 +87,15 @@ const button = defineRecipe({
       true: { width: '100%' }
     }
   },
-  compoundVariants: [{ size: 'sm', iconOnly: true, css: { minW: '9', '@media (pointer: coarse)': { minW: 'touch' } } }],
+  compoundVariants: [
+    // Panda 2 doesn't order one variant's rules against another's by declaration, so the overrides
+    // of `size` are compounds, which always come after plain variants: a link and an icon button
+    // have no side padding, and a medium link drops the touch height (a small one keeps its 36px).
+    { variant: 'link', css: { px: '0' } },
+    { variant: 'link', size: 'md', css: { minH: 'auto' } },
+    { iconOnly: true, css: { px: '0' } },
+    { size: 'sm', iconOnly: true, css: { minW: '9', '@media (pointer: coarse)': { minW: 'touch' } } }
+  ],
   defaultVariants: {
     variant: 'primary',
     size: 'md'

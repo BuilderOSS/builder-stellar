@@ -11,7 +11,13 @@ export type CurrentAuction = {
     highest_bidder: string | null;
     settled: boolean;
   } | null;
-  config: { reserve_price: string; min_bid_increment_percent: number; payment_token: string };
+  config: {
+    reserve_price: string;
+    min_bid_increment_percent: number;
+    payment_token: string;
+    /** Seconds: a bid in the last `time_buffer` moves the end to that long after the bid. */
+    time_buffer?: string | number | bigint;
+  };
   paused: boolean;
   bids?: Array<{ event_id: string; bidder: string; amount: string; timestamp: string | null; comment?: string | null }>;
 };

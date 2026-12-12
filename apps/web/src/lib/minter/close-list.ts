@@ -1,7 +1,7 @@
 /** Closing a claim list early: ClaimMinter `close_list(list_id)`, by proposal once the tribe is Live. */
 import { StrKey } from '@stellar/stellar-sdk';
 
-import { isMissingFunction } from '@/lib/vote-source';
+import { isMissingFunction } from '@/lib/missing-function';
 
 import { claimMinterClient } from './client';
 
