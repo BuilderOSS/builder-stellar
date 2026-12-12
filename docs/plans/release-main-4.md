@@ -1,6 +1,6 @@
 # Release plan: promote `dev` to `main` (release 4)
 
-Status: **in progress (12 December 2026): phases 2 to 7 done, and W18 to W21 pass against production (34 of 34, read only); the release record is next.** Production (tribes.build) goes from contracts 0.7.0 (release 3,
+Status: **done (12 December 2026): release 4 is live on tribes.build; phases 2 to 7 done, and W18 to W21 pass against production (34 of 34, read only).** Production (tribes.build) goes from contracts 0.7.0 (release 3,
 `docs/plans/release-main-3.md`) to 0.8.0: the vetoer and veto by vote, the supermajority fast track, the
 governance review's fixes (GOV-01 to GOV-05, GOV-08), and the vote-weighing and quorum fixes (VS-01, VS-04).
 Contracts 0.8.0 were proven first on dev.tribes.build (`docs/plans/release-dev-contracts-0.8.0.md`; the
