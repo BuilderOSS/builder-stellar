@@ -12,12 +12,20 @@ on:
   schedule:
     - cron: '17 4 * * 1'
 
+# One run per pull request: a newer push cancels the older run. Pushes to dev and main each finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || format('{0}@{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   analyse:
     name: Analyse (${{ matrix.language }})
+    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # checked the same commit, and its checks show on the pull request.
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
     runs-on: ubuntu-latest
     # Uploading results to code scanning is the only write this job needs.
     permissions:

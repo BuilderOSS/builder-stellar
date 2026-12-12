@@ -10,6 +10,11 @@ on:
       - dev
       - main
 
+# One run per pull request: a newer push cancels the older run. Pushes to dev and main each finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || format('{0}@{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Read-only by default: no job here writes to the repository, its releases or its packages.
 permissions:
   contents: read
@@ -24,6 +29,9 @@ env:
 jobs:
   rust-checks:
     name: Rust Checks and Tests
+    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # checked the same commit, and its checks show on the pull request.
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
     runs-on: ubuntu-latest
 
     steps:
@@ -86,6 +94,9 @@ jobs:
 
   typescript-checks:
     name: TypeScript Checks
+    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # checked the same commit, and its checks show on the pull request.
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
     runs-on: ubuntu-latest
 
     # For db/test-migrations.sh: migrations up, re-run, rollback, up, then the Goldsky
@@ -171,6 +182,9 @@ jobs:
 
   secrets:
     name: Secret Scan
+    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # checked the same commit, and its checks show on the pull request.
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
     runs-on: ubuntu-latest
 
     steps:
