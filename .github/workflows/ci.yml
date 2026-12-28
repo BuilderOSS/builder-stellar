@@ -29,9 +29,9 @@ env:
 jobs:
   rust-checks:
     name: Rust Checks and Tests
-    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # The release promotion (this repository's `dev` into `main`) runs nothing here: the push to `dev` already
     # checked the same commit, and its checks show on the pull request.
-    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
+    if: github.head_ref != 'dev' || github.base_ref != 'main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -94,9 +94,9 @@ jobs:
 
   typescript-checks:
     name: TypeScript Checks
-    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # The release promotion (this repository's `dev` into `main`) runs nothing here: the push to `dev` already
     # checked the same commit, and its checks show on the pull request.
-    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
+    if: github.head_ref != 'dev' || github.base_ref != 'main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     # For db/test-migrations.sh: migrations up, re-run, rollback, up, then the Goldsky
@@ -182,9 +182,9 @@ jobs:
 
   secrets:
     name: Secret Scan
-    # The release promotion (a pull request from `dev`) runs nothing here: the push to `dev` already
+    # The release promotion (this repository's `dev` into `main`) runs nothing here: the push to `dev` already
     # checked the same commit, and its checks show on the pull request.
-    if: github.event_name != 'pull_request' || github.head_ref != 'dev'
+    if: github.head_ref != 'dev' || github.base_ref != 'main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
