@@ -37,7 +37,10 @@ Only when the user asks for a release, and only from a written plan
    Never approve an upgrade path from a Governor with the fast track to code without it: that
    removes the threshold on cancelling by vote ([contract upgrades](CONTRACT_UPGRADES.md#rolling-back)).
 3. Open one pull request from `dev` into `main`. `main` requires one approving review, so it
-   is merged by a reviewer or by the user's admin merge, never by an agent alone.
+   is merged by a reviewer or by the user's admin merge, never by an agent alone. Merge it with
+   **Create a merge commit**, never a squash: a squash cuts `main` out of `dev`'s history, and the
+   next promotion conflicts (release 4, repaired by #293). Before merging, check that CI passed on
+   `dev`'s latest commit, because the promotion's pull request doesn't run it.
 4. Verify the production build's log ("Web deployment set to manager:CCLBJAC5…"), smoke-test
    www.tribes.build, and record the release in the plan and `deploys/release-<n>/`.
 
