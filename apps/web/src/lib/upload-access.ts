@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 
 import { accountNotFound, sep10HorizonUrl } from '@/lib/auth/sep10-account';
 import { AuthError, getConfiguredNetwork, requireAuthenticatedSession } from '@/lib/auth/server';
+import { isBlockedBot } from '@/lib/bot-protection/server';
 import { resetSharedStoreForTests, sharedStore } from '@/lib/shared-store';
 
 /**
@@ -55,6 +56,7 @@ export class UploadAccessError extends Error {
   constructor(
     public readonly status: number,
     public readonly code:
+      | 'BOT_CHECK_FAILED'
       | 'UPLOAD_ACCOUNT_UNFUNDED'
       | 'UPLOAD_ACCOUNT_LOOKUP_FAILED'
       | 'RATE_LIMIT_EXCEEDED'
@@ -68,6 +70,8 @@ export class UploadAccessError extends Error {
   }
 }
 
+const BOT_MESSAGE =
+  "We couldn't confirm that this upload came from a person. Reload the page, pause any ad blocker for this site, then try again.";
 const UNFUNDED_MESSAGE = 'Uploads need a funded Stellar account. Add funds to this account, then try again.';
 const LOOKUP_FAILED_MESSAGE = 'The account could not be checked. Try again later.';
 const LIMIT_UNAVAILABLE_MESSAGE = 'Uploads are unavailable right now. Try again in a few minutes.';
@@ -138,7 +142,8 @@ export async function countUploadBudget(route: UploadRoute) {
 
 /**
  * The signed-in account, if it may call this upload route now. In order: a session on this
- * deployment's network (AuthError otherwise), within the route's limit for the account (429), an
+ * deployment's network (AuthError otherwise), within the route's limit for the account (429), not a
+ * bot by Vercel BotID (403; routes must be listed in lib/bot-protection/routes.ts), an
  * account that exists on that network (403 when Horizon says it doesn't, 503 when the lookup fails:
  * a failed lookup never counts as funded), and, for a route that starts an upload, within the
  * deployment-wide budget (429). A shared store that cannot be reached refuses (503).
@@ -150,6 +155,7 @@ export async function requireUploadAccount(route: UploadRoute, lookup: AccountLo
     throw new AuthError('NETWORK_MISMATCH', 'Sign in on this deployment’s network to upload.');
   }
   await countUpload(route, session.address);
+  if (await isBlockedBot(route)) throw new UploadAccessError(403, 'BOT_CHECK_FAILED', BOT_MESSAGE);
 
   const key = `${network.name}:${session.address}`;
   const now = Date.now();

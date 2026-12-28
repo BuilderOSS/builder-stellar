@@ -2,6 +2,9 @@ import { NotFoundError } from '@stellar/stellar-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ address: 'GALICE', network: 'testnet' }));
+const { isBlockedBot } = vi.hoisted(() => ({ isBlockedBot: vi.fn(async () => false) }));
+
+vi.mock('@/lib/bot-protection/server', () => ({ isBlockedBot }));
 
 vi.mock('@/lib/auth/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/server')>()),
@@ -71,6 +74,16 @@ describe('requireUploadAccount', () => {
   it('refuses a session from another network', async () => {
     session.network = 'public';
     await expect(requireUploadAccount('pinata-url', vi.fn())).rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+  });
+
+  it('refuses a bot before the account lookup and the budget', async () => {
+    isBlockedBot.mockResolvedValueOnce(true);
+    const lookup = vi.fn(async () => ({}));
+    await expect(requireUploadAccount('pinata-url', lookup)).rejects.toMatchObject({
+      status: 403,
+      code: 'BOT_CHECK_FAILED'
+    });
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it('applies the route limit before looking the account up', async () => {

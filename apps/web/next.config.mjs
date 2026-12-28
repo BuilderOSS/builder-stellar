@@ -19,7 +19,12 @@ const nextConfig = {
   // Always defined, so `process.env.NEXT_PUBLIC_E2E_WALLET === '1'` in src/lib/wallet-kit.ts folds to a
   // constant and the bundler drops the test-only wallet. Next inlines a NEXT_PUBLIC_ variable only when
   // it is set; left unset, the guard stayed a runtime check and the module shipped (BUG-002).
-  env: { NEXT_PUBLIC_E2E_WALLET: process.env.NEXT_PUBLIC_E2E_WALLET === '1' ? '1' : '0' },
+  env: {
+    NEXT_PUBLIC_E2E_WALLET: process.env.NEXT_PUBLIC_E2E_WALLET === '1' ? '1' : '0',
+    // BotID's browser half, only in builds made on Vercel: elsewhere its script doesn't exist, and
+    // every upload would wait for it (docs/BOT_PROTECTION.md).
+    NEXT_PUBLIC_BOT_PROTECTION: process.env.VERCEL === '1' ? '1' : '0'
+  },
   typedRoutes: true,
   // Shared workspace sources: the Warm Ink fonts run through the Next font loader
   // (packages/design-tokens), and the glossary is plain TypeScript (packages/glossary).

@@ -64,8 +64,9 @@ Uploads to IPFS go through the operator's Pinata account, so each one costs the 
 
 1. a session on the deployment's network;
 2. a per-account limit per route in a 10-minute window: `generate-jwt` 10, `pin-cid` 10, `pinata-url` 30, `complete` 30;
-3. the account must exist on that network, from canonical Horizon. A failed or timed-out lookup refuses; it never passes. A funded result is remembered for 10 minutes and an unfunded one for a minute;
-4. for `generate-jwt` and `pinata-url`, the two routes that start an upload, a deployment-wide budget when `UPLOAD_BUDGET_PER_HOUR` is set: once every account together has started that many uploads in the hour's window, both answer 429 until it ends. Only a call that passed every other check counts, so an account that is refused cannot spend the budget.
+3. on Vercel, a BotID check: a request BotID says is a bot's is refused (403, `BOT_CHECK_FAILED`). If BotID itself fails or takes over 3 seconds, the request goes on to the next check ([bot protection](../BOT_PROTECTION.md));
+4. the account must exist on that network, from canonical Horizon. A failed or timed-out lookup refuses; it never passes. A funded result is remembered for 10 minutes and an unfunded one for a minute;
+5. for `generate-jwt` and `pinata-url`, the two routes that start an upload, a deployment-wide budget when `UPLOAD_BUDGET_PER_HOUR` is set: once every account together has started that many uploads in the hour's window, both answer 429 until it ends. Only a call that passed every other check counts, so an account that is refused cannot spend the budget.
 
 The limits and the budget are counted in the shared store (section 5). If it cannot be reached, the gate refuses (503), as it does for a failed lookup, so an upload never passes uncounted.
 
