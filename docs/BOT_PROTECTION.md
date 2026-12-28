@@ -4,7 +4,7 @@ The app runs directly on Vercel, so it uses Vercel's free tools: BotID on the up
 
 ## In the code
 
-- **BotID** (the free basic check) runs on the four upload routes, which cost the operator money. `requireUploadAccount` (`apps/web/src/lib/upload-access.ts`) runs it after the session and the per-account limit, so a request those refuse never reaches BotID. A bot gets 403 `BOT_CHECK_FAILED`.
+- **BotID** (the free basic check) runs on the four upload routes, which cost the operator money. `requireUploadAccount` (`apps/web/src/lib/upload-access.ts`) runs it after the session and the per-account limit, so a request those refuse never reaches BotID. A bot gets 403 `BOT_CHECK_FAILED`, and so does a request whose BotID header is missing or malformed.
 - **To protect another upload route**, call `requireUploadAccount` in it **and** add it to `BOT_PROTECTED_ROUTES` (`apps/web/src/lib/bot-protection/routes.ts`). A test fails if only one is done. An unlisted route would refuse real people, because the browser sends BotID's headers only to listed ones.
 - **Sign-in is not checked**, so a blocked or broken BotID script can't lock anyone out. It keeps its rate limit, origin check, and wallet signature. Transaction preparation isn't checked either; it keeps its rate limit.
 - **If BotID fails on the server** or takes over 3 seconds, the request goes through and `[bot-check]` is logged as an error.

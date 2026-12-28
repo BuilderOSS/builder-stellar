@@ -3,9 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { checkBotId } = vi.hoisted(() => ({ checkBotId: vi.fn() }));
 vi.mock('botid/server', () => ({ checkBotId }));
 
+/** The `x-is-human` header of the request; null when it is missing. */
+let proof: string | null;
+vi.mock('next/headers', () => ({ headers: async () => new Headers(proof === null ? {} : { 'x-is-human': proof }) }));
+
 import { BOT_CHECK_TIMEOUT_MS, isBlockedBot } from './server';
 
 beforeEach(() => {
+  proof = '{"b":0}';
   vi.stubEnv('VERCEL', '1');
   vi.stubEnv('BOTID_ENFORCE', '');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -26,6 +31,16 @@ describe('isBlockedBot', () => {
     checkBotId.mockResolvedValue({ isBot: true });
     expect(await isBlockedBot('complete')).toBe(true);
   });
+
+  it.each([null, '', 'junk', '"text"', '[]', 'null'])(
+    'refuses the header value %j without asking BotID',
+    async (value) => {
+      proof = value;
+      checkBotId.mockRejectedValue(new Error('bad request'));
+      expect(await isBlockedBot('complete')).toBe(true);
+      expect(checkBotId).not.toHaveBeenCalled();
+    }
+  );
 
   it('only logs bots when BOTID_ENFORCE is false', async () => {
     vi.stubEnv('BOTID_ENFORCE', 'false');
