@@ -616,7 +616,7 @@ sign-in identifies it: by `x-vercel-forwarded-for` on Vercel, or by the header
 sign-in refuses it, so these public routes stay available; off Vercel the limits apply only once
 `TRUSTED_CLIENT_IP_HEADER` is set. Local development is not counted. The limits stop one client
 from hammering a route; they don't stop a distributed flood, which needs the platform's own
-protection. Each health route also reuses one result for 10 seconds.
+protection ([bot protection](BOT_PROTECTION.md)). Each health route also reuses one result for 10 seconds.
 
 ### Flag it (tester reports)
 

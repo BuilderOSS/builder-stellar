@@ -111,6 +111,11 @@ has four jobs:
   page in both themes.
 - **Secret Scan:** gitleaks over the whole history.
 
+CI and CodeQL run on pushes to `dev` and `main` and on pull requests into them, once per commit: the
+release promotion's pull request (from `dev`) skips its jobs, because the push to `dev` already ran
+them on the same commit and their checks show on the pull request, and a newer push to a pull request
+cancels its older run.
+
 CodeQL runs in its own workflow, and the Contract release build workflow rebuilds release
 tags (`docs/REPRODUCIBLE_BUILDS.md`). CI uses Node 26 LTS from `.nvmrc` and the Rust
 toolchain from `rust-toolchain.toml`, runs Cargo with `--locked`, and installs dependencies

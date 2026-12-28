@@ -22,21 +22,21 @@ Current releases for new tribes:
 
 | Contract        | Version | Code hash                                                          |
 | --------------- | ------- | ------------------------------------------------------------------ |
-| Manager         | 0.7.0   | `71213cf34f7b4827619af6e17a59cba1f3d49f810ce5a8d0fdee04f09e967cd0` |
+| Manager         | 0.8.0   | `7781f004b47d313acb246d9636acf0ea2df212be9ed824eebf629ca338170f02` |
 | Token           | 0.7.0   | `8e3229542125fea9a4378b04496712a7a4beb792072bb55f335b2dc58f10a380` |
 | Metadata        | 0.7.0   | `48c3c1f9a09106c5c2fc686621e65dddb36012580ad8b88ff1c1623c9c747117` |
 | Auction         | 0.7.0   | `11c369e7f90c1e10f81629f9155cf0551f704c536dfe7848771dc8eb742a4627` |
-| Governor        | 0.7.0   | `d59ccab1f593385dcaaca4976d23071d0fd3e54fbd550eb70643ea858a4263d9` |
+| Governor        | 0.8.0   | `f9eda63d901749abc2e718e6fe175d19e2b12a1a39b74a792624ea701b4c4c8c` |
 | Treasury        | 0.7.0   | `af69ea96c2f6d72c7d399d31f1802517a4b3430dc657603598fd7fcfeb7df920` |
 | Marketplace     | 0.7.0   | `59ca48fc620d1665550bdf261397bfd766556f6f1cf9966ef5b8371539d5fcaa` |
 | Claims          | 0.7.0   | `727f8ddf7569998319553109415569c369d761b025eed213c69db3b20e169534` |
-| NQG vote source | 0.7.0   | `60a0c9298b065a57f57bf02c4a2681b9e1e058a95c9bf61bd101931f3f3d4998` |
+| NQG vote source | 0.8.0   | `3466b449ff7203fa17775d7a0ada259753d6f68f4e321dc941a9291386ce8cf8` |
 
 The NQG vote source is created only for a tribe that votes with NQG scores.
 
-tribes.build runs contracts 0.7.0 (since 6 December 2026, release 3). Its tribes created earlier keep the code they have until they upgrade by vote, and each can upgrade straight to 0.7.0: from 0.6.1 (release 2), or from 0.4.0 and 0.5.0 for older tribes. An NQG tribe created before release 3 keeps its 0.6.1 vote source, which can't be upgraded.
+tribes.build runs contracts 0.8.0 for the Manager, the Governor, and the NQG vote source (since 12 December 2026, release 4), and 0.7.0 for the rest, which 0.8.0 left unchanged. Its tribes created earlier keep the code they have until they upgrade by vote. A Governor can upgrade straight to 0.8.0 from 0.7.0 (release 3) or 0.4.0; other contracts upgrade to 0.7.0 as before. An NQG tribe keeps the vote source it was created with, which can't be upgraded.
 
-Source: `deploys/builder-testnet-manager.json` (the first deploy) and `deploys/release-3/post-release-state.json` (release 3).
+Source: `deploys/builder-testnet-manager.json` (the first deploy), `deploys/release-3/post-release-state.json` (release 3), and `deploys/release-4/post-release-state.json` (release 4).
 
 ## dev.tribes.build
 

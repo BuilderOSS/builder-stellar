@@ -32,6 +32,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Bindings generation](BINDINGS_GENERATION.md): regenerating the eight TypeScript client packages
 - [The docs site](DOCS_SITE.md): how `apps/docs` (docs.tribes.build) is built, checked, themed, and deployed, and how screenshots get into it
 - [Monitor the application](MONITORING.md), with the alerting plan
+- [Bot protection](BOT_PROTECTION.md): the BotID check on uploads, `robots.txt`, and the Vercel Firewall settings
 - [Key custody and rotation](KEY_CUSTODY.md): every secret, where it is stored, and how to replace it
 - [Incident runbook](INCIDENT_RUNBOOK.md): a leaked key or secret, a hostile proposal in a tribe, a hostile module, a malformed event, pausing the factory
 - [Who pays for storage, role by role](STORAGE_COSTS.md)
@@ -73,6 +74,8 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Dev contracts 0.7.0 plan](plans/release-dev-contracts-0.7.0.md): contracts 0.7.0 on dev.tribes.build
 - [Dev contracts 0.8.0 plan](plans/release-dev-contracts-0.8.0.md): the vetoer and the fast track (Governor, Manager, and NqgVotes 0.8.0) on dev.tribes.build
 - [Release 3 plan](plans/release-main-3.md): the third `dev` to `main` promotion, contracts 0.7.0 (OpenZeppelin v0.8.0, soroban-sdk 28, and the internal 0.7.0 audit's fixes) on the production Manager, then the NQG showcase site
+- [Release 4 plan](plans/release-main-4.md): the fourth `dev` to `main` promotion, contracts 0.8.0 on the production Manager
+- [Release 5 plan](plans/release-main-5.md): the fifth `dev` to `main` promotion, web only: bot protection, the tribe image upload fix, and dependency updates
 - [Walkthroughs and docs plan](plans/walkthroughs-and-docs.md): the design record for the real-app walkthrough suite, docs.tribes.build, and both themes
 - [Walkthroughs runbook](qa/WALKTHROUGHS.md): set up, run, and read the walkthrough suite in `apps/e2e`
 - [Showcase tribe](qa/SHOWCASE_TRIBE.md): the example tribe, Lamplight, behind every docs screenshot, and how to capture them

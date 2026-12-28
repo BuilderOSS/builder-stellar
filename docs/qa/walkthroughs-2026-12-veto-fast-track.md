@@ -6,7 +6,9 @@ walkthroughs (W23 to W25), brought the older specs up to date, and fed the web f
 the 0.8.0 polish pull request (#271, `fix/web-0.8.0-polish`). Every bug is in `docs/qa/BUG_LEDGER.md`
 (BUG-080-1 to BUG-080-19, on that branch).
 
-How to repeat it: see `docs/qa/WALKTHROUGHS.md`. The chain cases ran against a production build of the polish
+How to repeat it: see `docs/qa/WALKTHROUGHS.md`. W18 to W21 need a read model that indexes the builder
+Manager: run them after a release against production's, with `APP_DATABASE_URL` set to the `app_server` role
+and `options=-c default_transaction_read_only=on`, so the run can't write. The chain cases ran against a production build of the polish
 branch (`pnpm --dir apps/e2e build:app` with `E2E_MANAGER_ARTIFACT=deploys/dev-testnet-manager.json`), on
 the `w03` to `w25` timelines, two or three timelines at a time.
 
@@ -28,7 +30,7 @@ of the same chain walk (`E2E_RESUME=1`).
 | W10 market | Passed (7) | Passed (12) | The chain cases ran with the follow-ups (#274) |
 | W11 pools, W14 members | Passed | Passed | Rerun after W16 brought E2E Pools to the latest releases. Stocking a pool failed until the BUG-080-19 fix |
 | W16 upgrades | Passed | Passed | `release-070-nqg` from 0.7.0 to 0.8.0, and E2E Pools from 0.4.0 to the latest approved releases |
-| W18 to W21 white-label sites | n/a | Partly run (9 of 34) | Site colours and the platform 404s passed. Every case that loads a showcase tribe answered 404: those tribes are on the builder Manager, which only the production read model indexes, and the walk was run with the dev read model. See "Not covered" |
+| W18 to W21 white-label sites | n/a | Passed (34) | After release 4, against the production read model through a read-only connection (12 December): a sites build of `main` (`097b9e91`), at desktop (dark) and mobile (light). The four showcase tribes were already on Governor 0.8.0. The dev read model run before it passed only the 9 colour and 404 cases |
 | W22 NQG | n/a | Passed (42) | Against dev.tribes.build. The members case read the note's old wording; the spec now follows #271 (#274) |
 | W23 vetoer and veto by vote | Passed | Passed (24) | The end-date case passed once the vetoer's end had passed on chain |
 | W24 fast track | Passed | Passed (18) | Rerun with the follow-ups (#274) after member B's token was moved back: VS-01 and the four early passes passed. The spec now reads the status line's "needed (urgent): reached" wording from #271 |
@@ -72,11 +74,6 @@ proposal text is unique so an earlier cancelled proposal can't block it (error 5
 
 ## Not covered
 
-- W18 to W21's tribe pages (25 of 34 site cases). The showcase tribes are on the builder testnet Manager,
-  and only the production read model indexes it. A run with the dev read model passes the site colours and
-  the platform 404s, but answers 404 for each showcase tribe. To run the rest, point the sites build at a
-  read model that indexes the builder Manager (`APP_DATABASE_URL`, read only). Nothing in this round changes
-  the site pages.
 - Machine sleep and heavy load caused timeouts that were not app faults (a blank page, a sign-in that never
   finished). With four or more lanes at once, the local server's database pool ran out of connections
   (`timeout exceeded when trying to connect`). Each was rerun with fewer lanes.
