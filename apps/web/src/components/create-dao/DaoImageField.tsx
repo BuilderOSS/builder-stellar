@@ -6,7 +6,7 @@ import { UPLOADS_OFF_NOTE, uploadsEnabled } from '@/lib/uploads-enabled';
 import { useAuthSessionStore } from '@/stores/auth-session-store';
 import { DEFAULT_DAO_IMAGE_URL, LOCAL_DEFAULT_DAO_IMAGE_URL, useCreateDaoStore } from '@/stores/create-dao-store';
 
-import { DAO_IMAGE_ACCEPT, prepareDaoImage, uploadDaoImage } from './dao-image-upload';
+import { DAO_IMAGE_ACCEPT, prepareDaoImage, previewFile, uploadDaoImage } from './dao-image-upload';
 import styles from './workspace-styles';
 
 export function DaoImageField() {
@@ -38,8 +38,7 @@ export function DaoImageField() {
     const store = useCreateDaoStore.getState();
     const id = store.activeDraftId;
     try {
-      const blob = await (await fetch(preview)).blob();
-      const file = new File([blob], store.imageFilename || 'dao-image.png', { type: blob.type });
+      const file = previewFile(preview, store.imageFilename || 'dao-image.png');
       const gatewayUrl = await uploadDaoImage(file);
       if (
         useCreateDaoStore.getState().activeDraftId !== id ||

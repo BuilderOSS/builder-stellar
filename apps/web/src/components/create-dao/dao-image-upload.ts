@@ -27,6 +27,17 @@ export async function prepareDaoImage(file: File): Promise<{ preview: string; fi
   }
 }
 
+/**
+ * The file behind a `prepareDaoImage` preview. Decoded here, not with `fetch(preview)`: the page's
+ * Content-Security-Policy doesn't allow connections to `data:` URLs.
+ */
+export function previewFile(preview: string, filename: string): File {
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(preview);
+  if (!match) throw new Error('Could not read this image. Choose it again.');
+  const bytes = Uint8Array.from(atob(match[2]!), (char) => char.charCodeAt(0));
+  return new File([bytes], filename, { type: match[1] });
+}
+
 export async function uploadDaoImage(file: File): Promise<string> {
   return (await uploadImage(file, 'dao-image')).gatewayUrl;
 }
