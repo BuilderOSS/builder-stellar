@@ -7,4 +7,9 @@
  */
 import { z } from 'zod';
 
+import { initBotProtection } from '@/lib/bot-protection/client';
+
 z.config({ jitless: true });
+
+// Vercel BotID on the upload routes (docs/BOT_PROTECTION.md). Builds made off Vercel leave it out.
+if (process.env.NEXT_PUBLIC_BOT_PROTECTION === '1') initBotProtection();

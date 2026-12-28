@@ -32,6 +32,7 @@ Tribe Builder ([tribes.build](https://tribes.build)): DAOs on Stellar, called tr
 - [Bindings generation](BINDINGS_GENERATION.md): regenerating the eight TypeScript client packages
 - [The docs site](DOCS_SITE.md): how `apps/docs` (docs.tribes.build) is built, checked, themed, and deployed, and how screenshots get into it
 - [Monitor the application](MONITORING.md), with the alerting plan
+- [Bot protection](BOT_PROTECTION.md): the BotID check on uploads, `robots.txt`, and the Vercel Firewall settings
 - [Key custody and rotation](KEY_CUSTODY.md): every secret, where it is stored, and how to replace it
 - [Incident runbook](INCIDENT_RUNBOOK.md): a leaked key or secret, a hostile proposal in a tribe, a hostile module, a malformed event, pausing the factory
 - [Who pays for storage, role by role](STORAGE_COSTS.md)

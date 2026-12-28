@@ -129,6 +129,7 @@ Protection (team login), and lifting that would make every PR preview public too
 | `APP_DATABASE_URL` | dev branch `app_server`, pooled host, `sslmode=require` (sensitive) |
 | `APP_WRITER_DATABASE_URL` | dev branch `app_writer`, pooled host, `sslmode=verify-full` (sensitive). Unset, Flag it is off and the shared store is not used |
 | `UPLOAD_BUDGET_PER_HOUR` | optional: the uploads every account together may start in an hour. Unset, there is no budget |
+| `BOTID_ENFORCE` | optional: `false` logs the bots BotID finds on upload routes instead of refusing them ([bot protection](BOT_PROTECTION.md)) |
 | `FLAG_WEBHOOK_URL`, `FLAG_WEBHOOK_FORMAT` | optional: a channel webhook for new flags (sensitive) and its format, `discord` or `json` ([Flag it](FLAG_IT.md#webhook)) |
 | `NEXT_PUBLIC_SITE_URL`, `APP_URL` | `https://dev.tribes.build` |
 | `STELLAR_HOME_DOMAIN`, `STELLAR_WEB_AUTH_DOMAIN` | `dev.tribes.build` |
