@@ -1,7 +1,8 @@
 # Dependencies and advisories
 
 How dependencies are pinned and updated, and where each known advisory stands. The advisory status
-below was checked on 7 December 2026 with `pnpm audit` and `cargo audit` (OSV-Scanner last ran on
+below was checked on 7 December 2026 with `pnpm audit` and `cargo audit`, and the npm part again on
+28 December 2026 (OSV-Scanner last ran on
 25 November 2026 with `pnpm audit` and OSV-Scanner 2.6.0 over `pnpm-lock.yaml`
 and `Cargo.lock`). Rerun them before relying on it:
 
@@ -34,6 +35,22 @@ docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.6.0 scan source 
 - **Overrides.** [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) forces patched versions where a
   parent package pins a version with an advisory. Each override names a lower bound, so it stays within the same major version.
   Remove an override once its parent ships the fix itself.
+
+## Updated on 28 December 2026
+
+One pull request in place of Dependabot's #283 and #288:
+
+| Package | From | To | How |
+| --- | --- | --- | --- |
+| `next`, `@next/mdx`, `eslint-config-next` | 16.5.1 | 16.5.3 | Specifiers. 16.5.2 fixes eight advisories in Next, five of them high: GHSA-4f2j-f7g9-g3gf, GHSA-rq6j-fh97-5944, GHSA-88fg-wmqf-r2vf, GHSA-8887-pcm3-cj28, GHSA-7v27-pfr2-q832, GHSA-v7pf-f7p7-pj9g, GHSA-v3w4-h9c5-whmh, and GHSA-ccxq-p9j9-rxm5 |
+| `axios` (through `@stellar/stellar-sdk`) | 1.20.0 | 1.23.0 | Override: the SDK pins 1.20.0. Fixes the two advisories closed in 1.21.0 and 1.22.0 |
+| `@pandacss/dev`, `@pandacss/preset-base`, `@pandacss/preset-panda` | 2.6.0 | 2.8.0 | Exact specifiers |
+| `@typescript-eslint/*`, `typescript-eslint` | 8.74.0 | 8.77.0 | Specifiers, and the copy under `eslint-config-next` with them: ESLint refuses two versions of the plugin, which is why #288 failed |
+| `lefthook`, `@ark-ui/react`, `lucide-react`, `@types/node`, `@types/react`, `eslint`, `playwright-core`, `@playwright/test`, `prettier`, `@noble/hashes`, `zustand`, and `eslint-config-prettier` | | Latest within their ranges | Specifiers (#288) |
+| `github/codeql-action` | v4.39.5 | v4.39.6 | Pinned commit (#283) |
+
+Held back: `serde_json` 1.0.157 (#284), which changes every contract hash and waits for the next
+contract release.
 
 ## Updated on 7 December 2026
 
@@ -139,6 +156,8 @@ version, the parent package has to adopt it, or the update needs its own change 
 | `uuid` 8.3.2 | GHSA-w5hq-g745-h8pq | 11.1.1 | Wallets Kit → `@solana/web3.js` → `jayson` | Browser. The advisory affects the `buf` argument of v3, v5, and v6; `jayson` calls `v4` only |
 | `stream-json` 1.9.1 | GHSA-528h-pc64-c93x, GHSA-hqr4-qq8f-hg3x, GHSA-mjw6-4jj6-33hc | 3.5.0, 3.6.0 | Wallets Kit → `@solana/web3.js` → `jayson` | `jayson`'s JSON stream parser. Reachability not assessed further |
 | `zod` 3.22.4 | GHSA-mrhx-c7xc-m3w5 | 4.6.6 | Wallets Kit → `@reown/appkit` packages | Browser, inside the WalletConnect and Coinbase wallet libraries |
+| `es-toolkit` 1.39.3, 1.44.0 | GHSA-mc5p-3gj7-h877 | 1.53.1 | Wallets Kit → `@walletconnect/core` and `@walletconnect/universal-provider`, which pin it | Browser, inside the WalletConnect library. Their built files don't import it by name |
+| `semver` 7.7.1 | GHSA-rfgr-cjwv-66j6 | 7.8.6 | Wallets Kit → `@stellar/freighter-api`, which pins it | Browser, inside the Varial (formerly Freighter) wallet library |
 
 
 ### Rust
