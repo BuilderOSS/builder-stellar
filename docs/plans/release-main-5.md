@@ -9,7 +9,7 @@ change. Every step marked **(approval)** waits for an explicit go-ahead at the t
 | Piece | `main` today (www.tribes.build) | After the release |
 |---|---|---|
 | Web app | `builder-stellar-web`, `main` @ release 4 (#277, `097b9e91`) | `dev` @ the release commit |
-| Manager, Governor, and the other contracts | 0.8.0, as release 4 left them | unchanged |
+| Contracts | As release 4 left them: Manager, Governor, and NqgVotes 0.8.0; Token, Metadata, Auction, Treasury, Marketplace, and ClaimMinter 0.7.0 | unchanged |
 | Database (Neon `production`) | migrations to 0021, appdata to 0004 | unchanged |
 | Goldsky `builder-stellar-testnet` | release 4's pipeline | unchanged |
 | Vercel `builder-stellar-web` | release 4's variables | unchanged. `BOTID_ENFORCE` is optional and stays unset |
@@ -38,7 +38,8 @@ change. Every step marked **(approval)** waits for an explicit go-ahead at the t
 ## Phase 2: promote the web app
 
 1. Open the `dev` → `main` pull request (a release promotion) **(approval to merge)**. `main` needs one review, so it
-   is merged by the user or a reviewer.
+   is merged by the user or a reviewer. #293 went into `dev` first, because release 4's squash merge made this one
+   conflict. CI must be green on `dev`'s latest commit; then merge with **Create a merge commit**, not a squash.
 2. The production build's log must say "Web deployment set to manager:CCLBJAC5… (builder-testnet-manager.json)".
 3. Smoke test on www.tribes.build:
    - Home, Discover, a tribe page, a proposal page, Market, and Create;
